@@ -36,10 +36,19 @@ const compiledPropDefinitionsCache = new WeakMap<
 const hasOwn = (value: object, key: PropertyKey): boolean =>
 	Object.hasOwn(value, key);
 
+/**
+ * Compares a schema's input and output structurally.
+ *
+ * @param ancestors - The output paired with each input object on the current
+ * path. A cycle must lead back to that output.
+ * @param matched - The outputs each input object already matched. An input
+ * object shared by several fields can match a separate copy for each.
+ */
 function schemaOutputMatchesInput(
 	input: unknown,
 	output: unknown,
-	seen = new WeakMap<object, object>(),
+	ancestors = new WeakMap<object, object>(),
+	matched = new WeakMap<object, WeakSet<object>>(),
 ): boolean {
 	if (Object.is(input, output)) {
 		return true;
@@ -93,11 +102,15 @@ function schemaOutputMatchesInput(
 		return false;
 	}
 
-	const seenOutput = seen.get(input);
-	if (seenOutput) {
-		return seenOutput === output;
+	const ancestorOutput = ancestors.get(input);
+	if (ancestorOutput) {
+		return ancestorOutput === output;
 	}
-	seen.set(input, output);
+	const matchedOutputs = matched.get(input) ?? new WeakSet<object>();
+	if (matchedOutputs.has(output)) {
+		return true;
+	}
+	ancestors.set(input, output);
 
 	const inputKeys = Reflect.ownKeys(input);
 	const outputKeys = Reflect.ownKeys(output);
@@ -116,13 +129,17 @@ function schemaOutputMatchesInput(
 			!schemaOutputMatchesInput(
 				inputDescriptor.value,
 				outputDescriptor.value,
-				seen,
+				ancestors,
+				matched,
 			)
 		) {
 			return false;
 		}
 	}
 
+	// A mismatch ends the whole comparison, so only a match needs recording.
+	ancestors.delete(input);
+	matched.set(input, matchedOutputs.add(output));
 	return true;
 }
 
