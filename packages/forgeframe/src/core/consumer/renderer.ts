@@ -2,8 +2,10 @@ import type { ContextType } from "../../constants";
 import { CONTEXT } from "../../constants";
 import { ForgeFrameError } from "../../errors";
 import {
+	type ConfiguredDisplay,
 	createIframeElement,
 	destroyIframe,
+	ensureIframeBox,
 	focusIframe,
 	hideIframe,
 	resizeIframe,
@@ -91,6 +93,9 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		{ value: string; priority: string }
 	> | null = null;
 
+	/** Caller `display`, kept for the iframe's lifetime so every show can restore it. */
+	private configuredDisplay: ConfiguredDisplay | null = null;
+
 	constructor(
 		private options: NormalizedOptions<P>,
 		private uid: string,
@@ -163,7 +168,8 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 			this.iframe = createIframeElement(windowName);
 			assertActive();
 			this.concealLoadingFrame(this.iframe);
-			if (this.visibilityRequested && !this.hidden) showIframe(this.iframe);
+			if (this.visibilityRequested && !this.hidden)
+				showIframe(this.iframe, this.configuredDisplay);
 		}
 
 		const prerenderContext = this.createTemplateContext(
@@ -184,6 +190,12 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		const containerEl = containerTemplateFn(templateContext);
 		assertActive();
 		this.mountPrerenderContent(mountContainer, containerEl, assertActive);
+
+		// Computed display exists only once attached. Shown frames must be visible,
+		// and lazy frames need a layout box before navigation, even while hidden.
+		const shown = this.visibilityRequested && !this.hidden;
+		if (this.iframe && (shown || this.iframe.loading === "lazy"))
+			ensureIframeBox(this.iframe);
 	}
 
 	/** Saves caller styles and conceals loading frames according to navigation needs. */
@@ -193,8 +205,9 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 			value: frameStyle.getPropertyValue(property),
 			priority: frameStyle.getPropertyPriority(property),
 		});
+		this.configuredDisplay = capture("display");
 		this.loadingFrameStyles = {
-			display: capture("display"),
+			display: this.configuredDisplay,
 			visibility: capture("visibility"),
 			opacity: capture("opacity"),
 			transition: capture("transition"),
@@ -501,7 +514,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		if (this.context === CONTEXT.IFRAME) {
 			this.hidden = false;
 			this.visibilityRequested = true;
-			if (this.iframe) showIframe(this.iframe);
+			if (this.iframe) showIframe(this.iframe, this.configuredDisplay);
 		}
 	}
 
@@ -546,5 +559,6 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		this.container = null;
 		this.mountContainer = null;
 		this.loadingFrameStyles = null;
+		this.configuredDisplay = null;
 	}
 }
