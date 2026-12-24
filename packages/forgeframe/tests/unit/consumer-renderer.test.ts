@@ -228,14 +228,14 @@ describe("ConsumerRenderer configured iframe loading styles", () => {
 				);
 				const frame = renderer.iframe;
 				if (!frame) throw new Error("Missing iframe");
-				expect(frame.style.display).toBe(control === "hide" ? "none" : "");
+				expect(frame.style.display).toBe(control === "hide" ? "none" : "block");
 				expect(frame.style.visibility).toBe(
 					control === "hide" ? "hidden" : "visible",
 				);
 				const completion = renderer.completePrerender();
 				await vi.runAllTimersAsync();
 				await completion;
-				expect(frame.style.display).toBe(control === "hide" ? "none" : "");
+				expect(frame.style.display).toBe(control === "hide" ? "none" : "block");
 				expect(frame.style.visibility).toBe(
 					control === "hide" ? "hidden" : "visible",
 				);

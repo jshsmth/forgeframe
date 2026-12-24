@@ -278,6 +278,23 @@ describe("showIframe", () => {
 		expect(iframe.style.display).toBe("");
 		expect(iframe.style.visibility).toBe("visible");
 	});
+
+	it.each([
+		["block", "important", "block", "important"],
+		["none", "important", "", ""],
+	])(
+		"applies configured display %s",
+		(value, priority, shown, shownPriority) => {
+			const iframe = document.createElement("iframe");
+			hideIframe(iframe);
+
+			showIframe(iframe, { value, priority });
+
+			expect(iframe.style.display).toBe(shown);
+			expect(iframe.style.getPropertyPriority("display")).toBe(shownPriority);
+			expect(iframe.style.visibility).toBe("visible");
+		},
+	);
 });
 
 describe("hideIframe", () => {

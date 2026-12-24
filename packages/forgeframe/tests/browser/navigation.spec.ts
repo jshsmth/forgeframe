@@ -849,6 +849,63 @@ for (const control of ["hide", "show"] as const) {
 	});
 }
 
+test("lazy iframe hidden while loading keeps its layout box, then shows with its configured display", async ({
+	page,
+}) => {
+	let releaseNavigation = () => {};
+	const navigationAllowed = new Promise<void>((resolve) => {
+		releaseNavigation = resolve;
+	});
+	let navigationRequested = false;
+	await page.route(`${hostOrigin}/delivery**`, async (route) => {
+		navigationRequested = true;
+		await navigationAllowed;
+		await route.continue();
+	});
+	await page.goto(consumerOrigin);
+	await page.evaluate(async (hostOrigin) => {
+		const libraryUrl = "/library.js";
+		const { create, prop } = await import(libraryUrl);
+		const instance = create({
+			tag: "lazy-loading-hide-then-show",
+			url: `${hostOrigin}/delivery`,
+			initTimeout: 3000,
+			attributes: {
+				loading: "lazy",
+				style: "width: 320px; height: 180px; display: block !important",
+			},
+			props: { count: prop.number(), allowed: prop.string() },
+		})({ count: 1, allowed: "hide-then-show" });
+		window.instance = instance;
+		instance.event.on("render", () => {
+			void instance.hide();
+		});
+		window.outcome = instance.render("#mount").then(
+			() => "ready",
+			(error: Error) => error.message,
+		);
+	}, hostOrigin);
+	const iframe = page.locator("iframe");
+	await expect.poll(() => navigationRequested).toBe(true);
+	await page.evaluate(() => window.instance.hide());
+	await expect(iframe).toHaveCSS("visibility", "hidden");
+	await expect(iframe).toHaveCSS("display", "block");
+	expect(await iframe.boundingBox()).toMatchObject({ width: 320, height: 180 });
+
+	releaseNavigation();
+	expect(await page.evaluate(() => window.outcome)).toBe("ready");
+	await expect(iframe).toHaveCSS("display", "none");
+
+	await page.evaluate(() => window.instance.show());
+	await expect(iframe).toHaveCSS("display", "block");
+	await expect(iframe).toHaveCSS("visibility", "visible");
+	expect(
+		await iframe.evaluate((frame) =>
+			frame.style.getPropertyPriority("display"),
+		),
+	).toBe("important");
+});
+
 test("lazy iframe cancellation before navigation removes loading content", async ({
 	page,
 }) => {

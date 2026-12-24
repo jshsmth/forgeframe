@@ -131,6 +131,94 @@ describe("Host controls and routing integration", () => {
 		expect(iframe.style.visibility).toBe("visible");
 	});
 
+	it.each([
+		["block", { style: { display: "block" } }, "block", ""],
+		[
+			"important flex",
+			{ attributes: { style: "display: flex !important" } },
+			"flex",
+			"important",
+		],
+		["absent", {}, "", ""],
+		["none", { style: { display: "none" } }, "", ""],
+		[
+			"important none",
+			{ attributes: { style: "display: none !important" } },
+			"",
+			"",
+		],
+	] as const)(
+		"restores %s configured display after rendering, whoever requests it",
+		async (_name, config, display, priority) => {
+			harness = createIframeIntegrationHarness();
+			const container = document.createElement("div");
+			document.body.append(container);
+			const instance = create({
+				tag: "integration-configured-display",
+				url: "https://host.example.com/widget",
+				...config,
+			})();
+			const rendering = instance.render(container);
+			const { host, iframe } = await harness.bootstrapIframeHost(container);
+			await rendering;
+			const expectShown = () => {
+				expect(iframe.style.display).toBe(display);
+				expect(iframe.style.getPropertyPriority("display")).toBe(priority);
+				expect(iframe.style.visibility).toBe("visible");
+			};
+
+			await instance.hide();
+			expect(iframe.style.display).toBe("none");
+			await instance.show();
+			expectShown();
+
+			await instance.hide();
+			await instance.hide();
+			expect(iframe.style.display).toBe("none");
+			await instance.show();
+			await instance.show();
+			expectShown();
+
+			await host.hide();
+			expect(iframe.style.display).toBe("none");
+			expect(iframe.style.visibility).toBe("hidden");
+			await host.show();
+			expectShown();
+		},
+	);
+
+	it.each(["before", "during"] as const)(
+		"keeps the configured display when shown %s loading",
+		async (phase) => {
+			harness = createIframeIntegrationHarness();
+			const container = document.createElement("div");
+			document.body.append(container);
+			const instance = create({
+				tag: `integration-display-show-${phase}`,
+				url: "https://host.example.com/widget",
+				style: { display: "block" },
+			})();
+			if (phase === "before")
+				instance.event.on("render", () => instance.show());
+			const rendering = instance.render(container);
+			const rendered = vi.fn();
+			instance.event.on("rendered", rendered);
+			const { iframe } = await harness.bootstrapIframeHost(container);
+			if (phase === "during") {
+				expect(iframe.style.display).toBe("none");
+				await instance.show();
+			}
+			expect(rendered).not.toHaveBeenCalled();
+			expect(iframe.style.display).toBe("block");
+			await rendering;
+			expect(iframe.style.display).toBe("block");
+			await instance.hide();
+			await instance.show();
+			expect(iframe.style.display).toBe("block");
+			expect(iframe.style.visibility).toBe("visible");
+		},
+	);
+
 	it("rejects oversized exports without replacing acknowledged exports", async () => {
 		harness = createIframeIntegrationHarness();
 		const container = document.createElement("div");

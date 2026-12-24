@@ -119,26 +119,50 @@ export function resizeIframe(
 }
 
 /**
- * Makes an iframe visible by resetting its display and visibility styles.
+ * A configured inline `display` declaration.
+ *
+ * @internal
+ */
+export interface ConfiguredDisplay {
+	/** The CSS value, or an empty string when none is configured. */
+	value: string;
+
+	/** The CSS priority: `"important"` or an empty string. */
+	priority: string;
+}
+
+/**
+ * Makes an iframe visible, restoring its configured `display`.
  *
  * @remarks
- * This function clears the `display` style (reverting to default) and sets
- * `visibility` to `'visible'`. Use this in conjunction with {@link hideIframe}
- * to toggle iframe visibility.
+ * This function writes the configured `display` with its CSS priority and sets
+ * `visibility` to `'visible'`. It clears the inline `display` (reverting to the
+ * default) when none is configured, or when the configured value is `none`,
+ * because an explicit show takes precedence over configured concealment. Use
+ * this in conjunction with {@link hideIframe} to toggle iframe visibility.
  *
  * @param iframe - The iframe element to show
+ * @param configuredDisplay - The `display` the iframe was configured with
  *
  * @example
  * ```typescript
  * hideIframe(iframe);
  * // Later:
- * showIframe(iframe);
+ * showIframe(iframe, { value: "block", priority: "" });
  * ```
  *
  * @internal
  */
-export function showIframe(iframe: HTMLIFrameElement): void {
-	iframe.style.display = "";
+export function showIframe(
+	iframe: HTMLIFrameElement,
+	configuredDisplay?: ConfiguredDisplay | null,
+): void {
+	const display = configuredDisplay?.value ?? "";
+	iframe.style.setProperty(
+		"display",
+		display === "none" ? "" : display,
+		configuredDisplay?.priority,
+	);
 	iframe.style.visibility = "visible";
 }
 

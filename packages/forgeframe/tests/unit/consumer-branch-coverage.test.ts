@@ -221,7 +221,7 @@ describe("Consumer branch coverage and edge paths", () => {
 			width: 400,
 			height: 220,
 		});
-		expect(showIframeSpy).toHaveBeenCalledWith(iframe);
+		expect(showIframeSpy).toHaveBeenCalledWith(iframe, null);
 		expect(hideIframeSpy).toHaveBeenCalledWith(iframe);
 
 		internal.renderer.context = CONTEXT.POPUP;
