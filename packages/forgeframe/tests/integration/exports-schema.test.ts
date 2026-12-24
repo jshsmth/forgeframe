@@ -133,6 +133,58 @@ describe("Exports schema integration", () => {
 		expect(instance.exports).toEqual({ label: "trimmed" });
 	});
 
+	it("accepts one object exported under two fields", async () => {
+		const address = () => prop.object({ city: prop.string() });
+		const { instance, host, errors, activeHarness } = await renderWithHost(
+			"exports-schema-shared-object",
+			prop.object({ billing: address(), shipping: address() }),
+			"component",
+		);
+		const shared = { city: "Oslo" };
+		await activeHarness.withHostGlobalsAsync(() =>
+			host.export({ billing: shared, shipping: shared }),
+		);
+		expect(instance.exports).toEqual({
+			billing: { city: "Oslo" },
+			shipping: { city: "Oslo" },
+		});
+		expect(errors).toEqual([]);
+	});
+
+	it.each(["billing", "shipping"])(
+		"rejects a shared object that the schema changes only under %s",
+		async (changedField) => {
+			const address = z.object({ city: z.string() });
+			const changedAddress = z.object({
+				city: z.string().transform((city) => city.toUpperCase()),
+			});
+			// Fields are compared in input order: billing first, then shipping.
+			const { instance, host, errors, activeHarness } = await renderWithHost(
+				`exports-schema-shared-change-${changedField}`,
+				z.object({
+					billing: changedField === "billing" ? changedAddress : address,
+					shipping: changedField === "shipping" ? changedAddress : address,
+				}),
+				"component",
+			);
+			const shared = { city: "Oslo" };
+			await expect(
+				activeHarness.withHostGlobalsAsync(() =>
+					host.export({ billing: shared, shipping: shared }),
+				),
+			).rejects.toThrow(
+				forgeFrameError(
+					"VALIDATION",
+					"Validation failed: exports: the exports schema must return the exported value unchanged",
+				),
+			);
+			expect(instance.exports).toBeUndefined();
+			// The host rejected it. The consumer would report an error, and it
+			// receives separate objects, so its check never sees the sharing.
+			expect(errors).toEqual([]);
+		},
+	);
+
 	it("rejects invalid exports locally on a host started from the component", async () => {
 		const { instance, host, errors, activeHarness } = await renderWithHost(
 			"exports-schema-host-check",

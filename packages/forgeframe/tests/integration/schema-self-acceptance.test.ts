@@ -22,6 +22,11 @@ import {
 const SELF_ACCEPTANCE_RULE =
 	"the prop schema must accept its own output unchanged, because ForgeFrame validates delivered values with the same schema";
 
+interface CyclicNode {
+	name: string;
+	self?: CyclicNode;
+}
+
 describe("One schema per prop", () => {
 	let harness: IframeIntegrationHarness | null = null;
 
@@ -360,6 +365,116 @@ describe("One schema per prop", () => {
 		expect(seen[1]?.tags).toEqual([]);
 		expect(seen[1]?.settings).toEqual({ theme: "light" });
 		expect(seen[1]?.settings).not.toBe(seen[0]?.settings);
+	});
+
+	it("accepts a default that holds one object under two fields", async () => {
+		harness = createIframeIntegrationHarness();
+		const container = mountContainer();
+		const address = () => prop.object({ city: prop.string() });
+		const shared = { city: "Oslo" };
+		const definitions = {
+			addresses: prop
+				.object({ billing: address(), shipping: address() })
+				.default({ billing: shared, shipping: shared }),
+		};
+		const Component = create({
+			tag: "shared-object-default",
+			url: "https://host.example.com/widget",
+			props: definitions,
+		});
+		const rendering = Component().render(container);
+		const [{ hostProps }] = await Promise.all([
+			harness.bootstrapIframeHost(container, definitions),
+			rendering,
+		]);
+		expect(hostProps.addresses).toEqual({
+			billing: { city: "Oslo" },
+			shipping: { city: "Oslo" },
+		});
+	});
+
+	it("accepts a default array that repeats one object", async () => {
+		const seen: unknown[] = [];
+		const shared = { city: "Oslo" };
+		const Component = create({
+			tag: "shared-object-array-default",
+			url: "https://host.example.com/widget",
+			props: {
+				addresses: prop
+					.array(prop.object({ city: prop.string() }))
+					.default([shared, shared]),
+			},
+			validate: ({ props }) => {
+				seen.push(props.addresses);
+			},
+		});
+
+		await Component().updateProps({});
+		expect(seen).toEqual([[{ city: "Oslo" }, { city: "Oslo" }]]);
+	});
+
+	it.each([
+		["together", (nodes: CyclicNode[]): CyclicNode[] => structuredClone(nodes)],
+		[
+			"separately",
+			(nodes: CyclicNode[]): CyclicNode[] =>
+				nodes.map((node) => structuredClone(node)),
+		],
+	])("accepts a repeated cyclic default copied %s", async (label, copy) => {
+		const node: CyclicNode = { name: "loop" };
+		node.self = node;
+		const seen: CyclicNode[][] = [];
+		const Component = create({
+			tag: `cyclic-default-copied-${label}`,
+			url: "https://host.example.com/widget",
+			props: {
+				nodes: {
+					schema: z
+						.custom<CyclicNode[]>()
+						.transform(copy)
+						.default([node, node]),
+					sendToHost: false,
+				},
+			},
+			validate: ({ props }) => {
+				seen.push(props.nodes);
+			},
+		});
+
+		await Component().updateProps({});
+		expect(seen).toHaveLength(1);
+		expect(seen[0]).toHaveLength(2);
+		for (const received of seen[0] ?? []) {
+			expect(received.name).toBe("loop");
+			expect(received.self).toBe(received);
+		}
+	});
+
+	it("compares a heavily shared default without repeating work", async () => {
+		// 20 objects with about a million paths through them: comparing every
+		// path would exceed the test timeout.
+		let graph: unknown = { name: "leaf" };
+		for (let depth = 0; depth < 20; depth += 1) {
+			graph = { left: graph, right: graph };
+		}
+		const validate = vi.fn();
+		const Component = create({
+			tag: "heavily-shared-default",
+			url: "https://host.example.com/widget",
+			props: {
+				graph: {
+					schema: z
+						.custom<unknown>()
+						.transform((value) => structuredClone(value))
+						.default(graph),
+					sendToHost: false,
+				},
+			},
+			validate,
+		});
+
+		await Component().updateProps({});
+		expect(validate).toHaveBeenCalledOnce();
 	});
 
 	it("never applies a host-side default: an omitted value the host schema would default is rejected", async () => {
