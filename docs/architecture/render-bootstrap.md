@@ -5,7 +5,7 @@ desc: The render sequence, verified host bootstrap, loading, and visibility.
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-24T02:35:11Z
+updated: 2026-12-24T03:44:59Z
 ---
 
 # Render and verified bootstrap
@@ -31,11 +31,11 @@ updated: 2026-12-24T02:35:11Z
 The renderer stores explicit iframe visibility separately from loading concealment:
 
 - Eager frames use `display: none` while loading, so custom templates do not reserve space for both the iframe and the placeholder.
-- Lazy frames use hidden visibility and keep their layout, temporarily clearing an inline `display: none` so GET/POST navigation can begin.
+- Lazy frames use hidden visibility and keep their layout, temporarily clearing an inline `display` that gives no box so GET/POST navigation can begin.
 - Prerender completion checks current visibility before revealing the iframe, so a hide acknowledged during initialization stays in force.
 - After the placeholder fades, the renderer restores configured display, visibility, opacity, and transition values and their CSS priorities.
 - Caller-styled frames skip the default reveal animation, so configured concealment or opacity is never overridden. Explicit show/hide controls take precedence over configured visibility.
-- An explicit show restores the configured `display` and its CSS priority, whether it is requested before, during, or after loading. It clears the inline value when none is configured or the configured value is `none`.
+- An explicit show restores the configured `display` and its CSS priority, whether it is requested before, during, or after loading. It clears the inline value when none is configured or the configured value gives the iframe no box: `none`, `contents`, or a `var()` that resolves to either.
 - A show requested before frame creation is applied when the frame is created, including lazy frames initially styled with `display: none`.
 
 Iframe renders require a container attached to the document; the renderer rejects a detached one before creating resources and rechecks before navigation, so a `bodyParam` POST cannot open an untracked top-level window.

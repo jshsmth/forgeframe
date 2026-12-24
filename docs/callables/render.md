@@ -5,7 +5,7 @@ desc: Iframe, popup, and template rendering callables with their IOSP classifica
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-10-27T21:30:00Z
+updated: 2026-12-24T03:44:59Z
 ---
 
 # Render callables
@@ -22,10 +22,10 @@ Evidence: [render](_index.md#evidence-render), [iframe-configuration.test](../..
 
 ### [render/iframe.ts](../../packages/forgeframe/src/render/iframe.ts)
 
-Attribute names are checked before element creation. Dimensions use the shared `applyDimensions` from `render/templates.ts`. Style and attribute decisions use supplied data; applying them keeps write order. The element factory writes the sandbox it is given, as `resolveIframeSandbox` decided it, or none for `null`; it makes no sandbox decision itself.
+Attribute names are checked before element creation. Dimensions use the shared `applyDimensions` from `render/templates.ts`. Style and attribute decisions use supplied data; applying them keeps write order. The element factory writes the sandbox it is given, as `resolveIframeSandbox` decided it, or none for `null`; it makes no sandbox decision itself. `showIframe` writes the configured `display`, then `ensureIframeBox` clears an inline value that leaves the frame without a box: `none`, `contents`, or one that computes to `none`. It keeps a value when a stylesheet is what hides the frame.
 
-- **O:** `destroyIframe`, `showIframe`, `hideIframe`, `focusIframe`, `applySandbox`.
-- **I:** `createIframeElement`, `resizeIframe`, `applyStyles`, `applyAttributes`.
+- **O:** `destroyIframe`, `ensureIframeBox`, `hideIframe`, `focusIframe`, `applySandbox`.
+- **I:** `createIframeElement`, `resizeIframe`, `showIframe`, `applyStyles`, `applyAttributes`.
 
 Evidence: [render](_index.md#evidence-render); typecheck.
 

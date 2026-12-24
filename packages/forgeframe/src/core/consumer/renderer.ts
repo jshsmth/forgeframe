@@ -5,6 +5,7 @@ import {
 	type ConfiguredDisplay,
 	createIframeElement,
 	destroyIframe,
+	ensureIframeBox,
 	focusIframe,
 	hideIframe,
 	resizeIframe,
@@ -189,6 +190,12 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		const containerEl = containerTemplateFn(templateContext);
 		assertActive();
 		this.mountPrerenderContent(mountContainer, containerEl, assertActive);
+
+		// Computed display exists only once attached. Shown frames must be visible,
+		// and lazy frames need a layout box before navigation, even while hidden.
+		const shown = this.visibilityRequested && !this.hidden;
+		if (this.iframe && (shown || this.iframe.loading === "lazy"))
+			ensureIframeBox(this.iframe);
 	}
 
 	/** Saves caller styles and conceals loading frames according to navigation needs. */

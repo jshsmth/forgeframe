@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	createIframeElement,
 	destroyIframe,
+	ensureIframeBox,
 	focusIframe,
 	hideIframe,
 	resizeIframe,
@@ -282,6 +283,7 @@ describe("showIframe", () => {
 	it.each([
 		["block", "important", "block", "important"],
 		["none", "important", "", ""],
+		["contents", "important", "", ""],
 	])(
 		"applies configured display %s",
 		(value, priority, shown, shownPriority) => {
@@ -293,6 +295,36 @@ describe("showIframe", () => {
 			expect(iframe.style.display).toBe(shown);
 			expect(iframe.style.getPropertyPriority("display")).toBe(shownPriority);
 			expect(iframe.style.visibility).toBe("visible");
+		},
+	);
+});
+
+describe("ensureIframeBox", () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	it.each([
+		["the inline value causes it", "inline", ""],
+		["a stylesheet causes it", "none", "var(--frame-display)"],
+	])(
+		"resolves a computed display of none when %s",
+		(_cause, withoutInline, expected) => {
+			const iframe = document.createElement("iframe");
+			iframe.style.setProperty("display", "var(--frame-display)", "important");
+			// jsdom does not cascade like a browser; the browser suite covers that.
+			vi.spyOn(window, "getComputedStyle").mockReturnValue({
+				get display() {
+					return iframe.style.display ? "none" : withoutInline;
+				},
+			} as CSSStyleDeclaration);
+
+			ensureIframeBox(iframe);
+
+			expect(iframe.style.display).toBe(expected);
+			expect(iframe.style.getPropertyPriority("display")).toBe(
+				expected ? "important" : "",
+			);
 		},
 	);
 });

@@ -906,6 +906,100 @@ test("lazy iframe hidden while loading keeps its layout box, then shows with its
 	).toBe("important");
 });
 
+for (const display of ["contents", "var(--frame-display)"]) {
+	for (const loading of ["eager", "lazy"] as const) {
+		for (const phase of ["before", "during", "after"] as const) {
+			test(`show ${phase} loading makes a ${loading} iframe with boxless display ${display} visible`, async ({
+				page,
+			}) => {
+				await page.goto(consumerOrigin);
+				const result = await page.evaluate(
+					async ({ hostOrigin, display, loading, phase }) => {
+						document.documentElement.style.setProperty(
+							"--frame-display",
+							"none",
+						);
+						const libraryUrl = "/library.js";
+						const { create, prop } = await import(libraryUrl);
+						const instance = create({
+							tag: "boxless-display",
+							url: `${hostOrigin}/delivery`,
+							initTimeout: 3000,
+							dimensions: { width: 320, height: 180 },
+							attributes: { loading },
+							style: { display },
+							props: { count: prop.number(), allowed: prop.string() },
+						})({ count: 1, allowed: "boxless" });
+						if (phase === "before")
+							instance.event.on("render", () => {
+								void instance.show();
+							});
+						const rendering = instance.render("#mount");
+						if (phase === "during") {
+							while (!document.querySelector("iframe"))
+								await new Promise((resolve) => setTimeout(resolve));
+							void instance.show();
+						}
+						await rendering;
+						const iframe = document.querySelector("iframe");
+						if (!iframe) throw new Error("Missing iframe");
+						const measure = () => ({
+							display: getComputedStyle(iframe).display,
+							visibility: getComputedStyle(iframe).visibility,
+							width: iframe.getBoundingClientRect().width,
+						});
+						const loaded = measure();
+						await instance.hide();
+						await instance.show();
+						return { loaded, shown: measure() };
+					},
+					{ hostOrigin, display, loading, phase },
+				);
+				const visible = {
+					display: "inline",
+					visibility: "visible",
+					width: 320,
+				};
+				expect(result.shown).toEqual(visible);
+				// Without an explicit show, the configured value still applies.
+				expect(result.loaded).toEqual(
+					phase === "after"
+						? { display: "none", visibility: "visible", width: 0 }
+						: visible,
+				);
+			});
+		}
+	}
+}
+
+test("show keeps a configured display that a stylesheet overrides", async ({
+	page,
+}) => {
+	await page.goto(consumerOrigin);
+	const displays = await page.evaluate(async (hostOrigin) => {
+		const sheet = document.createElement("style");
+		sheet.textContent = "iframe { display: none !important }";
+		const libraryUrl = "/library.js";
+		const { create, prop } = await import(libraryUrl);
+		const instance = create({
+			tag: "stylesheet-hidden-display",
+			url: `${hostOrigin}/delivery`,
+			style: { display: "block" },
+			props: { count: prop.number(), allowed: prop.string() },
+		})({ count: 1, allowed: "stylesheet" });
+		await instance.render("#mount");
+		const iframe = document.querySelector("iframe");
+		if (!iframe) throw new Error("Missing iframe");
+		document.head.append(sheet);
+		await instance.hide();
+		await instance.show();
+		const overridden = getComputedStyle(iframe).display;
+		sheet.remove();
+		return { overridden, released: getComputedStyle(iframe).display };
+	}, hostOrigin);
+	expect(displays).toEqual({ overridden: "none", released: "block" });
+});
+
 test("lazy iframe cancellation before navigation removes loading content", async ({
 	page,
 }) => {

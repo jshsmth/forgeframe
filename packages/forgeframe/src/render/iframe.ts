@@ -132,14 +132,46 @@ export interface ConfiguredDisplay {
 }
 
 /**
+ * Clears an inline `display` that leaves an iframe without a layout box.
+ *
+ * @remarks
+ * `none` and `contents` never give an iframe a box. Other values, such as a
+ * `var()` reference, are judged by their computed value, which exists only once
+ * the iframe is attached. A value is kept when clearing it would not help,
+ * because a stylesheet hides the iframe.
+ *
+ * @param iframe - The iframe element that needs a layout box
+ *
+ * @internal
+ */
+export function ensureIframeBox(iframe: HTMLIFrameElement): void {
+	const { style } = iframe;
+	const value = style.getPropertyValue("display");
+	if (!value) return;
+	if (value === "none" || value === "contents") {
+		style.removeProperty("display");
+		return;
+	}
+
+	const computed = getComputedStyle(iframe);
+	if (computed.display !== "none") return;
+	const priority = style.getPropertyPriority("display");
+	style.removeProperty("display");
+	// The computed style is live, so this reads the display without the value.
+	if (computed.display === "none")
+		style.setProperty("display", value, priority);
+}
+
+/**
  * Makes an iframe visible, restoring its configured `display`.
  *
  * @remarks
  * This function writes the configured `display` with its CSS priority and sets
  * `visibility` to `'visible'`. It clears the inline `display` (reverting to the
- * default) when none is configured, or when the configured value is `none`,
- * because an explicit show takes precedence over configured concealment. Use
- * this in conjunction with {@link hideIframe} to toggle iframe visibility.
+ * default) when none is configured, or when the configured value would leave the
+ * iframe without a box, because an explicit show takes precedence over
+ * configured concealment. Use this in conjunction with {@link hideIframe} to
+ * toggle iframe visibility.
  *
  * @param iframe - The iframe element to show
  * @param configuredDisplay - The `display` the iframe was configured with
@@ -157,13 +189,13 @@ export function showIframe(
 	iframe: HTMLIFrameElement,
 	configuredDisplay?: ConfiguredDisplay | null,
 ): void {
-	const display = configuredDisplay?.value ?? "";
 	iframe.style.setProperty(
 		"display",
-		display === "none" ? "" : display,
+		configuredDisplay?.value ?? "",
 		configuredDisplay?.priority,
 	);
 	iframe.style.visibility = "visible";
+	ensureIframeBox(iframe);
 }
 
 /**
