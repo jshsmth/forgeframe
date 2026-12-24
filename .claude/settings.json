@@ -3,5 +3,10 @@
 	"enabledPlugins": {
 		"mattpocock-skills@mattpocock": false,
 		"mattpocock-skills@claude-plugins-official": false
+	},
+	"attribution": {
+		"commit": "",
+		"pr": "",
+		"sessionUrl": false
 	}
 }
