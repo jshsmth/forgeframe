@@ -450,6 +450,33 @@ describe("One schema per prop", () => {
 		}
 	});
 
+	it("compares a heavily shared default without repeating work", async () => {
+		// 20 objects with about a million paths through them: comparing every
+		// path would exceed the test timeout.
+		let graph: unknown = { name: "leaf" };
+		for (let depth = 0; depth < 20; depth += 1) {
+			graph = { left: graph, right: graph };
+		}
+		const validate = vi.fn();
+		const Component = create({
+			tag: "heavily-shared-default",
+			url: "https://host.example.com/widget",
+			props: {
+				graph: {
+					schema: z
+						.custom<unknown>()
+						.transform((value) => structuredClone(value))
+						.default(graph),
+					sendToHost: false,
+				},
+			},
+			validate,
+		});
+
+		await Component().updateProps({});
+		expect(validate).toHaveBeenCalledOnce();
+	});
+
 	it("never applies a host-side default: an omitted value the host schema would default is rejected", async () => {
 		harness = createIframeIntegrationHarness();
 		const activeHarness = harness;

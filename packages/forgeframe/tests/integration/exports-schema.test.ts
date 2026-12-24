@@ -159,7 +159,7 @@ describe("Exports schema integration", () => {
 				city: z.string().transform((city) => city.toUpperCase()),
 			});
 			// Fields are compared in input order: billing first, then shipping.
-			const { instance, host, activeHarness } = await renderWithHost(
+			const { instance, host, errors, activeHarness } = await renderWithHost(
 				`exports-schema-shared-change-${changedField}`,
 				z.object({
 					billing: changedField === "billing" ? changedAddress : address,
@@ -179,6 +179,9 @@ describe("Exports schema integration", () => {
 				),
 			);
 			expect(instance.exports).toBeUndefined();
+			// The host rejected it. The consumer would report an error, and it
+			// receives separate objects, so its check never sees the sharing.
+			expect(errors).toEqual([]);
 		},
 	);
 
