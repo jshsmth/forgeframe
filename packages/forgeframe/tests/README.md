@@ -13,6 +13,8 @@ What each test file covers, how to run it, and how to choose new tests. Paths ar
 | Typecheck integration fixtures only | `npx tsc -p packages/forgeframe/tests/integration/tsconfig.json --noEmit` |
 | Run browser tests (repository root) | `npm run test:browser` |
 
+`setup.ts` runs before every unit and integration file. It sets the prerender fade length to zero, so a render does not wait 300 ms in real time. A suite that checks the fades calls `vi.unmock("@/render/fade-duration")` to get the shipped length back.
+
 ## Unit tests (`unit/`)
 
 - `bridge.test.ts`: Function bridge serialization and deserialization, remote call dispatch, 500-callback admission, remote wrapper cache eviction, full snapshot replacement, duplicate identity reuse, staged calls, rollback, bounded delivery recovery, append capacity, a timed-out liveness check that ignores calls a newer watch tracks, and reset/teardown. Retention is checked by whether a released callback's call rejects and a retained one still answers. An application callback's `ForgeFrameError` loses its code across the call, while a relayed remote wrapper's own `CLOSED` keeps it. Liveness checks are answered only for the expected peer window and rejected with `ORIGIN_REJECTED` otherwise.

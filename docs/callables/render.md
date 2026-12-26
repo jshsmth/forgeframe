@@ -5,7 +5,7 @@ desc: Iframe, popup, and template rendering callables with their IOSP classifica
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-24T03:44:59Z
+updated: 2026-12-26T22:30:02Z
 ---
 
 # Render callables
@@ -49,12 +49,12 @@ Evidence: [render](_index.md#evidence-render); typecheck.
 
 ### [render/templates.ts](../../packages/forgeframe/src/render/templates.ts)
 
-DOM creation, style insertion, fade scheduling, and dimension writes are cohesive browser operations. Swap coordinates the module-private fade operations and checks the caller's visibility request after the loading content fades.
+DOM creation, style insertion, fade scheduling, and dimension writes are cohesive browser operations. Swap coordinates the module-private fade operations and checks the caller's visibility request after the loading content fades. The fade length is `FADE_DURATION_MS` in `render/fade-duration.ts`, a constant-only module that the test setup sets to zero.
 
 - **O:** `ensureSpinnerKeyframes`, `defaultContainerTemplate`, `defaultPrerenderTemplate`, `fadeIn`, `fadeOut`.
 - **I:** `swapPrerenderContent`.
 - **M:** `applyDimensions`.
-- **O callbacks:** `fadeIn.callback@211`, `fadeOut.callback@250`.
+- **O callbacks:** `fadeIn.callback@212`, `fadeOut.callback@251`.
 - **Retained rationale —** `applyDimensions`: Keep the two dimension guards beside their style writes; the shared dimension conversion is already isolated.
 
 Evidence: [render](_index.md#evidence-render); typecheck.

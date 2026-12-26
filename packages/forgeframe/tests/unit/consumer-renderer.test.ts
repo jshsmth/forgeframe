@@ -4,6 +4,9 @@ import { ConsumerRenderer } from "@/core/consumer/renderer";
 import type { NormalizedOptions } from "@/core/consumer/types";
 import { forgeFrameError } from "../forgeframe-error";
 
+// These tests sample the fades, so they need the shipped duration.
+vi.unmock("@/render/fade-duration");
+
 function createRenderer(
 	options: Partial<NormalizedOptions<Record<string, unknown>>> = {},
 ): ConsumerRenderer<Record<string, unknown>> {

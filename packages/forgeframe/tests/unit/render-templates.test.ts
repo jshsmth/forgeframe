@@ -12,6 +12,9 @@ import {
 } from "@/render/templates";
 import type { Dimensions, TemplateContext } from "@/types";
 
+// These tests sample the fades, so they need the shipped duration.
+vi.unmock("@/render/fade-duration");
+
 describe("render template helpers", () => {
 	beforeEach(() => {
 		vi.useFakeTimers();

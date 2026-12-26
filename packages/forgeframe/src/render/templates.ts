@@ -1,6 +1,7 @@
 import type { TemplateContext } from "../types/templates";
 import type { Dimensions } from "../types/utility";
 import { normalizeDimensionToCSS } from "../utils/dimension";
+import { FADE_DURATION_MS } from "./fade-duration";
 
 const SPINNER_STYLE_ID = "forgeframe-spinner-style";
 
@@ -266,7 +267,7 @@ function fadeOut(element: HTMLElement, duration = 200): Promise<void> {
  * 3. Make the actual content visible with an initial opacity of 0
  * 4. Fade in the actual content
  *
- * Both fade animations use a 150ms duration for a quick but smooth transition.
+ * Both fade animations use {@link FADE_DURATION_MS} for a quick but smooth transition.
  *
  * @param prerenderElement - The prerender placeholder element, or `null` if none exists
  * @param actualElement - The actual content element to display
@@ -290,7 +291,7 @@ export async function swapPrerenderContent(
 	shouldShow: () => boolean,
 ): Promise<void> {
 	if (prerenderElement) {
-		await fadeOut(prerenderElement, 150);
+		await fadeOut(prerenderElement, FADE_DURATION_MS);
 		prerenderElement.remove();
 	}
 
@@ -299,5 +300,5 @@ export async function swapPrerenderContent(
 	actualElement.style.visibility = "visible";
 	actualElement.style.opacity = "0";
 
-	await fadeIn(actualElement, 150);
+	await fadeIn(actualElement, FADE_DURATION_MS);
 }
