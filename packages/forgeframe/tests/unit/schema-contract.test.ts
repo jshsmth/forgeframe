@@ -40,11 +40,11 @@ function normalizeIssuePath(
 			const pathSegment = segment as { key?: unknown; index?: unknown };
 
 			if (typeof pathSegment.index === "number") {
-				return { index: pathSegment.index };
+				return { key: pathSegment.index };
 			}
 
 			if (typeof pathSegment.key === "number") {
-				return { index: pathSegment.key };
+				return { key: pathSegment.key };
 			}
 
 			if (

@@ -54,7 +54,7 @@ describe("Props serialization behavior", () => {
 		const { bridge } = createBridgeWithMessenger();
 		const serialized: SerializedProps = {
 			safe: "ok",
-			["__proto__"]: "unsafe",
+			["__proto__"]: { unsafe: true },
 			constructor: "allowed-constructor",
 			prototype: "allowed-prototype",
 		};

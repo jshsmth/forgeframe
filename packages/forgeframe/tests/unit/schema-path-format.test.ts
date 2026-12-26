@@ -14,6 +14,7 @@ describe("validateWithSchema path formatting", () => {
 				version: 1,
 				vendor: "test",
 				validate: () => ({
+					// @ts-expect-error the spec requires a key; the formatter tolerates others
 					issues: [
 						{
 							message: "Invalid email",
@@ -38,6 +39,7 @@ describe("validateWithSchema path formatting", () => {
 				version: 1,
 				vendor: "test",
 				validate: () => ({
+					// @ts-expect-error the spec requires a key; the formatter tolerates others
 					issues: [
 						{
 							message: "Invalid value",

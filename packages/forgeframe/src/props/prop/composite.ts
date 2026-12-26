@@ -266,6 +266,9 @@ export class ObjectSchema<
 			};
 		}
 
+		const issue = checkFlattenableObject(value, this._shape);
+		if (issue) return { issues: [issue] };
+
 		const obj = value as Record<string, unknown>;
 		const unknownKey = findUnknownObjectKey(obj, this._shape, this._strict);
 		if (unknownKey !== undefined)
@@ -376,6 +379,41 @@ function validateTupleItems<S extends readonly PropSchema<unknown, unknown>[]>(
 
 	// Each item was validated by its schema, so the array has the tuple's shape.
 	return { value: validated as InferTupleShape<S> };
+}
+
+/** Built-ins whose content is not in their own fields, by `Object.prototype.toString` tag. */
+const OPAQUE_OBJECT_TAGS: ReadonlySet<string> = new Set([
+	"Map",
+	"Set",
+	"WeakMap",
+	"WeakSet",
+	"Promise",
+	"RegExp",
+]);
+
+/**
+ * Refuses objects that copying by field would change: built-ins that would
+ * become `{}`, and objects whose inherited `toJSON()` would be lost, sending
+ * the fields it may hide. An own `toJSON` field is copied with the others.
+ */
+function checkFlattenableObject(
+	value: object,
+	shape: Record<string, PropSchema<unknown, unknown>>,
+): StandardSchemaV1Issue | null {
+	const tag = Object.prototype.toString.call(value).slice(8, -1);
+	if (OPAQUE_OBJECT_TAGS.has(tag))
+		return { message: `Expected object, got ${tag}` };
+	if (
+		!Object.hasOwn(value, "toJSON") &&
+		!Object.hasOwn(shape, "toJSON") &&
+		"toJSON" in value &&
+		typeof value.toJSON === "function"
+	)
+		return {
+			message:
+				"Expected object without a toJSON() method. Pass its toJSON() result, or use prop.any() to send that result unchecked",
+		};
+	return null;
 }
 
 /** Decides strict-key policy without executing child schemas. */

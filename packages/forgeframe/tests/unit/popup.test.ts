@@ -38,6 +38,8 @@ function resizablePopup(): {
 	const win = popupWindow();
 	vi.spyOn(win, "outerWidth", "get").mockReturnValue(400);
 	vi.spyOn(win, "outerHeight", "get").mockReturnValue(300);
+	vi.spyOn(win, "innerWidth", "get").mockReturnValue(400);
+	vi.spyOn(win, "innerHeight", "get").mockReturnValue(300);
 	const resizeTo = vi.fn<Window["resizeTo"]>();
 	win.resizeTo = resizeTo;
 	return { win, resizeTo };
@@ -332,6 +334,30 @@ describe("resizePopup", () => {
 		resizePopup(win, { width: 600, height: 500 });
 
 		expect(resizeTo).toHaveBeenCalledWith(600, 500);
+	});
+
+	it("adds the window frame, so dimensions mean the content area as they do on open", () => {
+		const { win, resizeTo } = resizablePopup();
+		vi.spyOn(win, "innerWidth", "get").mockReturnValue(390);
+		vi.spyOn(win, "innerHeight", "get").mockReturnValue(240);
+
+		resizePopup(win, { width: 600, height: 500 });
+		resizePopup(win, { height: 500 });
+
+		expect(resizeTo.mock.calls).toEqual([
+			[610, 560],
+			[400, 560],
+		]);
+	});
+
+	it("never shrinks the request when page zoom makes the content look larger than the window", () => {
+		const { win, resizeTo } = resizablePopup();
+		vi.spyOn(win, "innerWidth", "get").mockReturnValue(800);
+		vi.spyOn(win, "innerHeight", "get").mockReturnValue(600);
+
+		resizePopup(win, { width: 600, height: 500 });
+
+		expect(resizeTo).toHaveBeenCalledExactlyOnceWith(600, 500);
 	});
 
 	it("should use current dimensions as fallback", () => {

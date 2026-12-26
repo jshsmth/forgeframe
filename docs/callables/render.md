@@ -5,7 +5,7 @@ desc: Iframe, popup, and template rendering callables with their IOSP classifica
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-26T22:30:02Z
+updated: 2026-12-26T22:55:51Z
 ---
 
 # Render callables
@@ -22,7 +22,7 @@ Evidence: [render](_index.md#evidence-render), [iframe-configuration.test](../..
 
 ### [render/iframe.ts](../../packages/forgeframe/src/render/iframe.ts)
 
-Attribute names are checked before element creation. Dimensions use the shared `applyDimensions` from `render/templates.ts`. Style and attribute decisions use supplied data; applying them keeps write order. The element factory writes the sandbox it is given, as `resolveIframeSandbox` decided it, or none for `null`; it makes no sandbox decision itself. `showIframe` writes the configured `display`, then `ensureIframeBox` clears an inline value that leaves the frame without a box: `none`, `contents`, or one that computes to `none`. It keeps a value when a stylesheet is what hides the frame.
+Attribute names are checked before element creation. Dimensions use the shared `applyDimensions` from `render/templates.ts`. Style and attribute decisions use supplied data; applying them keeps write order, and a `style` attribute is appended to the inline styles, so dimensions it does not set remain. The element factory writes the sandbox it is given, as `resolveIframeSandbox` decided it, or none for `null`; it makes no sandbox decision itself. `showIframe` writes the configured `display`, then `ensureIframeBox` clears an inline value that leaves the frame without a box: `none`, `contents`, or one that computes to `none`. It keeps a value when a stylesheet is what hides the frame.
 
 - **O:** `destroyIframe`, `ensureIframeBox`, `hideIframe`, `focusIframe`, `applySandbox`.
 - **I:** `createIframeElement`, `resizeIframe`, `showIframe`, `applyStyles`, `applyAttributes`.
@@ -39,7 +39,7 @@ Evidence: [render](_index.md#evidence-render), [popup-layout.test](../../package
 
 ### [render/popup.ts](../../packages/forgeframe/src/render/popup.ts)
 
-Opening coordinates geometry with the browser action; a `null` window and the module-private `isPopupBlocked` heuristics both make it throw a `POPUP_BLOCKED` `ForgeFrameError`, and a window that only looked blocked is closed first, so it is never left open and untracked. `resizePopup` reports `false` when the browser denies access to another origin's window. Polling is one timer resource with a supplied `onClose` callback; its cancellation closure only clears the owned timer.
+Opening coordinates geometry with the browser action; a `null` window and the module-private `isPopupBlocked` heuristics both make it throw a `POPUP_BLOCKED` `ForgeFrameError`, and a window that only looked blocked is closed first, so it is never left open and untracked. `resizePopup` adds the window frame to the requested content size and reports `false` when the browser denies access to another origin's window. Polling is one timer resource with a supplied `onClose` callback; its cancellation closure only clears the owned timer.
 
 - **O:** `closePopup`, `focusPopup`, `isPopupBlocked`, `watchPopupClose`, `watchPopupClose.invokeCallback`, `watchPopupClose.check`, `resizePopup`.
 - **I:** `openPopup`.

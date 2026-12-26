@@ -6,6 +6,7 @@
  * and the `cspNonce` option staying on the consumer.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { PROTOCOL_VERSION, WINDOW_NAME_PREFIX } from "@/constants";
 import { create, prop } from "@/index";
 import {
 	createIframeIntegrationHarness,
@@ -186,7 +187,17 @@ describe("Lifecycle events integration", () => {
 		);
 		expect(nonces).toContain("consumer-nonce");
 		expect(nonces).not.toContain("prop-nonce");
-		expect(iframe.name).not.toContain("nonce");
+		// Decoded, because the encoded name hides any text it carries.
+		const channel: unknown = JSON.parse(
+			decodeURIComponent(atob(iframe.name.slice(WINDOW_NAME_PREFIX.length))),
+		);
+		expect(channel).toEqual({
+			uid: instance.uid,
+			tag: "integration-csp-nonce",
+			protocolVersion: PROTOCOL_VERSION,
+			context: "iframe",
+			consumerDomain: window.location.origin,
+		});
 		expect(hostProps).not.toHaveProperty("cspNonce");
 		expect(hostProps).toEqual({ label: "pay" });
 	});

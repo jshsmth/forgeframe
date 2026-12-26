@@ -5,7 +5,7 @@ desc: Utility and window-name callables with their IOSP classifications and boun
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-11-16T02:57:35Z
+updated: 2026-12-26T22:55:51Z
 ---
 
 # Utility and window callables
@@ -82,7 +82,7 @@ Evidence: [messaging](_index.md#evidence-messaging), [consumer](_index.md#eviden
 
 Deferred creation and timeout wrapping are cohesive platform operations. Executor, timer, and completion callbacks claim resolver references or settle the owned promise; there is no domain workflow.
 
-- **O:** `createDeferred`, `promiseTimeout`.
+- **O:** `createDeferred`, `promiseTimeout`, `observeAsyncResult`.
 - **O callbacks:** `createDeferred.callback@48`, `promiseTimeout.callback@92`, `promiseTimeout.callback@92.callback@93`, `promiseTimeout.callback@92.callback@98`, `promiseTimeout.callback@92.callback@102`.
 
 Evidence: [utilities](_index.md#evidence-utilities); typecheck.

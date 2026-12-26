@@ -85,6 +85,7 @@ function createPropSyncState(
 	return {
 		instance,
 		comparableProps: initialProps,
+		failedProps: null,
 		knownKeys: new Set(Object.keys(initialProps)),
 		queue: [],
 		rendered: false,

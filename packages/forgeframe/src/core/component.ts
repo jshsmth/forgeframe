@@ -305,7 +305,7 @@ export function create(
 	options: ComponentOptions<Record<string, unknown>>,
 ): Component<Record<string, unknown>> {
 	// Later changes to the caller's objects must not bypass validation.
-	const runtimeOptions = { ...options };
+	const runtimeOptions = copyOriginLists(options);
 	validateComponentOptions(runtimeOptions);
 	if (runtimeOptions.props !== undefined)
 		runtimeOptions.props = copyPropDefinitions(runtimeOptions.props);
@@ -459,7 +459,24 @@ function copyPropDefinitions<D extends object>(definitions: D): D {
 	const copy: Record<string, unknown> = {};
 	for (const [key, entry] of Object.entries(definitions)) {
 		copy[key] =
-			entry === undefined || isStandardSchema(entry) ? entry : { ...entry };
+			entry === undefined || isStandardSchema(entry)
+				? entry
+				: { ...entry, ...copyListField(entry, "deliverTo") };
 	}
 	return copy as D;
+}
+
+/** Copies the options and their origin lists, so later pushes cannot widen trust. */
+function copyOriginLists<O extends object>(options: O): O {
+	return {
+		...options,
+		...copyListField(options, "hostOrigins"),
+		...copyListField(options, "peers"),
+	};
+}
+
+/** Copies one field when it holds an array; returns no field otherwise. */
+function copyListField(source: object, field: string): Record<string, unknown> {
+	const value: unknown = Reflect.get(source, field);
+	return Array.isArray(value) ? { [field]: [...value] } : {};
 }

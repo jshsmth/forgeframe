@@ -279,6 +279,10 @@ export function watchPopupClose(
  * only resize itself. Browsers may also ignore an allowed request, which this
  * function cannot detect.
  *
+ * Dimensions are those of the content area, as in {@link openPopup}, so the
+ * window frame is added to them. Page zoom can make the content measure larger
+ * than the window; the frame then counts as zero.
+ *
  * If a dimension is not specified, the current window dimension is preserved.
  *
  * @param win - The popup Window object to resize
@@ -294,12 +298,15 @@ export function watchPopupClose(
  */
 export function resizePopup(win: Window, dimensions: Dimensions): boolean {
 	try {
-		const width = normalizeDimensionToNumber(dimensions.width, win.outerWidth);
-		const height = normalizeDimensionToNumber(
-			dimensions.height,
-			win.outerHeight,
+		const { outerWidth, outerHeight } = win;
+		const frameWidth = Math.max(0, outerWidth - win.innerWidth);
+		const frameHeight = Math.max(0, outerHeight - win.innerHeight);
+		win.resizeTo(
+			normalizeDimensionToNumber(dimensions.width, outerWidth - frameWidth) +
+				frameWidth,
+			normalizeDimensionToNumber(dimensions.height, outerHeight - frameHeight) +
+				frameHeight,
 		);
-		win.resizeTo(width, height);
 		return true;
 	} catch {
 		// Cross-origin windows deny resizeTo and outer dimensions.

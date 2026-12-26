@@ -5,7 +5,7 @@ desc: Popup windows, origin security and sandboxing, pre-render checks, and nest
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-11-16T03:15:22Z
+updated: 2026-12-26T22:55:51Z
 ---
 
 # Advanced Features
@@ -34,7 +34,7 @@ const PopupComponent = create({
 
 After the popup initializes, ForgeFrame removes the loading content, including custom prerender content, and the default loading wrapper from the consumer mount. Caller-owned elements and custom container-template shells stay.
 
-Browsers do not let one origin resize another origin's window. For a popup that is not open, `instance.resize()` does nothing. For a cross-origin popup, `instance.resize()` throws a `VALIDATION` error at the call, without emitting `resize`; call `host.resize()` from the host instead, which resizes the popup's own window and then notifies the consumer. Browsers can still ignore resize requests, for example for a popup opened as a tab.
+Browsers do not let one origin resize another origin's window. For a popup that is not open, `instance.resize()` does nothing. For a cross-origin popup, `instance.resize()` throws a `VALIDATION` error at the call, without emitting `resize`; call `host.resize()` from the host instead, which resizes the popup's own window and then notifies the consumer. Popup dimensions are those of the content area, on open and on resize; the title and location bars are added to them. Browsers can still ignore resize requests, for example for a popup opened as a tab.
 
 ## Origin Security
 
@@ -111,7 +111,7 @@ const Checkout = create({
 
 ## Pre-render Checks
 
-The component `validate` option is the single gate before rendering. `render()` runs schema validation and then `validate({ props })` before it resolves the URL or creates an iframe or popup; throw to stop the render. `updateProps()` runs `validate` on the next props too.
+The component `validate` option is the single gate before rendering. `render()` runs schema validation and then `validate({ props })` before it resolves the URL or creates an iframe or popup; throw to stop the render. `updateProps()` runs `validate` on the next props too. `validate` must be synchronous: if it returns a promise, as an `async` function does, the call rejects with `VALIDATION`. Do asynchronous checks before calling `render()` or `updateProps()`.
 
 ```typescript
 const FeatureComponent = create({

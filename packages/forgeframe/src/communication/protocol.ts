@@ -111,6 +111,20 @@ export function createRequestMessage(
 }
 
 /**
+ * Reads an error's message as text. User code can leave `message` undefined or
+ * assign any value to it, and the receiver drops a response without text.
+ */
+function errorMessageText(error: Error): string {
+	const message: unknown = error.message;
+	if (typeof message === "string") return message;
+	try {
+		return String(message ?? "Unknown error");
+	} catch {
+		return "Unknown error";
+	}
+}
+
+/**
  * Creates a response message.
  *
  * @param requestId - The ID of the request being responded to
@@ -135,7 +149,7 @@ export function createResponseMessage(
 		source,
 		error: error
 			? {
-					message: error.message,
+					message: errorMessageText(error),
 					code: wireErrorCode(error),
 				}
 			: undefined,
