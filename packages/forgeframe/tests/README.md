@@ -13,7 +13,7 @@ What each test file covers, how to run it, and how to choose new tests. Paths ar
 | Typecheck integration fixtures only | `npx tsc -p packages/forgeframe/tests/integration/tsconfig.json --noEmit` |
 | Run browser tests (repository root) | `npm run test:browser` |
 
-`setup.ts` runs before every unit and integration file. It sets the prerender fade length to zero, so a render does not wait 300 ms in real time. A suite that checks the fades calls `vi.unmock("@/render/fade-duration")` to get the shipped length back.
+`setup.ts` runs before every unit and integration file. It sets the prerender fade length to zero, so a render does not wait 300 ms in real time. A suite that checks the fades calls `vi.unmock("@/render/fade-duration")` to get the shipped length back. Test files share workers (`isolate: false`), so `setup.ts` also resets the module registry: each file gets fresh source modules, a new jsdom window and no mocks from earlier files. Packages from `node_modules` and Node's own globals are shared, so restore anything a test changes on them.
 
 ## Unit tests (`unit/`)
 
