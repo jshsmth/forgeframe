@@ -5,8 +5,10 @@ const ci = Boolean(process.env.CI);
 export default defineConfig({
 	testDir: "tests/browser",
 	testMatch: "**/*.spec.ts",
-	// One worker: the focus tests need the only active window.
-	workers: 1,
+	// Every worker launches its own headless browser, so windows never compete
+	// for focus. A headed run shares one desktop: add `--workers=1` to it.
+	fullyParallel: true,
+	workers: 4,
 	// A stray test.only must not silently skip the rest of the suite in CI.
 	forbidOnly: ci,
 	// A retry tells a flake from a hard failure; a test that passes only on

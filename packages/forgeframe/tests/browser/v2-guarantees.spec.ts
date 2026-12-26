@@ -100,9 +100,12 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
 	await Promise.all(
-		servers.map(
-			(server) => new Promise<void>((resolve) => server.close(() => resolve())),
-		),
+		servers
+			.splice(0)
+			.map(
+				(server) =>
+					new Promise<void>((resolve) => server.close(() => resolve())),
+			),
 	);
 });
 
