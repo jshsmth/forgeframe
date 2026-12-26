@@ -165,8 +165,7 @@ export type InferTupleInputShape<
  * @public
  */
 export type DefaultedSchemaOutput<T, D> =
-	| Exclude<T, undefined>
-	| (undefined extends D ? undefined : never);
+	Exclude<T, undefined> | (undefined extends D ? undefined : never);
 
 /**
  * Selects a presence action without evaluating defaults or nested schemas.

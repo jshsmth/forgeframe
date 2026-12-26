@@ -5,12 +5,12 @@ desc: Local setup, the playground, source layout, wiki maintenance, checks, and 
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-11-16T03:15:22Z
+updated: 2026-12-26T12:41:57Z
 ---
 
 # Developing ForgeFrame
 
-Repository tooling needs Node.js 22.23.4 or later 22.x, 24.22.1 or later 24.x, or 26.12.1 and newer. These minimums include the October 2026 Node.js security fixes and satisfy jsdom 30. Use Node.js 24 locally; CI also tests on Node.js 22 and 26. Run commands from the repository root:
+Repository tooling needs Node.js 22.23.4 or later 22.x, 24.22.1 or later 24.x, or 26.12.1 and newer. These minimums include the October 2026 Node.js security fixes and satisfy jsdom 31. Use Node.js 24 locally; CI also tests on Node.js 22 and 26. Run commands from the repository root:
 
 ```bash
 npm ci
@@ -47,7 +47,7 @@ The [architecture guide](architecture/_index.md) covers state ownership and the 
 
 Project documentation lives in the [wiki](_index.md): user guides under [guide](guide/_index.md), contributor knowledge under [architecture](architecture/_index.md) and [callables](callables/_index.md). It is managed with [Plasma Wiki](https://docs.plasma.ai/wiki/guide/index.html). The CLI generates page metadata and index navigation, and a GitHub Actions check fails on stale indexes or wiki lint issues.
 
-Install Python 3.11 or newer and the pinned CLI with `uv tool install plasma-wiki==1.9.0` (or `pipx install plasma-wiki==1.9.0`). Browse with `wiki map --path docs`, search with `wiki search --path docs "callback"`, and read a page with `wiki read architecture --path docs`. The pages are plain Markdown and can also be read directly.
+Install Python 3.11 or newer and the pinned CLI with `uv tool install plasma-wiki==1.11.0` (or `pipx install plasma-wiki==1.11.0`). Browse with `wiki map --path docs`, search with `wiki search --path docs "callback"`, and read a page with `wiki read architecture --path docs`. The pages are plain Markdown and can also be read directly.
 
 Edit page bodies and authored metadata such as `title` and `desc`. The CLI owns `name`, timestamps, headings, and the index link blocks above `***`; put index prose below that line. After adding, moving, or editing pages, run `npm run docs:update`, then `npm run docs:check` before committing. Image assets are excluded from indexing. No Obsidian vault, plugins, or wiki hooks are needed. Run `npm run docs:setup` once after cloning to register the merge driver that `.gitattributes` names for `_index.md` files, so the generated index blocks merge without conflicts; run `npm run docs:update` after each merge. Without the wiki CLI on `PATH`, the driver falls back to git's text merge. It registers only the driver, unlike `wiki config`, which also installs Obsidian files this repo does not use.
 

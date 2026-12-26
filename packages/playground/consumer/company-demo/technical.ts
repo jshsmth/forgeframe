@@ -26,11 +26,7 @@ export interface IntegrationSnapshot {
 }
 
 type Source =
-	| "consumer"
-	| "provider"
-	| "contract"
-	| "acceptance"
-	| "simulation";
+	"consumer" | "provider" | "contract" | "acceptance" | "simulation";
 interface Observations {
 	steps: (unknown | undefined)[];
 	ready: number;

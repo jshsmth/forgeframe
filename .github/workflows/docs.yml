@@ -36,7 +36,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install pinned wiki CLI
-        run: python -m pip install --disable-pip-version-check plasma-wiki==1.9.0
+        run: python -m pip install --disable-pip-version-check plasma-wiki==1.11.0
 
       - name: Register the wiki merge driver
         run: npm run docs:setup
