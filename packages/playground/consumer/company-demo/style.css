@@ -33,11 +33,6 @@
 .company-demo summary {
 	cursor: pointer;
 }
-.company-demo button:disabled,
-.company-demo select:disabled {
-	cursor: default;
-	opacity: 0.6;
-}
 .company-demo :focus-visible {
 	outline: 3px solid var(--demo-focus);
 	outline-offset: 3px;
@@ -511,6 +506,11 @@
 	margin: 4px 8px 0 0;
 	font-size: 12px;
 }
+.company-demo button:disabled,
+.company-demo select:disabled {
+	cursor: default;
+	opacity: 0.6;
+}
 .integration-details {
 	margin-top: 16px;
 }
@@ -679,9 +679,6 @@
 		font-size: 17px;
 		gap: 10px;
 	}
-	.staff-profile > span:last-child {
-		display: none;
-	}
 	.clinic-main {
 		padding: 16px;
 	}
@@ -714,6 +711,9 @@
 	}
 	.demo-controls > span {
 		padding-bottom: 0;
+	}
+	.staff-profile > span:last-child {
+		display: none;
 	}
 	.invoice-workspace {
 		grid-template-columns: minmax(0, 1fr);

@@ -89,8 +89,7 @@ export interface StandardSchemaV1Types<Input = unknown, Output = Input> {
  * @public
  */
 export type StandardSchemaV1Result<Output> =
-	| StandardSchemaV1SuccessResult<Output>
-	| StandardSchemaV1FailureResult;
+	StandardSchemaV1SuccessResult<Output> | StandardSchemaV1FailureResult;
 
 /**
  * A successful validation result containing the validated/transformed value.
