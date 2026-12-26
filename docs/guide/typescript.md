@@ -5,7 +5,7 @@ desc: Type inference from schemas, typing helpers, and typing the host.
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-11-16T03:15:22Z
+updated: 2026-12-26T23:11:39Z
 ---
 
 # TypeScript
@@ -134,5 +134,3 @@ if (host) {
   await submit(host, props);
 }
 ```
-
-The object `ready` resolves to keeps its identity, so references you keep see later updates. The `host` handle is frozen.

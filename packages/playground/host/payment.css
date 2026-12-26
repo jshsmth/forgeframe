@@ -19,9 +19,6 @@ body {
 	background: var(--demo-selection);
 	color: var(--demo-navy);
 }
-[hidden] {
-	display: none;
-}
 :focus-visible {
 	outline: 3px solid var(--demo-focus);
 	outline-offset: 3px;

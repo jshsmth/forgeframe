@@ -169,8 +169,6 @@ function assertComponentMatchers<P>(options: ComponentOptions<P>): void {
  * silently drop a safeguard or a capability, so each names its replacement.
  */
 const REMOVED_COMPONENT_OPTIONS: Readonly<Record<string, string>> = {
-	// The host enforces its consumer allowlist; a definition-side one would be
-	// silently ignored.
 	allowedConsumerDomains:
 		'Component option "allowedConsumerDomains" was removed. Pass the allowlist to the host instead: initHost(Component, { consumerOrigins }).',
 	eligible:
@@ -344,11 +342,6 @@ export function create(
 		);
 	}
 
-	/**
-	 * Component factory function that creates new instances.
-	 * @param props - Props to pass to the component instance
-	 * @returns A new component instance
-	 */
 	// A named regular function keeps a stable factory name and `new` behavior for JavaScript callers.
 	const factory = function component(
 		props?: RuntimeProps,
@@ -373,14 +366,6 @@ export function create(
  *
  * @param tag - The unique tag identifier of the component
  * @returns The component factory function, or undefined if not found
- *
- * @example
- * ```typescript
- * const LoginComponent = getComponent('login-component');
- * if (LoginComponent) {
- *   LoginComponent({ email: 'user@example.com' }).render('#container');
- * }
- * ```
  *
  * @internal
  */

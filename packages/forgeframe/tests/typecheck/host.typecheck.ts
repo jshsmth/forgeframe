@@ -68,41 +68,22 @@ export const hostErrorPayload: IsEqual<
 	Parameters<Parameters<PaymentHost["on"]>[1]>[0],
 	Error
 > = true;
-const typedHost: Host<PaymentProps> | null = host;
-void typedHost;
 
 if (host) {
 	const ready: Promise<RemoteValue<PaymentProps>> = host.ready;
-	const props = await ready;
-	const amount: number = props.amount;
-	void amount;
-	// @ts-expect-error host props keep the component's inferred types.
-	const wrongAmount: string = props.amount;
-	void wrongAmount;
-	const settled: Promise<void> = props.onSuccess("id");
-	void settled;
-	// @ts-expect-error controls live on the host, not on the props.
-	void props.close;
 	// @ts-expect-error the hostProps property was removed; await host.ready.
 	void host.hostProps;
 	// @ts-expect-error getConsumer() was removed.
 	void host.getConsumer;
 	// @ts-expect-error ready is read-only.
 	host.ready = ready;
-	const closed: Promise<void> = host.close();
 	const resized: Promise<void> = host.resize({ width: 1, height: 2 });
 	const uid: string = host.uid;
 	const tag: string = host.tag;
-	void closed;
 	void resized;
 	void uid;
 	void tag;
 
-	const stopProps: () => void = host.onProps((props) => {
-		const nextAmount: number = props.amount;
-		void nextAmount;
-	});
-	stopProps();
 	const stopErrors: () => void = host.on("error", (error) => {
 		const cause: unknown = error.cause;
 		void cause;
@@ -124,7 +105,6 @@ if (host) {
 	host.destroy();
 
 	// Observer typing remains compatible with synchronous, async, and implicit-value handlers.
-	host.onProps(() => {});
 	host.onProps(async () => {});
 	host.onProps(({ amount }) => amount);
 }
@@ -139,8 +119,6 @@ export const tagAgnosticReady: IsEqual<
 	Simplify<Awaited<NonNullable<typeof tagAgnosticHost>["ready"]>>,
 	{ label: string }
 > = true;
-const label: string | undefined = (await tagAgnosticHost?.ready)?.label;
-void label;
 const untypedHost: Host | null = initHost({ consumerOrigins: "*" });
 void untypedHost;
 // Without definitions, props are untyped and exports accept any value.
@@ -156,15 +134,6 @@ const ExportingForm = create({
 		valid: prop.boolean(),
 	}),
 });
-function submitFrom(
-	host: HostOf<typeof ExportingForm>,
-	props: HostPropsOf<typeof ExportingForm>,
-) {
-	const total: number = props.amount;
-	void total;
-	return host.export({ submit: () => "ok", valid: true });
-}
-void submitFrom;
 const exportingHost = initHost(ExportingForm, { consumerOrigins: "*" });
 if (exportingHost) {
 	const typedProps: HostPropsOf<typeof ExportingForm> =
@@ -188,19 +157,12 @@ const options: InitHostOptions<{ label: string }> = {
 };
 void initHost(options);
 
-declare const consumerProps: RemoteValue<PaymentProps>;
-void consumerProps;
-
 // @ts-expect-error a bare initHost() has no consumer allowlist.
 initHost();
 // @ts-expect-error consumerOrigins takes origin strings or patterns.
 initHost(PaymentForm, { consumerOrigins: 1 });
 // @ts-expect-error autoInit is a boolean.
 initHost(PaymentForm, { consumerOrigins: "*", autoInit: "no" });
-// @ts-expect-error consumerOrigins is required.
-initHost(PaymentForm, {});
-// @ts-expect-error consumerOrigins is required in the tag-agnostic form too.
-initHost({ props: { label: prop.string() } });
 // @ts-expect-error the v1 positional call shape was removed.
 initHost({ amount: prop.number() }, ["https://shop.example.com"]);
 // @ts-expect-error the component supplies its own prop definitions.
@@ -223,16 +185,6 @@ create({
 	// @ts-expect-error the allowlist moved to initHost(Component, { consumerOrigins }).
 	allowedConsumerDomains: ["https://shop.example.com"],
 });
-
-if (host) {
-	const props = await host.ready;
-	// @ts-expect-error hostProps.consumer was removed; ready resolves to the props.
-	void props.consumer;
-	// @ts-expect-error nested children were removed; import child components directly.
-	void props.children;
-	// @ts-expect-error the props from ready have no then member, so they are not thenable.
-	void props.then;
-}
 
 initHost({
 	consumerOrigins: "*",

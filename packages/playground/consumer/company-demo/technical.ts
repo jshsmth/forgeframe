@@ -25,8 +25,14 @@ export interface IntegrationSnapshot {
 	};
 }
 
-type Source =
-	"consumer" | "provider" | "contract" | "acceptance" | "simulation";
+const sourceFiles = {
+	consumer: "consumer/company-demo/main.ts",
+	provider: "host/payment.ts",
+	contract: "payment/contract.ts",
+	acceptance: "consumer/company-demo/acceptance.ts",
+	simulation: "payment/simulation.ts",
+};
+type Source = keyof typeof sourceFiles;
 interface Observations {
 	steps: (unknown | undefined)[];
 	ready: number;
@@ -76,12 +82,19 @@ const steps = [
 	{
 		title: "5. The payment window closes",
 		description:
-			"On approval, Harbor validates that the acknowledgement records the submitted invoice before calling close(). This observation comes from the consumer's destroy event after ForgeFrame cleanup. Cancellation can also close a window without a payment result.",
+			"On approval, Harbor validates that the acknowledgement records the submitted invoice before calling close(). This observation comes from the consumer's closed event after ForgeFrame cleanup. Cancellation can also close a window without a payment result.",
 		source: "provider",
 		needle: "async function reportApproval(digits: string)",
 		lines: 14,
 	},
 ] as const;
+/** Where each jump button lands: a source file and the line that holds `needle`. */
+const jumps: Record<string, { source: Source; needle: string }> = {
+	create: { source: "consumer", needle: "create({" },
+	initHost: steps[1],
+	onResult: steps[2],
+	acknowledgement: steps[3],
+};
 
 function current(): Observations {
 	let value = observations.get(snapshot.props.invoiceId);
@@ -100,9 +113,7 @@ function current(): Observations {
  * requires a page refresh; switching views preserves the working payment app.
  */
 export function loadTechnicalSources(): Promise<void> {
-	if (sources || sourceError) return Promise.resolve();
-	if (loading) return loading;
-	loading = Promise.all([
+	loading ??= Promise.all([
 		import("./main.ts?raw"),
 		import("../../host/payment.ts?raw"),
 		import("../../payment/contract.ts?raw"),
@@ -125,9 +136,6 @@ export function loadTechnicalSources(): Promise<void> {
 				"Source could not load.\nRefresh this page to try again.\nRefreshing resets demo invoices.";
 			renderSource();
 			renderStep();
-		})
-		.finally(() => {
-			loading = undefined;
 		});
 	return loading;
 }
@@ -145,58 +153,27 @@ export function initTechnicalView(): void {
 		"[data-source]",
 	))
 		button.addEventListener("click", () => {
-			const target = button.dataset.source;
-			if (
-				target === "consumer" ||
-				target === "provider" ||
-				target === "contract" ||
-				target === "acceptance" ||
-				target === "simulation"
-			) {
-				source = target;
-				renderSource();
-			}
+			source = button.dataset.source as Source;
+			renderSource();
 		});
 	for (const button of document.querySelectorAll<HTMLButtonElement>(
 		"[data-jump]",
 	))
 		button.addEventListener("click", () => {
-			const target = button.dataset.jump;
-			source =
-				target === "initHost" || target === "onResult"
-					? "provider"
-					: target === "acknowledgement"
-						? "acceptance"
-						: "consumer";
+			const jump = requireValue(jumps[button.dataset.jump ?? ""]);
+			source = jump.source;
 			renderSource();
-			const needle =
-				target === "create"
-					? "create({"
-					: target === "initHost"
-						? "const host = initHost"
-						: target === "onResult"
-							? "const acknowledgement = await props.onResult"
-							: "const receipt = result.receipt;";
 			const pre = element("#technical-code").parentElement;
 			if (!pre || !sources) return;
 			const line = sources[source]
 				.split("\n")
-				.findIndex((value) => value.includes(needle));
+				.findIndex((value) => value.includes(jump.needle));
 			pre.scrollTop =
 				Math.max(0, line) * Number.parseFloat(getComputedStyle(pre).lineHeight);
 			pre.focus({ preventScroll: true });
 		});
 }
 
-function filename(value: Source): string {
-	return {
-		consumer: "consumer/company-demo/main.ts",
-		provider: "host/payment.ts",
-		contract: "payment/contract.ts",
-		acceptance: "consumer/company-demo/acceptance.ts",
-		simulation: "payment/simulation.ts",
-	}[value];
-}
 function renderSource(): void {
 	for (const button of document.querySelectorAll<HTMLButtonElement>(
 		"[data-source]",
@@ -207,7 +184,7 @@ function renderSource(): void {
 		);
 	element("#technical-code").textContent =
 		sources?.[source] ?? sourceError ?? "Loading application source…";
-	element("#source-filename").textContent = filename(source);
+	element("#source-filename").textContent = sourceFiles[source];
 }
 function renderStep(): void {
 	const step = requireValue(steps[selectedStep]);
@@ -235,7 +212,7 @@ function renderStep(): void {
 	const lines = sources?.[step.source].split("\n");
 	const start = lines?.findIndex((line) => line.includes(step.needle)) ?? -1;
 	element("#step-source-label").textContent =
-		`${filename(step.source)}${start >= 0 ? ` · line ${start + 1}` : ""}`;
+		`${sourceFiles[step.source]}${start >= 0 ? ` · line ${start + 1}` : ""}`;
 	element("#step-code").textContent =
 		lines && start >= 0
 			? lines.slice(start, start + step.lines).join("\n")
@@ -276,7 +253,7 @@ export function updateTechnicalView(next: IntegrationSnapshot): void {
 	renderStep();
 }
 
-/** Records only actual render/destroy call sites, keyed to the captured invoice. */
+/** Records only actual render/closed call sites, keyed to the captured invoice. */
 export function recordWindowStep(step: "opened" | "closed"): void {
 	current().steps[step === "opened" ? 0 : 4] =
 		step === "opened"

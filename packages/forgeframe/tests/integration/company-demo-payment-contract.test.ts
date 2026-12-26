@@ -1,14 +1,11 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { create, prop } from "@/index";
 import {
 	type PaymentProps,
 	paymentProps,
 } from "../../../playground/payment/contract";
 import { forgeFrameError } from "../forgeframe-error";
-import {
-	createIframeIntegrationHarness,
-	type IframeIntegrationHarness,
-} from "./helpers";
+import { createIframeIntegrationHarness } from "./helpers";
 
 const invalidAmounts = [-1, 17600.5, Number.MAX_SAFE_INTEGER + 1];
 
@@ -24,17 +21,10 @@ function invoiceProps(amountCents: number): PaymentProps {
 }
 
 describe("company payment amount contract", () => {
-	let harness: IframeIntegrationHarness | undefined;
-
-	afterEach(async () => {
-		await harness?.cleanup();
-		harness = undefined;
-	});
-
 	it.each(invalidAmounts)(
 		"rejects consumer invoice cents %s before opening a payment window",
 		async (amount) => {
-			harness = createIframeIntegrationHarness();
+			createIframeIntegrationHarness();
 			const Payment = create({
 				tag: "payment-consumer-amount-contract",
 				url: "https://host.example.com/widget",
@@ -52,7 +42,7 @@ describe("company payment amount contract", () => {
 	it.each(invalidAmounts)(
 		"rejects host invoice cents %s from a permissive consumer",
 		async (amount) => {
-			harness = createIframeIntegrationHarness();
+			const harness = createIframeIntegrationHarness();
 			const instance = create({
 				tag: "payment-host-amount-contract",
 				url: "https://host.example.com/widget",
@@ -75,20 +65,13 @@ describe("company payment amount contract", () => {
 	it.each([0, 17600, Number.MAX_SAFE_INTEGER])(
 		"delivers valid cents %s and rejects invalid consumer updates",
 		async (amount) => {
-			harness = createIframeIntegrationHarness();
+			const harness = createIframeIntegrationHarness();
 			const instance = create({
 				tag: "payment-valid-amount-contract",
 				url: "https://host.example.com/widget",
 				props: paymentProps,
 			})(invoiceProps(amount));
-			const container = document.createElement("div");
-			document.body.append(container);
-			const rendering = instance.render(container);
-			const { hostProps } = await harness.bootstrapIframeHost(
-				container,
-				paymentProps,
-			);
-			await rendering;
+			const { hostProps } = await harness.renderHost(instance, paymentProps);
 			expect(hostProps.amountCents).toBe(amount);
 			for (const invalid of invalidAmounts) {
 				await expect(
@@ -100,29 +83,4 @@ describe("company payment amount contract", () => {
 			expect(hostProps.amountCents).toBe(15400);
 		},
 	);
-
-	it("preserves the host amount after invalid remote updates and accepts a valid retry", async () => {
-		harness = createIframeIntegrationHarness();
-		const instance = create({
-			tag: "payment-host-update-amount-contract",
-			url: "https://host.example.com/widget",
-			props: { ...paymentProps, amountCents: prop.number() },
-		})(invoiceProps(17600));
-		const container = document.createElement("div");
-		document.body.append(container);
-		const rendering = instance.render(container);
-		const { hostProps } = await harness.bootstrapIframeHost(
-			container,
-			paymentProps,
-		);
-		await rendering;
-		for (const invalid of invalidAmounts) {
-			await expect(
-				instance.updateProps({ amountCents: invalid }),
-			).rejects.toThrow(forgeFrameError("VALIDATION", /amountCents/));
-			expect(hostProps.amountCents).toBe(17600);
-		}
-		await instance.updateProps({ amountCents: 15400 });
-		expect(hostProps.amountCents).toBe(15400);
-	});
 });

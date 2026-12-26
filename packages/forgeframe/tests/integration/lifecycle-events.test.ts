@@ -5,30 +5,19 @@
  * and reconnection, declared props named like removed lifecycle callbacks,
  * and the `cspNonce` option staying on the consumer.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PROTOCOL_VERSION, WINDOW_NAME_PREFIX } from "@/constants";
 import { create, prop } from "@/index";
 import {
 	createIframeIntegrationHarness,
 	createPopupIntegrationHarness,
-	type IframeIntegrationHarness,
-	type PopupIntegrationHarness,
 } from "./helpers";
 
 const HOST_URL = "https://host.example.com/widget";
 
 describe("Lifecycle events integration", () => {
-	let harness: IframeIntegrationHarness | PopupIntegrationHarness | null = null;
-
-	afterEach(async () => {
-		await harness?.cleanup();
-		harness = null;
-		vi.restoreAllMocks();
-	});
-
 	it("emits render, rendered, focus, close and closed once each for a popup", async () => {
-		const popupHarness = createPopupIntegrationHarness();
-		harness = popupHarness;
+		const harness = createPopupIntegrationHarness();
 		const container = document.createElement("div");
 		document.body.append(container);
 		const instance = create({
@@ -49,16 +38,16 @@ describe("Lifecycle events integration", () => {
 		}
 
 		const rendering = instance.render(container, "popup");
-		const { host } = await popupHarness.bootstrapPopupHost();
+		const { host } = await harness.bootstrapPopupHost();
 		await rendering;
-		await popupHarness.withHostGlobalsAsync(() => host.focus());
+		await harness.withHostGlobalsAsync(() => host.focus());
 		await instance.close();
 
 		expect(events).toEqual(["render", "rendered", "focus", "close", "closed"]);
 	});
 
 	it("emits closed without close when a failed render tears the instance down", async () => {
-		harness = createIframeIntegrationHarness();
+		createIframeIntegrationHarness();
 		const container = document.createElement("div");
 		document.body.append(container);
 		const failure = new Error("Expected template failure");
@@ -83,10 +72,7 @@ describe("Lifecycle events integration", () => {
 	});
 
 	it("emits exports after instance.exports is set, again on re-export, and not on reconnect", async () => {
-		const iframeHarness = createIframeIntegrationHarness();
-		harness = iframeHarness;
-		const container = document.createElement("div");
-		document.body.append(container);
+		const harness = createIframeIntegrationHarness();
 		const instance = create({
 			tag: "integration-exports-event",
 			url: HOST_URL,
@@ -95,12 +81,10 @@ describe("Lifecycle events integration", () => {
 		instance.event.on("exports", (payload) => {
 			received.push({ payload, current: instance.exports });
 		});
-		const rendering = instance.render(container);
-		const { host } = await iframeHarness.bootstrapIframeHost(container);
-		await rendering;
+		const { host } = await harness.renderHost(instance);
 
-		await iframeHarness.withHostGlobalsAsync(() => host.export({ version: 1 }));
-		await iframeHarness.withHostGlobalsAsync(() => host.export({ version: 2 }));
+		await harness.withHostGlobalsAsync(() => host.export({ version: 1 }));
+		await harness.withHostGlobalsAsync(() => host.export({ version: 2 }));
 		expect(received).toEqual([
 			{ payload: { version: 1 }, current: { version: 1 } },
 			{ payload: { version: 2 }, current: { version: 2 } },
@@ -108,20 +92,18 @@ describe("Lifecycle events integration", () => {
 
 		// A replaced document reconnects without running host teardown.
 		const silenced = vi
-			.spyOn(iframeHarness.consumerWindow, "postMessage")
+			.spyOn(harness.consumerWindow, "postMessage")
 			.mockImplementation(() => {});
-		iframeHarness.withHostGlobals(() => host.destroy());
+		harness.withHostGlobals(() => host.destroy());
 		silenced.mockRestore();
-		const nextHost = iframeHarness.bootstrapHost();
+		const nextHost = harness.bootstrapHost();
 		if (!nextHost) throw new Error("Expected host reinitialization");
 		await nextHost.ready;
-		await iframeHarness.flushMessages();
+		await harness.flushMessages();
 		expect(instance.exports).toBeUndefined();
 		expect(received).toHaveLength(2);
 
-		await iframeHarness.withHostGlobalsAsync(() =>
-			nextHost.export({ version: 3 }),
-		);
+		await harness.withHostGlobalsAsync(() => nextHost.export({ version: 3 }));
 		expect(received.at(-1)).toEqual({
 			payload: { version: 3 },
 			current: { version: 3 },
@@ -129,10 +111,7 @@ describe("Lifecycle events integration", () => {
 	});
 
 	it("sends declared props named like removed callbacks and never calls them itself", async () => {
-		const iframeHarness = createIframeIntegrationHarness();
-		harness = iframeHarness;
-		const container = document.createElement("div");
-		document.body.append(container);
+		const harness = createIframeIntegrationHarness();
 		const definitions = {
 			onClose: prop.function<() => void>(),
 			onError: prop.function<(message: string) => void>(),
@@ -148,14 +127,9 @@ describe("Lifecycle events integration", () => {
 			url: HOST_URL,
 			props: definitions,
 		})(callbacks);
-		const rendering = instance.render(container);
-		const { hostProps } = await iframeHarness.bootstrapIframeHost(
-			container,
-			definitions,
-		);
-		await rendering;
+		const { hostProps } = await harness.renderHost(instance, definitions);
 
-		await iframeHarness.withHostGlobalsAsync(() => hostProps.onError("bad"));
+		await harness.withHostGlobalsAsync(() => hostProps.onError("bad"));
 		expect(callbacks.onError).toHaveBeenCalledExactlyOnceWith("bad");
 		await instance.close();
 
@@ -164,10 +138,7 @@ describe("Lifecycle events integration", () => {
 	});
 
 	it("applies cspNonce to the spinner style and never sends it to the host", async () => {
-		const iframeHarness = createIframeIntegrationHarness();
-		harness = iframeHarness;
-		const container = document.createElement("div");
-		document.body.append(container);
+		const harness = createIframeIntegrationHarness();
 		const definitions = { label: prop.string() };
 		const instance = create({
 			tag: "integration-csp-nonce",
@@ -175,12 +146,10 @@ describe("Lifecycle events integration", () => {
 			props: definitions,
 			cspNonce: "consumer-nonce",
 		})({ label: "pay", cspNonce: "prop-nonce" } as { label: string });
-		const rendering = instance.render(container);
-		const { hostProps, iframe } = await iframeHarness.bootstrapIframeHost(
-			container,
+		const { hostProps, iframe } = await harness.renderHost(
+			instance,
 			definitions,
 		);
-		await rendering;
 
 		const nonces = [...document.querySelectorAll("style")].map(
 			(style) => style.nonce,
@@ -198,7 +167,6 @@ describe("Lifecycle events integration", () => {
 			context: "iframe",
 			consumerDomain: window.location.origin,
 		});
-		expect(hostProps).not.toHaveProperty("cspNonce");
 		expect(hostProps).toEqual({ label: "pay" });
 	});
 });

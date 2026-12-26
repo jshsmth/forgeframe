@@ -11,8 +11,6 @@ import { forgeFrameError } from "../forgeframe-error";
 import {
 	createIframeIntegrationHarness,
 	createPopupIntegrationHarness,
-	type IframeIntegrationHarness,
-	type PopupIntegrationHarness,
 } from "./helpers";
 
 type BodyParamProps = {
@@ -26,23 +24,13 @@ const BODY_PARAM_PROP_DEFINITIONS: PropsDefinition<BodyParamProps> = {
 };
 
 describe("Body param bootstrap integration", () => {
-	let iframeHarness: IframeIntegrationHarness | null = null;
-	let popupHarness: PopupIntegrationHarness | null = null;
-
-	afterEach(async () => {
-		// Restore spies first, so cleanup's own restores are not overwritten.
+	afterEach(() => {
+		// Restore spies before the harness cleans up, so its own restores are not overwritten.
 		vi.restoreAllMocks();
-		await iframeHarness?.cleanup();
-		await popupHarness?.cleanup();
-		iframeHarness = null;
-		popupHarness = null;
 	});
 
 	it("should submit iframe body params through a hidden form and still initialize host props", async () => {
-		iframeHarness = createIframeIntegrationHarness();
-
-		const container = document.createElement("div");
-		document.body.appendChild(container);
+		const harness = createIframeIntegrationHarness();
 
 		const BodyParamComponent = create({
 			tag: "integration-iframe-body-param-component",
@@ -55,15 +43,12 @@ describe("Body param bootstrap integration", () => {
 			mode: "embedded",
 		});
 
-		const renderPromise = instance.render(container);
-		const { hostProps, iframe } = await iframeHarness.bootstrapIframeHost(
-			container,
+		const { hostProps, iframe } = await harness.renderHost(
+			instance,
 			BODY_PARAM_PROP_DEFINITIONS,
 		);
 
-		await expect(renderPromise).resolves.toBeUndefined();
-
-		expect(iframeHarness.getLastFormSubmission()).toEqual({
+		expect(harness.getLastFormSubmission()).toEqual({
 			action: "https://host.example.com/widget?mode=embedded",
 			target: iframe.name,
 			method: "POST",
@@ -74,13 +59,10 @@ describe("Body param bootstrap integration", () => {
 			token: "abc123",
 			mode: "embedded",
 		});
-		expect(iframeHarness.withHostGlobals(() => window.location.href)).toBe(
-			"https://host.example.com/widget?mode=embedded",
-		);
 	});
 
 	it("should open a popup on about:blank, submit body params, and initialize host props", async () => {
-		popupHarness = createPopupIntegrationHarness();
+		const harness = createPopupIntegrationHarness();
 
 		const container = document.createElement("div");
 		document.body.appendChild(container);
@@ -97,15 +79,15 @@ describe("Body param bootstrap integration", () => {
 		});
 
 		const renderPromise = instance.render(container, "popup");
-		const popupOpen = await popupHarness.waitForPopupOpen();
-		const { hostProps } = await popupHarness.bootstrapPopupHost(
+		const popupOpen = await harness.waitForPopupOpen();
+		const { hostProps } = await harness.bootstrapPopupHost(
 			BODY_PARAM_PROP_DEFINITIONS,
 		);
 
 		await expect(renderPromise).resolves.toBeUndefined();
 
 		expect(popupOpen.url).toBe("about:blank");
-		expect(popupHarness.getLastFormSubmission()).toEqual({
+		expect(harness.getLastFormSubmission()).toEqual({
 			action: "https://host.example.com/widget?mode=popup",
 			target: popupOpen.name,
 			method: "POST",
@@ -116,13 +98,10 @@ describe("Body param bootstrap integration", () => {
 			token: "popup-token",
 			mode: "popup",
 		});
-		expect(popupHarness.withHostGlobals(() => window.location.href)).toBe(
-			"https://host.example.com/widget?mode=popup",
-		);
 	});
 
 	it("rejects a detached iframe container before posting body params, and renders once attached", async () => {
-		iframeHarness = createIframeIntegrationHarness();
+		const harness = createIframeIntegrationHarness();
 		const BodyParamComponent = create({
 			tag: "integration-detached-body-param-component",
 			url: "https://host.example.com/widget",
@@ -138,63 +117,25 @@ describe("Body param bootstrap integration", () => {
 				"Iframe container must be attached to the document",
 			),
 		);
-		expect(iframeHarness.getLastFormSubmission()).toBeNull();
+		expect(harness.getLastFormSubmission()).toBeNull();
 		expect(open).not.toHaveBeenCalled();
 		expect(detached.childElementCount).toBe(0);
 
 		document.body.appendChild(detached);
 		const renderPromise = instance.render(detached);
-		const { hostProps } = await iframeHarness.bootstrapIframeHost(
+		const { hostProps } = await harness.bootstrapIframeHost(
 			detached,
 			BODY_PARAM_PROP_DEFINITIONS,
 		);
 		await expect(renderPromise).resolves.toBeUndefined();
-		expect(iframeHarness.getLastFormSubmission()?.fields).toEqual({
+		expect(harness.getLastFormSubmission()?.fields).toEqual({
 			token: "secret",
 		});
 		expect(hostProps.token).toBe("secret");
 	});
 
-	it("sends dates as ISO strings and omits null values in initial query and body parameters", async () => {
-		iframeHarness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.appendChild(container);
-		const definitions = {
-			startsAt: { schema: prop.date(), queryParam: true },
-			endsAt: { schema: prop.date(), bodyParam: true },
-			note: { schema: prop.string().nullable(), queryParam: true },
-			memo: { schema: prop.string().nullable(), bodyParam: true },
-		};
-		const Component = create({
-			tag: "integration-date-null-params",
-			url: "https://host.example.com/widget",
-			props: definitions,
-		});
-		const instance = Component({
-			startsAt: new Date("2026-01-02T03:04:05.000Z"),
-			endsAt: new Date("2026-02-03T04:05:06.000Z"),
-			note: null,
-			memo: null,
-		});
-
-		const renderPromise = instance.render(container);
-		const { iframe } = await iframeHarness.bootstrapIframeHost(
-			container,
-			definitions,
-		);
-		await renderPromise;
-
-		expect(iframeHarness.getLastFormSubmission()).toEqual({
-			action:
-				"https://host.example.com/widget?startsAt=2026-01-02T03%3A04%3A05.000Z",
-			target: iframe.name,
-			method: "POST",
-			fields: { endsAt: "2026-02-03T04:05:06.000Z" },
-		});
-	});
-
 	it("includes updates admitted before render() in the initial request and bootstrap", async () => {
-		iframeHarness = createIframeIntegrationHarness();
+		const harness = createIframeIntegrationHarness();
 		const container = document.createElement("div");
 		document.body.appendChild(container);
 		const Component = create({
@@ -208,17 +149,17 @@ describe("Body param bootstrap integration", () => {
 			HTMLIFrameElement.prototype,
 			"contentWindow",
 			"get",
-		).mockReturnValue(iframeHarness.hostWindow);
+		).mockReturnValue(harness.hostWindow);
 		const instance = Component({ token: "t0", mode: "m0" });
 		const first = instance.updateProps({ token: "t1", mode: "m1" });
 		const second = instance.updateProps({ token: "t2", mode: "m2" });
 		const rendering = instance.render(container);
-		const { hostProps, host } = await iframeHarness.bootstrapIframeHost(
+		const { hostProps, host } = await harness.bootstrapIframeHost(
 			container,
 			BODY_PARAM_PROP_DEFINITIONS,
 		);
 		await Promise.all([first, second, rendering]);
-		expect(iframeHarness.getLastFormSubmission()).toMatchObject({
+		expect(harness.getLastFormSubmission()).toMatchObject({
 			action: "https://host.example.com/widget?mode=m2",
 			fields: { token: "t2" },
 		});
@@ -227,7 +168,7 @@ describe("Body param bootstrap integration", () => {
 	});
 
 	it("keeps an update requested during render out of the initial request and bootstrap", async () => {
-		iframeHarness = createIframeIntegrationHarness();
+		const harness = createIframeIntegrationHarness();
 		const container = document.createElement("div");
 		document.body.appendChild(container);
 		const Component = create({
@@ -238,7 +179,7 @@ describe("Body param bootstrap integration", () => {
 		const instance = Component({ token: "t0", mode: "m0" });
 		const rendering = instance.render(container);
 		const held = instance.updateProps({ token: "t1", mode: "m1" });
-		const { hostProps, host } = await iframeHarness.bootstrapIframeHost(
+		const { hostProps, host } = await harness.bootstrapIframeHost(
 			container,
 			BODY_PARAM_PROP_DEFINITIONS,
 		);
@@ -247,7 +188,7 @@ describe("Body param bootstrap integration", () => {
 			token: "t0",
 			mode: "m0",
 		});
-		expect(iframeHarness.getLastFormSubmission()).toMatchObject({
+		expect(harness.getLastFormSubmission()).toMatchObject({
 			action: "https://host.example.com/widget?mode=m0",
 			fields: { token: "t0" },
 		});

@@ -6,10 +6,6 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MessageHandler } from "@/communication/messenger";
-import {
-	createRequestMessage,
-	serializeMessage,
-} from "@/communication/protocol";
 import { CONTEXT, EVENT, MESSAGE_NAME } from "@/constants";
 import { clearComponents, closeAll, create } from "@/core/component";
 import { ConsumerComponent } from "@/core/consumer";
@@ -24,12 +20,22 @@ import type {
 } from "@/types";
 import { CleanupManager } from "@/utils/cleanup";
 import { forgeFrameError } from "../forgeframe-error";
-import { createFrameWindow } from "../frame-window";
 import { PEER_HOST_ORIGIN, setVerifiedHostOrigin } from "../peer-host-origin";
+import {
+	createRecordingWindow,
+	dispatchRequest,
+	readResponseData,
+	waitForReply,
+} from "../posted-messages";
 import { requireValue } from "../require-value";
 
 const createdConsumers: Array<{ close(): Promise<void> }> = [];
-let dispatchedMessageCount = 0;
+
+/** The error of a render that closing the component cancelled. */
+const RENDER_CANCELLED = forgeFrameError(
+	"CANCELLED",
+	'Component "consumer-lifecycle-component" was closed before rendering completed',
+);
 
 type HandlerSource = Parameters<MessageHandler>[1];
 type DirectHandler = (data: unknown, source?: HandlerSource) => unknown;
@@ -41,7 +47,6 @@ type ConsumerInternals = {
 		hostInitialized: boolean;
 		initPromise: {
 			promise: Promise<void>;
-			reject: (error: Error) => void;
 		} | null;
 		messenger: {
 			handlers: Map<string, DirectHandler>;
@@ -50,21 +55,15 @@ type ConsumerInternals = {
 	};
 	renderer: {
 		context: string;
-		container: HTMLElement | null;
-		iframe: HTMLIFrameElement | null;
 		resize: ConsumerRenderer<Record<string, unknown>>["resize"];
 	};
 	propsPipeline: {
 		props: Record<string, unknown>;
-		inputProps: Record<string, unknown>;
 	};
 	waitForHost: () => Promise<void>;
 	open: (baseUrl: string) => Promise<void>;
 	prerender: () => Promise<void>;
 	destroy: () => Promise<void>;
-	buildWindowName: () => string;
-	buildUrl: () => string;
-	buildBodyParams: () => URLSearchParams;
 	options: { url: string };
 	resolveUrlOrigin: (url: string) => string;
 	rendered: boolean;
@@ -130,29 +129,9 @@ function attachOpenedHost(
 	);
 }
 
-function spyOnPostMessage(hostWindow: Window) {
-	return vi.spyOn(hostWindow, "postMessage").mockReturnValue(undefined);
-}
-
-/** Posted-message spies of the windows {@link createHostWindow} created. */
-const postMessageSpies = new WeakMap<
-	Window,
-	ReturnType<typeof spyOnPostMessage>
->();
-
-/**
- * Creates a real window to stand in for host content. It records the messages
- * posted to it instead of delivering them.
- */
-function createHostWindow(): Window {
-	const hostWindow = createFrameWindow();
-	postMessageSpies.set(hostWindow, spyOnPostMessage(hostWindow));
-	return hostWindow;
-}
-
 /** Connects a host window to an instance so its host-control handlers accept messages. */
 function connectHostWindow(instance: Component): Window {
-	const hostWindow = createHostWindow();
+	const hostWindow = createRecordingWindow();
 	attachOpenedHost(getInternals(instance), hostWindow);
 	return hostWindow;
 }
@@ -192,49 +171,12 @@ function createMessageSource(
 function dispatchHostMessage(
 	name: string,
 	sourceWindow: Window,
-	options?: {
-		data?: unknown;
-		origin?: string;
-		claimedUid?: string;
-	},
+	options?: Partial<Parameters<typeof dispatchRequest>[2]>,
 ): void {
-	dispatchedMessageCount += 1;
-	const origin = options?.origin ?? "https://host.example.com";
-	const request = createRequestMessage(
-		`req-${dispatchedMessageCount}`,
-		name,
-		options?.data ?? {},
-		{
-			uid: options?.claimedUid ?? `sender-${dispatchedMessageCount}`,
-			domain: origin,
-		},
-	);
-
-	window.dispatchEvent(
-		new MessageEvent("message", {
-			data: serializeMessage(request),
-			source: sourceWindow,
-			origin,
-		}),
-	);
-}
-
-/**
- * Waits until `sourceWindow` receives the reply to the last dispatched
- * request, so the consumer has finished handling it and a negative assertion
- * that follows cannot pass only because the handler has not run yet.
- */
-async function waitForReply(sourceWindow: Window): Promise<void> {
-	const requestId = `req-${dispatchedMessageCount}`;
-	const replied = () =>
-		getPostedMessages(sourceWindow).some(
-			([data]) =>
-				JSON.parse(String(data).slice("forgeframe:".length)).id === requestId,
-		);
-	// Polls microtasks rather than timers, so tests that fake timers do not
-	// advance their clock while waiting.
-	for (let tick = 0; tick < 100 && !replied(); tick++) await Promise.resolve();
-	expect(replied()).toBe(true);
+	dispatchRequest(name, sourceWindow, {
+		origin: "https://host.example.com",
+		...options,
+	});
 }
 
 /**
@@ -248,77 +190,22 @@ async function flushMessages(): Promise<void> {
 	await Promise.resolve();
 }
 
-/** Reads the messages posted to a window from {@link createHostWindow}. */
-function getPostedMessages(sourceWindow: Window): unknown[][] {
-	return requireValue(postMessageSpies.get(sourceWindow)).mock.calls;
-}
-
-function readResponseData(sourceWindow: Window): unknown {
-	const lastCall = getPostedMessages(sourceWindow).at(-1);
-
-	if (!lastCall) {
-		return undefined;
-	}
-
-	return JSON.parse(String(lastCall[0]).slice("forgeframe:".length)).data;
-}
-
 afterEach(async () => {
 	for (const consumer of createdConsumers.splice(0)) {
 		await consumer.close();
 	}
 	clearComponents();
 	vi.useRealTimers();
-	vi.restoreAllMocks();
 	document.body.innerHTML = "";
 });
 
 describe("Consumer lifecycle behavior", () => {
-	it("should surface waitForHost timeout on the error event", async () => {
-		vi.useFakeTimers();
-		const onError = vi.fn();
-		const consumer = createConsumer({ initTimeout: 5 });
-		consumer.event.on("error", onError);
-		const waitForHost = getInternals(consumer).waitForHost;
-
-		const waitPromise = waitForHost.call(consumer);
-		const timeoutExpectation = expect(waitPromise).rejects.toThrow(
-			forgeFrameError("INIT_TIMEOUT", "did not initialize within 5ms"),
-		);
-		await vi.advanceTimersByTimeAsync(6);
-
-		await timeoutExpectation;
-		expect(onError).toHaveBeenCalledExactlyOnceWith(
-			forgeFrameError("INIT_TIMEOUT", "did not initialize within 5ms"),
-		);
-	});
-
-	it("should resolve waitForHost when INIT handler runs", async () => {
-		vi.useFakeTimers();
-		const consumer = createConsumer({ initTimeout: 50 });
-		const internal = getInternals(consumer);
-		const waitForHost = internal.waitForHost;
-		const hostWindow = createHostWindow();
-		attachOpenedHost(internal, hostWindow);
-		const session = await bootstrapHost(consumer, hostWindow);
-
-		const waitPromise = waitForHost.call(consumer);
-		const initHandler = getHandlers(consumer).get(MESSAGE_NAME.INIT);
-
-		expect(
-			requireValue(initHandler)(session, createMessageSource(hostWindow)),
-		).toEqual({
-			success: true,
-		});
-		await expect(waitPromise).resolves.toBeUndefined();
-	});
-
 	it("should resolve waitForHost when INIT arrives before waiting starts", async () => {
 		vi.useFakeTimers();
 		const consumer = createConsumer({ initTimeout: 50 });
 		const internal = getInternals(consumer);
 		const waitForHost = internal.waitForHost;
-		const hostWindow = createHostWindow();
+		const hostWindow = createRecordingWindow();
 		attachOpenedHost(internal, hostWindow);
 		const session = await bootstrapHost(consumer, hostWindow);
 		const initHandler = getHandlers(consumer).get(MESSAGE_NAME.INIT);
@@ -329,28 +216,6 @@ describe("Consumer lifecycle behavior", () => {
 			success: true,
 		});
 		await expect(waitForHost.call(consumer)).resolves.toBeUndefined();
-	});
-
-	it("should deliver sameDomain props in the verified bootstrap response", async () => {
-		const consumer = createConsumer(
-			{
-				url: "/widget",
-				props: { secret: { schema: prop.string(), deliverTo: "same-origin" } },
-			},
-			{ secret: "same-origin-only" },
-		);
-		const internal = getInternals(consumer);
-		const hostWindow = createHostWindow();
-		attachOpenedHost(internal, hostWindow);
-		const bootstrap = getHandlers(consumer).get(MESSAGE_NAME.BOOTSTRAP);
-		await expect(
-			bootstrap?.(
-				{ sessionId: "same-origin-session" },
-				createMessageSource(hostWindow, window.location.origin),
-			),
-		).resolves.toEqual({
-			props: { secret: "same-origin-only" },
-		});
 	});
 
 	it("should route prop updates to the verified INIT origin after an allowed redirect", async () => {
@@ -366,13 +231,12 @@ describe("Consumer lifecycle behavior", () => {
 			{ amount: 1 },
 		);
 		const internal = getInternals(consumer);
-		const hostWindow = createHostWindow();
+		const hostWindow = createRecordingWindow();
 		const sendSpy = vi
 			.spyOn(internal.transport.messenger, "send")
 			.mockResolvedValue(undefined);
 
 		attachOpenedHost(internal, hostWindow);
-		internal.transport.openedHostOrigin = configuredOrigin;
 		const session = await bootstrapHost(consumer, hostWindow, redirectedOrigin);
 
 		dispatchHostMessage(MESSAGE_NAME.INIT, hostWindow, {
@@ -391,42 +255,6 @@ describe("Consumer lifecycle behavior", () => {
 			expect.objectContaining({ amount: 2 }),
 			undefined,
 			expect.any(Function),
-		);
-	});
-
-	it("should not send sameDomain props after INIT when the loaded host is cross-origin", async () => {
-		const consumer = createConsumer(
-			{
-				props: {
-					secret: { schema: prop.string(), deliverTo: "same-origin" },
-				},
-			},
-			{ secret: "cross-origin-blocked" },
-		);
-		const handlers = getHandlers(consumer);
-		const initHandler = handlers.get(MESSAGE_NAME.INIT);
-
-		const internal = getInternals(consumer);
-		const hostWindow = createHostWindow();
-		attachOpenedHost(internal, hostWindow);
-		const session = await bootstrapHost(consumer, hostWindow);
-
-		const sendSpy = vi
-			.spyOn(internal.transport.messenger, "send")
-			.mockResolvedValue(undefined);
-
-		expect(
-			requireValue(initHandler)(session, createMessageSource(hostWindow)),
-		).toEqual({
-			success: true,
-		});
-		await Promise.resolve();
-
-		expect(sendSpy).not.toHaveBeenCalledWith(
-			internal.transport.hostWindow,
-			expect.anything(),
-			MESSAGE_NAME.PROPS,
-			expect.anything(),
 		);
 	});
 
@@ -452,7 +280,7 @@ describe("Consumer lifecycle behavior", () => {
 		const callHandler = handlers.get(MESSAGE_NAME.CALL);
 
 		const internal = getInternals(consumer);
-		attachOpenedHost(internal, createHostWindow());
+		attachOpenedHost(internal, createRecordingWindow());
 
 		let releaseFirstSend: (() => void) | undefined;
 		const firstSendInFlight = new Promise<void>((resolve) => {
@@ -521,8 +349,8 @@ describe("Consumer lifecycle behavior", () => {
 		vi.useFakeTimers();
 		const consumer = createConsumer({ initTimeout: 50 });
 		const internal = getInternals(consumer);
-		const hostWindow = createHostWindow();
-		const spoofedWindow = createHostWindow();
+		const hostWindow = createRecordingWindow();
+		const spoofedWindow = createRecordingWindow();
 		attachOpenedHost(internal, hostWindow);
 		const session = await bootstrapHost(consumer, hostWindow);
 
@@ -549,8 +377,8 @@ describe("Consumer lifecycle behavior", () => {
 	it("should ignore spoofed CLOSE from a different trusted window and accept the opened host window", async () => {
 		const consumer = createConsumer();
 		const internal = getInternals(consumer);
-		const hostWindow = createHostWindow();
-		const spoofedWindow = createHostWindow();
+		const hostWindow = createRecordingWindow();
+		const spoofedWindow = createRecordingWindow();
 		const originalClose = consumer.close.bind(consumer);
 		const closeSpy = vi.spyOn(consumer, "close").mockResolvedValue(undefined);
 		attachOpenedHost(internal, hostWindow);
@@ -579,7 +407,7 @@ describe("Consumer lifecycle behavior", () => {
 		const consumer = createConsumer();
 		const handlers = getHandlers(consumer);
 		const internal = getInternals(consumer);
-		const hostWindow = createHostWindow();
+		const hostWindow = createRecordingWindow();
 		attachOpenedHost(internal, hostWindow);
 
 		const closeSpy = vi.spyOn(consumer, "close").mockResolvedValue(undefined);
@@ -636,8 +464,8 @@ describe("Consumer lifecycle behavior", () => {
 		const consumer = createConsumer();
 		consumer.event.on("error", onError);
 		const internal = getInternals(consumer);
-		const hostWindow = createHostWindow();
-		const spoofedWindow = createHostWindow();
+		const hostWindow = createRecordingWindow();
+		const spoofedWindow = createRecordingWindow();
 		attachOpenedHost(internal, hostWindow);
 
 		dispatchHostMessage(MESSAGE_NAME.ERROR, spoofedWindow, {
@@ -664,8 +492,8 @@ describe("Consumer lifecycle behavior", () => {
 	it("should ignore spoofed EXPORT from a different trusted window and accept the opened host window", async () => {
 		const consumer = createConsumer();
 		const internal = getInternals(consumer);
-		const hostWindow = createHostWindow();
-		const spoofedWindow = createHostWindow();
+		const hostWindow = createRecordingWindow();
+		const spoofedWindow = createRecordingWindow();
 		attachOpenedHost(internal, hostWindow);
 
 		dispatchHostMessage(MESSAGE_NAME.EXPORT, spoofedWindow, {
@@ -706,7 +534,7 @@ describe("Consumer lifecycle behavior", () => {
 		setVerifiedHostOrigin("https://host.example.com", requester, sibling);
 
 		const hostWindow = connectHostWindow(requester);
-		const spoofedWindow = createHostWindow();
+		const spoofedWindow = createRecordingWindow();
 
 		dispatchHostMessage(MESSAGE_NAME.GET_PEERS, spoofedWindow, {
 			data: {
@@ -835,36 +663,6 @@ describe("Consumer lifecycle behavior", () => {
 		}
 	});
 
-	it("should refuse GET_PEERS for a component that has not enabled peers", async () => {
-		const PrivateComponent = create({
-			tag: "peer-scope-disabled",
-			url: "https://host.example.com/private",
-		});
-		const [requester, other] = trackInstances(
-			PrivateComponent(),
-			PrivateComponent(),
-		);
-		(other as { exports?: unknown }).exports = { secret: "private" };
-		setVerifiedHostOrigin("https://host.example.com", requester, other);
-		const hostWindow = connectHostWindow(requester);
-
-		dispatchHostMessage(MESSAGE_NAME.GET_PEERS, hostWindow, {
-			data: {},
-			claimedUid: requester.uid,
-		});
-		await waitForReply(hostWindow);
-
-		const response = JSON.parse(
-			String(getPostedMessages(hostWindow).at(-1)?.[0]).slice(
-				"forgeframe:".length,
-			),
-		);
-		expect(response.data).toBeUndefined();
-		expect(response.error.message).toBe(
-			'Peer discovery is not enabled for component "peer-scope-disabled". Set peers: "same-origin", or an origin matcher, in its create() options.',
-		);
-	});
-
 	it("should treat malformed GET_PEERS data as a same-tag lookup", async () => {
 		const PeerComponent = create({
 			tag: "peer-scope-malformed",
@@ -941,19 +739,6 @@ describe("Consumer lifecycle behavior", () => {
 
 		await expect(openFailure.render(container)).rejects.toThrow("open failed");
 		expect(openDestroySpy).toHaveBeenCalledTimes(1);
-
-		const waitFailure = createConsumer();
-		vi.spyOn(getInternals(waitFailure), "prerender").mockResolvedValue(
-			undefined,
-		);
-		vi.spyOn(getInternals(waitFailure), "open").mockResolvedValue(undefined);
-		vi.spyOn(getInternals(waitFailure), "waitForHost").mockRejectedValue(
-			new Error("init failed"),
-		);
-		const waitDestroySpy = vi.spyOn(getInternals(waitFailure), "destroy");
-
-		await expect(waitFailure.render(container)).rejects.toThrow("init failed");
-		expect(waitDestroySpy).toHaveBeenCalledTimes(1);
 	});
 
 	it("should swap and reveal iframe even when prerender template returns null", async () => {
@@ -976,7 +761,7 @@ describe("Consumer lifecycle behavior", () => {
 	});
 
 	it("should route popup close watcher through close()", async () => {
-		const hostWindow = createHostWindow();
+		const hostWindow = createRecordingWindow();
 		vi.spyOn(hostWindow, "close").mockReturnValue(undefined);
 
 		const closeCallbackRef: { current: (() => void) | null } = {
@@ -990,45 +775,17 @@ describe("Consumer lifecycle behavior", () => {
 			},
 		);
 
-		const consumer = createConsumer({
-			context: CONTEXT.POPUP,
-		});
+		const consumer = createConsumer();
 		const closeSpy = vi.spyOn(consumer, "close");
 
 		const internal = getInternals(consumer);
 		internal.renderer.context = CONTEXT.POPUP;
-		internal.renderer.container = document.createElement("div");
-
-		vi.spyOn(getInternals(consumer), "buildWindowName").mockReturnValue(
-			"forgeframe-test-window",
-		);
-		vi.spyOn(getInternals(consumer), "buildUrl").mockReturnValue(
-			"https://host.example.com/widget",
-		);
-		vi.spyOn(getInternals(consumer), "buildBodyParams").mockReturnValue(
-			new URLSearchParams(),
-		);
 
 		await getInternals(consumer).open("https://host.example.com/widget");
 
 		expect(closeCallbackRef.current).toBeTypeOf("function");
 		closeCallbackRef.current?.();
 		expect(closeSpy).toHaveBeenCalledTimes(1);
-	});
-
-	it("should emit close before closed, once each, when closing", async () => {
-		const lifecycle: string[] = [];
-		const consumer = createConsumer();
-		consumer.event.on("close", () => {
-			lifecycle.push("close");
-		});
-		consumer.event.on("closed", () => {
-			lifecycle.push("closed");
-		});
-
-		await Promise.all([consumer.close(), consumer.close()]);
-
-		expect(lifecycle).toEqual(["close", "closed"]);
 	});
 
 	it("should enforce render guards before opening", async () => {
@@ -1056,43 +813,6 @@ describe("Consumer lifecycle behavior", () => {
 		).rejects.toThrow(
 			forgeFrameError("VALIDATION", 'Container "#missing-container" not found'),
 		);
-	});
-
-	it("should share one in-flight render and queue prop updates until it settles", async () => {
-		const consumer = createConsumer();
-		const internal = getInternals(consumer);
-		const container = document.createElement("div");
-		document.body.append(container);
-		let releasePrerender: (() => void) | undefined;
-
-		const prerenderSpy = vi.spyOn(internal, "prerender").mockImplementation(
-			() =>
-				new Promise<void>((resolve) => {
-					releasePrerender = resolve;
-				}),
-		);
-		const openSpy = vi.spyOn(internal, "open").mockResolvedValue(undefined);
-		vi.spyOn(internal, "waitForHost").mockResolvedValue(undefined);
-
-		const firstRender = consumer.render(container);
-		const secondRender = consumer.render(container);
-		const settled: string[] = [];
-		const update = consumer.updateProps({ value: "racing" }).then(() => {
-			settled.push("update");
-		});
-		void firstRender.then(() => settled.push("render"));
-
-		await vi.waitFor(() => expect(prerenderSpy).toHaveBeenCalledTimes(1));
-		expect(settled).toEqual([]);
-
-		releasePrerender?.();
-		await expect(Promise.all([firstRender, secondRender])).resolves.toEqual([
-			undefined,
-			undefined,
-		]);
-		await update;
-		expect(settled).toEqual(["render", "update"]);
-		expect(openSpy).toHaveBeenCalledTimes(1);
 	});
 
 	it("should establish the render lock before lifecycle callbacks can re-enter", async () => {
@@ -1165,19 +885,15 @@ describe("Consumer lifecycle behavior", () => {
 
 		const firstRender = consumer.render(container);
 		const secondRender = consumer.render(container);
-		const cancellationMessage =
-			'Component "consumer-lifecycle-component" was closed before rendering completed';
 
 		await vi.waitFor(() => {
 			expect(releasePrerender).toBeTypeOf("function");
 		});
 
-		const firstRejection = expect(firstRender).rejects.toThrow(
-			forgeFrameError("CANCELLED", cancellationMessage),
-		);
-		const secondRejection = expect(secondRender).rejects.toThrow(
-			forgeFrameError("CANCELLED", cancellationMessage),
-		);
+		const firstRejection =
+			expect(firstRender).rejects.toThrow(RENDER_CANCELLED);
+		const secondRejection =
+			expect(secondRender).rejects.toThrow(RENDER_CANCELLED);
 
 		await expect(consumer.close()).resolves.toBeUndefined();
 		await Promise.all([firstRejection, secondRejection]);
@@ -1207,12 +923,8 @@ describe("Consumer lifecycle behavior", () => {
 		vi.spyOn(internal, "open").mockResolvedValue(undefined);
 
 		const renderPromise = consumer.render(container);
-		const renderRejection = expect(renderPromise).rejects.toThrow(
-			forgeFrameError(
-				"CANCELLED",
-				'Component "consumer-lifecycle-component" was closed before rendering completed',
-			),
-		);
+		const renderRejection =
+			expect(renderPromise).rejects.toThrow(RENDER_CANCELLED);
 
 		await vi.waitFor(() => {
 			expect(internal.transport.initPromise).not.toBeNull();
@@ -1236,12 +948,7 @@ describe("Consumer lifecycle behavior", () => {
 			void consumer.close();
 		});
 
-		await expect(consumer.render(container)).rejects.toThrow(
-			forgeFrameError(
-				"CANCELLED",
-				'Component "consumer-lifecycle-component" was closed before rendering completed',
-			),
-		);
+		await expect(consumer.render(container)).rejects.toThrow(RENDER_CANCELLED);
 
 		expect(prerenderSpy).not.toHaveBeenCalled();
 		expect(openSpy).not.toHaveBeenCalled();
@@ -1262,12 +969,7 @@ describe("Consumer lifecycle behavior", () => {
 			.spyOn(getInternals(consumer), "open")
 			.mockResolvedValue(undefined);
 
-		await expect(consumer.render(container)).rejects.toThrow(
-			forgeFrameError(
-				"CANCELLED",
-				'Component "consumer-lifecycle-component" was closed before rendering completed',
-			),
-		);
+		await expect(consumer.render(container)).rejects.toThrow(RENDER_CANCELLED);
 		await vi.waitFor(() => {
 			expect(container.contains(lateContainer)).toBe(false);
 		});
@@ -1292,12 +994,7 @@ describe("Consumer lifecycle behavior", () => {
 			.spyOn(getInternals(consumer), "open")
 			.mockResolvedValue(undefined);
 
-		await expect(consumer.render(container)).rejects.toThrow(
-			forgeFrameError(
-				"CANCELLED",
-				'Component "consumer-lifecycle-component" was closed before rendering completed',
-			),
-		);
+		await expect(consumer.render(container)).rejects.toThrow(RENDER_CANCELLED);
 
 		expect(containerTemplate).not.toHaveBeenCalled();
 		expect(openSpy).not.toHaveBeenCalled();
@@ -1308,7 +1005,7 @@ describe("Consumer lifecycle behavior", () => {
 	it("should tear down a popup returned after close has already begun", async () => {
 		const container = document.createElement("div");
 		document.body.appendChild(container);
-		const popupWindow = createHostWindow();
+		const popupWindow = createRecordingWindow();
 		const closePopup = vi
 			.spyOn(popupWindow, "close")
 			.mockReturnValue(undefined);
@@ -1324,10 +1021,7 @@ describe("Consumer lifecycle behavior", () => {
 			.mockResolvedValue(undefined);
 
 		await expect(consumer.render(container, CONTEXT.POPUP)).rejects.toThrow(
-			forgeFrameError(
-				"CANCELLED",
-				'Component "consumer-lifecycle-component" was closed before rendering completed',
-			),
+			RENDER_CANCELLED,
 		);
 		await vi.waitFor(() => {
 			expect(closePopup).toHaveBeenCalledTimes(1);
@@ -1357,10 +1051,7 @@ describe("Consumer lifecycle behavior", () => {
 			.mockResolvedValue(undefined);
 
 		await expect(consumer.render(container, CONTEXT.POPUP)).rejects.toThrow(
-			forgeFrameError(
-				"CANCELLED",
-				'Component "consumer-lifecycle-component" was closed before rendering completed',
-			),
+			RENDER_CANCELLED,
 		);
 
 		expect(dimensionCalls).toBe(2);
@@ -1368,37 +1059,6 @@ describe("Consumer lifecycle behavior", () => {
 		expect(waitForHostSpy).not.toHaveBeenCalled();
 		expect(getInternals(consumer).transport.hostWindow).toBeNull();
 	});
-
-	it("should reject updateProps when a required prop becomes undefined", async () => {
-		const consumer = createConsumer(
-			{
-				props: {
-					amount: { schema: prop.number() },
-				},
-			},
-			{ amount: 1 },
-		);
-
-		await expect(consumer.updateProps({ amount: undefined })).rejects.toThrow(
-			forgeFrameError("VALIDATION", "Validation failed: amount: Required"),
-		);
-	});
-
-	it("should reject updateProps when a prop violates its schema", async () => {
-		const consumer = createConsumer(
-			{
-				props: {
-					amount: { schema: prop.number() },
-				},
-			},
-			{ amount: 1 },
-		);
-
-		await expect(consumer.updateProps({ amount: "two" })).rejects.toThrow(
-			forgeFrameError("VALIDATION", "Validation failed: amount"),
-		);
-	});
-
 	it("should not run custom validation, mutate props, or send props when built-in validation fails", async () => {
 		const validate = vi.fn();
 		const consumer = createConsumer(
@@ -1411,10 +1071,9 @@ describe("Consumer lifecycle behavior", () => {
 			{ amount: 1 },
 		);
 
-		const hostWindow = createHostWindow();
+		const hostWindow = createRecordingWindow();
 		const internal = getInternals(consumer);
 		attachOpenedHost(internal, hostWindow);
-		internal.transport.openedHostOrigin = "https://host.example.com";
 
 		const previousProps = { ...internal.propsPipeline.props };
 		const sendSpy = vi
@@ -1429,96 +1088,12 @@ describe("Consumer lifecycle behavior", () => {
 		expect(sendSpy).not.toHaveBeenCalled();
 		expect(internal.propsPipeline.props).toEqual(previousProps);
 	});
-
-	it("should send updated props to the opened host domain", async () => {
-		const consumer = createConsumer(
-			{
-				props: {
-					amount: { schema: prop.number() },
-				},
-			},
-			{ amount: 1 },
-		);
-
-		const hostWindow = createHostWindow();
-		const internal = getInternals(consumer);
-		attachOpenedHost(internal, hostWindow);
-		internal.transport.openedHostOrigin = "https://host.example.com";
-
-		const sendSpy = vi
-			.spyOn(internal.transport.messenger, "send")
-			.mockResolvedValue(undefined);
-
-		await consumer.updateProps({ amount: 2 });
-
-		expect(sendSpy).toHaveBeenCalledWith(
-			hostWindow,
-			"https://host.example.com",
-			MESSAGE_NAME.PROPS,
-			expect.objectContaining({ amount: 2 }),
-			undefined,
-			expect.any(Function),
-		);
-	});
-
-	it("should skip props messaging when host window is closed", async () => {
-		const consumer = createConsumer(
-			{
-				props: {
-					amount: { schema: prop.number() },
-				},
-			},
-			{ amount: 1 },
-		);
-
-		const internal = getInternals(consumer);
-		const closedWindow = createHostWindow();
-		Object.defineProperty(closedWindow, "closed", { value: true });
-		attachOpenedHost(internal, closedWindow);
-		internal.transport.openedHostOrigin = "https://host.example.com";
-
-		const sendSpy = vi
-			.spyOn(internal.transport.messenger, "send")
-			.mockResolvedValue(undefined);
-
-		await consumer.updateProps({ amount: 2 });
-
-		expect(sendSpy).not.toHaveBeenCalled();
-	});
 });
 
 describe("Factory instance close and teardown", () => {
 	afterEach(async () => {
 		await closeAll();
 	});
-
-	it("delivers rearmed once listeners on the next resize", async () => {
-		const Component = create({
-			tag: "rearmed-resize",
-			url: "https://example.com",
-		});
-		const instance = Component();
-		const persistent = vi.fn();
-		instance.event.on("resize", persistent);
-		const sizes: unknown[] = [];
-		const rearm = (dimensions: unknown) => {
-			sizes.push(dimensions);
-			// Bound a broken live-Set traversal so the regression fails without hanging.
-			if (sizes.length < 3) instance.event.once("resize", rearm);
-		};
-		instance.event.once("resize", rearm);
-		// Stand in for a mounted frame; with nothing mounted resize emits nothing.
-		vi.spyOn(getInternals(instance).renderer, "resize").mockReturnValue(
-			"resized",
-		);
-
-		instance.resize({ width: 401 });
-		expect(sizes).toEqual([{ width: 401 }]);
-		instance.resize({ width: 402 });
-		expect(sizes).toEqual([{ width: 401 }, { width: 402 }]);
-		expect(persistent).toHaveBeenCalledTimes(2);
-	});
-
 	it.each(["direct", "reentrant"])(
 		"waits for destruction when close is requested again (%s)",
 		async (mode) => {

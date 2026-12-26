@@ -2,18 +2,12 @@
  * @vitest-environment node
  */
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
+import { create } from "@/core/component";
 import { forgeFrameError } from "../forgeframe-error";
 
-afterEach(() => {
-	vi.resetModules();
-	vi.restoreAllMocks();
-});
-
 describe("Component definitions across runtime transitions", () => {
-	it("should defer domain validation for relative URLs until a browser can resolve them", async () => {
-		const { clearComponents, create } = await import("@/core/component");
-
+	it("should defer domain validation for relative URLs until a browser can resolve them", () => {
 		expect(() =>
 			create({
 				tag: "relative-node-component",
@@ -34,7 +28,5 @@ describe("Component definitions across runtime transitions", () => {
 				`Component URL origin "https://blocked.example.com" is not allowed by the component's hostOrigins.`,
 			),
 		);
-
-		clearComponents();
 	});
 });

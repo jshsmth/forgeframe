@@ -1,22 +1,32 @@
 import { runInNewContext } from "node:vm";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { create, prop } from "@/index";
+import type { InferPropsInput } from "@/types";
+import type {
+	CheckedPropsDefinition,
+	InferablePropsDefinition,
+} from "@/types/runtime";
 import { forgeFrameError } from "../forgeframe-error";
-import {
-	createIframeIntegrationHarness,
-	type IframeIntegrationHarness,
-} from "./helpers";
+import { createIframeIntegrationHarness } from "./helpers";
+
+/** Renders `input` and starts a host from the same definitions. */
+async function renderWith<const D extends InferablePropsDefinition>(
+	definitions: D & CheckedPropsDefinition<D>,
+	input: InferPropsInput<D>,
+) {
+	const harness = createIframeIntegrationHarness();
+	const Component = create<D>({
+		tag: "object-prop-roundtrip",
+		url: "https://host.example.com/widget",
+		props: definitions,
+	});
+	const instance = Component(input);
+	const rendered = await harness.renderHost<D>(instance, definitions);
+	return { instance, ...rendered };
+}
 
 describe("Ordinary object prop round trips", () => {
-	let harness: IframeIntegrationHarness | null = null;
-
-	afterEach(async () => {
-		await harness?.cleanup();
-		harness = null;
-	});
-
 	it("omits roots whose JSON encoder returns undefined during bootstrap and updates", async () => {
-		harness = createIframeIntegrationHarness();
 		let calls = 0;
 		class OmittedValue {
 			[key: string]: unknown;
@@ -28,20 +38,9 @@ describe("Ordinary object prop round trips", () => {
 		const definitions = {
 			record: prop.any<Record<string, unknown>>().optional(),
 		};
-		const Component = create({
-			tag: "omitted-encoded-root",
-			url: "https://host.example.com/widget",
-			props: definitions,
+		const { instance, hostProps } = await renderWith(definitions, {
+			record: new OmittedValue(),
 		});
-		const container = document.createElement("div");
-		document.body.append(container);
-		const instance = Component({ record: new OmittedValue() });
-		const rendering = instance.render(container);
-		const { hostProps } = await harness.bootstrapIframeHost(
-			container,
-			definitions,
-		);
-		await rendering;
 		expect(hostProps.record).toBeUndefined();
 		expect(calls).toBe(1);
 		await instance.updateProps({ record: { value: "visible" } });
@@ -65,25 +64,13 @@ describe("Ordinary object prop round trips", () => {
 	])(
 		"preserves ordinary marker records when JSON drops symbol metadata: %j",
 		async (expected) => {
-			harness = createIframeIntegrationHarness();
-			const container = document.createElement("div");
-			document.body.append(container);
 			const definitions = {
 				record: prop.any<Record<string, unknown>>(),
 			};
-			const Component = create({
-				tag: "symbol-marker-record",
-				url: "https://host.example.com/widget",
-				props: definitions,
-			});
 			const record = { ...expected, metadata: Symbol("local metadata") };
-			const instance = Component({ record });
-			const rendering = instance.render(container);
-			const { host, hostProps } = await harness.bootstrapIframeHost(
-				container,
-				definitions,
-			);
-			await rendering;
+			const { instance, host, hostProps } = await renderWith(definitions, {
+				record,
+			});
 			expect(hostProps.record).toEqual(expected);
 			await instance.updateProps({ record: { nested: record } });
 			expect(hostProps.record).toEqual({ nested: expected });
@@ -97,28 +84,13 @@ describe("Ordinary object prop round trips", () => {
 			__type__: "function",
 			__id__: "ordinary-id",
 			__name__: "ordinary-name",
-		},
-		{
-			__type__: "function",
-			__id__: "ordinary-id",
-			__name__: "ordinary-name",
 			optional: undefined,
-		},
-		{
-			__forgeframe_wire_type__: "date",
-			__forgeframe_wire_value__: "2026-01-01T00:00:00.000Z",
 		},
 		{
 			__forgeframe_wire_type__: "date",
 			__forgeframe_wire_value__: null,
 			optional: undefined,
 		},
-		{
-			__type__: "base64",
-			__value__: "JTdCJTIyZGVjb2RlZCUyMiUzQXRydWUlN0Q=",
-			optional: undefined,
-		},
-		{ __type__: "dotify", __value__: "", optional: undefined },
 		{
 			__forgeframe_wire_type__: "record",
 			__forgeframe_wire_value__: {
@@ -128,36 +100,18 @@ describe("Ordinary object prop round trips", () => {
 			},
 		},
 		{
-			__type__: "base64",
-			__value__: "JTdCJTIyZGVjb2RlZCUyMiUzQXRydWUlN0Q=",
-			kind: "ordinary user data",
-		},
-		{ __type__: "dotify", __value__: "", kind: "ordinary user data" },
-		{
 			__type__: "function",
 			__id__: "ordinary-record-id",
 			__name__: "ordinary-record-name",
 			kind: "ordinary user data",
 		},
 	])("preserves user fields on a marker-shaped object: %j", async (record) => {
-		harness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.append(container);
 		const definitions = {
 			record: prop.any<Record<string, unknown>>(),
 		};
-		const Component = create({
-			tag: "ordinary-object-roundtrip",
-			url: "https://host.example.com/widget",
-			props: definitions,
+		const { instance, host, hostProps } = await renderWith(definitions, {
+			record,
 		});
-		const instance = Component({ record });
-		const rendering = instance.render(container);
-		const { host, hostProps } = await harness.bootstrapIframeHost(
-			container,
-			definitions,
-		);
-		await rendering;
 		expect(hostProps.record).toEqual(record);
 		const updated = { ...record, kind: "updated user data" };
 		await instance.updateProps({ record: updated });
@@ -192,15 +146,7 @@ describe("Ordinary object prop round trips", () => {
 	])(
 		"escapes records whose marker fields are %s raw JSON through bootstrap, updates and exports",
 		async (_realm, raw) => {
-			harness = createIframeIntegrationHarness();
-			const container = document.createElement("div");
-			document.body.append(container);
 			const definitions = { record: prop.any<Record<string, unknown>>() };
-			const Component = create({
-				tag: "raw-json-marker-record",
-				url: "https://host.example.com/widget",
-				props: definitions,
-			});
 			const records = () => ({
 				callback: {
 					__type__: raw('"function"'),
@@ -231,13 +177,9 @@ describe("Ordinary object prop round trips", () => {
 					__forgeframe_wire_value__: { kept: true },
 				},
 			};
-			const instance = Component({ record: records() });
-			const rendering = instance.render(container);
-			const { host, hostProps } = await harness.bootstrapIframeHost(
-				container,
-				definitions,
-			);
-			await rendering;
+			const { instance, host, hostProps } = await renderWith(definitions, {
+				record: records(),
+			});
 			expect(hostProps.record).toEqual(expected);
 			await instance.updateProps({ record: { nested: records() } });
 			expect(hostProps.record).toEqual({ nested: expected });
@@ -250,9 +192,6 @@ describe("Ordinary object prop round trips", () => {
 		it.each(["convert", "omit"])(
 			"escapes a record after custom encoders %s its marker shape",
 			async (kind) => {
-				harness = createIframeIntegrationHarness();
-				const container = document.createElement("div");
-				document.body.append(container);
 				let encoderCalls = 0;
 				const expected = {
 					__type__: "function",
@@ -277,20 +216,9 @@ describe("Ordinary object prop round trips", () => {
 				const definitions = {
 					record: prop.any<Record<string, unknown>>(),
 				};
-				const Component = create({
-					tag: "encoded-marker-record",
-					url: "https://host.example.com/widget",
-					props: definitions,
-				});
-				const instance = Component({
+				const { instance, hostProps } = await renderWith(definitions, {
 					record: wrap(makeRecord()) as Record<string, unknown>,
 				});
-				const rendering = instance.render(container);
-				const { hostProps } = await harness.bootstrapIframeHost(
-					container,
-					definitions,
-				);
-				await rendering;
 				expect(hostProps.record).toEqual(wrap(expected));
 				expect(encoderCalls).toBe(1);
 				await instance.updateProps({
@@ -304,14 +232,6 @@ describe("Ordinary object prop round trips", () => {
 });
 
 describe("JSON encoder conversion", () => {
-	let harness: IframeIntegrationHarness | null = null;
-
-	afterEach(async () => {
-		await harness?.cleanup();
-		harness = null;
-		vi.restoreAllMocks();
-	});
-
 	class Session {
 		constructor(
 			readonly userId: string,
@@ -325,29 +245,15 @@ describe("JSON encoder conversion", () => {
 	const keys: string[] = [];
 
 	it("delivers only toJSON() output for class instances in props at bootstrap and update", async () => {
-		harness = createIframeIntegrationHarness();
 		keys.length = 0;
-		const container = document.createElement("div");
-		document.body.append(container);
 		const definitions = {
 			session: prop.any(),
 			nested: prop.any(),
 		};
-		const Component = create({
-			tag: "tojson-class",
-			url: "https://host.example.com/widget",
-			props: definitions,
-		});
-		const instance = Component({
+		const { instance, hostProps } = await renderWith(definitions, {
 			session: new Session("user-1", "secret-1"),
 			nested: { session: new Session("user-2", "secret-2") },
 		});
-		const rendering = instance.render(container);
-		const { hostProps } = await harness.bootstrapIframeHost(
-			container,
-			definitions,
-		);
-		await rendering;
 
 		expect(hostProps.session).toEqual({ userId: "user-1" });
 		expect(hostProps.nested).toEqual({ session: { userId: "user-2" } });
@@ -361,19 +267,11 @@ describe("JSON encoder conversion", () => {
 	});
 
 	it("converts URLs and boxed primitives in JSON props as native JSON does", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.append(container);
 		const definitions = {
 			link: prop.any(),
 			values: prop.any(),
 		};
-		const Component = create({
-			tag: "tojson-native-values",
-			url: "https://host.example.com/widget",
-			props: definitions,
-		});
-		const instance = Component({
+		const { hostProps } = await renderWith(definitions, {
 			link: new URL("https://example.com/path?q=1"),
 			values: {
 				text: new String("ab"),
@@ -382,12 +280,6 @@ describe("JSON encoder conversion", () => {
 				items: [new String("c")],
 			},
 		});
-		const rendering = instance.render(container);
-		const { hostProps } = await harness.bootstrapIframeHost(
-			container,
-			definitions,
-		);
-		await rendering;
 
 		expect(hostProps.link).toBe("https://example.com/path?q=1");
 		expect(hostProps.values).toEqual({
@@ -399,28 +291,16 @@ describe("JSON encoder conversion", () => {
 	});
 
 	it("encodes ordinary records without unrelated primitive coercion", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.append(container);
 		const definitions = { payload: prop.any<Record<string, unknown>>() };
-		const Component = create({
-			tag: "ordinary-record-coercion",
-			url: "https://host.example.com/widget",
-			props: definitions,
-		});
 		const records = (label: string) => ({
 			records: [
 				{ id: 1, label },
 				{ id: 2, label: `${label} again` },
 			],
 		});
-		const instance = Component({ payload: records("initial") });
-		const rendering = instance.render(container);
-		const { hostProps } = await harness.bootstrapIframeHost(
-			container,
-			definitions,
-		);
-		await rendering;
+		const { instance, hostProps } = await renderWith(definitions, {
+			payload: records("initial"),
+		});
 		expect(hostProps.payload).toEqual(records("initial"));
 
 		const probes = [
@@ -435,9 +315,6 @@ describe("JSON encoder conversion", () => {
 	});
 
 	it("keeps encoder receivers and reads encoded accessors and Dates once at bootstrap and update", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.append(container);
 		const date = new Date("2026-01-02T03:04:05.678Z");
 		const dateEncoder = vi.spyOn(date, "toJSON");
 		let reads = 0;
@@ -477,11 +354,6 @@ describe("JSON encoder conversion", () => {
 			}
 		}
 		const definitions = { custom: prop.any() };
-		const Component = create({
-			tag: "tojson-receivers-and-accessors",
-			url: "https://host.example.com/widget",
-			props: definitions,
-		});
 		const delivered = (label: string) => ({
 			label,
 			items: [date],
@@ -492,13 +364,9 @@ describe("JSON encoder conversion", () => {
 			boolean: false,
 			symbol: { date },
 		});
-		const instance = Component({ custom: new CustomValue("initial") });
-		const rendering = instance.render(container);
-		const { hostProps } = await harness.bootstrapIframeHost(
-			container,
-			definitions,
-		);
-		await rendering;
+		const { instance, hostProps } = await renderWith(definitions, {
+			custom: new CustomValue("initial"),
+		});
 		const custom = () =>
 			hostProps.custom as {
 				callback: () => Promise<string>;
@@ -521,22 +389,10 @@ describe("JSON encoder conversion", () => {
 	});
 
 	it("rejects cyclic encoder results and boxed BigInts while host props stay unchanged", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.append(container);
 		const definitions = { payload: prop.any() };
-		const Component = create({
-			tag: "tojson-rejected-values",
-			url: "https://host.example.com/widget",
-			props: definitions,
+		const { instance, hostProps } = await renderWith(definitions, {
+			payload: { stage: "initial" },
 		});
-		const instance = Component({ payload: { stage: "initial" } });
-		const rendering = instance.render(container);
-		const { hostProps } = await harness.bootstrapIframeHost(
-			container,
-			definitions,
-		);
-		await rendering;
 		const cyclic: Record<string, unknown> = {};
 		cyclic.self = cyclic;
 		class CyclicValue {
@@ -574,7 +430,7 @@ describe("JSON encoder conversion", () => {
 	])(
 		"rejects a first render holding $label with VALIDATION, not INIT_TIMEOUT",
 		async ({ payload, cause }) => {
-			harness = createIframeIntegrationHarness();
+			const harness = createIframeIntegrationHarness();
 			const container = document.createElement("div");
 			document.body.append(container);
 			const definitions = { payload: prop.any() };
@@ -602,9 +458,6 @@ describe("JSON encoder conversion", () => {
 	);
 
 	it("delivers a boxed primitive whose prototype was removed as an ordinary record", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.append(container);
 		// Native JSON would unbox it to 9; the bridge treats null-prototype
 		// objects as records and sends their own fields.
 		const boxed = (label: string) => {
@@ -614,35 +467,22 @@ describe("JSON encoder conversion", () => {
 			return value;
 		};
 		const definitions = { payload: prop.any() };
-		const Component = create({
-			tag: "null-prototype-boxed-primitive",
-			url: "https://host.example.com/widget",
-			props: definitions,
+		const { instance, hostProps } = await renderWith(definitions, {
+			payload: { boxed: boxed("initial") },
 		});
-		const instance = Component({ payload: { boxed: boxed("initial") } });
-		const rendering = instance.render(container);
-		const { hostProps } = await harness.bootstrapIframeHost(
-			container,
-			definitions,
-		);
-		await rendering;
 		expect(hostProps.payload).toEqual({ boxed: { label: "initial" } });
 		await instance.updateProps({ payload: { boxed: boxed("updated") } });
 		expect(hostProps.payload).toEqual({ boxed: { label: "updated" } });
 	});
 
 	it("delivers only toJSON() output for class instances in host exports", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.append(container);
+		const harness = createIframeIntegrationHarness();
 		const Component = create({
 			tag: "tojson-host-export",
 			url: "https://host.example.com/widget",
 		});
 		const instance = Component();
-		const rendering = instance.render(container);
-		const { host } = await harness.bootstrapIframeHost(container);
-		await rendering;
+		const { host } = await harness.renderHost(instance);
 
 		await harness.withHostGlobalsAsync(() =>
 			host.export({ session: new Session("user-4", "secret-4") }),

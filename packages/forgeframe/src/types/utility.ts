@@ -1,7 +1,3 @@
-/**
- * Shared public utility types for ForgeFrame component configuration.
- */
-
 /** One origin string or `RegExp` in an {@link OriginMatcher}. @internal */
 type OriginPattern = string | RegExp;
 

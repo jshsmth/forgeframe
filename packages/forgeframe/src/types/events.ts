@@ -1,7 +1,3 @@
-/**
- * Shared public event types.
- */
-
 import type { RemoteValue } from "./runtime";
 import type { Dimensions } from "./utility";
 

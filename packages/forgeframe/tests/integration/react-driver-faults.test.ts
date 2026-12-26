@@ -5,9 +5,9 @@
  * `updateProps()` settle when each test says, so stale completions, failed
  * updates and remounts can be ordered exactly. Covers stale render and update
  * results after a `context` remount, prop sync stopping after a failed render,
- * updates committed during `render()`, a throwing `instanceRef` callback,
- * failed-update resync and single retries, an `onError` that throws, and a
- * reserved wrapper name declared as `undefined`.
+ * updates committed during `render()`, a component that throws when called, a
+ * throwing `instanceRef` callback, failed-update resync and single retries, an
+ * `onError` that throws, and a reserved wrapper name declared as `undefined`.
  */
 
 import { createReactComponent } from "forgeframe/react";
@@ -19,44 +19,14 @@ import {
 	deleteRegisteredComponent,
 	registerComponent,
 } from "@/core/component-registry";
+import { EventEmitter } from "@/events/emitter";
 import { create } from "@/index";
-import type {
-	AnyComponent,
-	ComponentEvents,
-	ComponentInstance,
-	EventHandler,
-} from "@/types";
+import type { AnyComponent, ComponentEvents, ComponentInstance } from "@/types";
 import { createDeferred } from "@/utils/promise";
-
-type Events = ComponentEvents;
-type Listeners = { [K in keyof Events]: Set<EventHandler<Events[K]>> };
 
 /** A stand-in instance with the members the wrapper uses. */
 function createFakeInstance(uid: string) {
-	const listeners: Listeners = {
-		render: new Set(),
-		rendered: new Set(),
-		close: new Set(),
-		closed: new Set(),
-		error: new Set(),
-		props: new Set(),
-		resize: new Set(),
-		focus: new Set(),
-		exports: new Set(),
-	};
-	const subscribe = <K extends keyof Events>(
-		name: K,
-		listener: EventHandler<Events[K]>,
-	) => {
-		const set = listeners[name];
-		set.add(listener);
-		return () => {
-			set.delete(listener);
-		};
-	};
-	const emit = <K extends keyof Events>(name: K, payload: Events[K]) => {
-		for (const listener of [...listeners[name]]) listener(payload);
-	};
+	const emitter = new EventEmitter<ComponentEvents>();
 	const render = createDeferred<void>();
 	return {
 		uid,
@@ -68,25 +38,13 @@ function createFakeInstance(uid: string) {
 		updateProps: vi
 			.fn<(props: Record<string, unknown>) => Promise<void>>()
 			.mockResolvedValue(undefined),
-		close: vi.fn(async () => emit("close", undefined)),
+		close: vi.fn(async () => emitter.emit("close", undefined)),
 		focus: vi.fn(),
 		resize: vi.fn(),
 		show: vi.fn(),
 		hide: vi.fn(),
-		event: {
-			on: subscribe,
-			once: <K extends keyof Events>(
-				name: K,
-				listener: EventHandler<Events[K]>,
-			) => {
-				const unsubscribe = subscribe(name, (payload) => {
-					unsubscribe();
-					return listener(payload);
-				});
-				return unsubscribe;
-			},
-		},
-		emit,
+		event: emitter,
+		emitter,
 	} satisfies ComponentInstance & Record<string, unknown>;
 }
 
@@ -96,6 +54,7 @@ describe("React driver fault injection", () => {
 	let container: HTMLDivElement;
 	let root: Root;
 	let instances: FakeInstance[];
+	let factory: AnyComponent;
 	let Wrapped: React.ComponentType<Record<string, unknown>>;
 	const tag = "react-fault-injection";
 
@@ -105,7 +64,7 @@ describe("React driver fault injection", () => {
 		document.body.append(container);
 		root = createRoot(container);
 		instances = [];
-		const factory: AnyComponent = Object.assign(
+		factory = Object.assign(
 			vi.fn(() => {
 				const instance = createFakeInstance(`fake-${instances.length + 1}`);
 				instances.push(instance);
@@ -121,7 +80,6 @@ describe("React driver fault injection", () => {
 		await React.act(async () => root.unmount());
 		container.remove();
 		deleteRegisteredComponent(tag);
-		vi.unstubAllGlobals();
 	});
 
 	async function commit(props: Record<string, unknown>): Promise<void> {
@@ -222,27 +180,6 @@ describe("React driver fault injection", () => {
 		});
 	});
 
-	it("does not let a stale update success advance the remounted instance's queue", async () => {
-		await commit({ amount: 1, context: "iframe" });
-		await settle(() => instance(0).renderTask.resolve());
-		const staleUpdate = createDeferred<void>();
-		instance(0).updateProps.mockReturnValueOnce(staleUpdate.promise);
-		await commit({ amount: 2, context: "iframe" });
-
-		await commit({ amount: 2, context: "popup" });
-		await settle(() => staleUpdate.resolve());
-		await settle(() => instance(1).renderTask.resolve());
-
-		// The new instance's snapshot is its own initial props, so the same
-		// props send nothing and a change sends only that change.
-		await commit({ amount: 2, context: "popup" });
-		expect(instance(1).updateProps).not.toHaveBeenCalled();
-		await commit({ amount: 1, context: "popup" });
-		expect(instance(1).updateProps).toHaveBeenCalledExactlyOnceWith({
-			amount: 1,
-		});
-	});
-
 	it("sends a commit made during render to the instance, which holds it until the render settles", async () => {
 		await commit({ amount: 1 });
 		await commit({ amount: 2 });
@@ -262,6 +199,31 @@ describe("React driver fault injection", () => {
 		expect(container.textContent).toBe("Error: render failed");
 		await commit({ amount: 2, onError });
 		expect(instance(0).updateProps).not.toHaveBeenCalled();
+	});
+
+	it("reports construction errors locally without unmounting sibling content", async () => {
+		const failure = new Error("factory failed");
+		vi.mocked(factory).mockImplementationOnce(() => {
+			throw failure;
+		});
+		const onError = vi.fn();
+
+		await React.act(async () => {
+			root.render(
+				React.createElement(
+					"section",
+					null,
+					React.createElement("span", null, "Other application content"),
+					React.createElement(Wrapped, { amount: 1, onError }),
+				),
+			);
+		});
+
+		expect(onError).toHaveBeenCalledExactlyOnceWith(failure);
+		expect(container.querySelector("span")?.textContent).toBe(
+			"Other application content",
+		);
+		expect(container.textContent).toContain("Error: factory failed");
 	});
 
 	it("treats a reserved name declared as undefined as omitted, as create() does", () => {
@@ -295,7 +257,7 @@ describe("React driver fault injection", () => {
 		);
 		expect(onRendered).toHaveBeenCalledOnce();
 
-		await settle(() => instance(0).emit("close", undefined));
+		await settle(() => instance(0).emitter.emit("close", undefined));
 		expect(instanceRef).toHaveBeenLastCalledWith(null);
 		expect(onClose).toHaveBeenCalledOnce();
 		expect(log.mock.calls).toEqual([

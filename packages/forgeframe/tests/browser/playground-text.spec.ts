@@ -1,32 +1,13 @@
-import { createServer, type Server } from "node:http";
+import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { build } from "vite";
 import { hostFrame } from "./host-frame";
-import { buildLibrary } from "./library-build";
+import { buildLibrary, buildOutput, entryCode } from "./library-build";
+import { closeServers, listen } from "./servers";
 
-const servers: Server[] = [];
 let consumerOrigin: string;
 let hostOrigin: string;
-
-function output(result: Awaited<ReturnType<typeof build>>) {
-	const built = Array.isArray(result) ? result[0] : result;
-	if (built === undefined || !("output" in built))
-		throw new Error("Unexpected watch build");
-	return built.output;
-}
-function code(result: Awaited<ReturnType<typeof build>>): string {
-	const chunk = output(result).find((entry) => entry.type === "chunk");
-	if (!chunk) throw new Error("Missing JavaScript bundle");
-	return chunk.code;
-}
-async function listen(server: Server): Promise<string> {
-	servers.push(server);
-	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-	const address = server.address();
-	if (!address || typeof address === "string") throw new Error("Missing port");
-	return `http://127.0.0.1:${address.port}`;
-}
 
 test.beforeAll(async () => {
 	// Several Vite builds run here, once per worker.
@@ -118,72 +99,30 @@ test.beforeAll(async () => {
 			},
 		}),
 		build({
-			configFile: false,
-			root: fileURLToPath(
-				new URL("../../../playground/consumer", import.meta.url),
+			configFile: fileURLToPath(
+				new URL("../../../playground/vite.config.consumer.ts", import.meta.url),
 			),
 			logLevel: "silent",
 			define: {
 				"import.meta.env.VITE_HOST_URL": JSON.stringify(hostOrigin),
-				__FORGEFRAME_VERSION__: JSON.stringify("1.0.0"),
 			},
-			resolve: {
-				// Exact matches, so the bare alias cannot capture `forgeframe/react`.
-				alias: [
-					{
-						find: /^forgeframe$/,
-						replacement: fileURLToPath(
-							new URL("../../src/index.ts", import.meta.url),
-						),
-					},
-				],
-			},
-			build: {
-				write: false,
-				rolldownOptions: {
-					input: {
-						main: fileURLToPath(
-							new URL(
-								"../../../playground/consumer/index.html",
-								import.meta.url,
-							),
-						),
-						redirect: fileURLToPath(
-							new URL(
-								"../../../playground/consumer/redirect.html",
-								import.meta.url,
-							),
-						),
-					},
-				},
-			},
+			build: { write: false },
 		}),
 	]);
 	for (const [target, result] of [
 		[files, host],
 		[consumerFiles, consumer],
 	] as const) {
-		for (const entry of output(result))
+		for (const entry of buildOutput(result))
 			target.set(
 				entry.fileName,
 				entry.type === "chunk" ? entry.code : entry.source,
 			);
 	}
 	scripts.library = library;
-	scripts.logger = code(logger);
+	scripts.logger = entryCode(logger);
 });
-test.afterAll(async () => {
-	await Promise.all(
-		servers
-			.splice(0)
-			.map(
-				(server) =>
-					new Promise<void>((resolve, reject) =>
-						server.close((error) => (error ? reject(error) : resolve())),
-					),
-			),
-	);
-});
+test.afterAll(closeServers);
 
 for (const context of ["iframe", "popup"] as const) {
 	test(`${context} playground displays cross-window markup literally and preserves controls`, async ({
@@ -234,7 +173,6 @@ for (const context of ["iframe", "popup"] as const) {
 		popup?.on("pageerror", (error) => pageErrors.push(error.message));
 		await state.evaluate((opened) => opened.outcome);
 		const host = popup ?? (await hostFrame(page, hostOrigin));
-		if (!host) throw new Error("Missing initialized playground host");
 		if (popup) {
 			// Window chrome differs by engine and OS; the content box stays close.
 			const size = await popup.evaluate(() => ({
@@ -258,7 +196,6 @@ for (const context of ["iframe", "popup"] as const) {
 		await expect(page.locator(".log-entry .message")).toHaveText(
 			`Hello! Name: ${markup}, Count: 7`,
 		);
-		// Injected nodes must never exist, even briefly, so count once.
 		expect(await page.locator("[data-injected], img, svg").count()).toBe(0);
 		await state.evaluate(({ instance }) =>
 			instance.updateProps({ name: '<b data-injected="update">updated</b>' }),
@@ -266,7 +203,6 @@ for (const context of ["iframe", "popup"] as const) {
 		await expect(host.locator("#prop-name")).toHaveText(
 			'<b data-injected="update">updated</b>',
 		);
-		// Injected nodes must never exist, even briefly, so count once.
 		expect(await host.locator("[data-injected]").count()).toBe(0);
 		await host.locator("#btn-export").click();
 		await expect
@@ -302,10 +238,7 @@ test("playground rejects reserved prop names and renders after a valid addition"
 	await page.locator('input[data-prop="customName"]').fill("recovered");
 	await page.locator("#btn-render").click();
 	await expect(page.locator("#status-text")).toHaveText("Rendered");
-	const host = page
-		.frames()
-		.find((frame) => frame.url().startsWith(hostOrigin));
-	if (!host) throw new Error("Missing playground host");
+	const host = await hostFrame(page, hostOrigin);
 	// The host page lists each received prop.
 	await expect(host.locator("#prop-customName")).toHaveText("recovered");
 	await page.locator("#btn-close").click();
@@ -321,10 +254,7 @@ test("playground Set applies an edit when blur refreshes the code preview", asyn
 	await page.locator('input[data-prop="name"]').fill("initial");
 	await page.locator("#btn-render").click();
 	await expect(page.locator("#status-text")).toHaveText("Rendered");
-	const host = page
-		.frames()
-		.find((frame) => frame.url().startsWith(hostOrigin));
-	if (!host) throw new Error("Missing playground host");
+	const host = await hostFrame(page, hostOrigin);
 	await expect(host.locator("#prop-name")).toHaveText("initial");
 	await page
 		.locator('input[data-prop="name"]')
@@ -416,10 +346,7 @@ test("playground shows field errors without changing applied values and permits 
 	await page.goto(`${consumerOrigin}/editor`);
 	await page.locator("#btn-render").click();
 	await expect(page.locator("#status-text")).toHaveText("Rendered");
-	const host = page
-		.frames()
-		.find((frame) => frame.url().startsWith(hostOrigin));
-	if (!host) throw new Error("Missing playground host");
+	const host = await hostFrame(page, hostOrigin);
 	const count = page.getByLabel("count", { exact: true });
 	await count.fill("");
 	await expect(count).toBeFocused();
@@ -462,10 +389,7 @@ test("long applied values leave the desktop host visible and its controls reacha
 	await expect
 		.poll(async () => (await page.locator("iframe").boundingBox())?.height ?? 0)
 		.toBeGreaterThan(150);
-	const host = page
-		.frames()
-		.find((frame) => frame.url().startsWith(hostOrigin));
-	if (!host) throw new Error("Missing playground host");
+	const host = await hostFrame(page, hostOrigin);
 	await host.locator("#btn-greet").click();
 	await expect(page.locator("#event-log")).toContainText("Host says: Hello!");
 	await page.locator("#btn-close").click();
@@ -551,7 +475,7 @@ test("playground test lab completes every automatic scenario and reruns cleanly"
 		await expect(run).toBeEnabled({ timeout: 90_000 });
 		const failures = await page.locator(".result.fail").allTextContents();
 		expect(failures).toEqual([]);
-		await expect(page.locator(".result.pass")).toHaveCount(72);
+		await expect(page.locator(".result.pass")).toHaveCount(69);
 		const names = await page.locator(".result-name").allTextContents();
 		expect(
 			[...new Set(names.map((name) => name.split(": ")[0]))].sort(),

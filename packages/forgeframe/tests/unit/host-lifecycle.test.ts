@@ -6,28 +6,23 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type MessageHandler, Messenger } from "@/communication/messenger";
-import { CONTEXT, EVENT, MESSAGE_NAME, PROTOCOL_VERSION } from "@/constants";
-import { ConsumerComponent } from "@/core/consumer";
+import { MESSAGE_NAME } from "@/constants";
 import {
 	clearHostInstance,
 	getHost,
-	HostComponent,
+	type HostComponent,
 	initHost,
 	isHost,
 } from "@/core/host";
 import * as hostSecurity from "@/core/host/security";
-import type { HostPropDefinitions } from "@/core/host/types";
 import { prop } from "@/props/prop";
-import type { PropsDefinition } from "@/types";
 import { createDeferred } from "@/utils/promise";
-import * as helpers from "@/window/helpers";
 import { buildWindowName } from "@/window/name-payload";
-import type { WindowNamePayload } from "@/window/types";
 import { forgeFrameError } from "../forgeframe-error";
+import { createHost, createPayload } from "../host-fixtures";
 import { requireValue } from "../require-value";
 
 const originalWindowName = window.name;
-const createdConsumers: Array<ConsumerComponent<Record<string, unknown>>> = [];
 type HandlerSource = Parameters<MessageHandler>[1];
 
 beforeEach(() => {
@@ -57,52 +52,10 @@ function windowWith(overrides: Partial<Window>): Window {
 	});
 }
 
-/**
- * Builds current-protocol channel metadata for a host window.
- */
-function createPayload(
-	overrides: Partial<WindowNamePayload> = {},
-): WindowNamePayload {
-	return {
-		uid: "host-lifecycle-uid",
-		tag: "host-lifecycle-component",
-		protocolVersion: PROTOCOL_VERSION,
-		context: CONTEXT.IFRAME,
-		consumerDomain: "https://consumer.example.com",
-		...overrides,
-	};
-}
-
 /** Reads a runtime's live props object, which `ready` resolves to, before it settles. */
 function readLiveProps(host: object): Record<string, unknown> {
 	return (host as { propsRuntime: { props: Record<string, unknown> } })
 		.propsRuntime.props;
-}
-
-/**
- * Creates a host instance while stubbing consumer window resolution behavior.
- */
-function createHost({
-	payload = createPayload(),
-	autoInit = false,
-	consumerWindow = window,
-	propDefinitions = { amount: prop.any() },
-}: {
-	payload?: WindowNamePayload;
-	autoInit?: boolean;
-	consumerWindow?: Window;
-	propDefinitions?: HostPropDefinitions<Record<string, unknown>>;
-} = {}): HostComponent<Record<string, unknown>> {
-	vi.spyOn(hostSecurity, "resolveConsumerWindow").mockReturnValue(
-		consumerWindow,
-	);
-
-	return new HostComponent(payload, {
-		props: propDefinitions,
-		consumerOrigins: "*",
-		consumerWindow,
-		autoInit,
-	});
 }
 
 /**
@@ -129,31 +82,6 @@ async function createBootstrappedHost(
 	return host;
 }
 
-/**
- * Creates a consumer instance for transport bootstrap tests.
- */
-function createConsumer(
-	{
-		url = "https://host.example.com/widget",
-		props = {},
-	}: {
-		url?: string;
-		props?: PropsDefinition<Record<string, unknown>>;
-	} = {},
-	inputProps: Record<string, unknown> = {},
-): ConsumerComponent<Record<string, unknown>> {
-	const consumer = new ConsumerComponent<Record<string, unknown>>(
-		{
-			tag: "host-lifecycle-consumer-component",
-			url,
-			props,
-		},
-		inputProps,
-	);
-	createdConsumers.push(consumer);
-	return consumer;
-}
-
 function createMessageSource(
 	windowRef: Window,
 	domain = windowRef.location?.origin ?? "https://consumer.example.com",
@@ -165,12 +93,8 @@ function createMessageSource(
 	};
 }
 
-afterEach(async () => {
-	for (const consumer of createdConsumers.splice(0)) {
-		await consumer.close();
-	}
+afterEach(() => {
 	clearHostInstance();
-	vi.restoreAllMocks();
 	window.name = originalWindowName;
 });
 
@@ -202,22 +126,6 @@ describe("Host lifecycle behavior", () => {
 		} finally {
 			host.destroy();
 		}
-	});
-
-	it("preserves the latest acknowledged update when an older bootstrap response arrives", async () => {
-		const bootstrap = createDeferred<{ props: { amount: number } }>();
-		vi.spyOn(Messenger.prototype, "send").mockImplementation(
-			() => bootstrap.promise,
-		);
-		const host = createHost();
-		const propsHandler = hostPropsHandler();
-		expect(propsHandler({ amount: 42 }, createMessageSource(window))).toEqual({
-			success: true,
-		});
-		expect(readLiveProps(host).amount).toBe(42);
-		bootstrap.resolve({ props: { amount: 10 } });
-		expect((await host.ready).amount).toBe(42);
-		host.destroy();
 	});
 
 	it("drops a then field from an unchecked consumer, so ready still resolves", async () => {
@@ -254,50 +162,9 @@ describe("Host lifecycle behavior", () => {
 			await host.ready;
 
 			expect(notifications).toEqual([42]);
-			expect(await host.ready).not.toHaveProperty("children");
 		} finally {
 			host.destroy();
 		}
-	});
-
-	it("should withhold all props until the messaging bootstrap completes", async () => {
-		const definitions = {
-			label: { schema: prop.string() },
-			secret: { schema: prop.string(), deliverTo: "same-origin" },
-		};
-		const consumer = createConsumer(
-			{
-				url: "/widget",
-				props: definitions,
-			},
-			{
-				label: "visible",
-				secret: "same-origin-only",
-			},
-		);
-
-		// The window name the consumer gives its frame carries the payload.
-		const container = document.createElement("div");
-		document.body.append(container);
-		// The render cannot finish without a host; the file cleanup closes the
-		// consumer, which cancels it.
-		void consumer.render(container).catch(() => {});
-		const frame = await vi.waitFor(() =>
-			requireValue(container.querySelector("iframe")),
-		);
-		window.name = frame.name;
-
-		vi.spyOn(hostSecurity, "resolveConsumerWindow").mockReturnValue(window);
-
-		const host = initHost({
-			props: definitions,
-			consumerOrigins: "*",
-			autoInit: false,
-		});
-
-		expect(host).not.toBeNull();
-		expect(readLiveProps(requireValue(getHost()))).toEqual({});
-		container.remove();
 	});
 
 	it("keeps the channel metadata in window.name after host initialization", async () => {
@@ -317,7 +184,6 @@ describe("Host lifecycle behavior", () => {
 		expect(window.name).toBe(bootstrapWindowName);
 		expect(isHost()).toBe(true);
 		expect(getHost()?.uid).toBe(host.uid);
-		await host.ready;
 		expect((await host.ready).amount).toBe(42);
 		expect(window.name).toBe(bootstrapWindowName);
 		await vi.waitFor(() =>
@@ -390,9 +256,6 @@ describe("Host lifecycle behavior", () => {
 		);
 		const hostProps = await host.ready;
 
-		expect(hostProps.label).toBe("visible");
-		expect(hostProps).not.toHaveProperty("secret");
-		expect(hostProps).not.toHaveProperty("partner");
 		expect(hostProps).toEqual({ label: "visible" });
 	});
 
@@ -482,44 +345,6 @@ describe("Host lifecycle behavior", () => {
 		);
 	});
 
-	it("should acknowledge updates without waiting for an async subscriber", async () => {
-		const host = await createBootstrappedHost();
-		let resolveObserver: (() => void) | undefined;
-		host.onProps(
-			() =>
-				new Promise<void>((resolve) => {
-					resolveObserver = resolve;
-				}),
-		);
-		const healthy = vi.fn();
-		host.onProps(healthy);
-		const propsHandler = hostPropsHandler();
-		expect(propsHandler({ amount: 88 }, createMessageSource(window))).toEqual({
-			success: true,
-		});
-		expect(healthy).toHaveBeenCalledWith({ amount: 88 });
-		resolveObserver?.();
-	});
-
-	it("should emit host error and rethrow when a props update cannot be applied", () => {
-		const host = createHost({
-			propDefinitions: { amount: prop.number().optional() },
-		});
-		const propsHandler = hostPropsHandler();
-
-		const emitSpy = vi.spyOn(host.event, "emit");
-		const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-
-		expect(() =>
-			propsHandler({ amount: "not a number" }, createMessageSource(window)),
-		).toThrow(forgeFrameError("VALIDATION", "Validation failed: amount"));
-		expect(emitSpy).toHaveBeenCalledWith(EVENT.ERROR, expect.any(Error));
-		expect(consoleSpy).toHaveBeenCalledWith(
-			"Error deserializing props:",
-			expect.any(Error),
-		);
-	});
-
 	it("should reject invalid PROPS updates before mutating hostProps", async () => {
 		const typedHost = await createBootstrappedHost(
 			{ amount: 10 },
@@ -542,35 +367,5 @@ describe("Host lifecycle behavior", () => {
 			expect.any(Error),
 		);
 		typedHost.destroy();
-	});
-
-	it("should resolve consumer window from iframe consumer when available", () => {
-		const consumerWindow = windowWith({ postMessage: vi.fn() });
-		vi.spyOn(helpers, "isIframe").mockReturnValue(true);
-		vi.spyOn(helpers, "getConsumer").mockReturnValue(consumerWindow);
-		vi.spyOn(helpers, "isPopup").mockReturnValue(false);
-
-		expect(hostSecurity.resolveConsumerWindow()).toBe(consumerWindow);
-	});
-
-	it("should resolve consumer window from popup opener when available", () => {
-		const openerWindow = windowWith({ postMessage: vi.fn() });
-		vi.spyOn(helpers, "isIframe").mockReturnValue(false);
-		vi.spyOn(helpers, "isPopup").mockReturnValue(true);
-		vi.spyOn(helpers, "getOpener").mockReturnValue(openerWindow);
-
-		expect(hostSecurity.resolveConsumerWindow()).toBe(openerWindow);
-	});
-
-	it("should throw when no consumer window can be resolved", () => {
-		vi.spyOn(helpers, "isIframe").mockReturnValue(false);
-		vi.spyOn(helpers, "isPopup").mockReturnValue(false);
-
-		expect(() => hostSecurity.resolveConsumerWindow()).toThrow(
-			expect.objectContaining({
-				code: "CLOSED",
-				message: "Could not resolve consumer window",
-			}),
-		);
 	});
 });

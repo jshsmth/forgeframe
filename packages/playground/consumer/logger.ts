@@ -1,6 +1,3 @@
-/**
- * Logging and status utilities for ForgeFrame Playground
- */
 import { elements } from "./elements";
 
 type LogType = "default" | "error" | "success" | "info";

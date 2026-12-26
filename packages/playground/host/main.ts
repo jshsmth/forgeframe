@@ -14,6 +14,7 @@ import {
 	type RemoteValue,
 } from "forgeframe";
 import { requireValue } from "../require-value";
+import { waitFor } from "../wait-for";
 import { consumerUrl } from "./consumer-url";
 
 const NESTED_CHILD_TAG = "playground-browser-nested-child";
@@ -30,10 +31,6 @@ const NestedChildComponent = create({
 	exports: prop.object({ nestedChildReady: prop.boolean() }),
 });
 
-/**
- * Define your custom props interface.
- * These are the props passed from the consumer component.
- */
 interface MyProps extends Record<string, unknown> {
 	name: string;
 	count: number;
@@ -62,16 +59,12 @@ const app = requireValue(document.getElementById("app"));
  * (uid, tag, consumerOrigin).
  */
 function renderEmbedded(hostProps: RemoteValue<MyProps>, host: Host<MyProps>) {
-	const getUserProps = () => {
-		const userProps: Record<string, unknown> = {};
-		const propsRecord = hostProps as Record<string, unknown>;
-		for (const key of Object.keys(propsRecord)) {
-			if (typeof propsRecord[key] !== "function") {
-				userProps[key] = propsRecord[key];
-			}
-		}
-		return userProps;
-	};
+	const getUserProps = () =>
+		Object.fromEntries(
+			Object.entries(hostProps).filter(
+				([, value]) => typeof value !== "function",
+			),
+		);
 
 	const renderPropsGrid = () => {
 		const userProps = getUserProps();
@@ -198,7 +191,6 @@ function renderEmbedded(hostProps: RemoteValue<MyProps>, host: Host<MyProps>) {
 	};
 
 	const bindEventHandlers = () => {
-		// Call consumer function prop
 		document.getElementById("btn-greet")?.addEventListener("click", () => {
 			// hostProps.name and hostProps.count are always current (updated by ForgeFrame)
 			const message = `Hello! Name: ${hostProps.name}, Count: ${hostProps.count}`;
@@ -206,7 +198,6 @@ function renderEmbedded(hostProps: RemoteValue<MyProps>, host: Host<MyProps>) {
 			setStatus("Sent greeting to consumer");
 		});
 
-		// Export data to consumer
 		document
 			.getElementById("btn-export")
 			?.addEventListener("click", async () => {
@@ -217,7 +208,6 @@ function renderEmbedded(hostProps: RemoteValue<MyProps>, host: Host<MyProps>) {
 				setStatus("Exported data to consumer");
 			});
 
-		// Report error to consumer
 		document.getElementById("btn-error")?.addEventListener("click", () => {
 			host.reportError(new Error("Test error from host"));
 			setStatus("Reported error to consumer");
@@ -228,7 +218,6 @@ function renderEmbedded(hostProps: RemoteValue<MyProps>, host: Host<MyProps>) {
 			void host.close();
 		});
 
-		// Resize the iframe
 		document
 			.getElementById("btn-resize-grow")
 			?.addEventListener("click", async () => {
@@ -243,7 +232,6 @@ function renderEmbedded(hostProps: RemoteValue<MyProps>, host: Host<MyProps>) {
 				setStatus("Resized to 300px");
 			});
 
-		// Focus the iframe
 		document
 			.getElementById("btn-focus")
 			?.addEventListener("click", async () => {
@@ -251,20 +239,16 @@ function renderEmbedded(hostProps: RemoteValue<MyProps>, host: Host<MyProps>) {
 				setStatus("Focused");
 			});
 
-		// Hide the iframe
 		document.getElementById("btn-hide")?.addEventListener("click", async () => {
 			await host.hide();
 			setStatus("Hidden (use consumer Show button)");
 		});
 	};
 
-	// Initial render
 	render();
 
-	// Listen for prop updates from consumer
 	host.onProps((newProps) => {
 		console.log("[Host] Props updated:", newProps);
-		// Update UI with new values - handle any prop dynamically
 		for (const [key, value] of Object.entries(newProps)) {
 			const el = document.getElementById(`prop-${key}`);
 			if (el) {
@@ -278,7 +262,10 @@ function renderEmbedded(hostProps: RemoteValue<MyProps>, host: Host<MyProps>) {
 	});
 
 	const exportInitialData = async () => {
-		if (hostProps.scenario === "configuration") {
+		if (
+			hostProps.scenario === "configuration" ||
+			hostProps.scenario === "transport"
+		) {
 			await host.export({ observed: getUserProps() });
 			return;
 		}
@@ -288,7 +275,6 @@ function renderEmbedded(hostProps: RemoteValue<MyProps>, host: Host<MyProps>) {
 			await host.export({
 				instanceLabel: hostProps.label,
 				peerUids: peers.map((peer) => peer.uid),
-				peerCount: peers.length,
 			});
 			return;
 		}
@@ -310,11 +296,6 @@ function renderEmbedded(hostProps: RemoteValue<MyProps>, host: Host<MyProps>) {
 					return true;
 				},
 			});
-			return;
-		}
-
-		if (hostProps.scenario === "transport") {
-			await host.export({ observed: getUserProps() });
 			return;
 		}
 
@@ -435,18 +416,6 @@ function renderEmbedded(hostProps: RemoteValue<MyProps>, host: Host<MyProps>) {
 	});
 }
 
-async function waitFor(read: () => boolean, timeoutMs = 4000): Promise<void> {
-	const startedAt = Date.now();
-	while (Date.now() - startedAt < timeoutMs) {
-		if (read()) return;
-		await new Promise((resolve) => setTimeout(resolve, 20));
-	}
-	throw new Error(`Timed out after ${timeoutMs}ms`);
-}
-
-/**
- * Render when opened directly (not embedded)
- */
 function renderStandalone() {
 	app.innerHTML = `
     <div class="not-embedded">
@@ -458,15 +427,13 @@ function renderStandalone() {
   `;
 }
 
-const requestedInitDelay = Number(
+const initDelay = Number(
 	new URLSearchParams(window.location.search).get("initDelay") ?? 0,
 );
-const initDelay =
-	Number.isFinite(requestedInitDelay) && requestedInitDelay > 0
-		? Math.min(requestedInitDelay, 2000)
-		: 0;
 
 const initializeHostPage = async () => {
+	if (initDelay > 0)
+		await new Promise((resolve) => setTimeout(resolve, initDelay));
 	// This page serves many tags, so it uses the tag-agnostic form.
 	// This form has no definitions, so props arrive unvalidated; the cast
 	// names the props the playground consumer sends.
@@ -478,10 +445,4 @@ const initializeHostPage = async () => {
 	}
 };
 
-if (initDelay > 0) {
-	window.setTimeout(() => {
-		void initializeHostPage().catch(console.error);
-	}, initDelay);
-} else {
-	void initializeHostPage().catch(console.error);
-}
+void initializeHostPage().catch(console.error);

@@ -144,11 +144,7 @@ export function assertIframeAttributeNames(attributes: unknown): void {
 export const DEFAULT_IFRAME_SANDBOX =
 	"allow-scripts allow-same-origin allow-forms allow-popups";
 
-/**
- * Tokens every custom sandbox needs, each with the reason. The host runs
- * script to call `initHost()`, and without `allow-same-origin` its document
- * has an opaque origin, which no allowlist matches.
- */
+/** Tokens every custom sandbox needs, each with the reason. */
 const REQUIRED_SANDBOX_TOKENS: ReadonlyArray<readonly [string, string]> = [
 	["allow-scripts", "the host runs script to call initHost()"],
 	[

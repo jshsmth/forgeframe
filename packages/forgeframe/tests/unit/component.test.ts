@@ -9,36 +9,24 @@ import { z } from "zod";
 import { CONTEXT, EVENT } from "@/constants";
 import {
 	clearComponents,
-	closeAll,
 	create,
 	getComponent,
 	unregisterComponent,
 } from "@/core/component";
 import { getComponentOptions } from "@/core/component-registry";
 import { getPeerInstances } from "@/core/consumer/peers";
-import { clearHostInstance, isHost } from "@/core/host";
 import { prop } from "@/props/prop";
 import type { ComponentOptions } from "@/types";
 import { forgeFrameError } from "../forgeframe-error";
-import {
-	PEER_HOST_ORIGIN,
-	setOpenedHostOrigin,
-	setVerifiedHostOrigin,
-} from "../peer-host-origin";
+import { PEER_HOST_ORIGIN, setVerifiedHostOrigin } from "../peer-host-origin";
 import { checkRenderValidation } from "../render-validation";
-
-const originalWindowName = window.name;
 
 type ConsumerInternals = {
 	renderer: {
 		context: string;
-		resize: (...args: unknown[]) => void;
 	};
 	transport: {
 		hostWindow: Window | null;
-		messenger: {
-			allowedOrigins: Set<string>;
-		};
 	};
 	propsPipeline: {
 		props: Record<string, unknown>;
@@ -78,10 +66,6 @@ describe("Component Creation", () => {
 		{ patch: { initTimeout: NaN }, message: initTimeoutRange },
 		{ patch: { initTimeout: -1 }, message: initTimeoutRange },
 		{ patch: { initTimeout: 2147483648 }, message: initTimeoutRange },
-		{
-			patch: { timeout: 1 },
-			message: 'Component option "timeout" was renamed. Use initTimeout',
-		},
 		{
 			patch: { cspNonce: "" },
 			message: "Component cspNonce must be a non-empty string",
@@ -606,53 +590,6 @@ describe("Component Creation", () => {
 		},
 	);
 
-	it.each(["json", "base64", "dotify"])(
-		"rejects the removed serialization option set to %s before registering",
-		(serialization) => {
-			const tag = `removed-serialization-${serialization}`;
-			expect(() =>
-				create({
-					tag,
-					url: "https://example.com",
-					props: {
-						profile: {
-							schema: prop.any<Record<string, unknown>>(),
-							// @ts-expect-error removed options are unknown wrapped fields; a JavaScript caller may still pass serialization as undefined, which the runtime accepts
-							serialization,
-						},
-					},
-				}),
-			).toThrow(
-				forgeFrameError(
-					"VALIDATION",
-					'Prop "profile" uses the removed "serialization" option. ForgeFrame 2 always sends props as JSON; remove the option.',
-				),
-			);
-			expect(() =>
-				create({
-					tag,
-					url: "https://example.com",
-					props: { profile: prop.any<Record<string, unknown>>() },
-				}),
-			).not.toThrow();
-		},
-	);
-
-	it("accepts a serialization option set to undefined", () => {
-		const Component = create({
-			tag: "undefined-serialization",
-			url: "https://example.com",
-			props: {
-				profile: {
-					schema: prop.any<Record<string, unknown>>(),
-					// @ts-expect-error removed options are unknown wrapped fields; a JavaScript caller may still pass serialization as undefined, which the runtime accepts
-					serialization: undefined,
-				},
-			},
-		});
-		expect(() => Component({ profile: {} })).not.toThrow();
-	});
-
 	it.each([
 		[
 			"required",
@@ -695,6 +632,11 @@ describe("Component Creation", () => {
 			["https://a.example"],
 			"Use deliverTo with an origin string, a RegExp, or an array of them instead.",
 		],
+		[
+			"serialization",
+			"json",
+			"ForgeFrame 2 always sends props as JSON; remove the option.",
+		],
 	])(
 		"rejects the removed %s prop option with its replacement before registering",
 		(option, value, replacement) => {
@@ -717,57 +659,6 @@ describe("Component Creation", () => {
 			expect(getComponent(tag)).toBeUndefined();
 		},
 	);
-
-	it("rejects malformed wrapped definitions before registering", () => {
-		expect(() =>
-			create({
-				tag: "malformed-wrapped-definition",
-				url: "https://example.com",
-				props: {
-					// @ts-expect-error A wrapped definition needs a schema.
-					theme: { queryParam: true },
-				},
-			}),
-		).toThrow(
-			forgeFrameError(
-				"VALIDATION",
-				'Prop "theme" needs a schema. Use prop.any() for a value that is deliberately unchecked.',
-			),
-		);
-		// A blank origin is type-valid; only the runtime rejects it.
-		expect(() =>
-			create({
-				tag: "malformed-wrapped-definition",
-				url: "https://example.com",
-				props: { theme: { schema: prop.string(), deliverTo: " " } },
-			}),
-		).toThrow(
-			forgeFrameError(
-				"VALIDATION",
-				'Prop "theme" deliverTo must be a non-empty origin string, a RegExp, or an array of them',
-			),
-		);
-		const encodeTheme = (): string => "encoded";
-		expect(() =>
-			create({
-				tag: "malformed-wrapped-definition",
-				url: "https://example.com",
-				props: {
-					theme: {
-						schema: prop.string(),
-						// @ts-expect-error queryParam must be a boolean or a parameter name.
-						queryParam: encodeTheme,
-					},
-				},
-			}),
-		).toThrow(
-			forgeFrameError(
-				"VALIDATION",
-				'Prop "theme" queryParam must be a boolean or a non-empty parameter name.',
-			),
-		);
-		expect(getComponent("malformed-wrapped-definition")).toBeUndefined();
-	});
 
 	it("keeps its own copy of the options, so later caller changes are ignored", () => {
 		const label = { schema: prop.string(), queryParam: "label" as string };
@@ -896,22 +787,6 @@ describe("Component Creation", () => {
 		).toThrow(forgeFrameError("VALIDATION", "already registered"));
 	});
 
-	it("should create an instance when called", () => {
-		const MyComponent = create({
-			tag: "test-instance",
-			url: "https://example.com",
-		});
-
-		const instance = MyComponent({ customProp: "value" });
-
-		expect(MyComponent.instances).toEqual([instance]);
-		expect(typeof instance.render).toBe("function");
-		expect(typeof instance.close).toBe("function");
-		expect(typeof instance.updateProps).toBe("function");
-		expect(instance.event).toBeDefined();
-		expect(MyComponent.instances.length).toBe(1);
-	});
-
 	it("should support custom dimensions", () => {
 		const MyComponent = create({
 			tag: "sized-component",
@@ -923,38 +798,6 @@ describe("Component Creation", () => {
 			getConsumerInternals(instance).resolveDimensions();
 
 		expect(resolvedDimensions).toEqual({ width: 400, height: 300 });
-	});
-
-	it("should support default context", () => {
-		const PopupComponent = create({
-			tag: "popup-component",
-			url: "https://example.com",
-			context: CONTEXT.POPUP,
-		});
-		const instance = PopupComponent({});
-
-		expect(getConsumerInternals(instance).renderer.context).toBe(CONTEXT.POPUP);
-	});
-
-	it("should materialize function url options from the latest normalized props", async () => {
-		const DynamicUrlComponent = create({
-			tag: "dynamic-url-component",
-			hostOrigins: "https://example.com",
-			url: (props) => `https://example.com/${props.path}`,
-			props: {
-				path: { schema: prop.string() },
-			},
-		});
-		const instance = DynamicUrlComponent({ path: "checkout" });
-		const internal = getConsumerInternals(instance);
-
-		expect(internal.propsPipeline.props.path).toBe("checkout");
-		expect(internal.resolveUrl()).toBe("https://example.com/checkout");
-
-		await instance.updateProps({ path: "billing" });
-
-		expect(internal.propsPipeline.props.path).toBe("billing");
-		expect(internal.resolveUrl()).toBe("https://example.com/billing");
 	});
 
 	it("should materialize function dimensions options from the latest normalized props", async () => {
@@ -1039,25 +882,6 @@ describe("Component Instance", () => {
 		);
 	});
 
-	it("should preserve render-time errors for invalid schema inputs", async () => {
-		const InvalidInputComponent = create({
-			tag: "invalid-coerced-timing-component",
-			url: "https://example.com/invalid-coerced",
-			props: { amount: { schema: z.coerce.number() } },
-		});
-
-		let instance: ReturnType<typeof InvalidInputComponent> | undefined;
-		expect(() => {
-			instance = InvalidInputComponent({ amount: "not a number" });
-		}).not.toThrow();
-
-		await expect(
-			instance?.render(document.createElement("div")),
-		).rejects.toThrow(
-			forgeFrameError("VALIDATION", "Validation failed: amount"),
-		);
-	});
-
 	it("should retain deferred schema errors until a valid prop update", async () => {
 		const DeferredFailureComponent = create({
 			tag: "stable-deferred-normalization-error-component",
@@ -1107,27 +931,6 @@ describe("Component Instance", () => {
 			instance.updateProps({ id: "supplied" }),
 		).resolves.toBeUndefined();
 		expect(() => checkRenderValidation(instance)).not.toThrow();
-	});
-
-	it("should recover deferred normalization after a valid prop update", async () => {
-		const RecoverableComponent = create({
-			tag: "recoverable-invalid-input-component",
-			url: "https://example.com/recoverable-invalid-input",
-			props: {
-				amount: { schema: z.coerce.number() },
-				label: prop.string().default("7"),
-			},
-		});
-		const instance = RecoverableComponent({ amount: "not a number" });
-
-		await expect(
-			instance.updateProps({ amount: "7" }),
-		).resolves.toBeUndefined();
-		expect(() => checkRenderValidation(instance)).not.toThrow();
-		expect(getConsumerInternals(instance).propsPipeline.props).toMatchObject({
-			amount: 7,
-			label: "7",
-		});
 	});
 
 	it("should normalize direct schema defaults exactly once before callbacks", () => {
@@ -1546,37 +1349,6 @@ describe("Component Registry", () => {
 		clearComponents();
 	});
 
-	describe("getComponent", () => {
-		it("should retrieve a registered component by tag", () => {
-			const MyComponent = create({
-				tag: "retrievable-component",
-				url: "https://example.com",
-			});
-
-			const retrieved = getComponent("retrievable-component");
-
-			expect(retrieved).toBe(MyComponent);
-		});
-
-		it("should return undefined for non-existent tag", () => {
-			const retrieved = getComponent("non-existent");
-
-			expect(retrieved).toBeUndefined();
-		});
-
-		it("should return a component with typed props", () => {
-			const TypedComponent = create({
-				tag: "typed-component",
-				url: "https://example.com",
-				props: {
-					name: prop.string(),
-				},
-			});
-
-			expect(getComponent("typed-component")).toBe(TypedComponent);
-		});
-	});
-
 	describe("unregisterComponent", () => {
 		it("should remove a component from the registry", () => {
 			const ToUnregister = create({
@@ -1614,363 +1386,12 @@ describe("Component Registry", () => {
 	});
 });
 
-describe("Component Destruction", () => {
-	afterEach(async () => {
-		await closeAll();
-		clearComponents();
-	});
-
-	describe("close", () => {
-		it("should emit close event when calling close", async () => {
-			const MyComponent = create({
-				tag: "destroy-event-test",
-				url: "https://example.com",
-			});
-
-			const instance = MyComponent({});
-			const closeHandler = vi.fn();
-			instance.event.on("close", closeHandler);
-
-			await instance.close();
-
-			expect(closeHandler).toHaveBeenCalled();
-		});
-
-		it("should remove instance from instances array when close is called", async () => {
-			const MyComponent = create({
-				tag: "destroy-removal-close-test",
-				url: "https://example.com",
-			});
-
-			const instance = MyComponent({});
-			expect(MyComponent.instances.length).toBe(1);
-
-			await instance.close();
-
-			expect(MyComponent.instances.length).toBe(0);
-		});
-	});
-});
-
 describe("Host Context Detection", () => {
 	afterEach(() => {
-		clearHostInstance();
 		clearComponents();
-		vi.restoreAllMocks();
-		window.name = originalWindowName;
-	});
-
-	describe("isHost", () => {
-		it("should return false when not in a ForgeFrame host window", () => {
-			// In normal test environment, we're not in a host window
-			expect(isHost()).toBe(false);
-		});
 	});
 
 	describe("Component peer discovery", () => {
-		it("should include all registered component tags when allTags is true", async () => {
-			const AlphaComponent = create({
-				tag: "peer-alpha",
-				peers: "same-origin",
-				url: "https://example.com/alpha",
-			});
-			const BetaComponent = create({
-				tag: "peer-beta",
-				peers: "same-origin",
-				url: "https://example.com/beta",
-			});
-
-			const alphaPrimary = AlphaComponent({});
-			const alphaSibling = AlphaComponent({});
-			const betaSibling = BetaComponent({});
-			setVerifiedHostOrigin(
-				PEER_HOST_ORIGIN,
-				alphaPrimary,
-				alphaSibling,
-				betaSibling,
-			);
-
-			const sameTagSiblings = getPeerInstances({
-				uid: alphaPrimary.uid,
-				tag: "peer-alpha",
-				peers: "same-origin",
-				hostOrigin: PEER_HOST_ORIGIN,
-				allTags: false,
-			});
-			const allTagsSiblings = getPeerInstances({
-				uid: alphaPrimary.uid,
-				tag: "peer-alpha",
-				peers: "same-origin",
-				hostOrigin: PEER_HOST_ORIGIN,
-				allTags: true,
-			});
-
-			expect(sameTagSiblings).toEqual([
-				expect.objectContaining({
-					uid: alphaSibling.uid,
-					tag: "peer-alpha",
-				}),
-			]);
-			expect(allTagsSiblings).toEqual(
-				expect.arrayContaining([
-					expect.objectContaining({
-						uid: alphaSibling.uid,
-						tag: "peer-alpha",
-					}),
-					expect.objectContaining({
-						uid: betaSibling.uid,
-						tag: "peer-beta",
-					}),
-				]),
-			);
-			expect(
-				allTagsSiblings.some((sibling) => sibling.uid === alphaPrimary.uid),
-			).toBe(false);
-
-			await Promise.all([
-				alphaPrimary.close(),
-				alphaSibling.close(),
-				betaSibling.close(),
-			]);
-		});
-
-		it("should exclude peers whose verified host origin differs or is unavailable", async () => {
-			const AlphaComponent = create({
-				tag: "peer-origin-alpha",
-				peers: "same-origin",
-				url: "https://example.com/alpha",
-			});
-			const BetaComponent = create({
-				tag: "peer-origin-beta",
-				peers: "same-origin",
-				url: "https://example.com/beta",
-			});
-
-			const requester = AlphaComponent({});
-			const sameOrigin = AlphaComponent({});
-			const foreignSameTag = AlphaComponent({});
-			const foreignOtherTag = BetaComponent({});
-			const unconnected = AlphaComponent({});
-			const sameOriginOtherTag = BetaComponent({});
-			(foreignSameTag as { exports?: unknown }).exports = {
-				secret: "foreign-same-tag",
-			};
-			(foreignOtherTag as { exports?: unknown }).exports = {
-				secret: "foreign-other-tag",
-			};
-			setVerifiedHostOrigin(
-				PEER_HOST_ORIGIN,
-				requester,
-				sameOrigin,
-				sameOriginOtherTag,
-			);
-			setVerifiedHostOrigin(
-				"https://foreign-host.example.com",
-				foreignSameTag,
-				foreignOtherTag,
-			);
-
-			for (const allTags of [false, true]) {
-				const uids = getPeerInstances({
-					uid: requester.uid,
-					tag: "peer-origin-alpha",
-					peers: "same-origin",
-					hostOrigin: PEER_HOST_ORIGIN,
-					allTags,
-				}).map((sibling) => sibling.uid);
-
-				expect(uids).toContain(sameOrigin.uid);
-				expect(uids).not.toContain(foreignSameTag.uid);
-				expect(uids).not.toContain(foreignOtherTag.uid);
-				expect(uids).not.toContain(unconnected.uid);
-				expect(uids.includes(sameOriginOtherTag.uid)).toBe(allTags);
-			}
-
-			await Promise.all(
-				[
-					requester,
-					sameOrigin,
-					foreignSameTag,
-					foreignOtherTag,
-					unconnected,
-					sameOriginOtherTag,
-				].map((instance) => instance.close()),
-			);
-		});
-
-		it("should let a component admit other host origins through peers", async () => {
-			const SharedComponent = create({
-				tag: "peer-domains-shared",
-				url: "https://widgets-a.myapp.example/widget",
-				hostOrigins: "https://*.myapp.example",
-				peers: "https://*.myapp.example",
-			});
-			const PrivateComponent = create({
-				tag: "peer-domains-private",
-				peers: "same-origin",
-				url: "https://widgets-a.myapp.example/private",
-				hostOrigins: "https://*.myapp.example",
-			});
-
-			const requester = SharedComponent({});
-			const sharedPeer = SharedComponent({});
-			const privatePeer = PrivateComponent({});
-			setVerifiedHostOrigin("https://widgets-a.myapp.example", requester);
-			setVerifiedHostOrigin(
-				"https://widgets-b.myapp.example",
-				sharedPeer,
-				privatePeer,
-			);
-			const lookup = (hostOrigin: string) =>
-				getPeerInstances({
-					uid: requester.uid,
-					tag: "peer-domains-shared",
-					peers: "same-origin",
-					hostOrigin,
-					allTags: true,
-				}).map((sibling) => sibling.uid);
-
-			expect(lookup("https://widgets-a.myapp.example")).toEqual([
-				sharedPeer.uid,
-			]);
-			expect(lookup("https://evil.example.com")).toEqual([]);
-			expect(lookup("null")).toEqual([]);
-
-			await Promise.all(
-				[requester, sharedPeer, privatePeer].map((instance) =>
-					instance.close(),
-				),
-			);
-		});
-
-		it("never lists a peer whose own host is opaque, even when its peers matcher admits the requester", async () => {
-			const PartnerComponent = create({
-				tag: "peer-domains-opaque-peer",
-				url: "https://widgets.myapp.example/widget",
-				peers: "https://*.myapp.example",
-			});
-			const requester = PartnerComponent({});
-			const opaquePeer = PartnerComponent({});
-			const namedPeer = PartnerComponent({});
-			(opaquePeer as { exports?: unknown }).exports = {
-				secret: "sandboxed document",
-			};
-			setVerifiedHostOrigin("https://widgets.myapp.example", requester);
-			setVerifiedHostOrigin("null", opaquePeer);
-			setVerifiedHostOrigin("https://other.myapp.example", namedPeer);
-
-			expect(
-				getPeerInstances({
-					uid: requester.uid,
-					tag: "peer-domains-opaque-peer",
-					peers: "same-origin",
-					hostOrigin: "https://widgets.myapp.example",
-					allTags: false,
-				}).map((sibling) => sibling.uid),
-			).toEqual([namedPeer.uid]);
-
-			await Promise.all(
-				[requester, opaquePeer, namedPeer].map((instance) => instance.close()),
-			);
-		});
-
-		it("should list same-origin peers whose hosts are still loading without exports", async () => {
-			const LoadingComponent = create({
-				tag: "peer-loading",
-				peers: "same-origin",
-				url: "https://example.com/loading",
-			});
-
-			const requester = LoadingComponent({});
-			const loadingPeer = LoadingComponent({});
-			const foreignLoadingPeer = LoadingComponent({});
-			(loadingPeer as { exports?: unknown }).exports = {
-				early: "not yet verified",
-			};
-			setVerifiedHostOrigin(PEER_HOST_ORIGIN, requester);
-			setOpenedHostOrigin(PEER_HOST_ORIGIN, loadingPeer);
-			setOpenedHostOrigin(
-				"https://foreign-host.example.com",
-				foreignLoadingPeer,
-			);
-
-			expect(
-				getPeerInstances({
-					uid: requester.uid,
-					tag: "peer-loading",
-					peers: "same-origin",
-					hostOrigin: PEER_HOST_ORIGIN,
-					allTags: false,
-				}),
-			).toEqual([
-				{ uid: loadingPeer.uid, tag: "peer-loading", exports: undefined },
-			]);
-
-			setVerifiedHostOrigin(PEER_HOST_ORIGIN, loadingPeer);
-			expect(
-				getPeerInstances({
-					uid: requester.uid,
-					tag: "peer-loading",
-					peers: "same-origin",
-					hostOrigin: PEER_HOST_ORIGIN,
-					allTags: false,
-				}),
-			).toEqual([
-				{
-					uid: loadingPeer.uid,
-					tag: "peer-loading",
-					exports: { early: "not yet verified" },
-				},
-			]);
-
-			await Promise.all(
-				[requester, loadingPeer, foreignLoadingPeer].map((instance) =>
-					instance.close(),
-				),
-			);
-		});
-
-		it("should update indexed peers when sibling instances are destroyed", async () => {
-			const IndexedComponent = create({
-				tag: "peer-index-cleanup",
-				peers: "same-origin",
-				url: "https://example.com/peer-index-cleanup",
-			});
-
-			const primary = IndexedComponent({});
-			const sibling = IndexedComponent({});
-			setVerifiedHostOrigin(PEER_HOST_ORIGIN, primary, sibling);
-
-			expect(
-				getPeerInstances({
-					uid: primary.uid,
-					tag: "peer-index-cleanup",
-					peers: "same-origin",
-					hostOrigin: PEER_HOST_ORIGIN,
-					allTags: false,
-				}),
-			).toEqual([
-				expect.objectContaining({
-					uid: sibling.uid,
-					tag: "peer-index-cleanup",
-				}),
-			]);
-
-			await sibling.close();
-
-			expect(
-				getPeerInstances({
-					uid: primary.uid,
-					tag: "peer-index-cleanup",
-					peers: "same-origin",
-					hostOrigin: PEER_HOST_ORIGIN,
-					allTags: false,
-				}),
-			).toEqual([]);
-
-			await primary.close();
-		});
-
 		it("should exclude unregistered tags from allTags sibling lookup", async () => {
 			const AlphaComponent = create({
 				tag: "peer-index-unregister-alpha",

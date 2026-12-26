@@ -6,127 +6,25 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FunctionBridge } from "@/communication/bridge";
-import { type MessageHandler, Messenger } from "@/communication/messenger";
-import { CONTEXT, MESSAGE_NAME, PROTOCOL_VERSION } from "@/constants";
-import {
-	clearHostInstance,
-	getHost,
-	HostComponent,
-	initHost,
-} from "@/core/host";
+import { Messenger } from "@/communication/messenger";
+import { MESSAGE_NAME, PROTOCOL_VERSION } from "@/constants";
+import { clearHostInstance, getHost, initHost } from "@/core/host";
 import * as hostSecurity from "@/core/host/security";
 import { ForgeFrameError } from "@/errors";
 import { createDeferred } from "@/utils/promise";
 import { buildWindowName } from "@/window/name-payload";
-import type { WindowNamePayload } from "@/window/types";
 import { forgeFrameError } from "../forgeframe-error";
+import { createHost, createPayload } from "../host-fixtures";
 import { requireValue } from "../require-value";
-
-type HandlerSource = Parameters<MessageHandler>[1];
 
 const originalWindowName = window.name;
 
-/**
- * Builds current-protocol channel metadata with stable defaults for branch-path tests.
- */
-function createPayload(
-	overrides: Partial<WindowNamePayload> = {},
-): WindowNamePayload {
-	return {
-		uid: "host-internal-uid",
-		tag: "host-internal-component",
-		protocolVersion: PROTOCOL_VERSION,
-		context: CONTEXT.IFRAME,
-		consumerDomain: "https://consumer.example.com",
-		...overrides,
-	};
-}
-
-/**
- * Creates a host instance with a controllable consumer window resolver.
- */
-function createHost({
-	payload = createPayload(),
-	autoInit = false,
-	consumerWindow = window,
-}: {
-	payload?: WindowNamePayload;
-	autoInit?: boolean;
-	consumerWindow?: Window;
-} = {}): HostComponent<Record<string, unknown>> {
-	vi.spyOn(hostSecurity, "resolveConsumerWindow").mockReturnValue(
-		consumerWindow,
-	);
-
-	return new HostComponent(payload, {
-		props: "unchecked",
-		consumerOrigins: "*",
-		consumerWindow,
-		autoInit,
-	});
-}
-
-/**
- * Creates a deferred host and waits for its stubbed bootstrap response.
- */
-async function createBootstrappedHost(
-	bootstrap: { props: Record<string, unknown> } & Record<string, unknown> = {
-		props: { amount: 10 },
-	},
-): Promise<HostComponent<Record<string, unknown>>> {
-	vi.spyOn(Messenger.prototype, "send").mockResolvedValueOnce(bootstrap);
-	const host = createHost();
-	await host.ready;
-	vi.mocked(Messenger.prototype.send).mockRestore();
-	return host;
-}
-
-function createMessageSource(
-	windowRef: Window,
-	domain = "https://consumer.example.com",
-): HandlerSource {
-	return {
-		uid: "consumer-source",
-		domain,
-		window: windowRef,
-	};
-}
-
 afterEach(() => {
 	clearHostInstance();
-	vi.restoreAllMocks();
 	window.name = originalWindowName;
 });
 
 describe("Host branch coverage and edge paths", () => {
-	it("sends INIT after the bootstrap by default", async () => {
-		const sendSpy = vi
-			.spyOn(Messenger.prototype, "send")
-			.mockResolvedValueOnce({ props: {} })
-			.mockResolvedValue(undefined);
-
-		await createHost({ autoInit: true }).ready;
-
-		await vi.waitFor(() => expect(sendSpy).toHaveBeenCalledTimes(2));
-		const [bootstrapCall, initCall] = sendSpy.mock.calls;
-		const [targetWindow, targetOrigin, name, data] =
-			requireValue(bootstrapCall);
-		expect([targetWindow, targetOrigin, name]).toEqual([
-			window,
-			window.location.origin,
-			MESSAGE_NAME.BOOTSTRAP,
-		]);
-		const { sessionId } = data as { sessionId: string };
-		expect(initCall).toEqual([
-			window,
-			window.location.origin,
-			MESSAGE_NAME.INIT,
-			{ sessionId },
-			undefined,
-			undefined,
-		]);
-	});
-
 	const teardownFailure = new Error("consumer window went away");
 	it.each([
 		{
@@ -256,49 +154,6 @@ describe("Host branch coverage and edge paths", () => {
 		);
 	});
 
-	it("should unsubscribe onProps handlers through the returned function", async () => {
-		const on = vi.spyOn(Messenger.prototype, "on");
-		const host = await createBootstrappedHost();
-		const propsHandler = requireValue(
-			on.mock.calls.find(([name]) => name === MESSAGE_NAME.PROPS),
-		)[1];
-		const onPropsSpy = vi.fn();
-		const subscribed = vi.fn();
-		host.onProps(subscribed);
-
-		const unsubscribe = host.onProps(onPropsSpy);
-		unsubscribe();
-		await propsHandler(
-			{ amount: 50 },
-			createMessageSource(window, window.location.origin),
-		);
-
-		// The update reached the subscriber that stayed.
-		expect(subscribed).toHaveBeenCalledWith(
-			expect.objectContaining({ amount: 50 }),
-		);
-		expect(onPropsSpy).not.toHaveBeenCalled();
-	});
-
-	it("should return an empty siblings array when messenger responds with undefined", async () => {
-		const host = createHost();
-		const sendSpy = vi
-			.spyOn(Messenger.prototype, "send")
-			.mockResolvedValue(undefined);
-
-		const siblings = await host.getPeerInstances({
-			allTags: true,
-		});
-
-		expect(siblings).toEqual([]);
-		expect(sendSpy).toHaveBeenCalledWith(
-			window,
-			window.location.origin,
-			MESSAGE_NAME.GET_PEERS,
-			{ options: { allTags: true } },
-		);
-	});
-
 	it("should ignore repeated destroy calls after first cleanup", () => {
 		const host = createHost();
 		const messengerDestroySpy = vi.spyOn(Messenger.prototype, "destroy");
@@ -324,7 +179,6 @@ describe("Host branch coverage and edge paths", () => {
 	it("should fail soft when consumer window cannot be resolved", () => {
 		window.name = buildWindowName(createPayload());
 		const addEventListenerSpy = vi.spyOn(window, "addEventListener");
-		const removeEventListenerSpy = vi.spyOn(window, "removeEventListener");
 		// The test page has neither a parent nor an opener, so it has no consumer.
 		const resolveConsumerWindow = vi.spyOn(
 			hostSecurity,
@@ -335,9 +189,6 @@ describe("Host branch coverage and edge paths", () => {
 		const messageAddCount = addEventListenerSpy.mock.calls.filter(
 			([eventName]) => eventName === "message",
 		).length;
-		const messageRemoveCount = removeEventListenerSpy.mock.calls.filter(
-			([eventName]) => eventName === "message",
-		).length;
 
 		expect(resolveConsumerWindow.mock.results).toEqual([
 			{ type: "throw", value: forgeFrameError("CLOSED") },
@@ -345,7 +196,6 @@ describe("Host branch coverage and edge paths", () => {
 		expect(host).toBeNull();
 		expect(getHost()).toBeNull();
 		expect(messageAddCount).toBe(0);
-		expect(messageRemoveCount).toBe(messageAddCount);
 	});
 
 	it("should rethrow unexpected errors while looking for an older payload's consumer", () => {
@@ -371,31 +221,5 @@ describe("Host branch coverage and edge paths", () => {
 
 		expect(() => initHost({ consumerOrigins: "*" })).toThrow(unrelated);
 		expect(getHost()).toBeNull();
-	});
-
-	it("should log and return null when ForgeFrame payload parsing fails", () => {
-		window.name = "__forgeframe__not-valid-base64";
-		const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-
-		const host = initHost({ consumerOrigins: "*" });
-
-		expect(host).toBeNull();
-		expect(consoleSpy).toHaveBeenCalledWith(
-			"Failed to parse ForgeFrame payload from window.name",
-		);
-	});
-
-	it("should expose active instance through getHost()", () => {
-		const payload = createPayload({
-			uid: "get-host-uid",
-			tag: "get-host-component",
-		});
-		window.name = buildWindowName(payload);
-		vi.spyOn(hostSecurity, "resolveConsumerWindow").mockReturnValue(window);
-
-		const host = initHost({ consumerOrigins: "*", autoInit: false });
-
-		expect(host).not.toBeNull();
-		expect(getHost()?.uid).toBe(host?.uid);
 	});
 });

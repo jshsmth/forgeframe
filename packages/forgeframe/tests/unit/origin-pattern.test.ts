@@ -5,27 +5,19 @@
  * caching/eviction and stateless `RegExp` evaluation for global and sticky
  * patterns.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-async function loadOriginPatternModule() {
-	vi.resetModules();
-	return import("@/utils/origin-pattern");
-}
-
-afterEach(() => {
-	vi.restoreAllMocks();
-});
+import { describe, expect, it } from "vitest";
+import {
+	assertOriginMatcher,
+	compileWildcardOriginPattern,
+	testOriginRegExpStateless,
+} from "@/utils/origin-pattern";
 
 describe("compileWildcardOriginPattern", () => {
-	it("should return null for exact domain strings without wildcards", async () => {
-		const { compileWildcardOriginPattern } = await loadOriginPatternModule();
-
+	it("should return null for exact domain strings without wildcards", () => {
 		expect(compileWildcardOriginPattern("https://example.com")).toBeNull();
 	});
 
-	it("matches one or more leading labels, with the scheme and port fixed", async () => {
-		const { compileWildcardOriginPattern, testOriginRegExpStateless } =
-			await loadOriginPatternModule();
+	it("matches one or more leading labels, with the scheme and port fixed", () => {
 		const compiled = compileWildcardOriginPattern("https://*.example.com");
 		const cached = compileWildcardOriginPattern("https://*.example.com");
 		expect(compiled).toBeInstanceOf(RegExp);
@@ -52,9 +44,7 @@ describe("compileWildcardOriginPattern", () => {
 		).toBe(false);
 	});
 
-	it("compiles '*' to any origin and a misplaced wildcard to no origin", async () => {
-		const { compileWildcardOriginPattern, testOriginRegExpStateless } =
-			await loadOriginPatternModule();
+	it("compiles '*' to any origin and a misplaced wildcard to no origin", () => {
 		const any = compileWildcardOriginPattern("*");
 		expect(any && testOriginRegExpStateless(any, "https://x.test")).toBe(true);
 		for (const pattern of [
@@ -77,9 +67,7 @@ describe("compileWildcardOriginPattern", () => {
 		}
 	});
 
-	it("should evict the oldest wildcard pattern once the cache limit is exceeded", async () => {
-		const { compileWildcardOriginPattern } = await loadOriginPatternModule();
-
+	it("should evict the oldest wildcard pattern once the cache limit is exceeded", () => {
 		const oldestPattern = "https://*.host-0.example.com";
 		const oldestCompiled = compileWildcardOriginPattern(oldestPattern);
 		const newestPattern = "https://*.host-200.example.com";
@@ -91,13 +79,10 @@ describe("compileWildcardOriginPattern", () => {
 			);
 		}
 
-		expect(oldestCompiled).toBeInstanceOf(RegExp);
-		expect(newestCompiled).toBeInstanceOf(RegExp);
 		expect(compileWildcardOriginPattern(newestPattern)).toBe(newestCompiled);
 
 		const recompiledOldest = compileWildcardOriginPattern(oldestPattern);
 
-		expect(recompiledOldest).toBeInstanceOf(RegExp);
 		expect(recompiledOldest).not.toBe(oldestCompiled);
 		expect(compileWildcardOriginPattern(oldestPattern)).toBe(recompiledOldest);
 		expect(compileWildcardOriginPattern(newestPattern)).toBe(newestCompiled);
@@ -139,8 +124,7 @@ describe("assertOriginMatcher", () => {
 			'browsers report it as "https://*.xn--bcher-kva.example"',
 		],
 		["https://*.exa mple.com", "is not a valid origin"],
-	])("rejects %s", async (pattern, message) => {
-		const { assertOriginMatcher } = await loadOriginPatternModule();
+	])("rejects %s", (pattern, message) => {
 		expect(() => assertOriginMatcher([pattern], "Matcher")).toThrow(message);
 	});
 
@@ -156,29 +140,13 @@ describe("assertOriginMatcher", () => {
 		"https://[::1]:8443",
 		"capacitor://localhost",
 		"chrome-extension://abcdefghijklmnop",
-	])("accepts %s", async (pattern) => {
-		const { assertOriginMatcher } = await loadOriginPatternModule();
+	])("accepts %s", (pattern) => {
 		expect(() => assertOriginMatcher(pattern, "Matcher")).not.toThrow();
 	});
 });
 
 describe("testOriginRegExpStateless", () => {
-	it("should test exact regular expressions directly", async () => {
-		const { testOriginRegExpStateless } = await loadOriginPatternModule();
-
-		const pattern = /^https:\/\/trusted\.example\.com$/;
-
-		expect(
-			testOriginRegExpStateless(pattern, "https://trusted.example.com"),
-		).toBe(true);
-		expect(testOriginRegExpStateless(pattern, "https://api.example.com")).toBe(
-			false,
-		);
-	});
-
-	it("should strip the global flag before testing without mutating lastIndex", async () => {
-		const { testOriginRegExpStateless } = await loadOriginPatternModule();
-
+	it("should strip the global flag before testing without mutating lastIndex", () => {
 		const pattern = /trusted\.example\.com/gi;
 		pattern.lastIndex = 8;
 
@@ -192,9 +160,7 @@ describe("testOriginRegExpStateless", () => {
 		expect(pattern.lastIndex).toBe(8);
 	});
 
-	it("should strip the sticky flag before testing without mutating lastIndex", async () => {
-		const { testOriginRegExpStateless } = await loadOriginPatternModule();
-
+	it("should strip the sticky flag before testing without mutating lastIndex", () => {
 		const pattern = /trusted\.example\.com/iy;
 		pattern.lastIndex = 5;
 

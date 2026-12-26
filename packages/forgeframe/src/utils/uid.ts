@@ -10,12 +10,6 @@
  *
  * This combination provides both temporal ordering and collision resistance.
  *
- * @example
- * ```typescript
- * const id = generateUID();
- * // Returns something like: "lxyz123_abc456def"
- * ```
- *
  * @internal
  */
 export function generateUID(): string {
@@ -32,12 +26,6 @@ export function generateUID(): string {
  * Unlike {@link generateUID}, this function does not include a timestamp component,
  * making it shorter but without temporal ordering guarantees. Use this for cases
  * where a compact identifier is preferred over strict uniqueness.
- *
- * @example
- * ```typescript
- * const shortId = generateShortUID();
- * // Returns something like: "abc456def"
- * ```
  *
  * @internal
  */

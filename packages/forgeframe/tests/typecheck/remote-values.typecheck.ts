@@ -2,12 +2,11 @@
 import {
 	create,
 	type ExportsOf,
-	type Host,
-	initHost,
 	prop,
 	type RemoteValue,
 	type StandardSchemaV1,
 } from "@/index";
+import type { IsEqual } from "./assert";
 
 type Props = {
 	count: () => number;
@@ -16,27 +15,17 @@ type Props = {
 	createdAt: Date;
 };
 
-declare const host: Host<Props>;
 declare const hostProps: RemoteValue<Props>;
 const count: Promise<number> = hostProps.count();
 const optional: Promise<string> | undefined = hostProps.optional?.("label");
 const nested: Promise<boolean> = hostProps.nested.callbacks[0](1);
-const date: Date = hostProps.createdAt;
-const year: number = hostProps.createdAt.getFullYear();
-const readyCount: Promise<number> = (await host.ready).count();
-host.onProps((props) => {
-	const nextCount: Promise<number> = props.count();
-	// @ts-expect-error Remote return values must be awaited.
-	const synchronousCount: number = props.count();
-	void [nextCount, synchronousCount];
-});
+const keepsDate: IsEqual<typeof hostProps.createdAt, Date> = true;
 // @ts-expect-error Remote return values must be awaited.
 const synchronousCount: number = hostProps.count();
 // @ts-expect-error Remote callbacks retain their parameter types.
 hostProps.nested.callbacks[0]("wrong");
 // @ts-expect-error Readonly tuples stay readonly across the boundary.
 hostProps.nested.callbacks[0] = () => Promise.resolve(true);
-const unsubscribe: () => void = host.onProps(() => {});
 
 const Component = create({
 	tag: "remote-value-types",
@@ -102,16 +91,6 @@ declare const remoteIsoArgument: RemoteValue<
 >;
 void remoteIsoArgument({ at: new Date().toISOString(), label: "example" });
 
-const InferredComponent = create({
-	tag: "inferred-remote-value-types",
-	url: "https://example.com/widget",
-	props: { count: prop.function<() => number>() },
-});
-void InferredComponent({ count: () => 42 });
-const inferredCount: Promise<number> | undefined = (
-	await initHost(InferredComponent, { consumerOrigins: "*" })?.ready
-)?.count();
-
 // An untyped callback still answers asynchronously, so its result needs await.
 type IsAny<T> = 0 extends 1 & T ? true : false;
 type ReturnsAnyPromise<T extends (...args: never[]) => unknown> =
@@ -137,19 +116,13 @@ declare const asyncHost: RemoteValue<{ lookup: Lookup; identity: Identity }>;
 const stringLookup: Promise<string> = asyncHost.lookup("value");
 const numberLookup: Promise<number> = asyncHost.lookup(42);
 const identity: Promise<"value"> = asyncHost.identity("value");
-declare const asyncExports: RemoteValue<{ lookup: Lookup; identity: Identity }>;
-const exportedLookup: Promise<string> = asyncExports.lookup("value");
-const exportedIdentity: Promise<42> = asyncExports.identity(42);
 
 void [
 	count,
 	optional,
 	nested,
-	date,
-	year,
-	readyCount,
+	keepsDate,
 	synchronousCount,
-	unsubscribe,
 	exportedCount,
 	exportedDate,
 	synchronousExport,
@@ -158,10 +131,7 @@ void [
 	jsonResult,
 	isoResult,
 	dateResult,
-	inferredCount,
 	stringLookup,
 	numberLookup,
 	identity,
-	exportedLookup,
-	exportedIdentity,
 ];

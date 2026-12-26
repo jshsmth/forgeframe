@@ -5,7 +5,7 @@ desc: Bridge, messenger, and wire protocol callables with their IOSP classificat
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-26T22:55:51Z
+updated: 2026-12-26T23:11:39Z
 ---
 
 # Communication callables
@@ -27,10 +27,10 @@ Local callback admission rejects snapshots over 500 functions without evicting. 
 - **O:** `isSafeObjectKey`, `FunctionBridge.retainLocalFunction`, `FunctionBridge.findRemoteWrapper`, `FunctionBridge.storeRemote`, `FunctionBridge.assertLocalCapacity`, `FunctionBridge.clearBatch`, `FunctionBridge.createRemoteWrapper`, `FunctionBridge.isFunctionRef`, `FunctionBridge.removeLocal`, `FunctionBridge.startBatch`, `FunctionBridge.staleLocalIds`, `FunctionBridge.resumeRemoteSession`, `FunctionBridge.livenessMessageName`, `FunctionBridge.clearRemote`, `serializeFunctions`, `enterStack`, `serializeConvertedValue`, `serializeArray`, `serializeRecord`, `deserializeFunctions`, `createFunctionRef`.
 - **I:** `FunctionBridge.constructor`, `FunctionBridge.serialize`, `FunctionBridge.rejectRemoteCalls`, `FunctionBridge.endRemoteSession`, `FunctionBridge.scheduleLivenessCheck`, `FunctionBridge.deserialize`, `FunctionBridge.createRemoteWrapper.wrapper`, `FunctionBridge.setupCallHandler`, `FunctionBridge.finishBatch`, `FunctionBridge.abortBatch`, `FunctionBridge.clearLocal`, `FunctionBridge.destroy`.
 - **M:** `FunctionBridge.watchRemoteCall`.
-- **O callbacks:** `FunctionBridge.setupCallHandler.callback@386`, `FunctionBridge.setupCallHandler.callback@412`, `FunctionBridge.watchRemoteCall.callback@314`, `FunctionBridge.staleLocalIds.callback@506`.
-- **I callbacks:** `deserializeFunctions.callback@729`, `FunctionBridge.scheduleLivenessCheck.callback@328`.
-- **M callbacks:** `FunctionBridge.scheduleLivenessCheck.callback@328.callback@338`, `FunctionBridge.scheduleLivenessCheck.callback@328.callback@342`.
-- **Retained rationale —** `FunctionBridge.scheduleLivenessCheck.callback@328.callback@338`, `FunctionBridge.scheduleLivenessCheck.callback@328.callback@342`: Each settles one check with one guard that its watch is still current and one call, rescheduling or rejecting, so a check from a finished watch neither continues the loop nor rejects calls a newer watch tracks.
+- **O callbacks:** `FunctionBridge.setupCallHandler.callback@368`, `FunctionBridge.setupCallHandler.callback@394`, `FunctionBridge.watchRemoteCall.callback@296`, `FunctionBridge.staleLocalIds.callback@488`.
+- **I callbacks:** `deserializeFunctions.callback@711`, `FunctionBridge.scheduleLivenessCheck.callback@310`.
+- **M callbacks:** `FunctionBridge.scheduleLivenessCheck.callback@310.callback@320`, `FunctionBridge.scheduleLivenessCheck.callback@310.callback@324`.
+- **Retained rationale —** `FunctionBridge.scheduleLivenessCheck.callback@310.callback@320`, `FunctionBridge.scheduleLivenessCheck.callback@310.callback@324`: Each settles one check with one guard that its watch is still current and one call, rescheduling or rejecting, so a check from a finished watch neither continues the loop nor rejects calls a newer watch tracks.
 - **Retained rationale —** `FunctionBridge.watchRemoteCall`: It creates a window's watch and schedules its first liveness check when none exists, counts the call, and returns the release closure; the watch entry, the counter and the first schedule are one transition.
 
 Evidence: [messaging](_index.md#evidence-messaging); typecheck.
@@ -44,8 +44,8 @@ Admission precedes decoding, and channel, usable source, expected origin, and pe
 - **Retained rationale —** `resolveTargetOrigin`: It parses the target and applies the shared `isOpaqueOrigin` predicate, each with the one throw it guards; a wrapper around the predicate would add nothing.
 - **Retained rationale —** `Messenger.settlePendingResponse`: It removes the pending entry and clears its timer, then settles it through two shared rules (the source match and `errorFromWire`); splitting the settle step would only move one `resolve`/`reject` choice into a wrapper.
 - **I:** `Messenger.rejectPending`, `Messenger.resolvePending`, `Messenger.constructor`, `Messenger.listen`, `Messenger.post`, `Messenger.setupListener`, `Messenger.setupListener.this.listener`, `Messenger.handleMessage`, `Messenger.handleRequest`, `Messenger.destroy`.
-- **O callbacks:** `Messenger.removeTrustedOrigin.callback@232`, `Messenger.removeTrustedOrigin.callback@239`, `Messenger.on.callback@383`.
-- **I callbacks:** `Messenger.send.callback@314`.
+- **O callbacks:** `Messenger.removeTrustedOrigin.callback@204`, `Messenger.removeTrustedOrigin.callback@211`, `Messenger.on.callback@348`.
+- **I callbacks:** `Messenger.send.callback@279`.
 - **Retained rationale —** `Messenger.send`: It resolves the target, builds and encodes the envelope, then installs the pending entry with its timer before posting; the timer and the pending entry are one transition that must exist before the post.
 - **Retained rationale —** `Messenger.readTrustedMessage`: Each admission rule (own window, trusted origin, decoded envelope, channel, usable source) is one guard in the order that keeps untrusted traffic from being parsed; naming them would only move the guards.
 
@@ -60,8 +60,4 @@ Envelope framing and decoding are operations. `serializeMessage` (**I**) prefixe
 
 Evidence: [messaging](_index.md#evidence-messaging); typecheck.
 
-### [communication/types.ts](../../packages/forgeframe/src/communication/types.ts)
-
-**Contract only:** types, re-exports, or immutable declarations; no runtime callables.
-
-Evidence: [messaging](_index.md#evidence-messaging); typecheck.
+**Contract only:** [communication/types.ts](../../packages/forgeframe/src/communication/types.ts). Evidence: [messaging](_index.md#evidence-messaging); typecheck.

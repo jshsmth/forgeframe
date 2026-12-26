@@ -15,9 +15,7 @@ export type ContextType = "iframe" | "popup";
  * @internal
  */
 export const CONTEXT = {
-	/** Render component in an iframe */
 	IFRAME: "iframe",
-	/** Render component in a popup window */
 	POPUP: "popup",
 } as const;
 // Checked apart from the declaration, which keeps its type declarable.
@@ -29,23 +27,14 @@ CONTEXT satisfies Record<string, ContextType>;
  * @internal
  */
 export const EVENT = {
-	/** Emitted when rendering starts, before any frame or placeholder exists */
 	RENDER: "render",
-	/** Emitted when the host initialized and the component is visible */
 	RENDERED: "rendered",
-	/** Emitted when an error occurs */
 	ERROR: "error",
-	/** Emitted when closing starts */
 	CLOSE: "close",
-	/** Emitted after teardown finished; always the last event */
 	CLOSED: "closed",
-	/** Emitted when a props update is committed */
 	PROPS: "props",
-	/** Emitted when a resize is applied */
 	RESIZE: "resize",
-	/** Emitted when a focus request is applied */
 	FOCUS: "focus",
-	/** Emitted when host exports arrive */
 	EXPORTS: "exports",
 } as const;
 EVENT satisfies Record<string, EventType>;
@@ -55,9 +44,7 @@ EVENT satisfies Record<string, EventType>;
  * @internal
  */
 export const MESSAGE_TYPE = {
-	/** Request message expecting a response */
 	REQUEST: "request",
-	/** Response to a previous request */
 	RESPONSE: "response",
 } as const;
 

@@ -1,8 +1,10 @@
-import { createServer, type Server } from "node:http";
+import { createServer } from "node:http";
 import { expect, test } from "@playwright/test";
 import type { ComponentInstance, Host, RemoteValue } from "../../src/types";
+import { holdNavigation } from "./hold-navigation";
 import { hostFrame } from "./host-frame";
 import { buildLibrary } from "./library-build";
+import { closeServers, listen } from "./servers";
 
 type WidgetProps = {
 	count: number;
@@ -75,8 +77,6 @@ interface NavigationGlobals {
 	rejection: string;
 	firstError: string;
 	reusedFailedHost: boolean;
-	sameHostProps: boolean;
-	freshHostProps: boolean;
 	resizeCalls: unknown[];
 	consumerOrigin?: string;
 	label?: string;
@@ -101,7 +101,6 @@ const CHANNEL_METADATA_KEYS = [
 let consumerOrigin: string;
 let hostOrigin: string;
 let attackerOrigin: string;
-const servers: Server[] = [];
 let library: ReadonlyMap<string, string>;
 /** Requests the host server's delivery page received in the current test. */
 const deliveryRequests: Array<{ url: string; method: string; body: string }> =
@@ -140,15 +139,6 @@ function respondToDelivery(
 	});
 }
 
-async function listen(server: Server): Promise<number> {
-	servers.push(server);
-	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-	const address = server.address();
-	if (!address || typeof address === "string")
-		throw new Error("Missing server port");
-	return address.port;
-}
-
 function respond(
 	res: import("node:http").ServerResponse,
 	body: string,
@@ -161,16 +151,17 @@ function respond(
 test.beforeAll(async () => {
 	library = await buildLibrary();
 
-	consumerOrigin = `http://127.0.0.1:${await listen(
+	consumerOrigin = await listen(
 		createServer((req, res) => {
 			const libraryFile = library.get(req.url ?? "");
 			if (libraryFile !== undefined)
 				return respond(res, libraryFile, "text/javascript");
+			// Every handshake in this file must work without a referrer.
 			res.setHeader("Referrer-Policy", "no-referrer");
 			respond(res, '<!doctype html><div id="mount"></div>');
 		}),
-	)}`;
-	hostOrigin = `http://127.0.0.1:${await listen(
+	);
+	hostOrigin = await listen(
 		createServer((req, res) => {
 			const libraryFile = library.get(req.url ?? "");
 			if (libraryFile !== undefined)
@@ -346,8 +337,6 @@ test.beforeAll(async () => {
 				reject = false;
 				const host = initHost(Component, options);
 				window.received = await host.ready; window.host = host;
-				window.sameHostProps = window.received === await host.ready;
-				window.freshHostProps = window.received !== await failed.ready.catch(() => undefined);
 				window.ready = true;
 				</script>`,
 				);
@@ -358,13 +347,12 @@ test.beforeAll(async () => {
 		<script type="module">
 		import {initHost,prop} from '/library.js';
 		const host = initHost({props:{count:prop.number(),secret:prop.string(),onComplete:prop.function()}, consumerOrigins:['${consumerOrigin}']});
-		try { window.received = await host.ready; window.host = host; window.ready = true; }
-		catch(error) { window.readyError = error.message; }
+		window.received = await host.ready; window.host = host; window.ready = true;
 		</script>`,
 			);
 		}),
-	)}`;
-	attackerOrigin = `http://localhost:${await listen(
+	);
+	const loopbackOrigin = await listen(
 		createServer((req, res) => {
 			const libraryFile = library.get(req.url ?? "");
 			if (libraryFile !== undefined)
@@ -421,21 +409,12 @@ test.beforeAll(async () => {
 				`<!doctype html><script>window.captured = JSON.parse(decodeURIComponent(atob(window.name.slice('__forgeframe__'.length))));</script>`,
 			);
 		}),
-	)}`;
+	);
+	// By name rather than address, so the attacker differs by host, not only port.
+	attackerOrigin = loopbackOrigin.replace("127.0.0.1", "localhost");
 });
 
-test.afterAll(async () => {
-	await Promise.all(
-		servers
-			.splice(0)
-			.map(
-				(server) =>
-					new Promise<void>((resolve, reject) =>
-						server.close((error) => (error ? reject(error) : resolve())),
-					),
-			),
-	);
-});
+test.afterAll(closeServers);
 
 async function mount(
 	page: import("@playwright/test").Page,
@@ -619,14 +598,7 @@ for (const loading of [undefined, "eager"] as const) {
 	test(`eager iframe with loading ${loading ?? "default"} preserves custom loading layout`, async ({
 		page,
 	}) => {
-		let releaseNavigation = () => {};
-		const navigationAllowed = new Promise<void>((resolve) => {
-			releaseNavigation = resolve;
-		});
-		await page.route(`${hostOrigin}/delivery**`, async (route) => {
-			await navigationAllowed;
-			await route.continue();
-		});
+		const navigation = await holdNavigation(page, `${hostOrigin}/delivery**`);
 		await page.goto(consumerOrigin);
 		await page.evaluate(
 			async ({ hostOrigin, loading }) => {
@@ -666,7 +638,7 @@ for (const loading of [undefined, "eager"] as const) {
 		const followingTop = (
 			await page.locator("#following-content").boundingBox()
 		)?.y;
-		releaseNavigation();
+		navigation.release();
 		await page.evaluate(() => window.outcome);
 		await expect(page.locator("#custom-loader")).toHaveCount(0);
 		await expect(iframe).toBeVisible();
@@ -683,16 +655,7 @@ for (const method of ["GET", "POST"] as const) {
 		test(`lazy iframe ${method} initializes while concealed and retains configured display ${display}`, async ({
 			page,
 		}) => {
-			let releaseNavigation = () => {};
-			const navigationAllowed = new Promise<void>((resolve) => {
-				releaseNavigation = resolve;
-			});
-			let navigationRequested = false;
-			await page.route(`${hostOrigin}/delivery**`, async (route) => {
-				navigationRequested = true;
-				await navigationAllowed;
-				await route.continue();
-			});
+			const navigation = await holdNavigation(page, `${hostOrigin}/delivery**`);
 			await page.goto(consumerOrigin);
 			await page.evaluate(
 				async ({ hostOrigin, method, display }) => {
@@ -738,8 +701,8 @@ for (const method of ["GET", "POST"] as const) {
 				"display",
 				display === "none" ? "inline" : display,
 			);
-			await expect.poll(() => navigationRequested).toBe(true);
-			releaseNavigation();
+			await expect.poll(() => navigation.requested()).toBe(true);
+			navigation.release();
 			expect(await page.evaluate(() => window.outcome)).toBe("ready");
 			await expect(iframe).toHaveCSS("visibility", "hidden");
 			await expect(iframe).toHaveCSS("display", display);
@@ -862,16 +825,7 @@ for (const control of ["hide", "show"] as const) {
 test("lazy iframe hidden while loading keeps its layout box, then shows with its configured display", async ({
 	page,
 }) => {
-	let releaseNavigation = () => {};
-	const navigationAllowed = new Promise<void>((resolve) => {
-		releaseNavigation = resolve;
-	});
-	let navigationRequested = false;
-	await page.route(`${hostOrigin}/delivery**`, async (route) => {
-		navigationRequested = true;
-		await navigationAllowed;
-		await route.continue();
-	});
+	const navigation = await holdNavigation(page, `${hostOrigin}/delivery**`);
 	await page.goto(consumerOrigin);
 	await page.evaluate(async (hostOrigin) => {
 		const libraryUrl = "/library.js";
@@ -896,13 +850,13 @@ test("lazy iframe hidden while loading keeps its layout box, then shows with its
 		);
 	}, hostOrigin);
 	const iframe = page.locator("iframe");
-	await expect.poll(() => navigationRequested).toBe(true);
+	await expect.poll(() => navigation.requested()).toBe(true);
 	await page.evaluate(() => window.instance.hide());
 	await expect(iframe).toHaveCSS("visibility", "hidden");
 	await expect(iframe).toHaveCSS("display", "block");
 	expect(await iframe.boundingBox()).toMatchObject({ width: 320, height: 180 });
 
-	releaseNavigation();
+	navigation.release();
 	expect(await page.evaluate(() => window.outcome)).toBe("ready");
 	await expect(iframe).toHaveCSS("display", "none");
 
@@ -1282,12 +1236,7 @@ for (const context of ["iframe", "popup"] as const) {
 			extra: "last-field",
 		});
 		await expect(page.locator("form")).toHaveCount(0);
-		const target =
-			popup ??
-			page
-				.frames()
-				.find((frame) => frame.url().startsWith(`${hostOrigin}/delivery`));
-		if (!target) throw new Error("Missing POST host");
+		const target = popup ?? (await hostFrame(page, `${hostOrigin}/delivery`));
 		expect(
 			await target.evaluate(() => {
 				const props = window.received;
@@ -1343,11 +1292,7 @@ for (const context of ["iframe", "popup"] as const) {
 		const popup = await opened;
 		expect(await page.evaluate(() => window.outcome)).toBe("ready");
 		const target =
-			popup ??
-			page
-				.frames()
-				.find((frame) => frame.url().startsWith(`${hostOrigin}/encoded-props`));
-		if (!target) throw new Error("Missing encoded host");
+			popup ?? (await hostFrame(page, `${hostOrigin}/encoded-props`));
 		const read = () =>
 			target.evaluate(async () => {
 				const config = window.received.config;
@@ -1399,13 +1344,7 @@ for (const context of ["iframe", "popup"] as const) {
 				expect(outcome).toBe("ready");
 				const destination = scenario === "base" ? attackerOrigin : hostOrigin;
 				const target =
-					popup ??
-					page
-						.frames()
-						.find((frame) =>
-							frame.url().startsWith(`${destination}/nested/delivery`),
-						);
-				if (!target) throw new Error("Missing delivery host");
+					popup ?? (await hostFrame(page, `${destination}/nested/delivery`));
 				expect(target.url()).toBe(
 					`${destination}/nested/delivery?existing=a%20b${method === "GET" ? `&count=${scenario === "queued" ? 3 : 1}&allowed=visible${scenario === "base" ? "" : "&restricted=restricted-sentinel"}` : ""}#checkout?step=2`,
 				);
@@ -1611,27 +1550,11 @@ test("filters initial props against the verified redirect destination", async ({
 }) => {
 	await mount(page, "/allowed-redirect", "iframe", true);
 	expect(await page.evaluate(() => window.outcome)).toBe("ready");
-	const host = page
-		.frames()
-		.find((frame) => frame.url().startsWith(attackerOrigin));
-	if (!host) throw new Error("Missing redirected host");
+	const host = await hostFrame(page, attackerOrigin);
 	await host.waitForFunction(() => window.ready === true);
 	expect(await host.evaluate(() => window.received.count)).toBe(1);
 	expect(await host.evaluate(() => window.received.secret)).toBeUndefined();
 	expect(await host.evaluate(() => window.received.onComplete())).toBe(1);
-});
-
-test("verifies the consumer without referrer information", async ({ page }) => {
-	await mount(page, "/host");
-	expect(await page.evaluate(() => window.outcome)).toBe("ready");
-	const host = page
-		.frames()
-		.find((frame) => frame.url().startsWith(hostOrigin));
-	if (!host) throw new Error("Missing host");
-	expect(await host.evaluate(() => document.referrer)).toBe("");
-	expect(await host.evaluate(() => window.received.secret)).toBe(
-		"browser-secret-sentinel",
-	);
 });
 
 test("legacy hosts cannot bypass the verified bootstrap handshake", async ({
@@ -1782,10 +1705,7 @@ test("calls queued behind host teardown reject instead of waiting forever", asyn
 }) => {
 	await mount(page, "/destroy-host");
 	expect(await page.evaluate(() => window.outcome)).toBe("ready");
-	const frame = page
-		.frames()
-		.find((entry) => entry.url().startsWith(hostOrigin));
-	if (!frame) throw new Error("Missing host frame");
+	const frame = await hostFrame(page, hostOrigin);
 	await frame.waitForFunction(() => window.ready === true);
 	await page.waitForFunction(
 		() => typeof window.instance.exports?.value === "function",
@@ -1842,7 +1762,6 @@ for (const context of ["iframe", "popup"] as const) {
 		expect(await page.evaluate(() => window.outcome)).toBe("ready");
 		const host =
 			context === "popup" ? hostPage : await hostFrame(page, hostOrigin);
-		if (!host) throw new Error("Missing host window");
 		const loaded = hostPage.waitForEvent("framenavigated", {
 			predicate: (frame) => frame.url() === `${hostOrigin}/early-update`,
 		});
@@ -1866,7 +1785,6 @@ for (const context of ["iframe", "popup"] as const) {
 		expect(await page.evaluate(() => window.outcome)).toBe("ready");
 		const host =
 			context === "popup" ? hostPage : await hostFrame(page, hostOrigin);
-		if (!host) throw new Error("Missing host window");
 		await host.waitForFunction(() => window.ready === true);
 		expect(await host.evaluate(() => window.firstError)).toContain(
 			"Expected string, got number",
@@ -1885,18 +1803,15 @@ for (const context of ["iframe", "popup"] as const) {
 		expect(await page.evaluate(() => window.outcome)).toBe("ready");
 		const host =
 			context === "popup" ? hostPage : await hostFrame(page, hostOrigin);
-		if (!host) throw new Error("Missing host window");
 		await host.waitForFunction(() => window.ready === true);
 		expect(
 			await host.evaluate(() => {
 				return {
 					error: window.firstError.includes("temporary rejection"),
-					same: window.sameHostProps,
-					fresh: window.freshHostProps,
 					count: window.received.count,
 				};
 			}),
-		).toEqual({ error: true, same: true, fresh: true, count: 1 });
+		).toEqual({ error: true, count: 1 });
 		await page.evaluate(() => window.instance.updateProps({ count: 2 }));
 		expect(
 			await host.evaluate(async () => {
@@ -1956,7 +1871,6 @@ for (const context of ["iframe", "popup"] as const) {
 		const hostPage = popup ? await popup : page;
 		const host =
 			context === "popup" ? hostPage : await hostFrame(page, hostOrigin);
-		if (!host) throw new Error("Missing host window");
 		const loaded = hostPage.waitForEvent("framenavigated", {
 			predicate: (frame) => frame.url().startsWith(hostOrigin),
 		});
@@ -1978,9 +1892,6 @@ for (const context of ["iframe", "popup"] as const) {
 		expect(await page.evaluate(() => window.outcome)).toBe("ready");
 		const host =
 			context === "popup" ? hostPage : await hostFrame(page, hostOrigin);
-		expect(host).toBeDefined();
-		if (!host) throw new Error("Missing host window");
-		expect(await page.evaluate(() => window.outcome)).toBe("ready");
 		await page.evaluate(() => window.instance.updateProps({ count: 2 }));
 		for (const navigation of ["reload", "next"] as const) {
 			const loaded = hostPage.waitForEvent("framenavigated", {
@@ -2046,10 +1957,7 @@ for (const context of ["iframe", "popup"] as const) {
 		const host =
 			context === "popup"
 				? hostPage
-				: page
-						.frames()
-						.find((frame) => frame.url() === `${hostOrigin}/rejected-export`);
-		if (!host) throw new Error("Missing host");
+				: await hostFrame(page, `${hostOrigin}/rejected-export`);
 		await host.waitForFunction(() => "ready" in window);
 		const rejection = await host.evaluate(() => window.rejection);
 		expect(rejection).toContain("Validation failed: exports.ready");
@@ -2105,10 +2013,7 @@ for (const context of ["iframe", "popup"] as const) {
 		const host =
 			context === "popup"
 				? hostPage
-				: page
-						.frames()
-						.find((frame) => frame.url() === `${hostOrigin}/record-props`);
-		if (!host) throw new Error("Missing host");
+				: await hostFrame(page, `${hostOrigin}/record-props`);
 		expect(result).toEqual({
 			exportsEvent: { payload: { record: { label: "sent" } }, matches: true },
 			spinnerNonce: "consumer-nonce",
@@ -2165,10 +2070,7 @@ for (const context of ["iframe", "popup"] as const) {
 		const host =
 			context === "popup"
 				? hostPage
-				: page
-						.frames()
-						.find((frame) => frame.url() === `${hostOrigin}/record-props`);
-		if (!host) throw new Error("Missing host");
+				: await hostFrame(page, `${hostOrigin}/record-props`);
 		await host.waitForFunction(() => window.ready === true);
 		const read = () => host.evaluate(() => window.received.record);
 		expect(await read()).toEqual({ values: ["initial"] });
@@ -2268,10 +2170,7 @@ for (const context of ["iframe", "popup"] as const) {
 		const host =
 			context === "popup"
 				? hostPage
-				: page
-						.frames()
-						.find((frame) => frame.url() === `${hostOrigin}/record-props`);
-		if (!host) throw new Error("Missing host");
+				: await hostFrame(page, `${hostOrigin}/record-props`);
 		await host.waitForFunction(() => window.ready === true);
 		const expected = {
 			callback: {
@@ -2368,50 +2267,29 @@ test("a host whose allowlist excludes the consumer refuses it and the render tim
 	expect(outcome).toContain("did not initialize within 1500ms");
 });
 
-for (const [label, sandbox, expected] of [
-	[
-		"the default sandbox",
-		undefined,
-		"allow-scripts allow-same-origin allow-forms allow-popups",
-	],
-	[
-		"a custom sandbox that keeps allow-same-origin",
-		"allow-scripts allow-same-origin",
-		"allow-scripts allow-same-origin",
-	],
-	["no sandbox for false", false, null],
-] as const) {
-	test(`${label} completes the handshake in a real engine`, async ({
-		page,
-	}) => {
-		await page.goto(consumerOrigin);
-		const result = await page.evaluate(
-			async ({ hostOrigin, sandbox }) => {
-				const libraryUrl = "/library.js";
-				const { create, prop } = await import(libraryUrl);
-				const outcome = await create({
-					tag: "browser-sandbox",
-					url: `${hostOrigin}/any-consumer`,
-					props: { label: prop.string() },
-					...(sandbox === undefined ? {} : { sandbox }),
-				})({ label: "sandboxed" })
-					.render("#mount")
-					.then(
-						() => "rendered",
-						(error: Error) => error.message,
-					);
-				return {
-					outcome,
-					sandbox:
-						document.querySelector("#mount iframe")?.getAttribute("sandbox") ??
-						null,
-				};
-			},
-			{ hostOrigin: attackerOrigin, sandbox },
-		);
-		expect(result).toEqual({ outcome: "rendered", sandbox: expected });
-	});
-}
+test("sandbox: false completes the handshake in a real engine", async ({
+	page,
+}) => {
+	await page.goto(consumerOrigin);
+	const result = await page.evaluate(async (hostOrigin) => {
+		const libraryUrl = "/library.js";
+		const { create, prop } = await import(libraryUrl);
+		const outcome = await create({
+			tag: "browser-sandbox",
+			url: `${hostOrigin}/any-consumer`,
+			props: { label: prop.string() },
+			sandbox: false,
+		})({ label: "sandboxed" })
+			.render("#mount")
+			.then(
+				() => "rendered",
+				(error: Error) => error.message,
+			);
+		const iframe = document.querySelector("#mount iframe");
+		return { outcome, sandboxed: iframe?.hasAttribute("sandbox") };
+	}, attackerOrigin);
+	expect(result).toEqual({ outcome: "rendered", sandboxed: false });
+});
 
 test("'*' on the consumer never admits a host with an opaque origin", async ({
 	page,

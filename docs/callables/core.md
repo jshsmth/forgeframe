@@ -5,7 +5,7 @@ desc: Component factory, registry, instance index, and render-context callables 
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-26T22:55:51Z
+updated: 2026-12-26T23:11:39Z
 ---
 
 # Core component callables
@@ -37,8 +37,8 @@ Evidence: [consumer](_index.md#evidence-consumer); typecheck.
 - **O:** `assertComponentFields`, `assertNoRemovedComponentOptions`, `staticUrlValidationContext`, `removeTrackedInstance`, `copyOriginLists`, `copyListField`, `copyPropDefinitions`, `create.get`.
 - **I:** `validateStaticComponentUrl`, `create`, `create.untrackInstance`, `create.createTrackedInstance`, `getComponent`, `closeAll`, `unregisterComponent`, `clearComponents`.
 - **M:** `create.trackInstance`, `validateComponentOptions`, `assertExportsSchema`, `assertComponentMatchers`.
-- **O callbacks:** `closeAll.callback@415`.
-- **I callbacks:** `create.Component`, `closeAll.callback@413`.
+- **O callbacks:** `closeAll.callback@400`.
+- **I callbacks:** `create.Component`, `closeAll.callback@398`.
 - **Retained rationale —** `create.trackInstance`: The factory-local guard, list append and index update share one lifetime. Keep this short ownership adapter next to construction; removal bookkeeping is named separately.
 - **Retained rationale —** `assertExportsSchema`: It is the shared `isStandardSchema` predicate and the one throw it guards; a wrapper around the predicate would add nothing.
 - **Retained rationale —** `assertComponentMatchers`: It applies the shared `assertOriginMatcher` to `hostOrigins` and `peers`, plus the one boolean `peers` rule that only this option has (`true` was renamed `"same-origin"`, `false` is never valid); naming that rule would wrap a single type check.
@@ -54,8 +54,4 @@ Evidence: [consumer](_index.md#evidence-consumer); typecheck.
 
 Evidence: [consumer](_index.md#evidence-consumer); typecheck.
 
-### [core/index.ts](../../packages/forgeframe/src/core/index.ts)
-
-**Contract only:** types, re-exports, or immutable declarations; no runtime callables.
-
-Evidence: [consumer](_index.md#evidence-consumer); typecheck.
+**Contract only:** [core/index.ts](../../packages/forgeframe/src/core/index.ts). Evidence: [consumer](_index.md#evidence-consumer); typecheck.

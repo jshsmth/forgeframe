@@ -57,7 +57,6 @@ export function assertPaymentAcknowledged(
 	if (
 		typeof acknowledgement !== "object" ||
 		acknowledgement === null ||
-		Array.isArray(acknowledgement) ||
 		!("status" in acknowledgement) ||
 		acknowledgement.status !== expectedStatus ||
 		!("invoiceId" in acknowledgement) ||

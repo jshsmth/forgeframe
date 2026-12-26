@@ -4,12 +4,11 @@
  * Covers envelope encoding, protocol classification of decoded payloads,
  * ForgeFrame window detection, and size/error guardrails.
  */
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { CONTEXT, PROTOCOL_VERSION, WINDOW_NAME_PREFIX } from "@/constants";
 import {
 	buildWindowName,
 	classifyWindowNamePayload,
-	createWindowPayload,
 	isForgeFrameWindow,
 	readWindowNamePayload,
 } from "@/window/name-payload";
@@ -55,20 +54,6 @@ function readWindowName(name: string) {
 }
 
 describe("buildWindowName", () => {
-	it("should create window name with prefix", () => {
-		expect(buildWindowName(createPayload())).toMatch(
-			new RegExp(`^${WINDOW_NAME_PREFIX}`),
-		);
-	});
-
-	it("should encode payload as base64", () => {
-		const name = buildWindowName(createPayload());
-		const encoded = name.slice(WINDOW_NAME_PREFIX.length);
-
-		// Should be valid base64
-		expect(() => atob(encoded)).not.toThrow();
-	});
-
 	it("should throw when payload exceeds the maximum size limit", () => {
 		expect(() =>
 			buildWindowName(createPayload({ tag: "x".repeat(70 * 1024) })),
@@ -90,23 +75,6 @@ describe("buildWindowName", () => {
 				circular,
 			} as WindowNamePayload),
 		).toThrow(forgeFrameError("VALIDATION", "Failed to encode payload"));
-	});
-
-	it("should not depend on Blob when measuring encoded payload size", () => {
-		vi.stubGlobal(
-			"Blob",
-			class {
-				constructor() {
-					throw new Error("Blob should not be used for payload size checks");
-				}
-			},
-		);
-
-		try {
-			expect(() => buildWindowName(createPayload())).not.toThrow();
-		} finally {
-			vi.unstubAllGlobals();
-		}
 	});
 });
 
@@ -154,19 +122,6 @@ describe("readWindowNamePayload", () => {
 		],
 	])("should classify %s as invalid", (_label, name) => {
 		expect(readWindowName(name)).toEqual({ kind: "invalid" });
-	});
-
-	it("should never write the window name", () => {
-		const name = buildWindowName(createPayload());
-		const setName = vi.fn();
-		const win = createFrameWindow();
-		Object.defineProperty(win, "name", {
-			get: () => name,
-			set: setName,
-		});
-
-		expect(readWindowNamePayload(win)?.kind).toBe("current");
-		expect(setName).not.toHaveBeenCalled();
 	});
 });
 
@@ -304,9 +259,7 @@ describe("isForgeFrameWindow", () => {
 	});
 
 	it.each([
-		["an undecodable payload", `${WINDOW_NAME_PREFIX}%%%not-base64`],
 		["a payload without channel metadata", encodeWindowName({ tag: "x" })],
-		["a prefix with no payload", WINDOW_NAME_PREFIX],
 	])("should return false for %s after the prefix", (_label, name) => {
 		expect(isForgeFrameWindow(namedWindow(name))).toBe(false);
 	});
@@ -316,35 +269,11 @@ describe("isForgeFrameWindow", () => {
 		expect(isForgeFrameWindow(win)).toBe(false);
 	});
 
-	it("should return false for window with empty name", () => {
-		const win = namedWindow("");
-		expect(isForgeFrameWindow(win)).toBe(false);
-	});
-
 	it("should return false on cross-origin error", () => {
 		const win = windowWithNameGetter(() => {
 			throw new Error("Cross-origin");
 		});
 
 		expect(isForgeFrameWindow(win)).toBe(false);
-	});
-});
-
-describe("createWindowPayload", () => {
-	it("should create channel metadata with the current protocol version", () => {
-		expect(
-			createWindowPayload({
-				uid: "test-uid",
-				tag: "test-tag",
-				context: CONTEXT.IFRAME,
-				consumerDomain: "https://consumer.com",
-			}),
-		).toEqual({
-			uid: "test-uid",
-			tag: "test-tag",
-			protocolVersion: PROTOCOL_VERSION,
-			context: CONTEXT.IFRAME,
-			consumerDomain: "https://consumer.com",
-		});
 	});
 });

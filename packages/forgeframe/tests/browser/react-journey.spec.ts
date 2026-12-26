@@ -1,21 +1,13 @@
-import { createServer, type Server } from "node:http";
+import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { build, type Plugin } from "vite";
-import { buildLibrary } from "./library-build";
+import { holdNavigation } from "./hold-navigation";
+import { buildLibrary, entryCode } from "./library-build";
+import { closeServers, listen } from "./servers";
 
-const servers: Server[] = [];
 let consumerOrigin: string;
 let hostOrigin: string;
-
-async function listen(server: Server): Promise<string> {
-	servers.push(server);
-	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-	const address = server.address();
-	if (!address || typeof address === "string")
-		throw new Error("Missing server port");
-	return `http://127.0.0.1:${address.port}`;
-}
 
 /**
  * Resolves `forgeframe` and `forgeframe/react` to the production build's
@@ -42,15 +34,6 @@ function productionLibrary(files: ReadonlyMap<string, string>): Plugin {
 	};
 }
 
-function bundle(result: Awaited<ReturnType<typeof build>>): string {
-	const built = Array.isArray(result) ? result[0] : result;
-	if (built === undefined || !("output" in built))
-		throw new Error("Unexpected watch build");
-	const chunk = built.output.find((entry) => entry.type === "chunk");
-	if (!chunk) throw new Error("Missing browser fixture bundle");
-	return chunk.code;
-}
-
 test.beforeAll(async () => {
 	const library = await buildLibrary();
 	const consumer = await build({
@@ -59,7 +42,6 @@ test.beforeAll(async () => {
 		plugins: [productionLibrary(library)],
 		define: {
 			"process.env.NODE_ENV": JSON.stringify("development"),
-			__FORGEFRAME_VERSION__: JSON.stringify("browser-fixture"),
 		},
 		build: {
 			write: false,
@@ -72,7 +54,7 @@ test.beforeAll(async () => {
 			},
 		},
 	});
-	const consumerCode = bundle(consumer);
+	const consumerCode = entryCode(consumer);
 	consumerOrigin = await listen(
 		createServer((req, res) => {
 			if (req.url === "/journey.js") {
@@ -125,16 +107,7 @@ test.beforeAll(async () => {
 	);
 });
 
-test.afterAll(async () => {
-	await Promise.all(
-		servers.splice(0).map(
-			(server) =>
-				new Promise<void>((resolve, reject) => {
-					server.close((error) => (error ? reject(error) : resolve()));
-				}),
-		),
-	);
-});
+test.afterAll(closeServers);
 
 for (const strict of [false, true]) {
 	test(`React ${strict ? "StrictMode" : "normal"} journey synchronizes, recovers and unmounts across origins`, async ({
@@ -224,14 +197,7 @@ for (const strict of [false, true]) {
 		page.on("pageerror", (error) => pageErrors.push(error.message));
 		// Hold the host document until the second commit is made, so the
 		// commit always lands while the frame is still loading.
-		let releaseHost = () => {};
-		const hostAllowed = new Promise<void>((resolve) => {
-			releaseHost = resolve;
-		});
-		await page.route(`${hostOrigin}/**`, async (route) => {
-			await hostAllowed;
-			await route.continue();
-		});
+		const navigation = await holdNavigation(page, `${hostOrigin}/**`);
 		await page.goto(
 			`${consumerOrigin}/?host=${encodeURIComponent(hostOrigin)}&strict=${strict}`,
 		);
@@ -247,7 +213,7 @@ for (const strict of [false, true]) {
 		expect(
 			await page.evaluate(() => window.reactJourney.snapshot().rendered),
 		).toBe(0);
-		releaseHost();
+		navigation.release();
 		const frame = page.locator("#mount iframe").contentFrame();
 		await expect(frame.locator("#history")).toHaveText(
 			"initial:1:dark|updated:2:dark",

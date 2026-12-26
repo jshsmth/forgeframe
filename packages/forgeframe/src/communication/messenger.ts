@@ -1,11 +1,3 @@
-/**
- * @packageDocumentation
- * Cross-domain messenger implementation.
- *
- * @remarks
- * Provides a simple request/response communication layer over postMessage.
- */
-
 import { MESSAGE_TYPE } from "../constants";
 import { errorFromWire, ForgeFrameError } from "../errors";
 import type { OriginMatcher } from "../types/utility";
@@ -118,41 +110,21 @@ function resolveTargetOrigin(target: string, name: string): string {
  * browser's postMessage API. It handles message serialization, timeouts,
  * and response correlation.
  *
- * @example
- * ```typescript
- * const messenger = new Messenger('component-123', window, window.location.origin);
- *
- * // Register handler
- * messenger.on('greeting', (data) => {
- *   return { message: `Hello, ${data.name}!` };
- * });
- *
- * // Send message
- * const response = await messenger.send(targetWindow, targetOrigin, 'greeting', { name: 'World' });
- * ```
- *
  * @internal
  */
 export class Messenger {
-	/** @internal */
 	private pending = new Map<string, PendingRequest>();
 
-	/** @internal */
 	private handlers = new Map<string, MessageHandler>();
 
-	/** @internal */
 	private listener: ((event: MessageEvent) => void) | null = null;
 
-	/** @internal */
 	private destroyed = false;
 
-	/** @internal */
 	private allowedOrigins: Set<string> = new Set();
 
-	/** @internal */
 	private allowedOriginPatterns: RegExp[] = [];
 
-	/** @internal */
 	private wildcardPatternRegistry = new Map<string, RegExp>();
 
 	/**
@@ -245,13 +217,6 @@ export class Messenger {
 		}
 	}
 
-	/**
-	 * Checks if an origin is trusted.
-	 *
-	 * @param origin - The origin to check
-	 * @returns True if the origin is trusted
-	 * @internal
-	 */
 	private isOriginTrusted(origin: string): boolean {
 		// Every opaque document serializes as "null", so no matcher, including
 		// '*', can identify one.

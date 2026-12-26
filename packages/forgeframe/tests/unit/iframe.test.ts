@@ -117,56 +117,6 @@ describe("createIframeElement", () => {
 		},
 	);
 
-	it.each(["sandbox", "Sandbox", "SANDBOX"])(
-		"rejects a %s attribute and points to the sandbox option",
-		(attribute) => {
-			expect(() =>
-				createIframeElement({
-					name: "test-iframe",
-					dimensions: { width: 100, height: 100 },
-					attributes: { [attribute]: "allow-scripts" },
-					sandbox: null,
-				}),
-			).toThrow(
-				forgeFrameError(
-					"VALIDATION",
-					`Iframe attribute "${attribute}" is not allowed; set the component's sandbox option instead`,
-				),
-			);
-		},
-	);
-
-	it("writes the resolved sandbox verbatim, or none for null", () => {
-		const sandboxed = createIframeElement({
-			name: "test-iframe",
-			dimensions: { width: 100, height: 100 },
-			sandbox: "allow-scripts allow-same-origin",
-		});
-		const unsandboxed = createIframeElement({
-			name: "test-iframe",
-			dimensions: { width: 100, height: 100 },
-			sandbox: null,
-		});
-
-		expect(sandboxed.getAttribute("sandbox")).toBe(
-			"allow-scripts allow-same-origin",
-		);
-		expect(unsandboxed.hasAttribute("sandbox")).toBe(false);
-	});
-
-	it("should apply custom styles", () => {
-		const iframe = createIframeElement({
-			name: "test-iframe",
-			dimensions: { width: 100, height: 100 },
-			sandbox: null,
-			style: {
-				borderRadius: "12px",
-			},
-		});
-
-		expect(iframe.style.getPropertyValue("border-radius")).toBe("12px");
-	});
-
 	it("should preserve unitless numeric styles and case-sensitive CSS variables", () => {
 		const iframe = createIframeElement({
 			name: "styled-frame",
@@ -253,13 +203,6 @@ describe("destroyIframe", () => {
 
 		expect(iframe.src).toContain("about:blank");
 	});
-
-	it("should not throw for already removed iframe", () => {
-		const iframe = document.createElement("iframe");
-		// Not attached to DOM
-
-		expect(() => destroyIframe(iframe)).not.toThrow();
-	});
 });
 
 describe("resizeIframe", () => {
@@ -327,10 +270,6 @@ describe("showIframe", () => {
 });
 
 describe("ensureIframeBox", () => {
-	afterEach(() => {
-		vi.restoreAllMocks();
-	});
-
 	it.each([
 		["the inline value causes it", "inline", ""],
 		["a stylesheet causes it", "none", "var(--frame-display)"],

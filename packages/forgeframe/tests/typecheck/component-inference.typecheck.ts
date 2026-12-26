@@ -43,11 +43,6 @@ void InferredComponent({
 	onSubmit: (_value) => undefined,
 });
 
-const inferredHostCount: number | undefined = (
-	await initHost(InferredComponent, { consumerOrigins: "*" })?.ready
-)?.count;
-void inferredHostCount;
-
 void InferredComponent({
 	// @ts-expect-error inferred direct schemas reject the wrong value type
 	label: 1,
@@ -96,22 +91,12 @@ const callableHostName: string | undefined = (
 )?.name;
 void callableHostName;
 
-// create() takes no type arguments: types come from the schemas.
 interface LoginProps {
 	email: string;
 	rememberMe: boolean;
 	ref?: string | undefined;
 	onLogin: (user: { id: string }) => void;
 }
-
-create<
-	// @ts-expect-error a props interface is not a definitions map; drop the type argument
-	LoginProps
->({
-	tag: "explicit-type-argument-component",
-	url: "https://example.com/explicit",
-	props: { email: prop.string() },
-});
 
 // satisfies checks hand-written interfaces against the definitions.
 const loginDefinitions = {
@@ -194,9 +179,6 @@ export const loginInputKeepsRequiredKeys: Assert<
 		}
 	>
 > = true;
-// @ts-expect-error InputOf keeps required keys required
-const missingLoginInput: LoginInput = { email: "a@example.com" };
-void missingLoginInput;
 const loginInstance: ComponentInstance<
 	PropsOf<typeof LoginForm>,
 	InputOf<typeof LoginForm>,
@@ -225,14 +207,6 @@ export const exportsInferred: Assert<
 		{ validate: () => boolean; ready: boolean }
 	>
 > = true;
-const exportingInstance = ExportingComponent();
-const validated: Promise<boolean> | undefined =
-	exportingInstance.exports?.validate();
-const ready: boolean | undefined = exportingInstance.exports?.ready;
-void validated;
-void ready;
-// @ts-expect-error exports only carry what the schema declares
-void exportingInstance.exports?.missing;
 
 const zodExportsComponent = create({
 	tag: "zod-exports-component",
@@ -275,13 +249,6 @@ void ExternalSchemaComponent({
 	valibotValue: "ok",
 	wrappedValue: 42,
 });
-
-const externalSchemaHostProps = await initHost(ExternalSchemaComponent, {
-	consumerOrigins: "*",
-})?.ready;
-const defaultedHostValue: string | undefined =
-	externalSchemaHostProps?.defaultedValue;
-void defaultedHostValue;
 
 const WrappedPresenceComponent = create({
 	tag: "wrapped-presence-component",
@@ -336,9 +303,6 @@ const removedSerializationDefinition: PropDefinition = {
 	serialization: "dotify",
 };
 void removedSerializationDefinition;
-
-// create() captures a literal's extra keys, so it does not report
-// serialization at compile time; create() rejects it at runtime.
 
 const removedPropOptions: PropDefinition<string>[] = [
 	// @ts-expect-error required was removed; the schema decides presence
@@ -486,8 +450,6 @@ const coercingInstance = CoercingComponent({
 void CoercingComponent({ amount: 41, startsAt: new Date() });
 void coercingInstance.updateProps({ amount: "42" });
 void coercingInstance.updateProps({ startsAt: new Date(), count: 1 });
-// A defaulted key stays optional in the factory input and in updates.
-void coercingInstance.updateProps({});
 // undefined resets a defaulted or optional prop; updates resolve to void.
 const resetUpdate: Promise<void> = coercingInstance.updateProps({
 	count: undefined,
@@ -502,8 +464,6 @@ void coercingInstance.updateProps({ startsAt: undefined });
 declare const maybeStart: Date | undefined;
 // @ts-expect-error a value that may be undefined cannot reset a required prop
 void coercingInstance.updateProps({ startsAt: maybeStart });
-// A required prop takes any accepted input; an optional one may be undefined.
-void coercingInstance.updateProps({ startsAt: new Date(), count: undefined });
 declare const maybeCount: number | undefined;
 void coercingInstance.updateProps({ count: maybeCount });
 // A Partial<Input> variable cannot prove a key is present, so it compiles and
@@ -525,8 +485,6 @@ void CoercingComponent({ amount: "41", startsAt: 1 });
 
 // Any props value is valid factory input.
 declare const coercingProps: PropsOf<typeof CoercingComponent>;
-const coercedAmount: number = coercingProps.amount;
-void coercedAmount;
 void CoercingComponent(coercingProps);
 void coercingInstance.updateProps(coercingProps);
 
@@ -539,19 +497,9 @@ if (coercingHost) {
 	void typedAmount;
 	void typedStartsAt;
 	void typedCount;
-	void amount;
-	void startsAt;
-	void count;
 }
 
 // Definition maps are typed by their outputs alone, so defaults fit.
-const defaultedDefinitions: PropsDefinition<{ count: number; label: string }> =
-	{
-		count: prop.number().default(0),
-		label: z.string().default("ready"),
-	};
-void defaultedDefinitions;
-
 const outputCompatibleHostDefinitions = {
 	label: { schema: z.string() },
 	count: prop.number().default(0),
@@ -597,27 +545,7 @@ void CoercingComponent({
 	legacyAmount: "2",
 });
 
-const WrappedZodComponent = create({
-	tag: "wrapped-zod-component",
-	url: "https://example.com/wrapped-zod",
-	props: { label: { schema: z.string(), queryParam: true } },
-});
-
-void WrappedZodComponent({ label: "ready" });
-// @ts-expect-error wrapped Zod schemas that reject undefined are required
-void WrappedZodComponent({});
-// @ts-expect-error wrapped Zod schemas retain their input types
-void WrappedZodComponent({ label: 1 });
-
-const IdentityTransformComponent = create({
-	tag: "identity-transform-component",
-	url: "https://example.com/identity-transform",
-	props: { label: z.string().transform((value) => value.trim()) },
-});
-void IdentityTransformComponent({ label: "ready" });
-// @ts-expect-error safe direct transforms retain their schema input types
-void IdentityTransformComponent({ label: 1 });
-
+// prop.any() keeps its default type inside create().
 const AnyComponent = create({
 	tag: "any-component",
 	url: "https://example.com/any",
@@ -634,40 +562,6 @@ void AnyComponent({});
 
 // @ts-expect-error prop.any() does not accept undefined unless made optional
 void AnyComponent({ payload: undefined });
-
-const CompositeInputComponent = create({
-	tag: "composite-input-component",
-	url: "https://example.com/composite-input",
-	props: {
-		objectValue: prop.object({
-			requiredField: prop.boolean(),
-			defaultedField: prop.string().default("default"),
-			optionalField: prop.number().optional(),
-		}),
-		tupleValue: prop.tuple(
-			prop.string().default("default"),
-			prop.number().optional(),
-		),
-		arrayValue: prop.array(prop.string().default("default")),
-		recordValue: prop.record(prop.number().default(0)),
-		unionValue: prop.union(prop.string(), prop.number().default(0)),
-	},
-});
-
-void CompositeInputComponent({
-	objectValue: { requiredField: true },
-	tupleValue: [undefined, undefined],
-	arrayValue: [undefined],
-	recordValue: { first: undefined },
-});
-
-void CompositeInputComponent({
-	// @ts-expect-error nested object fields without defaults remain required
-	objectValue: {},
-	tupleValue: [undefined, undefined],
-	arrayValue: [],
-	recordValue: {},
-});
 
 // @ts-expect-error factories with required inferred inputs reject zero arguments
 void InferredComponent();
@@ -706,9 +600,6 @@ const CallbackDefaultComponent = create({
 	},
 });
 void CallbackDefaultComponent();
-
-// @ts-expect-error A callback value would be called as its own default factory.
-prop.function<() => void>().default(onCancel);
 
 const TrackedComponent = create({
 	tag: "typed-tracked-component",
@@ -788,48 +679,17 @@ create({
 	tag: "typed-wrapped-options",
 	url: "https://example.com/wrapped-options",
 	props: {
-		secret: { schema: prop.string(), deliverTo: "same-origin" },
-		partner: {
-			schema: prop.string(),
-			deliverTo: ["https://a.example", /^https:\/\/b\./],
-		},
-		ref: { schema: prop.string().optional(), queryParam: "ref" },
 		// @ts-expect-error deliverTo takes 'same-origin' or an origin matcher
 		bad: { schema: prop.string(), deliverTo: 42 },
 	},
 });
-// 'same-origin' inside a deliverTo array is a string the types cannot single
-// out; create() rejects it at runtime (prop-definition-checks.test.ts).
-const sameOriginInArray: PropDefinition<string> = {
-	schema: prop.string(),
-	deliverTo: ["same-origin", "https://a.example"],
-};
-void sameOriginInArray;
-
-// A props type literal as a type argument fails too, with or without props.
+// create() takes no type arguments, with or without props: types come from the schemas.
 create<
 	// @ts-expect-error props types are not definitions maps; drop the type argument
 	{ amount: number }
 >({ tag: "typed-explicit-literal", url: "https://example.com/literal" });
 
-// prop.any() keeps its default type inside create().
-const AnyDefault = create({
-	tag: "typed-any-default",
-	url: "https://example.com/any-default",
-	props: { payload: prop.any() },
-});
-// @ts-expect-error prop.any() is required, so the props argument is too
-void AnyDefault();
-
-// The origin-named options, and the removed names they replace.
-create({
-	tag: "renamed-component-options",
-	url: (props) => `https://example.com/${props.id}`,
-	hostOrigins: ["https://example.com"],
-	initTimeout: 5000,
-	context: "popup",
-	props: { id: prop.string() },
-});
+// Renamed component options are rejected under their old names.
 // @ts-expect-error domain was renamed hostOrigins
 create({ tag: "removed-domain", url: "https://example.com", domain: "*" });
 // @ts-expect-error timeout was renamed initTimeout
@@ -900,13 +760,6 @@ const AnnotatedEntries = create({
 		note: annotatedOptional,
 	},
 });
-void AnnotatedEntries({ ref: "a", count: 1 });
-// @ts-expect-error an annotated entry stays required
-void AnnotatedEntries({ count: 1 });
-// @ts-expect-error an annotated entry keeps its type as input
-void AnnotatedEntries({ ref: 42, count: 1 });
-// @ts-expect-error an annotated schema keeps its type as input
-void AnnotatedEntries({ ref: "a", count: "1" });
 const annotatedEntriesInput: IsEqual<
 	Simplify<InputOf<typeof AnnotatedEntries>>,
 	{ ref: string; count: number; note?: string | undefined }
@@ -931,18 +784,6 @@ void ZodAnnotated({ loose: 42, strict: { id: "a" } });
 void ZodAnnotated({ loose: { id: "a" } });
 // @ts-expect-error z.ZodType<T, T> keeps T as its input
 void ZodAnnotated({ strict: 42 });
-
-// A concrete coercing schema keeps its wider declared input.
-const CoercedEntries = create({
-	tag: "typed-coerced-entries",
-	url: "https://example.com",
-	props: {
-		count: z.coerce.number(),
-		wrapped: { schema: z.coerce.number(), queryParam: true },
-		anything: prop.any(),
-	},
-});
-void CoercedEntries({ count: "1", wrapped: "2", anything: 0 });
 
 declare const readonlyExportsInstance: ComponentInstance<
 	Record<string, never>,

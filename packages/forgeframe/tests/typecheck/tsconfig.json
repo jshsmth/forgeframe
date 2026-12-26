@@ -5,7 +5,6 @@
 		"rootDir": "../..",
 		"declaration": false,
 		"isolatedDeclarations": false,
-		"emitDeclarationOnly": false,
 		"jsx": "preserve"
 	},
 	"include": ["./**/*.ts", "./**/*.tsx"]

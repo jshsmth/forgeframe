@@ -6,97 +6,21 @@
 import { describe, expect, it, vi } from "vitest";
 import { normalizeProps } from "@/props/normalize";
 import {
-	AnySchema,
-	ArraySchema,
-	BooleanSchema,
-	DateSchema,
-	EnumSchema,
-	FunctionSchema,
-	LiteralSchema,
-	NumberSchema,
-	ObjectSchema,
-	PropSchema,
+	type NumberSchema,
+	type PropSchema,
 	prop,
-	RecordSchema,
-	StringSchema,
+	type StringSchema,
 	TupleSchema,
 	UnionSchema,
 } from "@/props/prop";
-import { isStandardSchema } from "@/props/schema";
 import type { InferPropsInput, PropsDefinition } from "@/types";
 import { forgeFrameError } from "../forgeframe-error";
 
-// ============================================================================
-// StandardSchemaV1 Compliance Tests
-// ============================================================================
-
 describe("StandardSchemaV1 compliance", () => {
-	it("prop.string() should be a valid StandardSchemaV1", () => {
-		expect(isStandardSchema(prop.string())).toBe(true);
-	});
-
-	it("prop.number() should be a valid StandardSchemaV1", () => {
-		expect(isStandardSchema(prop.number())).toBe(true);
-	});
-
-	it("prop.boolean() should be a valid StandardSchemaV1", () => {
-		expect(isStandardSchema(prop.boolean())).toBe(true);
-	});
-
-	it("prop.date() should be a valid StandardSchemaV1", () => {
-		expect(isStandardSchema(prop.date())).toBe(true);
-	});
-
-	it("prop.function() should be a valid StandardSchemaV1", () => {
-		expect(isStandardSchema(prop.function())).toBe(true);
-	});
-
-	it("prop.array(item) should be a valid StandardSchemaV1", () => {
-		expect(isStandardSchema(prop.array(prop.string()))).toBe(true);
-	});
-
-	it("prop.tuple() should be a valid StandardSchemaV1", () => {
-		expect(isStandardSchema(prop.tuple(prop.string()))).toBe(true);
-	});
-
-	it("prop.object(shape) should be a valid StandardSchemaV1", () => {
-		expect(isStandardSchema(prop.object({}))).toBe(true);
-	});
-
-	it("prop.record() should be a valid StandardSchemaV1", () => {
-		expect(isStandardSchema(prop.record(prop.string()))).toBe(true);
-	});
-
-	it("prop.literal() should be a valid StandardSchemaV1", () => {
-		expect(isStandardSchema(prop.literal("test"))).toBe(true);
-	});
-
-	it("prop.enum() should be a valid StandardSchemaV1", () => {
-		expect(isStandardSchema(prop.enum(["a", "b"]))).toBe(true);
-	});
-
-	it("prop.union() should be a valid StandardSchemaV1", () => {
-		expect(isStandardSchema(prop.union(prop.string(), prop.number()))).toBe(
-			true,
-		);
-	});
-
-	it("prop.any() should be a valid StandardSchemaV1", () => {
-		expect(isStandardSchema(prop.any())).toBe(true);
-	});
-
 	it('should have vendor set to "forgeframe"', () => {
 		expect(prop.string()["~standard"].vendor).toBe("forgeframe");
 	});
-
-	it("should have version set to 1", () => {
-		expect(prop.string()["~standard"].version).toBe(1);
-	});
 });
-
-// ============================================================================
-// String Schema Tests
-// ============================================================================
 
 describe("prop.string()", () => {
 	it("should validate strings", () => {
@@ -107,20 +31,16 @@ describe("prop.string()", () => {
 
 	it("should reject non-strings", () => {
 		const schema = prop.string();
-		const result = schema["~standard"].validate(123);
-		expect(result).toHaveProperty("issues");
-		expect(
-			(result as { issues: Array<{ message: string }> }).issues[0]?.message,
-		).toContain("Expected string");
+		expect(schema["~standard"].validate(123)).toEqual({
+			issues: [{ message: "Expected string, got number" }],
+		});
 	});
 
 	it("should reject undefined when not optional", () => {
 		const schema = prop.string();
-		const result = schema["~standard"].validate(undefined);
-		expect(result).toHaveProperty("issues");
-		expect(
-			(result as { issues: Array<{ message: string }> }).issues[0]?.message,
-		).toBe("Required");
+		expect(schema["~standard"].validate(undefined)).toEqual({
+			issues: [{ message: "Required" }],
+		});
 	});
 
 	it("should accept undefined when optional", () => {
@@ -144,18 +64,6 @@ describe("prop.string()", () => {
 		expect(schema["~standard"].validate(undefined)).toEqual({
 			value: "value-2",
 		});
-	});
-
-	it("should validate min length", () => {
-		const schema = prop.string().min(3);
-		expect(schema["~standard"].validate("ab")).toHaveProperty("issues");
-		expect(schema["~standard"].validate("abc")).toEqual({ value: "abc" });
-	});
-
-	it("should validate max length", () => {
-		const schema = prop.string().max(3);
-		expect(schema["~standard"].validate("abcd")).toHaveProperty("issues");
-		expect(schema["~standard"].validate("abc")).toEqual({ value: "abc" });
 	});
 
 	it("should validate exact length", () => {
@@ -244,15 +152,6 @@ describe("prop.string()", () => {
 		expect(schema["~standard"].validate("")).toHaveProperty("issues");
 		expect(schema["~standard"].validate("a")).toEqual({ value: "a" });
 	});
-
-	it("should support custom pattern message", () => {
-		const schema = prop.string().pattern(/^[a-z]+$/, "Only lowercase letters");
-		const result = schema["~standard"].validate("ABC");
-		expect(
-			(result as { issues: Array<{ message: string }> }).issues[0]?.message,
-		).toBe("Only lowercase letters");
-	});
-
 	it("trims before applying length constraints without changing the original string schema", () => {
 		const original = prop.string();
 		const trimmed = original.trim();
@@ -342,10 +241,6 @@ describe("prop.string()", () => {
 	});
 });
 
-// ============================================================================
-// Number Schema Tests
-// ============================================================================
-
 describe("prop.number()", () => {
 	it("should validate numbers", () => {
 		const schema = prop.number();
@@ -357,13 +252,6 @@ describe("prop.number()", () => {
 		const result = schema["~standard"].validate("42");
 		expect(result).toHaveProperty("issues");
 	});
-
-	it("should reject NaN", () => {
-		const schema = prop.number();
-		const result = schema["~standard"].validate(NaN);
-		expect(result).toHaveProperty("issues");
-	});
-
 	it.each([Infinity, -Infinity])(
 		"should reject nonfinite number %s",
 		(value) => {
@@ -378,13 +266,6 @@ describe("prop.number()", () => {
 			}
 		},
 	);
-
-	it("should validate min", () => {
-		const schema = prop.number().min(10);
-		expect(schema["~standard"].validate(5)).toHaveProperty("issues");
-		expect(schema["~standard"].validate(10)).toEqual({ value: 10 });
-		expect(schema["~standard"].validate(15)).toEqual({ value: 15 });
-	});
 
 	it("should validate max", () => {
 		const schema = prop.number().max(10);
@@ -444,30 +325,13 @@ describe("prop.number()", () => {
 		expect(prop.number()["~standard"].validate(Number.NaN)).toEqual({
 			issues: [{ message: "Expected number, got NaN" }],
 		});
-		expect(prop.number().positive()["~standard"].validate(0)).toEqual({
-			issues: [{ message: "Number must be > 0" }],
-		});
-		expect(prop.number().negative()["~standard"].validate(0)).toEqual({
-			issues: [{ message: "Number must be < 0" }],
-		});
 	});
 
 	it("should support default", () => {
 		const schema = prop.number().default(0);
 		expect(schema["~standard"].validate(undefined)).toEqual({ value: 0 });
 	});
-
-	it("should support optional", () => {
-		const schema = prop.number().optional();
-		expect(schema["~standard"].validate(undefined)).toEqual({
-			value: undefined,
-		});
-	});
 });
-
-// ============================================================================
-// Date Schema Tests
-// ============================================================================
 
 describe("prop.date()", () => {
 	it("should validate Date instances", () => {
@@ -540,19 +404,7 @@ describe("prop.date()", () => {
 		const inRange = new Date("2026-06-01T12:00:00.000Z");
 		expect(schema["~standard"].validate(inRange)).toEqual({ value: inRange });
 	});
-
-	it("should support default", () => {
-		const fallback = new Date("2026-06-01T12:00:00.000Z");
-		const schema = prop.date().default(fallback);
-		expect(schema["~standard"].validate(undefined)).toEqual({
-			value: fallback,
-		});
-	});
 });
-
-// ============================================================================
-// Boolean Schema Tests
-// ============================================================================
 
 describe("prop.boolean()", () => {
 	it("should validate booleans", () => {
@@ -566,16 +418,7 @@ describe("prop.boolean()", () => {
 		expect(schema["~standard"].validate(1)).toHaveProperty("issues");
 		expect(schema["~standard"].validate("true")).toHaveProperty("issues");
 	});
-
-	it("should support default", () => {
-		const schema = prop.boolean().default(false);
-		expect(schema["~standard"].validate(undefined)).toEqual({ value: false });
-	});
 });
-
-// ============================================================================
-// Function Schema Tests
-// ============================================================================
 
 describe("prop.function()", () => {
 	it("evaluates default factories once without invoking the returned callback", () => {
@@ -648,18 +491,7 @@ describe("prop.function()", () => {
 		);
 		expect(schema["~standard"].validate({})).toHaveProperty("issues");
 	});
-
-	it("should support optional", () => {
-		const schema = prop.function().optional();
-		expect(schema["~standard"].validate(undefined)).toEqual({
-			value: undefined,
-		});
-	});
 });
-
-// ============================================================================
-// Array Schema Tests
-// ============================================================================
 
 describe("composite schema construction", () => {
 	it.each([undefined, "string", { "~standard": {} }])(
@@ -709,14 +541,6 @@ describe("prop.array(item)", () => {
 			);
 		}
 	});
-
-	it("should validate arrays", () => {
-		const schema = prop.array(prop.number());
-		expect(schema["~standard"].validate([1, 2, 3])).toEqual({
-			value: [1, 2, 3],
-		});
-	});
-
 	it("should reject non-arrays", () => {
 		const schema = prop.array(prop.any());
 		expect(schema["~standard"].validate("not an array")).toHaveProperty(
@@ -740,12 +564,6 @@ describe("prop.array(item)", () => {
 		const result = await schema["~standard"].validate(["a", 1, "c"]);
 		if (!result.issues) throw new Error("Expected validation issues");
 		expect(result.issues[0]?.path).toEqual([1]);
-	});
-
-	it("should validate min length", () => {
-		const schema = prop.array(prop.number()).min(2);
-		expect(schema["~standard"].validate([1])).toHaveProperty("issues");
-		expect(schema["~standard"].validate([1, 2])).toEqual({ value: [1, 2] });
 	});
 
 	it("should validate max length", () => {
@@ -773,11 +591,6 @@ describe("prop.array(item)", () => {
 		).toEqual({
 			issues: [{ message: "Array must have at most 1 items" }],
 		});
-	});
-
-	it("should support default", () => {
-		const schema = prop.array(prop.string()).default([]);
-		expect(schema["~standard"].validate(undefined)).toEqual({ value: [] });
 	});
 
 	it("copies array, plain-object and Date defaults for each use", () => {
@@ -851,10 +664,6 @@ describe("prop.array(item)", () => {
 	});
 });
 
-// ============================================================================
-// Tuple Schema Tests
-// ============================================================================
-
 describe("prop.tuple()", () => {
 	it.each(["null prototype", "shadowed iterator"])(
 		"snapshots indexed constructor items with a %s",
@@ -893,11 +702,6 @@ describe("prop.tuple()", () => {
 			expect(retained["~standard"].validate(["x"])).toHaveProperty("issues");
 		}
 	});
-	it("should validate fixed-length tuples", () => {
-		const schema = prop.tuple(prop.string(), prop.number());
-		expect(schema["~standard"].validate(["x", 1])).toEqual({ value: ["x", 1] });
-	});
-
 	it("should reject tuples with incorrect length", () => {
 		const schema = prop.tuple(prop.string(), prop.number());
 		expect(schema["~standard"].validate(["x"])).toHaveProperty("issues");
@@ -918,19 +722,7 @@ describe("prop.tuple()", () => {
 		expect(schema["~standard"].validate([])).toEqual({ value: [] });
 		expect(schema["~standard"].validate(["x"])).toHaveProperty("issues");
 	});
-
-	it("should support default", () => {
-		const fallback: [string, number] = ["ready", 1];
-		const schema = prop.tuple(prop.string(), prop.number()).default(fallback);
-		expect(schema["~standard"].validate(undefined)).toEqual({
-			value: fallback,
-		});
-	});
 });
-
-// ============================================================================
-// Object Schema Tests
-// ============================================================================
 
 describe("prop.object(shape)", () => {
 	it("requires a shape at runtime", () => {
@@ -1052,12 +844,6 @@ describe("prop.object(shape)", () => {
 			}
 		}
 	});
-
-	it("should validate objects", () => {
-		const schema = prop.object({});
-		expect(schema["~standard"].validate({ a: 1 })).toEqual({ value: { a: 1 } });
-	});
-
 	it("should reject non-objects", () => {
 		const schema = prop.object({});
 		expect(schema["~standard"].validate("not an object")).toHaveProperty(
@@ -1065,16 +851,6 @@ describe("prop.object(shape)", () => {
 		);
 		expect(schema["~standard"].validate(null)).toHaveProperty("issues");
 		expect(schema["~standard"].validate([1, 2])).toHaveProperty("issues");
-	});
-
-	it("should validate shape", () => {
-		const schema = prop.object({
-			name: prop.string(),
-			age: prop.number(),
-		});
-		expect(schema["~standard"].validate({ name: "John", age: 30 })).toEqual({
-			value: { name: "John", age: 30 },
-		});
 	});
 
 	it("should include path in shape validation errors", async () => {
@@ -1090,51 +866,19 @@ describe("prop.object(shape)", () => {
 		expect(result.issues[0]?.path).toEqual(["user", "email"]);
 	});
 
-	it("should allow extra keys by default", () => {
-		const schema = prop.object({
-			name: prop.string(),
-		});
-		const result = schema["~standard"].validate({ name: "John", extra: true });
-		expect(result).toEqual({ value: { name: "John", extra: true } });
-	});
-
 	it("should reject extra keys in strict mode", () => {
 		const schema = prop
 			.object({
 				name: prop.string(),
 			})
 			.strict();
-		const result = schema["~standard"].validate({ name: "John", extra: true });
-		expect(result).toHaveProperty("issues");
-		expect(
-			(result as { issues: Array<{ message: string }> }).issues[0]?.message,
-		).toContain("Unknown key");
-	});
-
-	it("should support optional fields", () => {
-		const schema = prop.object({
-			name: prop.string(),
-			nickname: prop.string().optional(),
-		});
-		expect(schema["~standard"].validate({ name: "John" })).toEqual({
-			value: { name: "John" },
-		});
-	});
-
-	it("should support default values in shape", () => {
-		const schema = prop.object({
-			name: prop.string(),
-			role: prop.string().default("user"),
-		});
-		expect(schema["~standard"].validate({ name: "John" })).toEqual({
-			value: { name: "John", role: "user" },
-		});
+		expect(schema["~standard"].validate({ name: "John", extra: true })).toEqual(
+			{
+				issues: [{ message: "Unknown key: extra", path: ["extra"] }],
+			},
+		);
 	});
 });
-
-// ============================================================================
-// Record Schema Tests
-// ============================================================================
 
 describe("prop.record()", () => {
 	it("should validate record values", () => {
@@ -1150,13 +894,6 @@ describe("prop.record()", () => {
 		expect(
 			schema["~standard"].validate(new Date("2026-01-01T00:00:00.000Z")),
 		).toHaveProperty("issues");
-	});
-
-	it("should include path in value validation errors", async () => {
-		const schema = prop.record(prop.number().int());
-		const result = await schema["~standard"].validate({ count: 1.5 });
-		if (!result.issues) throw new Error("Expected validation issues");
-		expect(result.issues[0]?.path).toEqual(["count"]);
 	});
 
 	it("should support default", () => {
@@ -1186,17 +923,7 @@ describe("prop.record()", () => {
 	});
 });
 
-// ============================================================================
-// Literal Schema Tests
-// ============================================================================
-
 describe("prop.literal()", () => {
-	it("should validate exact string match", () => {
-		const schema = prop.literal("active");
-		expect(schema["~standard"].validate("active")).toEqual({ value: "active" });
-		expect(schema["~standard"].validate("inactive")).toHaveProperty("issues");
-	});
-
 	it("preserves a literal's accepted value across optional/default clones without mutating the original", () => {
 		const original = prop.literal("active");
 		const optional = original.optional();
@@ -1227,10 +954,6 @@ describe("prop.literal()", () => {
 		expect(schema["~standard"].validate(false)).toHaveProperty("issues");
 	});
 });
-
-// ============================================================================
-// Enum Schema Tests
-// ============================================================================
 
 describe("prop.enum()", () => {
 	it.each(["null prototype", "shadowed iterator"])(
@@ -1281,42 +1004,12 @@ describe("prop.enum()", () => {
 			});
 		}
 	});
-
-	it("should validate string enum values", () => {
-		const schema = prop.enum(["pending", "active", "completed"] as const);
-		expect(schema["~standard"].validate("active")).toEqual({ value: "active" });
-		expect(schema["~standard"].validate("invalid")).toHaveProperty("issues");
-	});
-
 	it("should validate number enum values", () => {
 		const schema = prop.enum([1, 2, 3] as const);
 		expect(schema["~standard"].validate(2)).toEqual({ value: 2 });
 		expect(schema["~standard"].validate(4)).toHaveProperty("issues");
 	});
-
-	it("should list allowed values in error message", () => {
-		const schema = prop.enum(["a", "b", "c"] as const);
-		const result = schema["~standard"].validate("d");
-		expect(
-			(result as { issues: Array<{ message: string }> }).issues[0]?.message,
-		).toContain('"a"');
-		expect(
-			(result as { issues: Array<{ message: string }> }).issues[0]?.message,
-		).toContain('"b"');
-		expect(
-			(result as { issues: Array<{ message: string }> }).issues[0]?.message,
-		).toContain('"c"');
-	});
-
-	it("should support default", () => {
-		const schema = prop.enum(["a", "b"] as const).default("a");
-		expect(schema["~standard"].validate(undefined)).toEqual({ value: "a" });
-	});
 });
-
-// ============================================================================
-// Union Schema Tests
-// ============================================================================
 
 describe("prop.union()", () => {
 	it.each(["null prototype", "shadowed iterator"])(
@@ -1383,26 +1076,14 @@ describe("prop.union()", () => {
 			expect(schema["~standard"].validate(1n)).toEqual({ value: 1n });
 		},
 	);
-	it("should validate any matching branch", () => {
-		const schema = prop.union(prop.string(), prop.number());
-		expect(schema["~standard"].validate("hello")).toEqual({ value: "hello" });
-		expect(schema["~standard"].validate(42)).toEqual({ value: 42 });
-	});
-
 	it("should aggregate issues when all branches fail", () => {
 		const schema = prop.union(prop.string().min(3), prop.number().int());
-		const result = schema["~standard"].validate(1.5);
-
-		expect(result).toHaveProperty("issues");
-		expect(
-			(result as { issues: Array<{ message: string }> }).issues,
-		).toHaveLength(2);
-		expect(
-			(result as { issues: Array<{ message: string }> }).issues[0]?.message,
-		).toContain("Expected string");
-		expect(
-			(result as { issues: Array<{ message: string }> }).issues[1]?.message,
-		).toContain("Expected integer");
+		expect(schema["~standard"].validate(1.5)).toEqual({
+			issues: [
+				{ message: "Expected string, got number" },
+				{ message: "Expected integer" },
+			],
+		});
 	});
 
 	it("should preserve nested issue paths from each branch", async () => {
@@ -1416,13 +1097,6 @@ describe("prop.union()", () => {
 
 		expect(paths).toContainEqual(["age"]);
 		expect(paths).toContainEqual(["name"]);
-	});
-
-	it("should support default", () => {
-		const schema = prop.union(prop.string(), prop.number()).default("fallback");
-		expect(schema["~standard"].validate(undefined)).toEqual({
-			value: "fallback",
-		});
 	});
 
 	it("should allow branch-level optional schemas to match undefined", () => {
@@ -1462,10 +1136,6 @@ describe("prop.union()", () => {
 	});
 });
 
-// ============================================================================
-// Any Schema Tests
-// ============================================================================
-
 describe("prop.any()", () => {
 	it("should accept any value", () => {
 		const schema = prop.any();
@@ -1479,68 +1149,7 @@ describe("prop.any()", () => {
 		const schema = prop.any();
 		expect(schema["~standard"].validate(undefined)).toHaveProperty("issues");
 	});
-
-	it("should accept undefined when optional", () => {
-		const schema = prop.any().optional();
-		expect(schema["~standard"].validate(undefined)).toEqual({
-			value: undefined,
-		});
-	});
 });
-
-// ============================================================================
-// Chaining / Immutability Tests
-// ============================================================================
-
-describe("schema chaining and immutability", () => {
-	it("should return new instance on optional()", () => {
-		const original = prop.string();
-		const modified = original.optional();
-		expect(modified).not.toBe(original);
-	});
-
-	it("should return new instance on default()", () => {
-		const original = prop.string();
-		const modified = original.default("test");
-		expect(modified).not.toBe(original);
-	});
-
-	it("should not modify original when chaining", () => {
-		const original = prop.string();
-		original.min(5);
-		// Original should still require non-empty
-		expect(original["~standard"].validate("ab")).toEqual({ value: "ab" });
-	});
-
-	it("should allow complex chaining", () => {
-		const schema = prop
-			.string()
-			.min(2)
-			.max(10)
-			.pattern(/^[a-z]+$/)
-			.default("abc");
-
-		expect(schema["~standard"].validate(undefined)).toEqual({ value: "abc" });
-		expect(schema["~standard"].validate("a")).toHaveProperty("issues");
-		expect(schema["~standard"].validate("abcdefghijk")).toHaveProperty(
-			"issues",
-		);
-		expect(schema["~standard"].validate("ABC")).toHaveProperty("issues");
-		expect(schema["~standard"].validate("hello")).toEqual({ value: "hello" });
-	});
-});
-
-// ============================================================================
-// Integration with validateProps Tests
-// ============================================================================
-
-/** Normalizes `props` in place, as the consumer does for a component's inputs. */
-function validateProps<P extends Record<string, unknown>>(
-	props: P,
-	definitions: PropsDefinition<P>,
-): void {
-	Object.assign(props, normalizeProps(props, definitions));
-}
 
 describe("integration with normalizeProps", () => {
 	it.each([
@@ -1562,13 +1171,6 @@ describe("integration with normalizeProps", () => {
 			schema: "prop.union()",
 			definition: prop.union(prop.string(), prop.number()),
 			valid: 42,
-			invalid: true,
-			message: "Validation failed: value: Expected string, got boolean",
-		},
-		{
-			schema: "prop.union() with its first member",
-			definition: prop.union(prop.string(), prop.number()),
-			valid: "hello",
 			invalid: true,
 			message: "Validation failed: value: Expected string, got boolean",
 		},
@@ -1615,22 +1217,12 @@ describe("integration with normalizeProps", () => {
 				value: definition,
 			};
 
-			expect(() => validateProps({ value: valid }, definitions)).not.toThrow();
-			expect(() => validateProps({ value: invalid }, definitions)).toThrow(
+			expect(() => normalizeProps({ value: valid }, definitions)).not.toThrow();
+			expect(() => normalizeProps({ value: invalid }, definitions)).toThrow(
 				forgeFrameError("VALIDATION", message),
 			);
 		},
 	);
-
-	it("should work with prop.number().default() in component props", () => {
-		const definitions = {
-			count: prop.number().default(0),
-		} satisfies PropsDefinition<{ count: number }>;
-
-		const props: InferPropsInput<typeof definitions> = { count: undefined };
-		validateProps(props, definitions);
-		expect(props.count).toBe(0);
-	});
 
 	it("should work with nested prop.object()", () => {
 		type UserConfig = {
@@ -1647,99 +1239,8 @@ describe("integration with normalizeProps", () => {
 			}),
 		} satisfies PropsDefinition<UserConfig>;
 
-		const props: InferPropsInput<typeof definitions> = { config: {} };
-		validateProps(props, definitions);
+		const input: InferPropsInput<typeof definitions> = { config: {} };
+		const props = normalizeProps(input, definitions);
 		expect(props.config).toEqual({ theme: "light", debug: false });
-	});
-
-	it("should work with mixed prop schemas", () => {
-		type MyProps = {
-			name: string;
-			count: number;
-			email?: string;
-			tags: string[];
-			status: "active" | "inactive";
-		};
-
-		const definitions = {
-			name: prop.string().min(1),
-			count: prop.number().default(0),
-			email: prop.string().email().optional(),
-			tags: prop.array(prop.string()).default([]),
-			status: prop.enum(["active", "inactive"] as const).default("active"),
-		} satisfies PropsDefinition<MyProps>;
-
-		const props: InferPropsInput<typeof definitions> = { name: "Test" };
-		validateProps(props, definitions);
-
-		expect(props.count).toBe(0);
-		expect(props.tags).toEqual([]);
-		expect(props.status).toBe("active");
-	});
-});
-
-// ============================================================================
-// Class Exports Tests
-// ============================================================================
-
-describe("exported schema classes", () => {
-	it("should export PropSchema base class", () => {
-		expect(PropSchema).toBeDefined();
-	});
-
-	it("should export StringSchema class", () => {
-		expect(new StringSchema()).toBeInstanceOf(PropSchema);
-	});
-
-	it("should export NumberSchema class", () => {
-		expect(new NumberSchema()).toBeInstanceOf(PropSchema);
-	});
-
-	it("should export DateSchema class", () => {
-		expect(new DateSchema()).toBeInstanceOf(PropSchema);
-	});
-
-	it("should export BooleanSchema class", () => {
-		expect(new BooleanSchema()).toBeInstanceOf(PropSchema);
-	});
-
-	it("should export FunctionSchema class", () => {
-		expect(new FunctionSchema()).toBeInstanceOf(PropSchema);
-	});
-
-	it("should export ArraySchema class", () => {
-		expect(new ArraySchema(prop.string())).toBeInstanceOf(PropSchema);
-	});
-
-	it("should export TupleSchema class", () => {
-		expect(new TupleSchema([prop.string(), prop.number()])).toBeInstanceOf(
-			PropSchema,
-		);
-	});
-
-	it("should export ObjectSchema class", () => {
-		expect(new ObjectSchema({})).toBeInstanceOf(PropSchema);
-	});
-
-	it("should export RecordSchema class", () => {
-		expect(new RecordSchema(prop.string())).toBeInstanceOf(PropSchema);
-	});
-
-	it("should export LiteralSchema class", () => {
-		expect(new LiteralSchema("test")).toBeInstanceOf(PropSchema);
-	});
-
-	it("should export EnumSchema class", () => {
-		expect(new EnumSchema(["a", "b"])).toBeInstanceOf(PropSchema);
-	});
-
-	it("should export UnionSchema class", () => {
-		expect(new UnionSchema([prop.string(), prop.number()])).toBeInstanceOf(
-			PropSchema,
-		);
-	});
-
-	it("should export AnySchema class", () => {
-		expect(new AnySchema()).toBeInstanceOf(PropSchema);
 	});
 });

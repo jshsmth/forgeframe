@@ -17,19 +17,6 @@ import { requireValue } from "../require-value";
 const HOST_ORIGIN = "https://shared-host.example.com";
 const CONSUMER_ORIGIN = "https://consumer.example.com";
 
-function dispatchRequest(
-	request: ReturnType<typeof createRequestMessage>,
-	source: Window,
-): void {
-	window.dispatchEvent(
-		new MessageEvent("message", {
-			data: serializeMessage(request),
-			origin: HOST_ORIGIN,
-			source,
-		}),
-	);
-}
-
 type PostMessage = MockInstance<Window["postMessage"]>;
 
 /** A real window whose `postMessage` is recorded instead of delivered. */
@@ -144,13 +131,15 @@ describe("Messenger instance routing", () => {
 		intendedMessenger.on("routed", intendedHandler);
 
 		const { win: sourceWindow, postMessage } = createRecordingWindow();
-		dispatchRequest(
+		dispatchWindowMessage(
+			window,
 			createRequestMessage(
 				"routed-request",
 				"routed",
 				{},
 				{ uid: "intended-instance", domain: HOST_ORIGIN },
 			),
+			HOST_ORIGIN,
 			sourceWindow,
 		);
 		await vi.waitFor(() => expect(postMessage).toHaveBeenCalledOnce());
@@ -217,13 +206,6 @@ describe("Messenger instance routing", () => {
 			CONSUMER_ORIGIN,
 			consumerWindow,
 		);
-
-		let settled = false;
-		void resultPromise.then(() => {
-			settled = true;
-		});
-		await Promise.resolve();
-		expect(settled).toBe(false);
 
 		requireValue(resolveCallback)("intended-result");
 

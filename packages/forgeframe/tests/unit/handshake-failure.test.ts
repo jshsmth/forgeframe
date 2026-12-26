@@ -1,10 +1,3 @@
-/**
- * Unit tests for the host's handshake failure classification.
- *
- * Covers the messenger's own acknowledgement timeout becoming INIT_TIMEOUT,
- * other ForgeFrame codes (including a CLOSED the consumer sent) kept, and
- * other values wrapped as VALIDATION with a cause.
- */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Messenger } from "@/communication/messenger";
 import { toHandshakeFailure } from "@/core/host/handshake-failure";

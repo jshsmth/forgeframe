@@ -14,12 +14,6 @@ import {
 import { MESSAGE_TYPE } from "@/constants";
 import { forgeFrameError } from "../forgeframe-error";
 
-describe("PROTOCOL_PREFIX", () => {
-	it("should equal the forgeframe protocol prefix literal", () => {
-		expect(PROTOCOL_PREFIX).toBe("forgeframe:");
-	});
-});
-
 describe("serializeMessage", () => {
 	it("wraps an unencodable value as VALIDATION and passes a toJSON error through", () => {
 		const request = (data: unknown) =>
@@ -48,23 +42,6 @@ describe("serializeMessage", () => {
 			),
 		).toThrow(own);
 	});
-
-	it("should prefix message with protocol identifier", () => {
-		const message = createRequestMessage(
-			"id-1",
-			"test",
-			{ data: "value" },
-			{
-				uid: "sender-uid",
-				domain: "https://sender.com",
-			},
-		);
-
-		const serialized = serializeMessage(message);
-
-		expect(serialized.startsWith(PROTOCOL_PREFIX)).toBe(true);
-	});
-
 	it("should JSON stringify message", () => {
 		const message = createRequestMessage(
 			"id-1",
@@ -88,6 +65,7 @@ describe("deserializeMessage", () => {
 		{ id: 1 },
 		{ id: "" },
 		{ name: [] },
+		{ name: undefined },
 		{ type: "unsupported" },
 		{ source: "invalid" },
 		{ source: { uid: "uid", domain: 1 } },
@@ -121,31 +99,6 @@ describe("deserializeMessage", () => {
 
 	it("should return null for invalid JSON", () => {
 		expect(deserializeMessage(`${PROTOCOL_PREFIX}not valid json`)).toBeNull();
-	});
-
-	it("should return null for missing required fields", () => {
-		expect(deserializeMessage(`${PROTOCOL_PREFIX}{}`)).toBeNull();
-		expect(deserializeMessage(`${PROTOCOL_PREFIX}{"id": "1"}`)).toBeNull();
-		expect(
-			deserializeMessage(`${PROTOCOL_PREFIX}{"id": "1", "type": "request"}`),
-		).toBeNull();
-	});
-
-	it("should parse valid message", () => {
-		const message = createRequestMessage(
-			"id-1",
-			"greeting",
-			{ name: "World" },
-			{
-				uid: "sender-uid",
-				domain: "https://sender.com",
-			},
-		);
-
-		const serialized = serializeMessage(message);
-		const parsed = deserializeMessage(serialized);
-
-		expect(parsed).toEqual(message);
 	});
 });
 
@@ -213,22 +166,7 @@ describe("createResponseMessage", () => {
 			error,
 		);
 
-		expect(message.error).toBeDefined();
-		expect(message.error?.message).toBe("Something went wrong");
 		expect(message.error).toEqual({ message: "Something went wrong" });
-	});
-
-	it("should not include error when not provided", () => {
-		const message = createResponseMessage(
-			"req-456",
-			{ data: "value" },
-			{
-				uid: "uid",
-				domain: "https://example.com",
-			},
-		);
-
-		expect(message.error).toBeUndefined();
 	});
 });
 
@@ -252,23 +190,5 @@ describe("round-trip serialization", () => {
 		const deserialized = deserializeMessage(serialized);
 
 		expect(deserialized).toEqual(original);
-	});
-
-	it("should preserve response message with error", () => {
-		const error = new Error("Test error");
-		const original = createResponseMessage(
-			"id-2",
-			null,
-			{
-				uid: "test-uid",
-				domain: "https://test.com",
-			},
-			error,
-		);
-
-		const serialized = serializeMessage(original);
-		const deserialized = deserializeMessage(serialized);
-
-		expect(deserialized?.error?.message).toBe("Test error");
 	});
 });

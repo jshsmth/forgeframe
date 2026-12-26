@@ -1,6 +1,12 @@
 import { create, prop } from "forgeframe";
 import { requireValue } from "../../require-value";
+import { waitFor } from "../../wait-for";
 import {
+	assertResult,
+	createContainer,
+	expectFailure,
+	failure,
+	HOST_URL,
 	runCheckoutE2EScenario,
 	runCommonActionsScenario,
 	runConfigurationScenario,
@@ -12,19 +18,17 @@ import {
 	runStressScenario,
 	runTimeoutRecoveryScenario,
 	runTransportScenario,
+	uniqueTag,
 	waitForExports,
 } from "./extended-scenarios";
 import type { ScenarioId, TestResult } from "./types";
 
-const HOST_URL = import.meta.env.VITE_HOST_URL || "https://localhost:5174/";
 const NESTED_CHILD_TAG = "playground-browser-nested-child";
-let tagCounter = 0;
 
 export async function runScenario(
 	scenario: ScenarioId,
 	sandbox: HTMLElement,
 ): Promise<TestResult[]> {
-	sandbox.innerHTML = "";
 	switch (scenario) {
 		case "lifecycle":
 			return runLifecycleScenario(sandbox);
@@ -100,8 +104,6 @@ async function runLifecycleScenario(
 	try {
 		const firstRender = instance.render(container);
 		await waitFor(() => reentrantRender !== undefined);
-		if (!reentrantRender)
-			throw new Error("Lifecycle callback did not re-enter render");
 		await Promise.all([firstRender, reentrantRender]);
 		const heldUpdateResult = await heldUpdate;
 
@@ -556,12 +558,8 @@ async function runErrorsScenario(sandbox: HTMLElement): Promise<TestResult[]> {
 			assertResult(
 				"Remote stack locations are not exposed",
 				Boolean(remoteError?.stack) &&
-					!requireValue(requireValue(remoteError).stack).includes(
-						"host/main.ts",
-					) &&
-					!requireValue(requireValue(remoteError).stack).includes(
-						"exportInitialData",
-					),
+					!remoteError?.stack?.includes("host/main.ts") &&
+					!remoteError?.stack?.includes("exportInitialData"),
 				remoteError?.stack?.split("\n").slice(0, 2).join(" | ") ??
 					"no local stack available",
 			),
@@ -573,56 +571,4 @@ async function runErrorsScenario(sandbox: HTMLElement): Promise<TestResult[]> {
 	}
 
 	return results;
-}
-
-function createContainer(parent: HTMLElement): HTMLDivElement {
-	const container = document.createElement("div");
-	container.style.marginBottom = "12px";
-	parent.appendChild(container);
-	return container;
-}
-
-function uniqueTag(scope: string): string {
-	tagCounter += 1;
-	return `test-${scope}-${Date.now()}-${tagCounter}`;
-}
-
-function assertResult(
-	name: string,
-	passed: boolean,
-	detail: string,
-): TestResult {
-	return { name, status: passed ? "pass" : "fail", detail };
-}
-
-function failure(name: string, error: unknown): TestResult {
-	return {
-		name,
-		status: "fail",
-		detail: error instanceof Error ? error.message : String(error),
-	};
-}
-
-async function expectFailure(
-	name: string,
-	action: () => Promise<unknown>,
-	expectedMessage: string,
-): Promise<TestResult> {
-	try {
-		await action();
-		return assertResult(name, false, "operation unexpectedly succeeded");
-	} catch (error) {
-		const message = error instanceof Error ? error.message : String(error);
-		return assertResult(name, message.includes(expectedMessage), message);
-	}
-}
-
-async function waitFor<T>(read: () => T, timeoutMs = 4000): Promise<T> {
-	const startedAt = Date.now();
-	while (Date.now() - startedAt < timeoutMs) {
-		const value = read();
-		if (value) return value;
-		await new Promise((resolve) => setTimeout(resolve, 20));
-	}
-	throw new Error(`Timed out after ${timeoutMs}ms`);
 }

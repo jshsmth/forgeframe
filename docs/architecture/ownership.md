@@ -5,7 +5,7 @@ desc: Each subsystem's entry points and the state and work it owns.
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-10-28T00:00:00Z
+updated: 2026-12-26T23:11:39Z
 ---
 
 # Subsystem state ownership
@@ -20,7 +20,7 @@ Paths are relative to `packages/forgeframe/src`.
 | Consumer rendering | `core/consumer/renderer.ts` | Container, owned wrapper, iframe, and prerender element. `render/` implements browser effects and templates; `popup-layout.ts` calculates geometry and polling backoff from supplied data. |
 | Consumer transport | `core/consumer/transport.ts` | Host window, opened/active origins, the static URL origin trusted when no `hostOrigins` is set (kept through teardown, so it always mirrors the messenger's trust), bootstrap session, initialization deferred, messenger, prop function bridge, and a separate peer relay bridge. |
 | Host lifecycle | `core/host/bootstrap.ts`, `core/host/component.ts` | The single active host, host identity, consumer window and messaging origin, readiness, deferred INIT, and destruction. Callers reach the runtime only through the frozen `Host` handle: `ready` (which resolves to the consumer's props alone), `uid`, `tag`, `consumerOrigin`, the host controls, `onProps()`, `init()`, `destroy()`, `on()` and `once()`. Controls live on the handle, not on the props, so only `then` and `children` are reserved prop names (`core/host/reserved-props.ts`). `init-host-arguments.ts` checks `initHost()` arguments and reads no browser globals. |
-| Host props | `core/host/props-runtime.ts` | Consumer snapshot, stable built-in host API, pending bootstrap props, and subscribers. |
+| Host props | `core/host/props-runtime.ts` | Consumer snapshot, live props object, pending bootstrap props, and subscribers. |
 | Host security | `core/host/security.ts` | Reads browser origin evidence; a window without a parent or opener is the one `CLOSED` start-up error (marked, so no other `CLOSED` error is mistaken for it), which `initHost()` turns into `null`. `consumer-origin-policy.ts` decides trust from that evidence and reads no browser globals. `consumerOrigins` is required in every `initHost()` form and validated before use, so a missing allowlist or an empty or blank string throws instead of trusting every consumer; `'*'` is the explicit opt-in, and the host still binds the exact verified http(s) origin. |
 | Host transport | `core/host/transport.ts`, `core/host/peer-instances-options.ts` | The one-time INIT send, session ID, outbound export queue, messenger, export bridge, and peer-call decoding bridge. `peer-instances-options.ts` checks `getPeerInstances()` options before a request is sent. |
 | Messaging | `communication/messenger.ts` | Trusted matchers, pending correlated requests, message handlers, and listener lifetime. A messenger never trusts an opaque (`"null"`) origin, its own or a sender's, even under `'*'`, and consumer messengers listen only once host content opens. Requests go only to the origin of an absolute URL target; `"*"`, `"/"`, other strings, and opaque-origin URLs are rejected before posting. `protocol.ts` owns envelopes and encoding. |

@@ -23,7 +23,7 @@ import { EventEmitter } from "@/events/emitter";
 import type { HostEvents } from "@/types";
 import { createDeferred } from "@/utils/promise";
 import { forgeFrameError } from "../forgeframe-error";
-import { createFrameWindow } from "../frame-window";
+import { createRecordingWindow } from "../posted-messages";
 import { requireValue } from "../require-value";
 
 type PropsHandlerSource = {
@@ -35,33 +35,23 @@ type PropsHandlerSource = {
 const createdTransports: HostTransport[] = [];
 let messengerOn: MockInstance<Messenger["on"]>;
 
-/** Creates a real window whose posted messages are recorded, not delivered. */
-function createWindow(): Window {
-	const frameWindow = createFrameWindow();
-	vi.spyOn(frameWindow, "postMessage").mockImplementation(() => {});
-	return frameWindow;
-}
-
 function createTransport({
-	uid = "host-transport-uid",
-	context = CONTEXT.IFRAME,
-	consumerOrigin = "https://consumer.example.com",
-	getConsumerOrigin,
+	getConsumerOrigin = () => "https://consumer.example.com",
 	beforeInit = () => Promise.resolve(),
-	consumerWindow = createWindow(),
-}: Partial<HostTransportOptions> = {}) {
+}: Partial<
+	Pick<HostTransportOptions, "getConsumerOrigin" | "beforeInit">
+> = {}) {
 	const event = new EventEmitter<HostEvents>();
-	const options: HostTransportOptions = {
-		uid,
-		context,
+	const consumerWindow = createRecordingWindow();
+	const transport = new HostTransport({
+		uid: "host-transport-uid",
+		context: CONTEXT.IFRAME,
 		event,
 		consumerWindow,
-		consumerOrigin,
-		getConsumerOrigin: getConsumerOrigin ?? (() => consumerOrigin),
+		consumerOrigin: "https://consumer.example.com",
+		getConsumerOrigin,
 		beforeInit,
-	};
-
-	const transport = new HostTransport(options);
+	});
 	createdTransports.push(transport);
 
 	return { transport, event, consumerWindow };
@@ -97,7 +87,6 @@ afterEach(() => {
 		requireValue(createdTransports.pop()).destroy();
 	}
 	document.body.replaceChildren();
-	vi.restoreAllMocks();
 });
 
 describe("HostTransport", () => {
@@ -139,7 +128,7 @@ describe("HostTransport", () => {
 		});
 
 		const handler = getHandler(transport, MESSAGE_NAME.PROPS);
-		const foreignWindow = createWindow();
+		const foreignWindow = createRecordingWindow();
 		const payload = { amount: 42 };
 
 		expect(
@@ -186,7 +175,7 @@ describe("HostTransport", () => {
 			call({
 				uid: "foreign",
 				domain: "https://consumer.example.com",
-				window: createWindow(),
+				window: createRecordingWindow(),
 			}),
 		).rejects.toThrow(
 			forgeFrameError(
@@ -387,7 +376,9 @@ describe("HostTransport", () => {
 		const { transport } = createTransport();
 		const sendSpy = vi.spyOn(transport.messenger, "send");
 
-		await expect(call(transport)).rejects.toThrow(message);
+		await expect(call(transport)).rejects.toThrow(
+			forgeFrameError("VALIDATION", message),
+		);
 		expect(sendSpy).not.toHaveBeenCalled();
 	}
 

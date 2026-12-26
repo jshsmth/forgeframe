@@ -4,6 +4,7 @@
  * Interactive playground for testing ForgeFrame components.
  */
 
+import { requireValue } from "../require-value";
 import { updateCodePreview } from "./code-generator";
 import { DEFAULT_CONFIG } from "./config";
 import { updateConfigurationStatus } from "./configuration-status";
@@ -36,19 +37,10 @@ setOnPropValuesChange(() => {
 	updateCodePreview(currentConfig, currentContext, currentIframeStyle);
 });
 
-// ============================================================================
-// Mode Toggle
-// ============================================================================
-
 function updateIframeStyleVisibility() {
 	elements.styleButtons.forEach((button) => {
 		button.disabled = currentContext === "popup";
 	});
-	if (currentContext === "popup") {
-		elements.iframeStyleGroup.classList.add("disabled");
-	} else {
-		elements.iframeStyleGroup.classList.remove("disabled");
-	}
 }
 
 elements.contextButtons.forEach((btn) => {
@@ -69,7 +61,6 @@ elements.contextButtons.forEach((btn) => {
 
 elements.styleButtons.forEach((btn) => {
 	btn.addEventListener("click", () => {
-		if (btn.disabled) return;
 		elements.styleButtons.forEach((b) => {
 			b.classList.remove("active");
 			b.setAttribute("aria-pressed", "false");
@@ -82,10 +73,6 @@ elements.styleButtons.forEach((btn) => {
 		log(`Iframe style changed to: ${currentIframeStyle}`, "info");
 	});
 });
-
-// ============================================================================
-// Event Handlers
-// ============================================================================
 
 elements.btnRender.addEventListener("click", () => renderComponent());
 
@@ -131,10 +118,6 @@ document
 		}
 	});
 
-// ============================================================================
-// Initialize
-// ============================================================================
-
 function init() {
 	// Scrollable evidence regions need a keyboard focus target for arrow-key scrolling.
 	for (const region of document.querySelectorAll<HTMLElement>(
@@ -143,7 +126,6 @@ function init() {
 		region.tabIndex = 0;
 	renderPropsBar(DEFAULT_CONFIG);
 	updateCodePreview(DEFAULT_CONFIG, currentContext, currentIframeStyle);
-	updateConfigurationStatus();
 	const narrowViewport = window.matchMedia("(max-width: 900px)");
 	const codePanel = document.querySelector<HTMLDetailsElement>(".code-panel");
 	const updateCodeDisclosure = () => {
@@ -152,12 +134,8 @@ function init() {
 	updateCodeDisclosure();
 	narrowViewport.addEventListener("change", updateCodeDisclosure);
 
-	const headerInfo = document.getElementById("header-info");
-	if (headerInfo) {
-		const consumerUrl = new URL(window.location.href).host;
-		const hostUrl = new URL(currentConfig.url).host;
-		headerInfo.textContent = `${consumerUrl} → ${hostUrl}`;
-	}
+	requireValue(document.getElementById("header-info")).textContent =
+		`${window.location.host} → ${new URL(currentConfig.url).host}`;
 
 	log("Playground ready", "success");
 }

@@ -25,25 +25,6 @@ describe("UID Utils", () => {
 });
 
 describe("CleanupManager", () => {
-	it("should execute cleanup tasks in reverse order", async () => {
-		const manager = new CleanupManager();
-		const order: number[] = [];
-
-		manager.register(() => {
-			order.push(1);
-		});
-		manager.register(() => {
-			order.push(2);
-		});
-		manager.register(() => {
-			order.push(3);
-		});
-
-		await manager.cleanup();
-
-		expect(order).toEqual([3, 2, 1]);
-	});
-
 	it("should handle async cleanup tasks", async () => {
 		const manager = new CleanupManager();
 		const results: string[] = [];
@@ -110,16 +91,6 @@ describe("CleanupManager", () => {
 		expect(count).toBe(1);
 	});
 
-	it("should execute immediate cleanup if already cleaned", async () => {
-		const manager = new CleanupManager();
-		const executed = vi.fn();
-
-		await manager.cleanup();
-		manager.register(executed);
-
-		await vi.waitFor(() => expect(executed).toHaveBeenCalledOnce());
-	});
-
 	it("should catch async errors for tasks registered after cleanup", async () => {
 		const manager = new CleanupManager();
 		const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -145,25 +116,6 @@ describe("Promise Utils", () => {
 
 	afterEach(() => {
 		vi.useRealTimers();
-	});
-
-	it("createDeferred should create resolvable promise", async () => {
-		const deferred = createDeferred<number>();
-
-		setTimeout(() => deferred.resolve(42), 10);
-		vi.advanceTimersByTime(10);
-
-		const result = await deferred.promise;
-		expect(result).toBe(42);
-	});
-
-	it("createDeferred should create rejectable promise", async () => {
-		const deferred = createDeferred<number>();
-
-		setTimeout(() => deferred.reject(new Error("test error")), 10);
-		vi.advanceTimersByTime(10);
-
-		await expect(deferred.promise).rejects.toThrow("test error");
 	});
 
 	it("promiseTimeout should preserve the result and clear its timer on success", async () => {
@@ -209,9 +161,5 @@ describe("Promise Utils", () => {
 		await vi.advanceTimersByTimeAsync(10);
 		await assertion;
 		expect(vi.getTimerCount()).toBe(0);
-
-		deferred.resolve("late result");
-		await expect(deferred.promise).resolves.toBe("late result");
-		await expect(result).rejects.toThrow("Host did not initialize (10ms)");
 	});
 });

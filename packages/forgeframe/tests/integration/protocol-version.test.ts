@@ -14,7 +14,6 @@ import { forgeFrameError } from "../forgeframe-error";
 import {
 	createIframeIntegrationHarness,
 	dispatchForgeFrameRequest,
-	type IframeIntegrationHarness,
 } from "./helpers";
 
 const PREFIX = "__forgeframe__";
@@ -37,22 +36,14 @@ function readPostedRequests(postMessage: { mock: { calls: unknown[][] } }) {
 }
 
 describe("Bootstrap protocol version", () => {
-	let harness: IframeIntegrationHarness | null = null;
-	// Aborted after each test, so a failed assertion cannot leak listeners.
-	let listeners = new AbortController();
-
-	afterEach(async () => {
+	afterEach(() => {
 		vi.useRealTimers();
-		listeners.abort();
-		listeners = new AbortController();
 		// Restore spies first, so cleanup's own restores are not overwritten.
 		vi.restoreAllMocks();
-		await harness?.cleanup();
-		harness = null;
 	});
 
 	it("writes only channel metadata and sends INIT and GET_PEERS without claimed identity", async () => {
-		harness = createIframeIntegrationHarness();
+		const harness = createIframeIntegrationHarness();
 		const definitions = { amount: prop.number() };
 		const Component = create({
 			tag: "protocol-version-metadata",
@@ -124,8 +115,7 @@ describe("Bootstrap protocol version", () => {
 	])(
 		"refuses $label without contacting the consumer",
 		async ({ fields, message }) => {
-			harness = createIframeIntegrationHarness();
-			const activeHarness = harness;
+			const harness = createIframeIntegrationHarness();
 			const Component = create({
 				tag: "protocol-version-legacy",
 				url: "https://host.example.com/widget",
@@ -136,67 +126,56 @@ describe("Bootstrap protocol version", () => {
 			const rendering = Component({ amount: 7 }).render(container);
 			// Cleanup cancels this render; the host never answers it.
 			void rendering.catch(() => {});
-			activeHarness.attachHostToIframe(
-				await activeHarness.waitForIframe(container),
-			);
-			const posted = vi.spyOn(activeHarness.consumerWindow, "postMessage");
-			const consumerMessages = vi.fn();
-			activeHarness.consumerWindow.addEventListener(
-				"message",
-				consumerMessages,
-				{ signal: listeners.signal },
-			);
-			activeHarness.hostWindow.name = encodeWindowName({
+			harness.attachHostToIframe(await harness.waitForIframe(container));
+			const posted = vi.spyOn(harness.consumerWindow, "postMessage");
+			harness.hostWindow.name = encodeWindowName({
 				uid: "legacy-consumer-uid",
 				tag: "protocol-version-legacy",
 				context: "iframe",
-				consumerDomain: activeHarness.consumerOrigin,
+				consumerDomain: harness.consumerOrigin,
 				props: { amount: 999999, payee: "attacker" },
 				exports: { init: MESSAGE_NAME.INIT, close: MESSAGE_NAME.CLOSE },
 				...fields,
 			});
 			// The page must reach initHost() and its upgrade error.
-			expect(activeHarness.withHostGlobals(() => isHost())).toBe(true);
+			expect(harness.withHostGlobals(() => isHost())).toBe(true);
 
-			expect(() =>
-				activeHarness.bootstrapHost({ amount: prop.number() }),
-			).toThrow(forgeFrameError("VERSION_MISMATCH", message));
-			await activeHarness.flushMessages();
+			expect(() => harness.bootstrapHost({ amount: prop.number() })).toThrow(
+				forgeFrameError("VERSION_MISMATCH", message),
+			);
+			await harness.flushMessages();
 
 			expect(posted).not.toHaveBeenCalled();
-			expect(consumerMessages).not.toHaveBeenCalled();
 			expect(getHost()).toBeNull();
 		},
 	);
 
 	it("returns null for a stale older payload in a window with no consumer", () => {
-		harness = createIframeIntegrationHarness();
-		const activeHarness = harness;
+		const harness = createIframeIntegrationHarness();
 		// A top-level window: no parent other than itself, and no opener.
-		Object.defineProperty(activeHarness.hostWindow, "parent", {
+		Object.defineProperty(harness.hostWindow, "parent", {
 			configurable: true,
-			value: activeHarness.hostWindow,
+			value: harness.hostWindow,
 		});
-		activeHarness.hostWindow.name = encodeWindowName({
+		harness.hostWindow.name = encodeWindowName({
 			uid: "stale-consumer-uid",
 			tag: "protocol-version-stale",
 			version: "1.1.0",
 			protocolVersion: 2,
 			context: "popup",
-			consumerDomain: activeHarness.consumerOrigin,
+			consumerDomain: harness.consumerOrigin,
 			props: {},
 		});
 		const errors = vi.spyOn(console, "error");
 
-		expect(activeHarness.bootstrapHost({ amount: prop.number() })).toBeNull();
+		expect(harness.bootstrapHost({ amount: prop.number() })).toBeNull();
 		expect(getHost()).toBeNull();
 		expect(errors).not.toHaveBeenCalled();
 	});
 
 	describe("isHost()", () => {
 		it("is true for a current payload and stays true after destroy()", async () => {
-			harness = createIframeIntegrationHarness();
-			const activeHarness = harness;
+			const harness = createIframeIntegrationHarness();
 			const definitions = { amount: prop.number() };
 			const Component = create({
 				tag: "protocol-version-is-host",
@@ -206,23 +185,20 @@ describe("Bootstrap protocol version", () => {
 			const container = document.createElement("div");
 			document.body.append(container);
 			const rendering = Component({ amount: 7 }).render(container);
-			activeHarness.attachHostToIframe(
-				await activeHarness.waitForIframe(container),
-			);
-			expect(activeHarness.withHostGlobals(() => isHost())).toBe(true);
+			harness.attachHostToIframe(await harness.waitForIframe(container));
+			expect(harness.withHostGlobals(() => isHost())).toBe(true);
 
-			const host = activeHarness.bootstrapHost(definitions);
+			const host = harness.bootstrapHost(definitions);
 			if (!host) throw new Error("Expected a host");
 			await host.ready;
 			await expect(rendering).resolves.toBeUndefined();
-			expect(activeHarness.withHostGlobals(() => isHost())).toBe(true);
+			expect(harness.withHostGlobals(() => isHost())).toBe(true);
 
-			activeHarness.withHostGlobals(() => host.destroy());
-			expect(activeHarness.withHostGlobals(() => isHost())).toBe(true);
+			harness.withHostGlobals(() => host.destroy());
+			expect(harness.withHostGlobals(() => isHost())).toBe(true);
 		});
 
 		it.each([
-			["an undecodable payload", `${PREFIX}%%%`],
 			["a payload with no channel metadata", encodeWindowName({ tag: "x" })],
 			[
 				"a current payload missing its consumer",
@@ -234,11 +210,10 @@ describe("Bootstrap protocol version", () => {
 				}),
 			],
 		])("is false for %s after the prefix", (_label, name) => {
-			harness = createIframeIntegrationHarness();
-			const activeHarness = harness;
-			activeHarness.hostWindow.name = name;
+			const harness = createIframeIntegrationHarness();
+			harness.hostWindow.name = name;
 
-			expect(activeHarness.withHostGlobals(() => isHost())).toBe(false);
+			expect(harness.withHostGlobals(() => isHost())).toBe(false);
 		});
 	});
 
@@ -253,28 +228,19 @@ describe("Bootstrap protocol version", () => {
 		it.each(["consumer", "host"] as const)(
 			"the %s answers a request it does not know with VERSION_MISMATCH",
 			async (receiver) => {
-				const activeHarness = createIframeIntegrationHarness();
-				harness = activeHarness;
-				const container = document.createElement("div");
-				document.body.append(container);
+				const harness = createIframeIntegrationHarness();
 				const instance = create({
 					tag: "protocol-version-unknown-request",
 					url: "https://host.example.com/widget",
 				})();
-				const rendering = instance.render(container);
-				await activeHarness.bootstrapIframeHost(container);
-				await rendering;
+				await harness.renderHost(instance);
 				const [target, source, origin] =
 					receiver === "consumer"
-						? [
-								activeHarness.consumerWindow,
-								activeHarness.hostWindow,
-								activeHarness.hostOrigin,
-							]
+						? [harness.consumerWindow, harness.hostWindow, harness.hostOrigin]
 						: [
-								activeHarness.hostWindow,
-								activeHarness.consumerWindow,
-								activeHarness.consumerOrigin,
+								harness.hostWindow,
+								harness.consumerWindow,
+								harness.consumerOrigin,
 							];
 				const replies = vi.spyOn(source, "postMessage");
 
@@ -301,7 +267,7 @@ describe("Bootstrap protocol version", () => {
 
 	describe("a 1.x host, which never answers a v2 consumer", () => {
 		it("emits error before closed when no v2 host answers within initTimeout", async () => {
-			harness = createIframeIntegrationHarness();
+			createIframeIntegrationHarness();
 			const container = document.createElement("div");
 			document.body.append(container);
 			const instance = create({

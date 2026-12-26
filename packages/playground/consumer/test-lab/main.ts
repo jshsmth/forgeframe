@@ -37,7 +37,6 @@ if (!scenario) {
 			"Stopping after the current scenario finishes…";
 	});
 	const executeAll = async () => {
-		if (runAllButton.disabled) return;
 		stopRequested = false;
 		const results: TestResult[] = [];
 		let completed = 0;
@@ -92,7 +91,6 @@ if (!scenario) {
 		document.querySelector<HTMLButtonElement>("#run-scenario"),
 	);
 	const execute = async () => {
-		if (runButton.disabled) return;
 		renderResults([]);
 		setRunning(true);
 		const sandbox = getSandbox();

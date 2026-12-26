@@ -1,13 +1,3 @@
-/**
- * @packageDocumentation
- * Consumer component implementation module.
- *
- * @remarks
- * This module contains the ConsumerComponent class which handles the consumer-side
- * (the app embedding the component) rendering and communication with host components
- * embedded in iframes or popups.
- */
-
 import type { ContextType } from "../constants";
 import { CONTEXT, EVENT } from "../constants";
 import { ForgeFrameError, hasErrorCode } from "../errors";
@@ -83,7 +73,6 @@ export class ConsumerComponent<
 	/** Data exported by the host component. */
 	public exports?: RemoteValue<Exports> | undefined;
 
-	/** @internal */
 	private _uid: string;
 
 	/**
@@ -94,31 +83,22 @@ export class ConsumerComponent<
 		return this._uid;
 	}
 
-	/** @internal */
 	private options: NormalizedOptions<P>;
 
-	/** @internal */
 	private cleanup: CleanupManager;
 
-	/** @internal */
 	private transport!: ConsumerTransport<P, Exports>;
 
-	/** @internal */
 	private renderer!: ConsumerRenderer<P>;
 
-	/** @internal */
 	private propsPipeline!: ConsumerPropsPipeline<P>;
 
-	/** @internal */
 	private rendered = false;
 
-	/** @internal */
 	private renderPromise: Promise<void> | null = null;
 
-	/** @internal */
 	private activeRenderTask: Deferred<void> | null = null;
 
-	/** @internal */
 	private destroyed = false;
 
 	/** The arguments of the render attempt in progress; a second call must match. */
@@ -130,7 +110,6 @@ export class ConsumerComponent<
 	/** Why the last render attempt failed; the `cause` of updates its teardown rejects. */
 	private renderFailure: unknown;
 
-	/** @internal */
 	private closing = false;
 
 	/** Whether the host or the user closed the other window, not this page. @internal */
@@ -188,37 +167,7 @@ export class ConsumerComponent<
 		this.setupCleanup();
 	}
 
-	/**
-	 * Renders the component into a DOM container.
-	 *
-	 * @remarks
-	 * Opens an iframe or popup, waits for the host's handshake and resolves
-	 * once the host is ready. The `render` event fires before anything opens
-	 * and `rendered` after this promise has settled, so a `rendered` listener
-	 * can close the instance without failing the render. Calling again while
-	 * a render is in progress joins it when the arguments
-	 * match, and rejects with `VALIDATION` when they differ.
-	 *
-	 * A `POPUP_BLOCKED` or URL failure rejects without closing the instance,
-	 * so it can render again, for example in an iframe. Any other failure
-	 * closes it: `closed` fires and updates held behind the render reject with
-	 * `CLOSED`, whose `cause` is the render's failure, before this promise
-	 * rejects.
-	 *
-	 * @param container - CSS selector or element to render into
-	 * @param context - Override the default context (iframe/popup)
-	 * @returns Promise that resolves when rendering is complete
-	 * @throws ForgeFrameError `CLOSED` after the instance is closed,
-	 * `VALIDATION` once rendered or for different arguments while rendering,
-	 * `POPUP_BLOCKED`, `INIT_TIMEOUT`, `CANCELLED` when `close()` interrupts it,
-	 * or the host's failure
-	 *
-	 * @example
-	 * ```typescript
-	 * await instance.render('#container');
-	 * await instance.render(document.getElementById('target'), 'popup');
-	 * ```
-	 */
+	/** {@inheritDoc ComponentInstance.render} */
 	async render(
 		container: string | HTMLElement,
 		context?: ContextType,

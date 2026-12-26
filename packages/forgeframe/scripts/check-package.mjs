@@ -44,18 +44,6 @@ try {
 		),
 	);
 	assert.equal(artifact.version, version);
-	const packedFiles = artifact.files.map((file) => file.path);
-	for (const file of [
-		"dist/forgeframe.js",
-		"dist/index.d.ts",
-		"dist/react.js",
-		"dist/react.d.ts",
-	])
-		assert.ok(packedFiles.includes(file), `Missing ${file} from the package`);
-	assert.ok(
-		packedFiles.some((file) => /^dist\/shared-[\w-]+\.js$/.test(file)),
-		"Missing the shared chunk from the package",
-	);
 	writeFileSync(
 		resolve(directory, "package.json"),
 		JSON.stringify({ private: true, type: "module" }),

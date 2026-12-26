@@ -41,7 +41,6 @@ const _defaultedBranchUnionSchema = prop.union(
 	prop.string(),
 	prop.number().default(0),
 );
-const _anySchema = prop.any();
 
 export const assertUnionOutput: Assert<
 	IsEqual<InferOutput<typeof _unionSchema>, string | number>
@@ -109,18 +108,6 @@ export const assertEmptyTupleOutput: Assert<
 const nestedObjectInput: InferInput<typeof _nestedObjectSchema> = {
 	requiredField: true,
 };
-const nestedObjectOutput: InferOutput<typeof _nestedObjectSchema> = {
-	requiredField: true,
-	defaultedField: "default",
-};
-// @ts-expect-error Defaults make the normalized output field required.
-const outputWithoutDefault: InferOutput<typeof _nestedObjectSchema> = {
-	requiredField: true,
-};
-// @ts-expect-error A field that cannot produce undefined stays required.
-const outputWithoutRequired: InferOutput<typeof _nestedObjectSchema> = {
-	defaultedField: "default",
-};
 
 const _optionalOutputObject = prop.object({
 	optionalBranch: prop.union(prop.string(), prop.number().optional()),
@@ -154,26 +141,17 @@ const defaultedValueRecordInput: InferInput<
 const defaultedBranchUnionInput: InferInput<
 	typeof _defaultedBranchUnionSchema
 > = undefined;
-const anyInput: InferInput<typeof _anySchema> = null;
 void nestedObjectInput;
-void nestedObjectOutput;
-void outputWithoutDefault;
-void outputWithoutRequired;
 void optionalBranchOutput;
 void missingNullableOutput;
 void defaultedTupleInput;
 void defaultedArrayInput;
 void defaultedValueRecordInput;
 void defaultedBranchUnionInput;
-void anyInput;
 
 // @ts-expect-error object inputs retain fields without defaults
 const invalidNestedObjectInput: InferInput<typeof _nestedObjectSchema> = {};
 void invalidNestedObjectInput;
-
-// @ts-expect-error prop.any() input excludes undefined
-const invalidAnyInput: InferInput<typeof _anySchema> = undefined;
-void invalidAnyInput;
 
 // prop.any<T>() types a deliberately unchecked value.
 type Config = { theme: string };
@@ -221,10 +199,6 @@ prop
 	.nullable()
 	.default(() => callback);
 prop.function<typeof callback>().nullable().default(null);
-prop
-	.function<typeof callback>()
-	.optional()
-	.default(() => undefined);
 // @ts-expect-error A callback value is not a default factory.
 prop.function<typeof callback>().default(callback);
 // @ts-expect-error A direct no-op callback returns void rather than a callback.

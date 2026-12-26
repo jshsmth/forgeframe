@@ -10,27 +10,7 @@ import { assertPropDefinitions } from "@/props/definition-checks";
 import { prop } from "@/props/prop";
 import { forgeFrameError } from "../forgeframe-error";
 
-const REMOVED_SERIALIZATION_ERROR =
-	'Prop "profile" uses the removed "serialization" option. ForgeFrame 2 always sends props as JSON; remove the option.';
-
 describe("assertPropDefinitions", () => {
-	// Public create() cases cover string values and undefined; these cover
-	// defined values that are not strings.
-	it.each([null, false])(
-		"rejects a wrapped definition whose serialization is %j",
-		(serialization) => {
-			expect(() =>
-				assertPropDefinitions({
-					label: prop.string(),
-					profile: {
-						schema: prop.any<Record<string, unknown>>(),
-						serialization,
-					},
-				}),
-			).toThrow(forgeFrameError("VALIDATION", REMOVED_SERIALIZATION_ERROR));
-		},
-	);
-
 	it("rejects accessor-defined entries without invoking them", () => {
 		const lazy = vi.fn(() => ({
 			schema: prop.any<Record<string, unknown>>(),
@@ -47,14 +27,19 @@ describe("assertPropDefinitions", () => {
 			),
 		);
 		expect(lazy).not.toHaveBeenCalled();
+		const read = vi.fn(() => "json");
 		const accessorOption = Object.defineProperty(
 			{ schema: prop.any<Record<string, unknown>>() },
 			"serialization",
-			{ get: () => "json" },
+			{ get: read },
 		);
 		expect(() => assertPropDefinitions({ profile: accessorOption })).toThrow(
-			forgeFrameError("VALIDATION", REMOVED_SERIALIZATION_ERROR),
+			forgeFrameError(
+				"VALIDATION",
+				'Prop "profile" uses the removed "serialization" option. ForgeFrame 2 always sends props as JSON; remove the option.',
+			),
 		);
+		expect(read).not.toHaveBeenCalled();
 	});
 
 	it.each(["schema", "deliverTo", "sendToHost", "queryParam", "bodyParam"])(
@@ -91,7 +76,7 @@ describe("assertPropDefinitions", () => {
 		expect(read).not.toHaveBeenCalled();
 	});
 
-	it("ignores direct schemas, undefined entries, and inherited fields", () => {
+	it("ignores direct schemas, undefined entries and options, and inherited fields", () => {
 		const inherited = Object.create({ serialization: "dotify" });
 		inherited.schema = prop.any<Record<string, unknown>>();
 		expect(() =>
@@ -100,12 +85,13 @@ describe("assertPropDefinitions", () => {
 					serialization: "dotify",
 				}),
 				missing: undefined,
+				omitted: { schema: prop.string(), serialization: undefined },
 				inherited,
 			}),
 		).not.toThrow();
 	});
 
-	it.each([prop.number(), null, { parse: Number }])(
+	it.each([prop.number(), null, false, { parse: Number }])(
 		"rejects the removed outputSchema option set to %j",
 		(outputSchema) => {
 			expect(() =>
@@ -120,29 +106,6 @@ describe("assertPropDefinitions", () => {
 			);
 		},
 	);
-
-	it("treats an undefined outputSchema as omitted and never invokes an accessor", () => {
-		expect(() =>
-			assertPropDefinitions({
-				amount: { schema: prop.number(), outputSchema: undefined },
-			}),
-		).not.toThrow();
-		const read = vi.fn(() => prop.number());
-		const accessorOutputSchema = Object.defineProperty(
-			{ schema: prop.number() },
-			"outputSchema",
-			{ get: read },
-		);
-		expect(() =>
-			assertPropDefinitions({ amount: accessorOutputSchema }),
-		).toThrow(
-			forgeFrameError(
-				"VALIDATION",
-				'Prop "amount" uses the removed "outputSchema" option.',
-			),
-		);
-		expect(read).not.toHaveBeenCalled();
-	});
 
 	it("requires a schema on a wrapped definition", () => {
 		expect(() => assertPropDefinitions({ ref: { queryParam: true } })).toThrow(

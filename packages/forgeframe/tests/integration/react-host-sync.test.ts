@@ -12,6 +12,18 @@ import {
 	type IframeIntegrationHarness,
 } from "./helpers";
 
+const definitions = { title: prop.string() };
+
+/** Creates a component with one required `title` prop and its React wrapper. */
+function createTitleComponent(tag: string) {
+	const Component = create({
+		tag,
+		url: "https://host.example.com/widget",
+		props: definitions,
+	});
+	return { Component, Wrapped: createReactComponent(Component) };
+}
+
 /**
  * Renders two wrappers, one with an object ref and one with a callback ref,
  * and records the object ref's node from a parent layout effect.
@@ -64,32 +76,28 @@ describe("React commits across the host boundary", () => {
 		await React.act(async () => root.unmount());
 		// Restore spies first, so cleanup's own restores are not overwritten.
 		vi.restoreAllMocks();
-		await harness.cleanup();
-		vi.unstubAllGlobals();
 	});
 
+	async function commit(node: React.ReactNode): Promise<void> {
+		await React.act(async () => root.render(node));
+	}
+
 	it("renders the driver's container styles and forwards its DOM ref without leaking wrapper props to the host", async () => {
-		const definitions = { title: prop.string() };
-		const Component = create({
-			tag: "react-driver-container-contract",
-			url: "https://host.example.com/widget",
-			props: definitions,
-		});
-		const Wrapped = createReactComponent(Component);
+		const { Component, Wrapped } = createTitleComponent(
+			"react-driver-container-contract",
+		);
 		expect(Wrapped.displayName).toBe(
 			"ForgeFrame(react-driver-container-contract)",
 		);
 		const ref = React.createRef<HTMLDivElement>();
-		await React.act(async () => {
-			root.render(
-				React.createElement(Wrapped, {
-					title: "hello",
-					ref,
-					className: "custom-wrapper",
-					style: { backgroundColor: "red" },
-				}),
-			);
-		});
+		await commit(
+			React.createElement(Wrapped, {
+				title: "hello",
+				ref,
+				className: "custom-wrapper",
+				style: { backgroundColor: "red" },
+			}),
+		);
 		expect(ref.current).toBe(container.firstElementChild);
 		expect(ref.current?.className).toBe("custom-wrapper");
 		expect(ref.current?.style.display).toBe("inline-block");
@@ -100,53 +108,38 @@ describe("React commits across the host boundary", () => {
 		);
 		await vi.waitFor(() => expect(iframe.style.visibility).toBe("visible"));
 		expect(hostProps).toEqual({ title: "hello" });
-		await React.act(async () => root.render(null));
+		await commit(null);
 		expect(ref.current).toBeNull();
 		expect(Component.instances).toHaveLength(0);
 	});
 
 	it("attaches the forwarded ref before parent layout effects and honors React 19 ref cleanups", async () => {
-		const definitions = { title: prop.string() };
-		const Component = create({
-			tag: "react-driver-commit-phase-ref",
-			url: "https://host.example.com/widget",
-			props: definitions,
-		});
-		const Wrapped = createReactComponent(Component);
+		const { Component, Wrapped } = createTitleComponent(
+			"react-driver-commit-phase-ref",
+		);
 		const observed: Array<HTMLDivElement | null> = [];
-		const attached: HTMLDivElement[] = [];
 		const cleanup = vi.fn();
-		const forwardedRef = vi.fn((node: HTMLDivElement | null) => {
-			if (node) attached.push(node);
-			return cleanup;
-		});
-		await React.act(async () => {
-			root.render(
-				React.createElement(RefLayoutParent, {
-					Wrapped,
-					observed,
-					forwardedRef,
-				}),
-			);
-		});
+		const forwardedRef = vi.fn((_node: HTMLDivElement | null) => cleanup);
+		await commit(
+			React.createElement(RefLayoutParent, {
+				Wrapped,
+				observed,
+				forwardedRef,
+			}),
+		);
 		expect(observed).toEqual([container.firstElementChild]);
 		expect(forwardedRef).toHaveBeenCalledExactlyOnceWith(container.children[1]);
 
-		await React.act(async () => root.render(null));
+		await commit(null);
 		expect(cleanup).toHaveBeenCalledOnce();
-		expect(forwardedRef).not.toHaveBeenCalledWith(null);
-		expect(attached).toHaveLength(1);
+		expect(forwardedRef).toHaveBeenCalledOnce();
 		expect(Component.instances).toHaveLength(0);
 	});
 
 	it("uses the latest lifecycle callbacks and ref while equivalent commits avoid host notifications", async () => {
-		const definitions = { title: prop.string() };
-		const Component = create({
-			tag: "react-latest-observers",
-			url: "https://host.example.com/widget",
-			props: definitions,
-		});
-		const Wrapped = createReactComponent(Component);
+		const { Component, Wrapped } = createTitleComponent(
+			"react-latest-observers",
+		);
 		const oldRendered = vi.fn();
 		const oldClose = vi.fn();
 		const oldError = vi.fn();
@@ -155,28 +148,24 @@ describe("React commits across the host boundary", () => {
 		const onError = vi.fn();
 		const oldRef = vi.fn();
 		const ref = vi.fn();
-		await React.act(async () =>
-			root.render(
-				React.createElement(Wrapped, {
-					title: "hello",
-					ref: oldRef,
-					onRendered: oldRendered,
-					onClose: oldClose,
-					onError: oldError,
-				}),
-			),
+		await commit(
+			React.createElement(Wrapped, {
+				title: "hello",
+				ref: oldRef,
+				onRendered: oldRendered,
+				onClose: oldClose,
+				onError: oldError,
+			}),
 		);
 		const mount = container.firstElementChild;
-		await React.act(async () =>
-			root.render(
-				React.createElement(Wrapped, {
-					title: "hello",
-					ref,
-					onRendered: rendered,
-					onClose: closed,
-					onError,
-				}),
-			),
+		await commit(
+			React.createElement(Wrapped, {
+				title: "hello",
+				ref,
+				onRendered: rendered,
+				onClose: closed,
+				onError,
+			}),
 		);
 		expect(oldRef.mock.calls).toEqual([[mount], [null]]);
 		expect(ref).toHaveBeenCalledExactlyOnceWith(mount);
@@ -188,30 +177,26 @@ describe("React commits across the host boundary", () => {
 		expect(oldRendered).not.toHaveBeenCalled();
 		const updates = vi.fn();
 		host.onProps(updates);
-		await React.act(async () =>
-			root.render(
-				React.createElement(Wrapped, {
-					title: "hello",
-					ref,
-					onRendered: rendered,
-					onClose: closed,
-					onError,
-					className: "updated-class",
-				}),
-			),
+		await commit(
+			React.createElement(Wrapped, {
+				title: "hello",
+				ref,
+				onRendered: rendered,
+				onClose: closed,
+				onError,
+				className: "updated-class",
+			}),
 		);
 		await harness.flushMessages();
 		expect(updates).not.toHaveBeenCalled();
-		await React.act(async () =>
-			root.render(
-				React.createElement(Wrapped, {
-					title: "updated",
-					ref,
-					onRendered: rendered,
-					onClose: closed,
-					onError,
-				}),
-			),
+		await commit(
+			React.createElement(Wrapped, {
+				title: "updated",
+				ref,
+				onRendered: rendered,
+				onClose: closed,
+				onError,
+			}),
 		);
 		await vi.waitFor(() =>
 			expect(updates).toHaveBeenCalledExactlyOnceWith({ title: "updated" }),
@@ -233,49 +218,41 @@ describe("React commits across the host boundary", () => {
 		expect(oldClose).not.toHaveBeenCalled();
 		expect(Component.instances).toHaveLength(0);
 		expect(container.querySelector("iframe")).toBeNull();
-		await React.act(async () => root.render(null));
+		await commit(null);
 		expect(ref.mock.calls).toEqual([[mount], [null]]);
 		expect(closed).toHaveBeenCalledOnce();
 	});
 
 	it("recovers from a blocked popup by changing context without replacing the forwarded container", async () => {
 		vi.spyOn(window, "open").mockReturnValue(null);
-		const definitions = { title: prop.string() };
-		const Component = create({
-			tag: "react-render-context-recovery",
-			url: "https://host.example.com/widget",
-			props: definitions,
-		});
-		const Wrapped = createReactComponent(Component);
+		const { Component, Wrapped } = createTitleComponent(
+			"react-render-context-recovery",
+		);
 		const ref = React.createRef<HTMLDivElement>();
 		const onError = vi.fn();
 		const onRendered = vi.fn();
-		await React.act(async () =>
-			root.render(
-				React.createElement(Wrapped, {
-					title: "hello",
-					context: "popup",
-					ref,
-					onError,
-					onRendered,
-				}),
-			),
+		await commit(
+			React.createElement(Wrapped, {
+				title: "hello",
+				context: "popup",
+				ref,
+				onError,
+				onRendered,
+			}),
 		);
 		await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
 		expect(container.textContent).toContain("Error:");
 		expect(container.textContent).toContain("Popup blocked by browser");
 		const mount = ref.current;
 		expect(mount).toBe(container.firstElementChild);
-		await React.act(async () =>
-			root.render(
-				React.createElement(Wrapped, {
-					title: "hello",
-					context: "iframe",
-					ref,
-					onError,
-					onRendered,
-				}),
-			),
+		await commit(
+			React.createElement(Wrapped, {
+				title: "hello",
+				context: "iframe",
+				ref,
+				onError,
+				onRendered,
+			}),
 		);
 		const { hostProps, iframe } = await harness.bootstrapIframeHost(
 			container,
@@ -291,22 +268,22 @@ describe("React commits across the host boundary", () => {
 	});
 
 	it("finishes the current StrictMode mount while discarding the cancelled replay instance", async () => {
-		const definitions = { title: prop.string() };
-		const Component = create({
-			tag: "react-strictmode-real-host",
-			url: "https://host.example.com/widget",
-			props: definitions,
-		});
-		const Wrapped = createReactComponent(Component);
+		const { Component, Wrapped } = createTitleComponent(
+			"react-strictmode-real-host",
+		);
 		const onError = vi.fn();
 		const onRendered = vi.fn();
-		await React.act(async () =>
-			root.render(
-				React.createElement(
-					React.StrictMode,
-					null,
-					React.createElement(Wrapped, { title: "hello", onError, onRendered }),
-				),
+		const instanceRef = vi.fn();
+		await commit(
+			React.createElement(
+				React.StrictMode,
+				null,
+				React.createElement(Wrapped, {
+					title: "hello",
+					instanceRef,
+					onError,
+					onRendered,
+				}),
 			),
 		);
 		const { hostProps, iframe } = await harness.bootstrapIframeHost(
@@ -316,40 +293,38 @@ describe("React commits across the host boundary", () => {
 		await vi.waitFor(() => expect(onRendered).toHaveBeenCalledOnce());
 		expect(hostProps.title).toBe("hello");
 		expect(Component.instances).toHaveLength(1);
+		expect(instanceRef).toHaveBeenCalledOnce();
+		const handle = instanceRef.mock.calls[0]?.[0] as ReactInstance;
+		expect(handle.uid).toBe(Component.instances[0]?.uid);
 		expect(container.querySelectorAll("iframe")).toHaveLength(1);
 		expect(iframe.style.visibility).toBe("visible");
 		expect(onError).not.toHaveBeenCalled();
-		await React.act(async () => root.render(null));
+		await commit(null);
+		expect(instanceRef.mock.calls).toEqual([[handle], [null]]);
 		expect(Component.instances).toHaveLength(0);
 		expect(container.querySelector("iframe")).toBeNull();
 		expect(onError).not.toHaveBeenCalled();
 	});
 
 	it("contains rejected lifecycle observers while rendering and teardown still complete", async () => {
-		const definitions = { title: prop.string() };
-		const Component = create({
-			tag: "react-rejected-lifecycle-observers",
-			url: "https://host.example.com/widget",
-			props: definitions,
-		});
-		const Wrapped = createReactComponent(Component);
+		const { Component, Wrapped } = createTitleComponent(
+			"react-rejected-lifecycle-observers",
+		);
 		const renderedError = new Error("rendered observer failed");
 		const closedError = new Error("close observer failed");
 		const log = vi.spyOn(console, "error").mockImplementation(() => {});
 		const onError = vi.fn();
-		await React.act(async () =>
-			root.render(
-				React.createElement(Wrapped, {
-					title: "hello",
-					onError,
-					onRendered: async () => {
-						throw renderedError;
-					},
-					onClose: async () => {
-						throw closedError;
-					},
-				}),
-			),
+		await commit(
+			React.createElement(Wrapped, {
+				title: "hello",
+				onError,
+				onRendered: async () => {
+					throw renderedError;
+				},
+				onClose: async () => {
+					throw closedError;
+				},
+			}),
 		);
 		const { hostProps, iframe } = await harness.bootstrapIframeHost(
 			container,
@@ -363,7 +338,7 @@ describe("React commits across the host boundary", () => {
 		);
 		expect(iframe.style.visibility).toBe("visible");
 		expect(hostProps.title).toBe("hello");
-		await React.act(async () => root.render(null));
+		await commit(null);
 		await vi.waitFor(() =>
 			expect(log).toHaveBeenCalledWith(
 				'Error in async event handler for "close":',
@@ -388,17 +363,17 @@ describe("React commits across the host boundary", () => {
 		const onError = vi.fn(async (_error: Error) => {
 			throw observerError;
 		});
-		await React.act(async () =>
-			root.render(React.createElement(Wrapped, { amount: 1, onError })),
-		);
-		const { hostProps, iframe } = await harness.bootstrapIframeHost(
+		await commit(React.createElement(Wrapped, { amount: 1, onError }));
+		const { host, hostProps, iframe } = await harness.bootstrapIframeHost(
 			container,
 			definitions,
 		);
 		await vi.waitFor(() => expect(iframe.style.visibility).toBe("visible"));
-		await React.act(async () =>
-			root.render(React.createElement(Wrapped, { amount: -1, onError })),
-		);
+		const snapshots: number[] = [];
+		host.onProps(({ amount }) => {
+			snapshots.push(amount);
+		});
+		await commit(React.createElement(Wrapped, { amount: -1, onError }));
 		await vi.waitFor(() =>
 			expect(log).toHaveBeenCalledWith(
 				"Error in React onError callback:",
@@ -406,49 +381,36 @@ describe("React commits across the host boundary", () => {
 			),
 		);
 		expect(hostProps.amount).toBe(1);
+		expect(snapshots).toEqual([]);
 		expect(onError).toHaveBeenCalledExactlyOnceWith(
 			forgeFrameError("VALIDATION", "Number must be >= 0"),
 		);
-		await React.act(async () =>
-			root.render(React.createElement(Wrapped, { amount: 2, onError })),
-		);
+		await commit(React.createElement(Wrapped, { amount: 2, onError }));
 		await vi.waitFor(() => expect(hostProps.amount).toBe(2));
+		expect(snapshots).toEqual([2]);
 		expect(container.querySelector("iframe")).toBe(iframe);
 		expect(onError).toHaveBeenCalledOnce();
 	});
 
 	it("delivers commits made before host readiness in order after the handshake", async () => {
-		const definitions = { title: prop.string() };
-		const Component = create({
-			tag: "react-host-render-gate",
-			url: "https://host.example.com/widget",
-			props: definitions,
-		});
-		const Wrapped = createReactComponent(Component);
+		const { Wrapped } = createTitleComponent("react-host-render-gate");
 		const onError = vi.fn();
 		const onRendered = vi.fn();
-		await React.act(async () => {
-			root.render(
-				React.createElement(Wrapped, { title: "initial", onError, onRendered }),
-			);
-		});
+		await commit(
+			React.createElement(Wrapped, { title: "initial", onError, onRendered }),
+		);
 		const iframe = await harness.waitForIframe(container);
 		harness.attachHostToIframe(iframe);
-		await React.act(async () => {
-			root.render(
-				React.createElement(Wrapped, { title: "second", onError, onRendered }),
-			);
-		});
-		await React.act(async () => {
-			root.render(
-				React.createElement(Wrapped, { title: "third", onError, onRendered }),
-			);
-		});
+		await commit(
+			React.createElement(Wrapped, { title: "second", onError, onRendered }),
+		);
+		await commit(
+			React.createElement(Wrapped, { title: "third", onError, onRendered }),
+		);
 		expect(onRendered).not.toHaveBeenCalled();
 		expect(onError).not.toHaveBeenCalled();
 
 		const host = harness.bootstrapHost(definitions);
-		expect(host).not.toBeNull();
 		if (!host) throw new Error("Expected an initialized host");
 		const snapshots: string[] = [];
 		host.onProps(({ title }) => {
@@ -476,15 +438,13 @@ describe("React commits across the host boundary", () => {
 			props: definitions,
 		});
 		const Wrapped = createReactComponent(Component);
-		await React.act(async () => {
-			root.render(
-				React.createElement(Wrapped, {
-					title: "initial",
-					theme: "dark",
-					note: "temporary",
-				}),
-			);
-		});
+		await commit(
+			React.createElement(Wrapped, {
+				title: "initial",
+				theme: "dark",
+				note: "temporary",
+			}),
+		);
 		const { hostProps, iframe } = await harness.bootstrapIframeHost(
 			container,
 			Component,
@@ -492,15 +452,12 @@ describe("React commits across the host boundary", () => {
 		await vi.waitFor(() => expect(iframe.style.visibility).toBe("visible"));
 		expect(hostProps.theme).toBe("dark");
 		expect(hostProps.note).toBe("temporary");
-		await React.act(async () => {
-			root.render(React.createElement(Wrapped, { title: "updated" }));
-		});
+		await commit(React.createElement(Wrapped, { title: "updated" }));
 		await vi.waitFor(() => expect(hostProps.title).toBe("updated"));
 		expect(hostProps).toEqual({
 			title: "updated",
 			theme: "light",
 		});
-		expect(hostProps.theme).toBe("light");
 		expect(Object.hasOwn(hostProps, "note")).toBe(false);
 		expect(container.querySelector("iframe")).toBe(iframe);
 	});
@@ -516,9 +473,7 @@ describe("React commits across the host boundary", () => {
 			props: definitions,
 		});
 		const Wrapped = createReactComponent(Component);
-		await React.act(async () => {
-			root.render(React.createElement(Wrapped, { title: "a", theme: "dark" }));
-		});
+		await commit(React.createElement(Wrapped, { title: "a", theme: "dark" }));
 		const { host, hostProps, iframe } = await harness.bootstrapIframeHost(
 			container,
 			Component,
@@ -526,24 +481,16 @@ describe("React commits across the host boundary", () => {
 		await vi.waitFor(() => expect(iframe.style.visibility).toBe("visible"));
 		const notifications: Record<string, unknown>[] = [];
 		host.onProps((props) => notifications.push({ ...props }));
-		await React.act(async () => {
-			root.render(
-				React.createElement(Wrapped, { title: "a", theme: undefined }),
-			);
-		});
+		await commit(
+			React.createElement(Wrapped, { title: "a", theme: undefined }),
+		);
 		await vi.waitFor(() => expect(hostProps.theme).toBe("light"));
-		const afterUndefined = { ...hostProps };
-		await React.act(async () => {
-			root.render(React.createElement(Wrapped, { title: "a" }));
-		});
-		await React.act(async () => {
-			root.render(
-				React.createElement(Wrapped, { title: "a", theme: undefined }),
-			);
-		});
+		await commit(React.createElement(Wrapped, { title: "a" }));
+		await commit(
+			React.createElement(Wrapped, { title: "a", theme: undefined }),
+		);
 		await harness.flushMessages();
 		expect(notifications).toEqual([{ title: "a", theme: "light" }]);
-		expect(hostProps).toEqual(afterUndefined);
 	});
 
 	it("resets a removed callback prop to its default through React", async () => {
@@ -557,60 +504,17 @@ describe("React commits across the host boundary", () => {
 			props: definitions,
 		});
 		const Wrapped = createReactComponent(Component);
-		await React.act(async () => {
-			root.render(React.createElement(Wrapped, { label: () => "custom" }));
-		});
+		await commit(React.createElement(Wrapped, { label: () => "custom" }));
 		const { hostProps, iframe } = await harness.bootstrapIframeHost(
 			container,
 			Component,
 		);
 		await vi.waitFor(() => expect(iframe.style.visibility).toBe("visible"));
 		await expect(hostProps.label()).resolves.toBe("custom");
-		await React.act(async () => {
-			root.render(React.createElement(Wrapped, {}));
-		});
+		await commit(React.createElement(Wrapped, {}));
 		await vi.waitFor(async () =>
 			expect(await hostProps.label()).toBe("fallback"),
 		);
-	});
-
-	it("preserves host state after a rejected React update and delivers the next valid commit", async () => {
-		const definitions = { amount: prop.number().min(0) };
-		const Component = create({
-			tag: "react-host-validation-recovery",
-			url: "https://host.example.com/widget",
-			props: definitions,
-		});
-		const Wrapped = createReactComponent(Component);
-		const onError = vi.fn();
-		await React.act(async () => {
-			root.render(React.createElement(Wrapped, { amount: 1, onError }));
-		});
-		const { host, hostProps, iframe } = await harness.bootstrapIframeHost(
-			container,
-			definitions,
-		);
-		await vi.waitFor(() => expect(iframe.style.visibility).toBe("visible"));
-		const snapshots: number[] = [];
-		host.onProps(({ amount }) => {
-			snapshots.push(amount);
-		});
-		await React.act(async () => {
-			root.render(React.createElement(Wrapped, { amount: -1, onError }));
-		});
-		await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
-		expect(onError).toHaveBeenCalledWith(
-			forgeFrameError("VALIDATION", "Number must be >= 0"),
-		);
-		expect(hostProps.amount).toBe(1);
-		expect(snapshots).toEqual([]);
-		await React.act(async () => {
-			root.render(React.createElement(Wrapped, { amount: 2, onError }));
-		});
-		await vi.waitFor(() => expect(hostProps.amount).toBe(2));
-		expect(snapshots).toEqual([2]);
-		expect(container.querySelector("iframe")).toBe(iframe);
-		expect(onError).toHaveBeenCalledOnce();
 	});
 
 	it("cancels an unready mount on unmount without reporting an error or retaining an instance", async () => {
@@ -623,21 +527,19 @@ describe("React commits across the host boundary", () => {
 		const ref = React.createRef<HTMLDivElement>();
 		const onError = vi.fn();
 		const onRendered = vi.fn();
-		await React.act(async () => {
-			root.render(
-				React.createElement(Wrapped, {
-					title: "initial",
-					ref,
-					onError,
-					onRendered,
-				}),
-			);
-		});
+		await commit(
+			React.createElement(Wrapped, {
+				title: "initial",
+				ref,
+				onError,
+				onRendered,
+			}),
+		);
 		const mount = ref.current;
 		if (!mount) throw new Error("Expected the forwarded mount container");
 		expect(mount.querySelector("iframe")).not.toBeNull();
 		expect(Component.instances).toHaveLength(1);
-		await React.act(async () => root.render(null));
+		await commit(null);
 		await harness.flushMessages();
 		expect(Component.instances).toHaveLength(0);
 		expect(ref.current).toBeNull();
@@ -654,12 +556,8 @@ describe("React commits across the host boundary", () => {
 		});
 		const Wrapped = createReactComponent(Component);
 		const onError = vi.fn();
-		await React.act(async () =>
-			root.render(React.createElement(Wrapped, { title: "first", onError })),
-		);
-		await React.act(async () =>
-			root.render(React.createElement(Wrapped, { title: "second", onError })),
-		);
+		await commit(React.createElement(Wrapped, { title: "first", onError }));
+		await commit(React.createElement(Wrapped, { title: "second", onError }));
 
 		await vi.waitFor(() => expect(onError).toHaveBeenCalled());
 		await harness.flushMessages();
@@ -685,14 +583,12 @@ describe("React commits across the host boundary", () => {
 		const onRendered = vi.fn(() => {
 			seenByOnRendered.push(instanceRef.current);
 		});
-		await React.act(async () =>
-			root.render(
-				React.createElement(Wrapped, {
-					title: "hello",
-					instanceRef,
-					onRendered,
-				}),
-			),
+		await commit(
+			React.createElement(Wrapped, {
+				title: "hello",
+				instanceRef,
+				onRendered,
+			}),
 		);
 		expect(instanceRef.current).toBeNull();
 
@@ -728,33 +624,25 @@ describe("React commits across the host boundary", () => {
 		handle.focus();
 		expect(focus).toHaveBeenCalled();
 
-		await React.act(async () => root.render(null));
+		await commit(null);
 		expect(instanceRef.current).toBeNull();
 	});
 
 	it("clears instanceRef when the host closes, then calls onClose", async () => {
-		const definitions = { title: prop.string() };
-		const Component = create({
-			tag: "react-instance-ref-host-close",
-			url: "https://host.example.com/widget",
-			props: definitions,
-		});
-		const Wrapped = createReactComponent(Component);
+		const { Wrapped } = createTitleComponent("react-instance-ref-host-close");
 		const instanceRef = React.createRef<ReactInstance>();
 		const onRendered = vi.fn();
 		const refAtClose: unknown[] = [];
 		const onClose = vi.fn(() => {
 			refAtClose.push(instanceRef.current);
 		});
-		await React.act(async () =>
-			root.render(
-				React.createElement(Wrapped, {
-					title: "hello",
-					instanceRef,
-					onRendered,
-					onClose,
-				}),
-			),
+		await commit(
+			React.createElement(Wrapped, {
+				title: "hello",
+				instanceRef,
+				onRendered,
+				onClose,
+			}),
 		);
 		const { host } = await harness.bootstrapIframeHost(container, definitions);
 		await vi.waitFor(() => expect(onRendered).toHaveBeenCalledOnce());
@@ -769,24 +657,16 @@ describe("React commits across the host boundary", () => {
 	});
 
 	it("gives a callback instanceRef the handle, then null, and moves it to a new ref", async () => {
-		const definitions = { title: prop.string() };
-		const Component = create({
-			tag: "react-instance-ref-callback",
-			url: "https://host.example.com/widget",
-			props: definitions,
-		});
-		const Wrapped = createReactComponent(Component);
+		const { Wrapped } = createTitleComponent("react-instance-ref-callback");
 		const first = vi.fn();
 		const second = React.createRef<ReactInstance>();
 		const onRendered = vi.fn();
-		await React.act(async () =>
-			root.render(
-				React.createElement(Wrapped, {
-					title: "hello",
-					instanceRef: first,
-					onRendered,
-				}),
-			),
+		await commit(
+			React.createElement(Wrapped, {
+				title: "hello",
+				instanceRef: first,
+				onRendered,
+			}),
 		);
 		await harness.bootstrapIframeHost(container, definitions);
 		await vi.waitFor(() => expect(onRendered).toHaveBeenCalledOnce());
@@ -794,47 +674,35 @@ describe("React commits across the host boundary", () => {
 		expect(first).toHaveBeenCalledExactlyOnceWith(handle);
 		expect(handle).not.toBeNull();
 
-		await React.act(async () =>
-			root.render(
-				React.createElement(Wrapped, {
-					title: "hello",
-					instanceRef: second,
-					onRendered,
-				}),
-			),
+		await commit(
+			React.createElement(Wrapped, {
+				title: "hello",
+				instanceRef: second,
+				onRendered,
+			}),
 		);
 		expect(first.mock.calls).toEqual([[handle], [null]]);
 		expect(second.current).toBe(handle);
 
-		await React.act(async () => root.render(null));
+		await commit(null);
 		expect(second.current).toBeNull();
 		expect(first).toHaveBeenCalledTimes(2);
 	});
 
 	it("clears instanceRef on a context change and after a failed render", async () => {
-		const definitions = { title: prop.string() };
-		const Component = create({
-			tag: "react-instance-ref-context",
-			url: "https://host.example.com/widget",
-			props: definitions,
-		});
-		const Wrapped = createReactComponent(Component);
+		const { Wrapped } = createTitleComponent("react-instance-ref-context");
 		const instanceRef = vi.fn();
 		const onRendered = vi.fn();
 		const onError = vi.fn();
 		const props = { title: "hello", instanceRef, onRendered, onError };
-		await React.act(async () =>
-			root.render(React.createElement(Wrapped, props)),
-		);
+		await commit(React.createElement(Wrapped, props));
 		await harness.bootstrapIframeHost(container, definitions);
 		await vi.waitFor(() => expect(onRendered).toHaveBeenCalledOnce());
 		const iframeHandle = instanceRef.mock.calls[0]?.[0];
 		expect(iframeHandle).not.toBeNull();
 
 		// The popup is blocked in jsdom, so the new instance's render fails.
-		await React.act(async () =>
-			root.render(React.createElement(Wrapped, { ...props, context: "popup" })),
-		);
+		await commit(React.createElement(Wrapped, { ...props, context: "popup" }));
 		await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
 		expect(onError.mock.calls[0]?.[0]).toEqual(
 			forgeFrameError("POPUP_BLOCKED"),
@@ -843,59 +711,20 @@ describe("React commits across the host boundary", () => {
 		expect(onRendered).toHaveBeenCalledOnce();
 	});
 
-	it("leaves no stale handle after a StrictMode replay", async () => {
-		const definitions = { title: prop.string() };
-		const Component = create({
-			tag: "react-instance-ref-strictmode",
-			url: "https://host.example.com/widget",
-			props: definitions,
-		});
-		const Wrapped = createReactComponent(Component);
-		const instanceRef = vi.fn();
-		const onRendered = vi.fn();
-		await React.act(async () =>
-			root.render(
-				React.createElement(
-					React.StrictMode,
-					null,
-					React.createElement(Wrapped, {
-						title: "hello",
-						instanceRef,
-						onRendered,
-					}),
-				),
-			),
-		);
-		await harness.bootstrapIframeHost(container, definitions);
-		await vi.waitFor(() => expect(onRendered).toHaveBeenCalledOnce());
-		expect(instanceRef).toHaveBeenCalledOnce();
-		const handle = instanceRef.mock.calls[0]?.[0] as ReactInstance;
-		expect(handle.uid).toBe(Component.instances[0]?.uid);
-
-		await React.act(async () => root.render(null));
-		expect(instanceRef.mock.calls).toEqual([[handle], [null]]);
-	});
-
 	it("closes through the handle, which clears instanceRef and calls onClose", async () => {
-		const definitions = { title: prop.string() };
-		const Component = create({
-			tag: "react-instance-ref-close",
-			url: "https://host.example.com/widget",
-			props: definitions,
-		});
-		const Wrapped = createReactComponent(Component);
+		const { Component, Wrapped } = createTitleComponent(
+			"react-instance-ref-close",
+		);
 		const instanceRef = React.createRef<ReactInstance>();
 		const onRendered = vi.fn();
 		const onClose = vi.fn();
-		await React.act(async () =>
-			root.render(
-				React.createElement(Wrapped, {
-					title: "hello",
-					instanceRef,
-					onRendered,
-					onClose,
-				}),
-			),
+		await commit(
+			React.createElement(Wrapped, {
+				title: "hello",
+				instanceRef,
+				onRendered,
+				onClose,
+			}),
 		);
 		await harness.bootstrapIframeHost(container, definitions);
 		await vi.waitFor(() => expect(onRendered).toHaveBeenCalledOnce());

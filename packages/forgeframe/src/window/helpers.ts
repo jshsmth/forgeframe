@@ -15,15 +15,6 @@ import {
  * This function safely handles cross-origin windows by catching security exceptions
  * and returning an empty string instead of throwing.
  *
- * @example
- * ```typescript
- * // Get current window's origin
- * const origin = getOrigin();
- *
- * // Get an iframe's origin
- * const iframeOrigin = getOrigin(iframe.contentWindow);
- * ```
- *
  * @internal
  */
 export function getOrigin(win: Window = window): string {
@@ -103,15 +94,6 @@ export function matchOrigin(pattern: OriginMatcher, origin: string): boolean {
  * This function safely handles cross-origin errors. If accessing the window's
  * `closed` property throws, the window is considered closed or inaccessible.
  *
- * @example
- * ```typescript
- * const popup = window.open('https://example.com');
- * // Later...
- * if (isWindowClosed(popup)) {
- *   console.log('Popup was closed');
- * }
- * ```
- *
  * @internal
  */
 export function isWindowClosed(win: Window | null): boolean {
@@ -134,15 +116,6 @@ export function isWindowClosed(win: Window | null): boolean {
  * The opener is the window that called `window.open()` to create this popup.
  * This function safely handles cross-origin errors.
  *
- * @example
- * ```typescript
- * // In a popup window
- * const parent = getOpener(window);
- * if (parent) {
- *   // Communicate with opener
- * }
- * ```
- *
  * @internal
  */
 export function getOpener(win: Window): Window | null {
@@ -162,15 +135,6 @@ export function getOpener(win: Window): Window | null {
  * @remarks
  * Returns `null` if the window is the top-level window (i.e., `parent === self`).
  * This function safely handles cross-origin errors.
- *
- * @example
- * ```typescript
- * // In an iframe (host)
- * const consumer = getConsumer(window);
- * if (consumer) {
- *   // Communicate with consumer frame
- * }
- * ```
  *
  * @internal
  */
@@ -196,15 +160,6 @@ export function getConsumer(win: Window): Window | null {
  * A window is considered to be in an iframe if `parent !== self`.
  * If cross-origin access throws an exception, returns `true` as a conservative assumption.
  *
- * @example
- * ```typescript
- * if (isIframe(window)) {
- *   console.log('Running inside an iframe');
- * } else {
- *   console.log('Running as top-level window');
- * }
- * ```
- *
  * @internal
  */
 export function isIframe(win: Window): boolean {
@@ -224,13 +179,6 @@ export function isIframe(win: Window): boolean {
  * @remarks
  * A popup window is one that was opened using `window.open()` and has an `opener` reference.
  * This function safely handles cross-origin errors by returning `false`.
- *
- * @example
- * ```typescript
- * if (isPopup(window)) {
- *   console.log('This window was opened as a popup');
- * }
- * ```
  *
  * @internal
  */

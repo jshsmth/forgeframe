@@ -37,7 +37,6 @@ function formatRejectedValue(value: unknown): string {
 export class LiteralSchema<
 	T extends string | number | boolean,
 > extends PropSchema<T> {
-	/** @internal */
 	private _value: T;
 
 	constructor(value: T) {
@@ -77,9 +76,7 @@ export class LiteralSchema<
  * @public
  */
 export class EnumSchema<T extends string | number> extends PropSchema<T> {
-	/** @internal */
 	private _values: readonly T[];
-	/** @internal */
 	private _valueSet: ReadonlySet<T>;
 
 	constructor(values: readonly T[]) {
@@ -129,7 +126,6 @@ export class UnionSchema<
 		...PropSchema<unknown, unknown>[],
 	],
 > extends PropSchema<InferUnionSchemaOutput<S>, InferUnionSchemaInput<S>> {
-	/** @internal */
 	private _schemas: S;
 
 	constructor(schemas: S) {

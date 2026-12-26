@@ -5,7 +5,7 @@ desc: Prop schemas, Standard Schema libraries, defaults, URL and body props, upd
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-26T22:55:51Z
+updated: 2026-12-26T23:11:39Z
 ---
 
 # Props System
@@ -58,18 +58,8 @@ const MyComponent = create({
 | `createdAt` | `prop.date()` validates real `Date` instances |
 | `position` | `prop.tuple(...)` validates fixed positional arrays |
 | `onSubmit` | Functions are bridged so the host can call them across origins |
-| `nickname` | `.optional()` makes the prop accept `undefined` |
-| `theme` | `.default('light')` provides a fallback value |
-| `email` | `.email()` validates email format |
-| `age` | `.min(0).max(120)` constrains the range |
-| `username` | `.min(3).max(20)` constrains string length |
-| `slug` | `.pattern(/.../)` validates against a regex |
-| `status` | `prop.enum([...])` restricts to specific values |
-| `tags` | `prop.array(prop.string())` validates each array item |
-| `scores` | Array items can have their own validation chain |
 | `metadata` | `prop.record(...)` validates dictionary values by key |
 | `themeId` | `prop.union(...)` accepts any of several schemas |
-| `user` | `prop.object({...})` defines nested object structure |
 
 A prop is required exactly when its schema rejects `undefined`: `name` is required, `nickname` is optional, and `theme` falls back to `'light'`. The same rule applies to the object form below and on the host, and a missing value always fails with the schema's message, such as `Validation failed: name: Required`.
 
@@ -200,8 +190,6 @@ const SecureWidget = create({
 
 A wrapped definition accepts only these fields, so a misspelled option such as `deliverto` fails to compile and `create()` rejects it, instead of silently delivering the prop to every host.
 
-`auditId` above is optional only because its schema is `.optional()`. Without it, `{ schema: prop.string(), queryParam: true }` is required, exactly like `prop.string()`.
-
 Transforms and refinements belong in the schema, such as `prop.string().trim()` or a Zod `.refine()`, and cross-prop rules belong in the component's `validate({ props })` option. To compute a value from other inputs, compute it before calling the factory or `updateProps()`.
 
 Each prop has one schema, and that schema must accept its own output unchanged. ForgeFrame runs it on the value you pass, then validates the normalized value again with the same schema at the consumer's trust boundaries and on the host, and rejects a value that comes back changed. Idempotent transforms such as `prop.string().trim()`, coercions such as `z.coerce.number()`, refinements and defaults all qualify, in the direct and the wrapped form, and for `sendToHost: false` props too. A transform that changes the type (string to number, string to `Date`), or that changes an already-normalized value again (such as dollars to cents), does not: `create()` reports it at compile time when props are inferred, and `render()` or `updateProps()` rejects it at runtime. To keep a convenient call site:
@@ -233,7 +221,6 @@ Component and React-wrapper types are inferred from the schemas. The factory inp
 
 Transport notes:
 
-- Use `deliverTo: 'same-origin'` for values that must never be exposed during cross-origin bootstrap.
 - Props always cross as JSON through the function bridge. Callbacks at any depth arrive as remote functions and `Date` values arrive as `Date`s, at bootstrap, on every update, and in `host.export(...)`. A value JSON cannot encode, such as a `BigInt` or a cycle, rejects with a `VALIDATION` error; for a `BigInt` its `cause` is the encoder's `TypeError`. In the first render's props, `render()` rejects with that error as soon as the host asks for its props, instead of waiting for `initTimeout`. An error your own `toJSON()` throws reaches you unchanged.
 - Ordinary objects that contain transport marker fields stay ordinary data.
 - An object's `toJSON()` result is delivered instead of its fields, as native JSON does, so a class can hide fields such as tokens. A root `toJSON()` that returns `undefined` omits the prop. A `URL` arrives as its `href`, and boxed primitives such as `new String('ab')` arrive unboxed. A boxed primitive whose prototype was set to `null` is not unboxed: it is sent as an ordinary record of its own fields.

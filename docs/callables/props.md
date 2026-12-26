@@ -5,7 +5,7 @@ desc: Prop definition, schema, normalization, and serialization callables with t
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-26T22:55:51Z
+updated: 2026-12-26T23:11:39Z
 ---
 
 # Prop schema callables
@@ -37,12 +37,6 @@ The component's `exports` schema validates only, with the same unchanged-output 
 
 Evidence: [consumer](_index.md#evidence-consumer), [host](_index.md#evidence-host), [props](_index.md#evidence-props); typecheck.
 
-### [props/index.ts](../../packages/forgeframe/src/props/index.ts)
-
-**Contract only:** types, re-exports, or immutable declarations; no runtime callables.
-
-Evidence: [props](_index.md#evidence-props); typecheck.
-
 ### [props/normalize.ts](../../packages/forgeframe/src/props/normalize.ts)
 
 Each defined prop's schema is the only source of its presence, default, and value: `normalizeProps` runs it on the supplied own value, including `undefined` for an omitted prop, and `assertSelfAccepting` turns a `validateUnchanged` outcome that is not `unchanged` into a definition-mistake error with the migrations. `validateUnchanged` is the one check every trust boundary shares: it runs the prop schema on a normalized value and reports `unchanged`, `changed`, or `rejected` with the schema's issues. `revalidatePropInputs` and `validateNormalizedProps` recheck supplied inputs and normalized outputs at trust boundaries, the latter through `validateUnchanged` and `assertValidatesUnchanged`, which keeps the schema's own issue for a rejection and reports a changed value as no longer matching; `buildUnnormalizedProps` builds the never-delivered snapshot kept after a construction-time failure; a schema or default that throws there leaves the prop `undefined`. Output equality is a cohesive cycle-aware algorithm.
@@ -54,17 +48,11 @@ Each defined prop's schema is the only source of its presence, default, and valu
 - **O:** `hasOwn`, `schemaOutputMatchesInput`, `getCompiledPropDefinitions`, `readSuppliedProp`, `isDeclaredProp`, `selectExpectedFields`, `assertSelfAccepting`, `assertValidatesUnchanged`, `createDeliveryTarget`, `isPropDelivered`.
 - **I:** `normalizeProps`, `revalidatePropInputs`, `validateNormalizedProps`, `getDeliveredPropDefinitions`, `getPropsForHost`, `validatePropsForHostTransport`, `propsToQueryParams`, `propsToBodyParams`.
 - **M:** `validateUnchanged`, `propsToRequestParams`, `serializePropParameter`, `buildUnnormalizedProps`.
-- **O callbacks:** `getCompiledPropDefinitions.callback@140`, `getCompiledPropDefinitions.callback@139`, `getDeliveredPropDefinitions.callback@440`, `getDeliveredPropDefinitions.callback@439`, `selectExpectedFields.callback@181`.
+- **O callbacks:** `getCompiledPropDefinitions.callback@157`, `getCompiledPropDefinitions.callback@156`, `getDeliveredPropDefinitions.callback@457`, `getDeliveredPropDefinitions.callback@456`, `selectExpectedFields.callback@198`.
 - **Retained rationale —** `validateUnchanged`: It runs the schema and maps the result to one of three outcomes with a single comparison; the outcome is the shared contract every trust boundary reads, so the comparison stays with the run it describes.
 - **Retained rationale —** `propsToRequestParams`: Parameter naming (`true` uses the key, a string names the parameter) is one expression inside the loop that applies delivery policy and encoding; it belongs to that loop.
 - **Retained rationale —** `serializePropParameter`: It picks the encoding by value type and passes an object to the shared `stringifyForWire`, so an unencodable value is a coded `VALIDATION`; each branch is one expression.
 - **Retained rationale —** `buildUnnormalizedProps`: It keeps each supplied input and asks the schema (`validateWithSchema` with `undefined`) for each missing one's default, treating a rejection as no value; the loop and the fallback are one pass over the compiled definitions.
-
-Evidence: [props](_index.md#evidence-props); typecheck.
-
-### [props/prop.ts](../../packages/forgeframe/src/props/prop.ts)
-
-**Contract only:** types, re-exports, or immutable declarations; no runtime callables.
 
 Evidence: [props](_index.md#evidence-props); typecheck.
 
@@ -76,10 +64,10 @@ Presence selection is separate from running default and nested validation. `copy
 - **I:** `validateSchemaPresence`, `PropSchema.validate`, `PropSchema._validateInput`.
 - **M:** `copyDefaultValue`, `PropSchema.optional`, `PropSchema.nullable`, `PropSchema.default`, `PropSchema._getDefaultValue`.
 - **O callbacks:** `addSchemaCheck.callback@115`, `findFailedSchemaCheck.callback@123`.
-- **I callbacks:** `prependIssuePath.callback@47`, `PropSchema._validateInput.callback@326`, `PropSchema._validateInput.callback@327`.
+- **I callbacks:** `prependIssuePath.callback@47`, `PropSchema._validateInput.callback@325`, `PropSchema._validateInput.callback@326`.
 - **Retained rationale —** `copyDefaultValue`: One primitive guard returns scalars before the `WeakMap` that tracks shared references is allocated; the copy itself is `copyDefaultEntry`, which defines object keys rather than assigning them, so an own `__proto__` key stays an own key.
 - **Retained rationale —** `PropSchema._getDefaultValue`: One ternary picks a factory call or a copy of the literal default; the copy rule is `copyDefaultValue`, so the method only states which kind of default it holds.
-- **Retained rationale —** `PropSchema.optional`, `PropSchema.nullable`, `PropSchema.default`: Immutable fluent construction stays local: clone existing schema state, set the selected constraint, return the same typed builder contract. One-line shortcuts retain the fluent vocabulary; an extra wrapper would add indirection.
+- **Retained rationale —** the fluent builder methods in every `props/prop/` module (`optional`, `nullable`, `default`, constraints, `_clone` and `_withCheck`): Immutable fluent construction stays local: clone existing schema state, set the selected constraint, return the same typed builder contract. One-line shortcuts retain the fluent vocabulary; an extra wrapper would add indirection.
 
 Evidence: [props](_index.md#evidence-props); typecheck.
 
@@ -92,8 +80,7 @@ Outer shape and length constraints and strict-key selection are separate from ne
 - **O:** `ArraySchema.constructor`, `TupleSchema.constructor`, `ObjectSchema.constructor`, `RecordSchema.constructor`, `validateArrayItems`, `validateTupleItems`, `findUnknownObjectKey`, `validateObjectFields`, `validateRecordEntries`, `checkArrayConstraints`, `checkTupleConstraints`, `checkRecordInput`, `checkFlattenableObject`.
 - **I:** `ArraySchema._validate`, `TupleSchema._validate`, `ObjectSchema._validate`, `RecordSchema._validate`.
 - **M:** `ArraySchema._clone`, `ArraySchema._withCheck`, `ArraySchema.min`, `ArraySchema.max`, `ArraySchema.nonempty`, `TupleSchema._clone`, `ObjectSchema._clone`, `ObjectSchema.strict`, `RecordSchema._clone`.
-- **O callbacks:** `ArraySchema.min.test`, `ArraySchema.max.test`, `findUnknownObjectKey.callback@427`.
-- **Retained rationale —** `ArraySchema._clone`, `ArraySchema._withCheck`, `ArraySchema.min`, `ArraySchema.max`, `ArraySchema.nonempty`, `TupleSchema._clone`, `ObjectSchema._clone`, `ObjectSchema.strict`, `RecordSchema._clone`: Immutable fluent construction stays local: clone existing schema state, set the selected constraint, return the same typed builder contract. One-line shortcuts retain the fluent vocabulary; an extra wrapper would add indirection.
+- **O callbacks:** `ArraySchema.min.test`, `ArraySchema.max.test`, `findUnknownObjectKey.callback@420`.
 
 Evidence: [props](_index.md#evidence-props); typecheck.
 
@@ -116,9 +103,8 @@ Literal and enum constraint checks and ordered union probing are cohesive valida
 - **O:** `formatRejectedValue`, `LiteralSchema.constructor`, `LiteralSchema._validate`, `EnumSchema.constructor`, `EnumSchema._validate`, `UnionSchema.constructor`, `UnionSchema._validate`.
 - **I:** `UnionSchema._validateInput`.
 - **M:** `LiteralSchema._clone`, `EnumSchema._clone`, `UnionSchema._clone`.
-- **O callbacks:** `EnumSchema._validate.callback@101`.
-- **I callbacks:** `UnionSchema._validateInput.callback@171`, `UnionSchema._validateInput.callback@172`.
-- **Retained rationale —** `LiteralSchema._clone`, `EnumSchema._clone`, `UnionSchema._clone`: Immutable fluent construction stays local: clone existing schema state, set the selected constraint, return the same typed builder contract. One-line shortcuts retain the fluent vocabulary; an extra wrapper would add indirection.
+- **O callbacks:** `EnumSchema._validate.callback@96`.
+- **I callbacks:** `UnionSchema._validateInput.callback@166`, `UnionSchema._validateInput.callback@167`.
 
 Evidence: [props](_index.md#evidence-props); typecheck.
 
@@ -131,7 +117,6 @@ Number validation rejects nonfinite values before JSON transport can turn them i
 - **O:** `isHttpUrl`, `StringSchema._validate`, `NumberSchema._validate`, `DateSchema._validate`, `BooleanSchema._validate`, `FunctionSchema._validate`, `AnySchema.constructor`, `AnySchema._validate`.
 - **M:** `StringSchema._clone`, `StringSchema._withCheck`, `StringSchema.min`, `StringSchema.max`, `StringSchema.length`, `StringSchema.pattern`, `StringSchema.email`, `StringSchema.url`, `StringSchema.uuid`, `StringSchema.trim`, `StringSchema.nonempty`, `NumberSchema._clone`, `NumberSchema._withCheck`, `NumberSchema.min`, `NumberSchema.max`, `NumberSchema.int`, `NumberSchema.positive`, `NumberSchema.nonnegative`, `NumberSchema.negative`, `DateSchema._clone`, `DateSchema._withCheck`, `DateSchema.min`, `DateSchema.max`, `BooleanSchema._clone`, `FunctionSchema._clone`, `AnySchema._clone`, `FunctionSchema._validateInput`.
 - **O callbacks:** `StringSchema.min.test`, `StringSchema.max.test`, `StringSchema.pattern.test`, `NumberSchema.min.test`, `NumberSchema.max.test`, `NumberSchema.positive.test`, `NumberSchema.negative.test`, `DateSchema.min.test`, `DateSchema.max.test`.
-- **Retained rationale —** `StringSchema._clone`, `StringSchema._withCheck`, `StringSchema.min`, `StringSchema.max`, `StringSchema.length`, `StringSchema.pattern`, `StringSchema.email`, `StringSchema.url`, `StringSchema.uuid`, `StringSchema.trim`, `StringSchema.nonempty`, `NumberSchema._clone`, `NumberSchema._withCheck`, `NumberSchema.min`, `NumberSchema.max`, `NumberSchema.int`, `NumberSchema.positive`, `NumberSchema.nonnegative`, `NumberSchema.negative`, `DateSchema._clone`, `DateSchema._withCheck`, `DateSchema.min`, `DateSchema.max`, `BooleanSchema._clone`, `FunctionSchema._clone`, `AnySchema._clone`: Immutable fluent construction stays local: clone existing schema state, set the selected constraint, return the same typed builder contract. One-line shortcuts retain the fluent vocabulary; an extra wrapper would add indirection.
 - **Retained rationale —** `FunctionSchema._validateInput`: A function default is a factory, so for `undefined` input it evaluates the default and validates its result, accepting a `null` or `undefined` fallback the schema allows; other input goes to the base rule. The presence choice is two guards around the shared `_getDefaultValue` and `_validate`.
 
 Evidence: [props](_index.md#evidence-props); typecheck.
@@ -142,7 +127,7 @@ Standard Schema detection (including callable schemas such as ArkType types), is
 
 - **O:** `isStandardSchema`, `isAsyncSchemaResult`, `runSchema`, `formatIssuePath`.
 - **M:** `validateWithSchema`.
-- **O callbacks:** `runSchema.callback@289`, `formatIssuePath.callback@324`.
+- **O callbacks:** `runSchema.callback@259`, `formatIssuePath.callback@285`.
 - **Retained rationale —** `validateWithSchema`: It runs `runSchema` and turns its issues into the thrown "Validation failed" error with one branch, the same shape as `validateUnchanged`; the throw belongs to the run it reports.
 
 Evidence: [props](_index.md#evidence-props); typecheck.
@@ -157,8 +142,4 @@ Prop snapshots use the recursive bridge codec directly, so prop definitions do n
 
 Evidence: [utilities](_index.md#evidence-utilities); typecheck.
 
-### [props/types.ts](../../packages/forgeframe/src/props/types.ts)
-
-**Contract only:** types, re-exports, or immutable declarations; no runtime callables.
-
-Evidence: [props](_index.md#evidence-props); typecheck.
+**Contract only:** [props/index.ts](../../packages/forgeframe/src/props/index.ts), [props/prop.ts](../../packages/forgeframe/src/props/prop.ts), [props/types.ts](../../packages/forgeframe/src/props/types.ts). Evidence: [props](_index.md#evidence-props); typecheck.

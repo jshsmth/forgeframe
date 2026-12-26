@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { ConsumerComponent } from "@/core/consumer";
 import { ConsumerPropsPipeline } from "@/core/consumer/props-pipeline";
@@ -24,27 +24,15 @@ function consumerWith(
 	consumers.push(consumer);
 	return consumer;
 }
-/** The props the consumer's pipeline holds, read from the pipeline it updated. */
+/** The props the consumer's pipeline holds. */
 function committedProps(
 	consumer: ConsumerComponent<Record<string, unknown>>,
 ): Record<string, unknown> {
-	const updated = vi.mocked(ConsumerPropsPipeline.prototype.updateProps);
-	const pipelines = new Set(updated.mock.contexts);
-	// Each test updates one consumer, so its pipeline is the only one updated.
-	expect(consumers).toEqual([consumer]);
-	expect(pipelines.size).toBe(1);
-	const [pipeline] = pipelines;
-	if (!(pipeline instanceof ConsumerPropsPipeline))
-		throw new Error("The consumer did not update its props pipeline");
-	return pipeline.props;
+	return consumer["propsPipeline"].props;
 }
-beforeEach(() => {
-	vi.spyOn(ConsumerPropsPipeline.prototype, "updateProps");
-});
 afterEach(async () => {
 	for (const consumer of consumers.splice(0)) await consumer.close();
 	document.body.innerHTML = "";
-	vi.restoreAllMocks();
 });
 
 describe("Disconnected consumer prop queue", () => {

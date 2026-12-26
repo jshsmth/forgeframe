@@ -4,14 +4,11 @@
  * Exercises popup rendering, `window.open()` bootstrap, and host initialization
  * through the real popup messaging pipeline.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { create, prop } from "@/index";
 import type { PropsDefinition } from "@/types";
 import { forgeFrameError } from "../forgeframe-error";
-import {
-	createPopupIntegrationHarness,
-	type PopupIntegrationHarness,
-} from "./helpers";
+import { createPopupIntegrationHarness } from "./helpers";
 
 type PopupProps = {
 	amount: number;
@@ -24,16 +21,8 @@ const POPUP_PROP_DEFINITIONS: PropsDefinition<PopupProps> = {
 };
 
 describe("Popup host handshake integration", () => {
-	let harness: PopupIntegrationHarness | null = null;
-
-	afterEach(async () => {
-		await harness?.cleanup();
-		harness = null;
-		vi.restoreAllMocks();
-	});
-
 	it("should resolve render() after initHost() completes the popup handshake", async () => {
-		harness = createPopupIntegrationHarness();
+		const harness = createPopupIntegrationHarness();
 
 		const container = document.createElement("div");
 		document.body.appendChild(container);
@@ -58,9 +47,6 @@ describe("Popup host handshake integration", () => {
 		await expect(renderPromise).resolves.toBeUndefined();
 
 		expect(popupOpen.url).toBe("https://host.example.com/widget");
-		expect(typeof popupOpen.name).toBe("string");
-		expect(hostProps.amount).toBe(9);
-		expect(hostProps.message).toBe("Popup ready");
 		expect(hostProps).toEqual({
 			amount: 9,
 			message: "Popup ready",
@@ -75,7 +61,7 @@ describe("Popup host handshake integration", () => {
 	});
 
 	it("delivers an update queued during a popup render after the bootstrap snapshot", async () => {
-		harness = createPopupIntegrationHarness();
+		const harness = createPopupIntegrationHarness();
 		const container = document.createElement("div");
 		document.body.appendChild(container);
 		const PopupComponent = create({
@@ -101,8 +87,7 @@ describe("Popup host handshake integration", () => {
 	});
 
 	it("resizes a cross-origin popup from the host and throws for consumer-initiated resizing", async () => {
-		harness = createPopupIntegrationHarness();
-		const activeHarness = harness;
+		const harness = createPopupIntegrationHarness();
 		const container = document.createElement("div");
 		document.body.appendChild(container);
 		const PopupComponent = create({
@@ -112,15 +97,13 @@ describe("Popup host handshake integration", () => {
 		});
 		const instance = PopupComponent({ amount: 1, message: "resize" });
 		const renderPromise = instance.render(container, "popup");
-		const { host } = await activeHarness.bootstrapPopupHost(
-			POPUP_PROP_DEFINITIONS,
-		);
+		const { host } = await harness.bootstrapPopupHost(POPUP_PROP_DEFINITIONS);
 		await renderPromise;
 
 		// Only the popup's own document may resize it; other origins get a SecurityError.
 		const hostResizes: Array<[number, number]> = [];
 		let deniedAccesses = 0;
-		const fromHost = () => globalThis.window === activeHarness.hostWindow;
+		const fromHost = () => globalThis.window === harness.hostWindow;
 		const denyOtherOrigins = <T>(read: () => T) => {
 			if (!fromHost()) {
 				deniedAccesses++;
@@ -128,7 +111,7 @@ describe("Popup host handshake integration", () => {
 			}
 			return read();
 		};
-		Object.defineProperties(activeHarness.hostWindow, {
+		Object.defineProperties(harness.hostWindow, {
 			outerWidth: {
 				configurable: true,
 				get: () => denyOtherOrigins(() => 500),
@@ -160,7 +143,7 @@ describe("Popup host handshake integration", () => {
 
 		// Start the host call with host globals only; the consumer then handles RESIZE.
 		const deniedBeforeHostResize = deniedAccesses;
-		await activeHarness.withHostGlobals(() =>
+		await harness.withHostGlobals(() =>
 			host.resize({ width: 640, height: 480 }),
 		);
 		expect(hostResizes).toEqual([[640, 480]]);
@@ -173,7 +156,7 @@ describe("Popup host handshake integration", () => {
 	});
 
 	it("should remove popup loading artifacts and close the popup after initialization fails", async () => {
-		harness = createPopupIntegrationHarness();
+		const harness = createPopupIntegrationHarness();
 		const container = document.createElement("div");
 		document.body.appendChild(container);
 		const PopupComponent = create({
@@ -195,7 +178,7 @@ describe("Popup host handshake integration", () => {
 	});
 
 	it("should reject render() with POPUP_BLOCKED when the browser blocks the popup", async () => {
-		harness = createPopupIntegrationHarness();
+		const harness = createPopupIntegrationHarness();
 		harness.blockNextPopup();
 
 		const container = document.createElement("div");

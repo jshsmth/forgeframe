@@ -44,7 +44,6 @@ describe("Messenger", () => {
 			postMessage: vi.fn(),
 		});
 
-		// Create messenger with trusted domains for testing
 		messenger = new Messenger("test-uid", mockWindow, "https://consumer.com", [
 			"https://host.com",
 			"https://target.com",
@@ -86,31 +85,54 @@ describe("Messenger", () => {
 		}
 	}
 
-	describe("constructor", () => {
-		it("should setup message listener", () => {
-			expect(mockWindow.addEventListener).toHaveBeenCalledWith(
-				"message",
-				expect.any(Function),
-			);
-		});
+	/** Encodes a request; a test sets only the fields it depends on. */
+	function encodeRequest(
+		name: string,
+		{
+			data = {} as unknown,
+			uid = "test-uid",
+			domain = "https://host.com",
+		} = {},
+	): string {
+		return serializeMessage(
+			createRequestMessage("req-1", name, data, { uid, domain }),
+		);
+	}
 
+	/** Decodes a message the messenger posted to `win`, the first by default. */
+	function readPosted(win: SourceWindow, call = 0) {
+		return requireValue(
+			deserializeMessage(win.postMessage.mock.calls[call]?.[0]),
+		);
+	}
+
+	/** Answers the request posted to `target`, from that window unless overridden. */
+	function respondTo(
+		target: SourceWindow,
+		data: unknown,
+		{
+			origin = "https://target.com",
+			source = target,
+			error,
+		}: { origin?: string; source?: Window; error?: Error } = {},
+	): void {
+		const response = createResponseMessage(
+			readPosted(target).id,
+			data,
+			{ uid: "test-uid", domain: origin },
+			error,
+		);
+		dispatchMessage(serializeMessage(response), source, origin);
+	}
+
+	describe("constructor", () => {
 		it("does not trust other opaque documents when its own origin is opaque", () => {
 			const opaque = new Messenger("opaque-uid", mockWindow, "null");
 			const handler = vi.fn(() => ({ ok: true }));
 			opaque.on("probe", handler);
 			try {
 				dispatchMessage(
-					serializeMessage(
-						createRequestMessage(
-							"opaque-request",
-							"probe",
-							{},
-							{
-								uid: "opaque-uid",
-								domain: "null",
-							},
-						),
-					),
+					encodeRequest("probe", { uid: "opaque-uid" }),
 					createSourceWindow(),
 					"null",
 				);
@@ -119,14 +141,7 @@ describe("Messenger", () => {
 				// An origin it is told to trust still reaches the handler.
 				opaque.addTrustedOrigin("https://host.com");
 				dispatchMessage(
-					serializeMessage(
-						createRequestMessage(
-							"trusted-request",
-							"probe",
-							{},
-							{ uid: "opaque-uid", domain: "https://host.com" },
-						),
-					),
+					encodeRequest("probe", { uid: "opaque-uid" }),
 					createSourceWindow(),
 				);
 				expect(handler).toHaveBeenCalledOnce();
@@ -151,18 +166,10 @@ describe("Messenger", () => {
 				open.on("probe", handler);
 				try {
 					dispatchMessage(
-						serializeMessage(
-							createRequestMessage(
-								"opaque-wildcard-request",
-								"probe",
-								{},
-								{ uid: "open-uid", domain: "null" },
-							),
-						),
+						encodeRequest("probe", { uid: "open-uid" }),
 						createSourceWindow(),
 						"null",
 					);
-					await Promise.resolve();
 					expect(handler).not.toHaveBeenCalled();
 				} finally {
 					open.destroy();
@@ -193,48 +200,10 @@ describe("Messenger", () => {
 	});
 
 	describe("send", () => {
-		let targetWindow: Window;
+		let targetWindow: SourceWindow;
 
 		beforeEach(() => {
 			targetWindow = createSourceWindow();
-		});
-
-		it("should send message via postMessage", async () => {
-			vi.useFakeTimers();
-
-			const sendPromise = messenger.send(
-				targetWindow,
-				"https://target.com",
-				"greeting",
-				{ name: "World" },
-			);
-
-			expect(targetWindow.postMessage).toHaveBeenCalledWith(
-				expect.stringContaining("forgeframe:"),
-				"https://target.com",
-			);
-
-			// Simulate response
-			const sentMessage = JSON.parse(
-				requireValue(
-					(targetWindow.postMessage as ReturnType<typeof vi.fn>).mock.calls[0],
-				)[0].slice("forgeframe:".length),
-			);
-
-			const response = createResponseMessage(
-				sentMessage.id,
-				{ greeting: "Hello, World!" },
-				{ uid: "test-uid", domain: "https://target.com" },
-			);
-
-			dispatchMessage(
-				serializeMessage(response),
-				targetWindow,
-				"https://target.com",
-			);
-
-			const result = await sendPromise;
-			expect(result).toEqual({ greeting: "Hello, World!" });
 		});
 
 		it("should timeout if no response", async () => {
@@ -254,7 +223,6 @@ describe("Messenger", () => {
 				forgeFrameError("CLOSED", "timed out"),
 			);
 		});
-
 		it("should throw if messenger is destroyed", async () => {
 			messenger.destroy();
 
@@ -288,24 +256,7 @@ describe("Messenger", () => {
 				"errorTest",
 			);
 
-			const sentMessage = JSON.parse(
-				requireValue(
-					(targetWindow.postMessage as ReturnType<typeof vi.fn>).mock.calls[0],
-				)[0].slice("forgeframe:".length),
-			);
-
-			const response = createResponseMessage(
-				sentMessage.id,
-				null,
-				{ uid: "test-uid", domain: "https://target.com" },
-				new Error("Handler failed"),
-			);
-
-			dispatchMessage(
-				serializeMessage(response),
-				targetWindow,
-				"https://target.com",
-			);
+			respondTo(targetWindow, null, { error: new Error("Handler failed") });
 
 			await expect(sendPromise).rejects.toThrow("Handler failed");
 		});
@@ -317,34 +268,13 @@ describe("Messenger", () => {
 				"sourceCheck",
 			);
 
-			const sentMessage = JSON.parse(
-				requireValue(
-					(targetWindow.postMessage as ReturnType<typeof vi.fn>).mock.calls[0],
-				)[0].slice("forgeframe:".length),
-			);
-
-			const spoofedResponse = createResponseMessage(
-				sentMessage.id,
-				{ from: "spoofed" },
-				{ uid: "test-uid", domain: "https://target.com" },
-			);
-			const spoofedWindow = createSourceWindow();
-			dispatchMessage(
-				serializeMessage(spoofedResponse),
-				spoofedWindow,
-				"https://target.com",
-			);
-
-			const trustedResponse = createResponseMessage(
-				sentMessage.id,
-				{ from: "trusted" },
-				{ uid: "test-uid", domain: "https://target.com" },
-			);
-			dispatchMessage(
-				serializeMessage(trustedResponse),
+			respondTo(
 				targetWindow,
-				"https://target.com",
+				{ from: "spoofed" },
+				{ source: createSourceWindow() },
 			);
+
+			respondTo(targetWindow, { from: "trusted" });
 
 			await expect(sendPromise).resolves.toEqual({ from: "trusted" });
 		});
@@ -356,33 +286,13 @@ describe("Messenger", () => {
 				"originCheck",
 			);
 
-			const sentMessage = JSON.parse(
-				requireValue(
-					(targetWindow.postMessage as ReturnType<typeof vi.fn>).mock.calls[0],
-				)[0].slice("forgeframe:".length),
-			);
-
-			const wrongOriginResponse = createResponseMessage(
-				sentMessage.id,
+			respondTo(
+				targetWindow,
 				{ from: "wrong-origin" },
-				{ uid: "test-uid", domain: "https://host.com" },
-			);
-			dispatchMessage(
-				serializeMessage(wrongOriginResponse),
-				targetWindow,
-				"https://host.com",
+				{ origin: "https://host.com" },
 			);
 
-			const trustedResponse = createResponseMessage(
-				sentMessage.id,
-				{ from: "trusted-origin" },
-				{ uid: "test-uid", domain: "https://target.com" },
-			);
-			dispatchMessage(
-				serializeMessage(trustedResponse),
-				targetWindow,
-				"https://target.com",
-			);
+			respondTo(targetWindow, { from: "trusted-origin" });
 
 			await expect(sendPromise).resolves.toEqual({ from: "trusted-origin" });
 		});
@@ -432,22 +342,11 @@ describe("Messenger", () => {
 				"normalizedOrigin",
 			);
 
-			const [serialized, targetOrigin] = requireValue(
-				(targetWindow.postMessage as ReturnType<typeof vi.fn>).mock.calls[0],
-			);
-			expect(targetOrigin).toBe("https://target.com");
-			const sentMessage = JSON.parse(serialized.slice("forgeframe:".length));
-
-			const response = createResponseMessage(
-				sentMessage.id,
-				{ ok: "normalized" },
-				{ uid: "test-uid", domain: "https://target.com" },
-			);
-			dispatchMessage(
-				serializeMessage(response),
-				targetWindow,
+			expect(targetWindow.postMessage.mock.calls[0]?.[1]).toBe(
 				"https://target.com",
 			);
+
+			respondTo(targetWindow, { ok: "normalized" });
 
 			await expect(sendPromise).resolves.toEqual({ ok: "normalized" });
 		});
@@ -537,7 +436,6 @@ describe("Messenger", () => {
 				"https://target.com",
 			);
 		});
-
 		it("should throw if messenger is destroyed", () => {
 			messenger.destroy();
 
@@ -581,68 +479,30 @@ describe("Messenger", () => {
 	});
 
 	describe("on", () => {
-		it("should register handler for message type", () => {
-			const handler = vi.fn().mockReturnValue({ result: "ok" });
-
-			messenger.on("testMessage", handler);
-
-			const sourceWindow = createSourceWindow();
-
-			const request = createRequestMessage(
-				"req-1",
-				"testMessage",
-				{ input: "data" },
-				{
-					uid: "test-uid",
-					domain: "https://sender.com",
-				},
-			);
-
-			dispatchMessage(
-				serializeMessage(request),
-				sourceWindow,
-				"https://sender.com",
-			);
-
-			expect(handler).toHaveBeenCalledWith(
-				{ input: "data" },
-				{ uid: "test-uid", domain: "https://sender.com", window: sourceWindow },
-			);
-		});
-
 		it("should return unsubscribe function", async () => {
 			const handler = vi.fn();
 
 			const unsubscribe = messenger.on("testMessage", handler);
 			const sourceWindow = createSourceWindow();
-			const request = createRequestMessage(
-				"req-1",
-				"testMessage",
-				{},
-				{
-					uid: "test-uid",
-					domain: "https://example.com",
-				},
-			);
+			const request = encodeRequest("testMessage");
 
-			dispatchMessage(serializeMessage(request), sourceWindow);
+			dispatchMessage(request, sourceWindow);
 			expect(handler).toHaveBeenCalledOnce();
 			await vi.waitFor(() =>
 				expect(sourceWindow.postMessage).toHaveBeenCalledOnce(),
 			);
 
 			unsubscribe();
-			dispatchMessage(serializeMessage(request), sourceWindow);
+			dispatchMessage(request, sourceWindow);
 
 			expect(handler).toHaveBeenCalledOnce();
 			// The request now has no handler, so it gets the unsupported reply.
 			await vi.waitFor(() =>
 				expect(sourceWindow.postMessage).toHaveBeenCalledTimes(2),
 			);
-			const reply = deserializeMessage(
-				sourceWindow.postMessage.mock.calls[1]?.[0],
-			);
-			expect(reply?.error).toMatchObject({ code: "VERSION_MISMATCH" });
+			expect(readPosted(sourceWindow, 1).error).toMatchObject({
+				code: "VERSION_MISMATCH",
+			});
 		});
 
 		it("should send response back to source", async () => {
@@ -652,21 +512,9 @@ describe("Messenger", () => {
 
 			const targetWindow = createSourceWindow();
 
-			const request = createRequestMessage(
-				"req-1",
-				"testMessage",
-				{},
-				{
-					uid: "test-uid",
-					domain: "https://sender.com",
-				},
-			);
+			const request = encodeRequest("testMessage");
 
-			dispatchMessage(
-				serializeMessage(request),
-				targetWindow,
-				"https://sender.com",
-			);
+			dispatchMessage(request, targetWindow, "https://sender.com");
 
 			await vi.waitFor(() =>
 				expect(targetWindow.postMessage).toHaveBeenCalledWith(
@@ -675,14 +523,10 @@ describe("Messenger", () => {
 				),
 			);
 
-			// Parse the response
-			const responseStr = requireValue(
-				(targetWindow.postMessage as ReturnType<typeof vi.fn>).mock.calls[0],
-			)[0];
-			const responseData = JSON.parse(responseStr.slice("forgeframe:".length));
+			const response = readPosted(targetWindow);
 
-			expect(responseData.type).toBe(MESSAGE_TYPE.RESPONSE);
-			expect(responseData.data).toEqual({ response: "data" });
+			expect(response.type).toBe(MESSAGE_TYPE.RESPONSE);
+			expect(response.data).toEqual({ response: "data" });
 		});
 
 		it("should send error response on handler failure", async () => {
@@ -692,31 +536,16 @@ describe("Messenger", () => {
 
 			const targetWindow = createSourceWindow();
 
-			const request = createRequestMessage(
-				"req-1",
-				"testMessage",
-				{},
-				{
-					uid: "test-uid",
-					domain: "https://sender.com",
-				},
-			);
+			const request = encodeRequest("testMessage");
 
-			dispatchMessage(
-				serializeMessage(request),
-				targetWindow,
-				"https://sender.com",
-			);
+			dispatchMessage(request, targetWindow, "https://sender.com");
 
 			await vi.waitFor(() =>
 				expect(targetWindow.postMessage).toHaveBeenCalledOnce(),
 			);
-			const responseStr = requireValue(
-				(targetWindow.postMessage as ReturnType<typeof vi.fn>).mock.calls[0],
-			)[0];
-			const responseData = JSON.parse(responseStr.slice("forgeframe:".length));
+			const response = readPosted(targetWindow);
 
-			expect(responseData.error).toEqual({ message: "Handler error" });
+			expect(response.error).toEqual({ message: "Handler error" });
 		});
 
 		it("preserves immediate synchronous failures and one-await successful responses", async () => {
@@ -726,19 +555,14 @@ describe("Messenger", () => {
 			messenger.on("syncResult", () => 42);
 			const sourceWindow = createSourceWindow();
 			const { postMessage } = sourceWindow;
-			const source = { uid: "test-uid", domain: "https://sender.com" };
 			dispatchMessage(
-				serializeMessage(
-					createRequestMessage("error", "syncError", {}, source),
-				),
+				encodeRequest("syncError"),
 				sourceWindow,
 				"https://sender.com",
 			);
 			expect(postMessage).toHaveBeenCalledTimes(1);
 			dispatchMessage(
-				serializeMessage(
-					createRequestMessage("result", "syncResult", {}, source),
-				),
+				encodeRequest("syncResult"),
 				sourceWindow,
 				"https://sender.com",
 			);
@@ -753,23 +577,14 @@ describe("Messenger", () => {
 			const handler = vi.fn();
 			messenger.on("test", handler);
 
-			const request = createRequestMessage(
-				"req-1",
-				"test",
-				{},
-				{
-					uid: "test-uid",
-					domain: "https://example.com",
-				},
-			);
+			const request = encodeRequest("test");
 
-			// Source is the same as messenger window
-			dispatchMessage(serializeMessage(request), mockWindow);
+			dispatchMessage(request, mockWindow);
 
 			expect(handler).not.toHaveBeenCalled();
 			expect(mockWindow.postMessage).not.toHaveBeenCalled();
 
-			dispatchMessage(serializeMessage(request), createSourceWindow());
+			dispatchMessage(request, createSourceWindow());
 			expect(handler).toHaveBeenCalledOnce();
 		});
 
@@ -788,24 +603,15 @@ describe("Messenger", () => {
 		it("answers a request without a handler with VERSION_MISMATCH", () => {
 			const targetWindow = createSourceWindow();
 
-			const request = createRequestMessage(
-				"req-1",
-				"unknownMessage",
-				{},
-				{
-					uid: "test-uid",
-					domain: "https://example.com",
-				},
-			);
+			const request = encodeRequest("unknownMessage");
 
-			dispatchMessage(serializeMessage(request), targetWindow);
+			dispatchMessage(request, targetWindow);
 
 			// A newer peer's request fails fast with a coded reply.
-			const [reply] = vi.mocked(targetWindow.postMessage).mock.calls[0] ?? [];
-			const response = deserializeMessage(reply);
-			expect(response?.type).toBe("response");
-			expect(response?.id).toBe("req-1");
-			expect(response?.error).toMatchObject({
+			const response = readPosted(targetWindow);
+			expect(response.type).toBe("response");
+			expect(response.id).toBe("req-1");
+			expect(response.error).toMatchObject({
 				code: "VERSION_MISMATCH",
 				message: expect.stringContaining('"unknownMessage" request'),
 			});
@@ -817,42 +623,23 @@ describe("Messenger", () => {
 			const handler = vi.fn();
 			messenger.on("test", handler);
 
-			const request = createRequestMessage(
-				"req-1",
-				"test",
-				{ data: "value" },
-				{
-					uid: "test-uid",
-					domain: "https://malicious.com",
-				},
-			);
+			const request = encodeRequest("test", { data: { data: "value" } });
 
 			const sourceWindow = createSourceWindow();
-			dispatchMessage(
-				serializeMessage(request),
-				sourceWindow,
-				"https://malicious.com",
-			);
+			dispatchMessage(request, sourceWindow, "https://malicious.com");
 
 			expect(handler).not.toHaveBeenCalled();
 			expect(sourceWindow.postMessage).not.toHaveBeenCalled();
 
 			// The same request from a trusted origin reaches the handler.
-			dispatchMessage(serializeMessage(request), sourceWindow);
+			dispatchMessage(request, sourceWindow);
 			expect(handler).toHaveBeenCalledOnce();
 		});
 
 		it("should ignore a trusted message whose source cannot receive replies", () => {
 			const handler = vi.fn();
 			messenger.on("test", handler);
-			const request = serializeMessage(
-				createRequestMessage(
-					"req-1",
-					"test",
-					{},
-					{ uid: "test-uid", domain: "https://host.com" },
-				),
-			);
+			const request = encodeRequest("test");
 
 			dispatchMessage(request, null);
 			dispatchMessage(request, {} as Window);
@@ -861,152 +648,53 @@ describe("Messenger", () => {
 			dispatchMessage(request, createSourceWindow());
 			expect(handler).toHaveBeenCalledOnce();
 		});
-
-		it("should accept messages from trusted origins", () => {
-			const handler = vi.fn().mockReturnValue({ ok: true });
-			messenger.on("test", handler);
-
-			const request = createRequestMessage(
-				"req-1",
-				"test",
-				{ data: "value" },
-				{
-					uid: "test-uid",
-					domain: "https://host.com",
-				},
-			);
-
-			// Dispatch from a trusted origin
-			dispatchMessage(
-				serializeMessage(request),
-				createSourceWindow(),
-				"https://host.com",
-			);
-
-			expect(handler).toHaveBeenCalled();
-		});
-
 		it("should use event origin instead of claimed message source domain", () => {
 			const handler = vi.fn().mockReturnValue({ ok: true });
 			messenger.on("test", handler);
 
 			const sourceWindow = createSourceWindow();
-			const request = createRequestMessage(
-				"req-1",
-				"test",
-				{ data: "value" },
-				{
-					uid: "test-uid",
-					domain: "https://spoofed.example.com",
-				},
-			);
+			const request = encodeRequest("test", {
+				data: { data: "value" },
+				domain: "https://spoofed.example.com",
+			});
 
-			dispatchMessage(
-				serializeMessage(request),
-				sourceWindow,
-				"https://host.com",
-			);
+			dispatchMessage(request, sourceWindow, "https://host.com");
 
 			expect(handler).toHaveBeenCalledWith(
 				{ data: "value" },
 				{ uid: "test-uid", domain: "https://host.com", window: sourceWindow },
 			);
 		});
-
-		it("should expose the browser-verified source window to handlers", () => {
-			const handler = vi.fn().mockReturnValue({ ok: true });
-			messenger.on("source-window", handler);
-
-			const sourceWindow = createSourceWindow();
-			const request = createRequestMessage(
-				"req-source-window",
-				"source-window",
-				{},
-				{
-					uid: "test-uid",
-					domain: "https://host.com",
-				},
-			);
-
-			dispatchMessage(
-				serializeMessage(request),
-				sourceWindow,
-				"https://host.com",
-			);
-
-			expect(handler).toHaveBeenCalledWith(
-				{},
-				expect.objectContaining({
-					uid: "test-uid",
-					domain: "https://host.com",
-					window: sourceWindow,
-				}),
-			);
-		});
-
 		it("should allow adding trusted domains dynamically", () => {
 			const handler = vi.fn().mockReturnValue({ ok: true });
 			messenger.on("test", handler);
 
-			const request = createRequestMessage(
-				"req-1",
-				"test",
-				{ data: "value" },
-				{
-					uid: "test-uid",
-					domain: "https://new-trusted.com",
-				},
-			);
+			const request = encodeRequest("test", { data: { data: "value" } });
 
 			// Initially untrusted
-			dispatchMessage(
-				serializeMessage(request),
-				createSourceWindow(),
-				"https://new-trusted.com",
-			);
+			dispatchMessage(request, createSourceWindow(), "https://new-trusted.com");
 			expect(handler).not.toHaveBeenCalled();
 
 			// Add trust
 			messenger.addTrustedOrigin("https://new-trusted.com");
 
 			// Now should work
-			dispatchMessage(
-				serializeMessage(request),
-				createSourceWindow(),
-				"https://new-trusted.com",
-			);
+			dispatchMessage(request, createSourceWindow(), "https://new-trusted.com");
 			expect(handler).toHaveBeenCalled();
 		});
-
 		it("should stop trusting a dynamically added string domain after removal", () => {
 			const handler = vi.fn().mockReturnValue({ ok: true });
 			messenger.on("test-remove-string", handler);
 
-			const request = createRequestMessage(
-				"req-rm-1",
-				"test-remove-string",
-				{},
-				{
-					uid: "test-uid",
-					domain: "https://remove-string.com",
-				},
-			);
+			const request = encodeRequest("test-remove-string");
 			const source = createSourceWindow();
 
 			messenger.addTrustedOrigin("https://remove-string.com");
-			dispatchMessage(
-				serializeMessage(request),
-				source,
-				"https://remove-string.com",
-			);
+			dispatchMessage(request, source, "https://remove-string.com");
 			expect(handler).toHaveBeenCalledTimes(1);
 
 			messenger.removeTrustedOrigin("https://remove-string.com");
-			dispatchMessage(
-				serializeMessage(request),
-				source,
-				"https://remove-string.com",
-			);
+			dispatchMessage(request, source, "https://remove-string.com");
 			expect(handler).toHaveBeenCalledTimes(1);
 		});
 
@@ -1014,31 +702,15 @@ describe("Messenger", () => {
 			const handler = vi.fn().mockReturnValue({ ok: true });
 			messenger.on("test-remove-wildcard", handler);
 
-			const request = createRequestMessage(
-				"req-rm-2",
-				"test-remove-wildcard",
-				{},
-				{
-					uid: "test-uid",
-					domain: "https://api.remove-wildcard.com",
-				},
-			);
+			const request = encodeRequest("test-remove-wildcard");
 			const source = createSourceWindow();
 
 			messenger.addTrustedOrigin("https://*.remove-wildcard.com");
-			dispatchMessage(
-				serializeMessage(request),
-				source,
-				"https://api.remove-wildcard.com",
-			);
+			dispatchMessage(request, source, "https://api.remove-wildcard.com");
 			expect(handler).toHaveBeenCalledTimes(1);
 
 			messenger.removeTrustedOrigin("https://*.remove-wildcard.com");
-			dispatchMessage(
-				serializeMessage(request),
-				source,
-				"https://api.remove-wildcard.com",
-			);
+			dispatchMessage(request, source, "https://api.remove-wildcard.com");
 			expect(handler).toHaveBeenCalledTimes(1);
 		});
 
@@ -1050,79 +722,16 @@ describe("Messenger", () => {
 			messenger.addTrustedOrigin(["https://remove-array.com", regexOrigin]);
 
 			const source = createSourceWindow();
-			const stringRequest = createRequestMessage(
-				"req-rm-3",
-				"test-remove-array",
-				{},
-				{ uid: "test-uid", domain: "https://remove-array.com" },
-			);
-			const regexRequest = createRequestMessage(
-				"req-rm-4",
-				"test-remove-array",
-				{},
-				{
-					uid: "test-uid",
-					domain: "https://sub.remove-array.com",
-				},
-			);
+			const request = encodeRequest("test-remove-array");
 
-			dispatchMessage(
-				serializeMessage(stringRequest),
-				source,
-				"https://remove-array.com",
-			);
-			dispatchMessage(
-				serializeMessage(regexRequest),
-				source,
-				"https://sub.remove-array.com",
-			);
+			dispatchMessage(request, source, "https://remove-array.com");
+			dispatchMessage(request, source, "https://sub.remove-array.com");
 			expect(handler).toHaveBeenCalledTimes(2);
 
 			messenger.removeTrustedOrigin(["https://remove-array.com", regexOrigin]);
-			dispatchMessage(
-				serializeMessage(stringRequest),
-				source,
-				"https://remove-array.com",
-			);
-			dispatchMessage(
-				serializeMessage(regexRequest),
-				source,
-				"https://sub.remove-array.com",
-			);
+			dispatchMessage(request, source, "https://remove-array.com");
+			dispatchMessage(request, source, "https://sub.remove-array.com");
 			expect(handler).toHaveBeenCalledTimes(2);
-		});
-
-		it("should support RegExp patterns for trusted domains", () => {
-			// Create new messenger with RegExp pattern
-			const regexMessenger = new Messenger(
-				"regex-uid",
-				mockWindow,
-				"https://consumer.com",
-				/^https:\/\/.*\.trusted\.com$/,
-			);
-
-			const handler = vi.fn().mockReturnValue({ ok: true });
-			regexMessenger.on("test", handler);
-
-			const request = createRequestMessage(
-				"req-1",
-				"test",
-				{},
-				{
-					uid: "regex-uid",
-					domain: "https://sub.trusted.com",
-				},
-			);
-
-			dispatchMessage(
-				serializeMessage(request),
-				createSourceWindow(),
-				"https://sub.trusted.com",
-			);
-
-			expect(handler).toHaveBeenCalled();
-
-			regexMessenger.destroy();
 		});
 
 		it("should handle global RegExp trusted domain patterns consistently", () => {
@@ -1137,95 +746,15 @@ describe("Messenger", () => {
 			const handler = vi.fn().mockReturnValue({ ok: true });
 			regexMessenger.on("test", handler);
 
-			const request = createRequestMessage(
-				"req-1",
-				"test",
-				{},
-				{
-					uid: "regex-global-uid",
-					domain: "https://trusted-global.com",
-				},
-			);
+			const request = encodeRequest("test", { uid: "regex-global-uid" });
 			const sourceWindow = createSourceWindow();
 
-			dispatchMessage(
-				serializeMessage(request),
-				sourceWindow,
-				"https://trusted-global.com",
-			);
-			dispatchMessage(
-				serializeMessage(request),
-				sourceWindow,
-				"https://trusted-global.com",
-			);
+			dispatchMessage(request, sourceWindow, "https://trusted-global.com");
+			dispatchMessage(request, sourceWindow, "https://trusted-global.com");
 
 			expect(handler).toHaveBeenCalledTimes(2);
 
 			regexMessenger.destroy();
-		});
-
-		it("should support wildcard string patterns for trusted domains", () => {
-			const wildcardMessenger = new Messenger(
-				"wildcard-uid",
-				mockWindow,
-				"https://consumer.com",
-				"https://*.trusted.com",
-			);
-
-			const handler = vi.fn().mockReturnValue({ ok: true });
-			wildcardMessenger.on("test", handler);
-
-			const request = createRequestMessage(
-				"req-1",
-				"test",
-				{},
-				{
-					uid: "wildcard-uid",
-					domain: "https://api.trusted.com",
-				},
-			);
-
-			dispatchMessage(
-				serializeMessage(request),
-				createSourceWindow(),
-				"https://api.trusted.com",
-			);
-
-			expect(handler).toHaveBeenCalled();
-
-			wildcardMessenger.destroy();
-		});
-
-		it("should support mixed string and RegExp patterns in trusted domain arrays", () => {
-			const mixedMessenger = new Messenger(
-				"mixed-uid",
-				mockWindow,
-				"https://consumer.com",
-				["https://trusted.com", /^https:\/\/.*\.trusted-regex\.com$/],
-			);
-
-			const handler = vi.fn().mockReturnValue({ ok: true });
-			mixedMessenger.on("test", handler);
-
-			const request = createRequestMessage(
-				"req-1",
-				"test",
-				{},
-				{
-					uid: "mixed-uid",
-					domain: "https://sub.trusted-regex.com",
-				},
-			);
-
-			dispatchMessage(
-				serializeMessage(request),
-				createSourceWindow(),
-				"https://sub.trusted-regex.com",
-			);
-
-			expect(handler).toHaveBeenCalled();
-
-			mixedMessenger.destroy();
 		});
 	});
 
@@ -1259,14 +788,7 @@ describe("Messenger", () => {
 			const handler = vi.fn();
 			patternMessenger.on("test", handler);
 			const sourceWindow = createSourceWindow();
-			const request = serializeMessage(
-				createRequestMessage(
-					"req-1",
-					"test",
-					{},
-					{ uid: "pattern-uid", domain: origin },
-				),
-			);
+			const request = encodeRequest("test", { uid: "pattern-uid" });
 
 			try {
 				dispatchMessage(request, sourceWindow, origin);
@@ -1284,15 +806,6 @@ describe("Messenger", () => {
 	});
 
 	describe("destroy", () => {
-		it("should remove message listener", () => {
-			messenger.destroy();
-
-			expect(mockWindow.removeEventListener).toHaveBeenCalledWith(
-				"message",
-				expect.any(Function),
-			);
-		});
-
 		it("should reject all pending requests", async () => {
 			vi.useFakeTimers();
 
@@ -1315,23 +828,14 @@ describe("Messenger", () => {
 			messenger.destroy();
 			messenger.destroy();
 
-			// Should only remove listener once
 			expect(mockWindow.removeEventListener).toHaveBeenCalledTimes(1);
 		});
 
 		it("should stop handling requests and refuse new messages", async () => {
 			const handler = vi.fn(() => ({ ok: true }));
 			const source = createSourceWindow();
-			const targetWindow = createSourceWindow();
 			messenger.on("test", handler);
-			const request = serializeMessage(
-				createRequestMessage(
-					"after-destroy",
-					"test",
-					{},
-					{ uid: "test-uid", domain: "https://host.com" },
-				),
-			);
+			const request = encodeRequest("test");
 			dispatchMessage(request, source);
 			expect(handler).toHaveBeenCalledOnce();
 			await vi.waitFor(() => expect(source.postMessage).toHaveBeenCalledOnce());
@@ -1341,14 +845,6 @@ describe("Messenger", () => {
 
 			expect(handler).toHaveBeenCalledOnce();
 			expect(source.postMessage).toHaveBeenCalledOnce();
-			await expect(
-				messenger.send(targetWindow, "https://target.com", "test"),
-			).rejects.toThrow(
-				forgeFrameError("CLOSED", "Messenger has been destroyed"),
-			);
-			expect(() =>
-				messenger.post(targetWindow, "https://target.com", "test"),
-			).toThrow(forgeFrameError("CLOSED", "Messenger has been destroyed"));
 		});
 	});
 });

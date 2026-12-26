@@ -5,7 +5,7 @@ desc: initHost(), the host handle and its controls, deferred init, and exporting
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-11-16T03:15:22Z
+updated: 2026-12-26T23:11:39Z
 ---
 
 # Host Window API
@@ -33,7 +33,7 @@ In iframe mode, ForgeFrame sets `sandbox="allow-scripts allow-same-origin allow-
 | `uid`, `tag` | This instance's identifiers |
 | `consumerOrigin` | The consumer origin, checked against `consumerOrigins` before any props are requested and verified by the bootstrap once `ready` resolves |
 | `close()`, `focus()`, `resize()`, `show()`, `hide()` | Host controls; see [Available Methods](#available-methods). They work before `ready` resolves |
-| `export()`, `reportError()`, `getPeerInstances()` | Talk back to the consumer |
+| `export()`, `reportError()`, `getPeerInstances()` | Talk back to the consumer, which emits a reported error on its `error` event |
 | `onProps(handler)` | Observes prop updates; returns an unsubscribe function |
 | `init()` | Sends INIT when `autoInit` is `false`; see [Deferring INIT](#deferring-init) |
 | `destroy()` | Tears down the host and tells the consumer the session ended |
@@ -114,24 +114,7 @@ if (host) {
 
 Peer discovery is opt-in. A component that sets `peers: 'same-origin'` in `create()` lets its hosts discover peers and is listed to other hosts verified at the same origin as its own host. Without `peers`, its instances are never listed, and its hosts' `getPeerInstances()` rejects with an error naming the component and the option. Peers are other instances rendered by the same consumer; `allTags: true` adds other component tags, still only those that set `peers`. To let hosts on other origins, such as sibling subdomains, discover a component's instances, set `peers` to an origin matcher instead of `'same-origin'`. Admission is one-way: the matcher on the listed component decides who may see it. Hosts with an opaque origin, such as sandboxed frames without `allow-same-origin`, neither discover peers nor are listed as peers, even when a matcher matches. `getPeerInstances()` resolves to `PeerInfo[]`, each with `uid`, `tag`, and `exports`. A peer whose host is still loading is listed without exports; call `getPeerInstances()` again once it is ready. Peer exports keep data, `Date` values, and nested methods; methods return promises and are relayed through the consumer. Method references survive unrelated prop updates. After a peer replaces its exports or reconnects, its old methods reject, so call `getPeerInstances()` again. Discovery counts toward the relay limit in [Callback Capacity](props.md#callback-capacity).
 
-<details>
-<summary>Method Reference</summary>
-
-| Member | Description |
-|--------|-------------|
-| `props.email`, `props.onLogin` | Your custom props and callbacks, from `await host.ready` |
-| `uid`, `tag` | This instance's identifiers |
-| `close()` | Close the component |
-| `focus()` | Request focus for iframe/popup; resolves once this window has focus, or after a short wait, so the host can then focus its own element. It resolves without waiting when the consumer page has no focus to pass on. WebKit ignores `focus()` on elements in a cross-origin iframe until that frame has user activation, which can arrive a few frames later, so check `document.activeElement` and retry if the focus must land |
-| `resize()` | Resize the component |
-| `show()`, `hide()` | Toggle visibility |
-| `onProps()` | Listen for prop updates (returns an unsubscribe function) |
-| `reportError()` | Report an error to the consumer, which emits it on its `error` event |
-| `export()` | Export methods/data to consumer |
-| `consumerOrigin` | The consumer origin (a read-only string), verified once `ready` resolves |
-| `getPeerInstances()` | Get peer component instances from the same consumer and host origin; requires `peers` on this host's component |
-
-</details>
+`focus()` resolves once this window has focus, or after a short wait, so the host can then focus its own element. It resolves without waiting when the consumer page has no focus to pass on. WebKit ignores `focus()` on elements in a cross-origin iframe until that frame has user activation, which can arrive a few frames later, so check `document.activeElement` and retry if the focus must land.
 
 ## Exporting Data to Consumer
 

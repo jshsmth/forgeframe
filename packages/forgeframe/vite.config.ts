@@ -22,16 +22,11 @@ export default defineConfig({
 			fileName: (_format, entryName) => `${entryName}.js`,
 		},
 		rolldownOptions: {
-			external: ["react", "react-dom"],
+			external: ["react"],
 			output: { chunkFileNames: "shared-[hash].js" },
 		},
 		sourcemap: false,
 		minify: "oxc",
 		target: "es2022",
-	},
-	resolve: {
-		alias: {
-			"@": resolve(import.meta.dirname, "src"),
-		},
 	},
 });

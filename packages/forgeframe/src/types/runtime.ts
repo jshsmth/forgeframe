@@ -1,7 +1,3 @@
-/**
- * Shared public component runtime types.
- */
-
 import type { ContextType } from "../constants";
 import type { StandardSchemaV1 } from "../props/schema";
 import type { ComponentEvents, EventSubscriber, HostEvents } from "./events";

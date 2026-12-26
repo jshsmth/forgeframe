@@ -1,7 +1,3 @@
-/**
- * Component rendering for ForgeFrame Playground
- */
-
 import {
 	create,
 	type PropSchema,
@@ -15,36 +11,26 @@ import { elements } from "./elements";
 import { log, setButtonsEnabled, setStatus } from "./logger";
 import { renderPropsBar, validatePropInput } from "./props-bar";
 import {
-	componentCache,
 	currentConfig,
 	currentContext,
 	currentIframeStyle,
 	currentPropValues,
 	instance,
-	modalBody,
-	modalOverlay,
 	recordRunningConfiguration,
 	setInstance,
-	setModalBody,
-	setModalOverlay,
 	setPropValue,
 } from "./state";
-import type { DynamicProps, PlaygroundConfig } from "./types";
+import type { DynamicProps, PlaygroundConfig, PropDefinition } from "./types";
 
 let componentSequence = 0;
+let modalBody: HTMLElement | null = null;
 
-/**
- * Maps string type names to prop schema builders
- */
-function createPropSchema(
-	typeStr: string,
-	options: { required?: boolean; default?: unknown },
-): PropSchema<unknown> {
-	const { required, default: defaultValue } = options;
+function createPropSchema(definition: PropDefinition): PropSchema<unknown> {
+	const { type, required, default: defaultValue } = definition;
 
 	let schema: PropSchema<unknown>;
 
-	switch (typeStr.toUpperCase()) {
+	switch (type.toUpperCase()) {
 		case "NUMBER":
 			schema = prop.number();
 			break;
@@ -86,18 +72,10 @@ function buildPropsSchema(
 ): PropsDefinition<DynamicProps> {
 	const schema: Record<string, PropSchema<unknown>> = {};
 
-	// Add user-defined props from config
 	for (const [key, def] of Object.entries(config.props || {})) {
-		const propDef = def as Record<string, unknown>;
-		const typeStr = (propDef.type as string) || "STRING";
-
-		schema[key] = createPropSchema(typeStr, {
-			required: propDef.required as boolean,
-			default: propDef.default,
-		});
+		schema[key] = createPropSchema(def);
 	}
 
-	// Always add the host-facing callback prop
 	return {
 		...schema,
 		onGreet: prop.function<(message: string) => void>().optional(),
@@ -105,16 +83,11 @@ function buildPropsSchema(
 }
 
 export function createModalTemplate(config: PlaygroundConfig) {
-	const cacheKey = `modal-${JSON.stringify(config)}`;
-	if (componentCache.has(cacheKey)) {
-		return requireValue(componentCache.get(cacheKey));
-	}
-
 	const ms = config.modalStyle || {};
 	const modalWidth = ms.width || 500;
 	const modalHeight = ms.height || 400;
 
-	const component = create({
+	return create({
 		tag: `${config.tag}-modal-${++componentSequence}`,
 		url: config.url,
 		dimensions: { width: modalWidth, height: modalHeight },
@@ -200,40 +173,27 @@ export function createModalTemplate(config: PlaygroundConfig) {
 			modal.appendChild(body);
 			overlay.appendChild(modal);
 
-			setModalOverlay(overlay);
-			setModalBody(body);
+			modalBody = body;
 			return overlay;
 		},
 		props: buildPropsSchema(config),
 	});
-
-	componentCache.set(cacheKey, component);
-	return component;
 }
 
 export function createComponent(
 	config: PlaygroundConfig,
 	context: "iframe" | "popup" = "iframe",
 ) {
-	// Create fresh component with unique tag each time to avoid registration conflicts
-	// (unlike modals which can be cached since they append to body fresh each time)
-	const uniqueTag = `${config.tag}-${++componentSequence}`;
-
 	const dimensions = getComponentDimensions(config, context);
 
-	const component = create({
-		tag: uniqueTag,
+	return create({
+		// A repeated tag would be a registration conflict.
+		tag: `${config.tag}-${++componentSequence}`,
 		url: config.url,
 		style: config.style as Record<string, string>,
 		props: buildPropsSchema(config),
 		...(dimensions === undefined ? {} : { dimensions }),
-		...(config.attributes === undefined
-			? {}
-			: { attributes: config.attributes }),
-		...(config.timeout === undefined ? {} : { initTimeout: config.timeout }),
 	});
-
-	return component;
 }
 
 export async function renderComponent() {
@@ -258,10 +218,7 @@ export async function renderComponent() {
 		);
 		const values = inputs.map((input) => {
 			const name = requireValue(input.dataset.prop);
-			const definition = config.props?.[name] as
-				| Record<string, unknown>
-				| undefined;
-			const type = ((definition?.type as string) || "").toLowerCase();
+			const type = (config.props?.[name]?.type ?? "").toLowerCase();
 			return [
 				name,
 				validatePropInput(input, type, currentPropValues[name]),
@@ -274,7 +231,6 @@ export async function renderComponent() {
 			? createModalTemplate(config)
 			: createComponent(config, context);
 
-		// Build props object with current values + callbacks
 		const props: DynamicProps = {
 			...currentPropValues,
 			onGreet: (message: string) => {
@@ -285,7 +241,6 @@ export async function renderComponent() {
 		const newInstance = Component(props);
 		setInstance(newInstance);
 
-		// Subscribe to events
 		newInstance.event.on("rendered", () => {
 			log("Event: rendered", "success");
 		});
@@ -299,27 +254,6 @@ export async function renderComponent() {
 			renderPropsBar(config);
 			setStatus("Closed", "idle");
 			setButtonsEnabled(false);
-			updateConfigurationStatus();
-			if (modalOverlay) {
-				modalOverlay.remove();
-				setModalOverlay(null);
-				setModalBody(null);
-			}
-			// Clear container for embedded iframes (keep only the placeholder)
-			if (!useModal) {
-				const placeholder = elements.container.querySelector(
-					".container-placeholder",
-				);
-				elements.container.innerHTML = "";
-				if (placeholder) {
-					elements.container.appendChild(placeholder);
-				} else {
-					const newPlaceholder = document.createElement("div");
-					newPlaceholder.className = "container-placeholder";
-					newPlaceholder.textContent = 'Click "Render" to load component';
-					elements.container.appendChild(newPlaceholder);
-				}
-			}
 		});
 		newInstance.event.on("error", (err) => {
 			log(`Event: error - ${err.message}`, "error");

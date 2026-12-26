@@ -2,11 +2,9 @@
 	"extends": "./tsconfig.json",
 	"compilerOptions": {
 		"noEmit": true,
-		"rootDir": ".",
-		"declaration": false,
+		"rootDir": "../..",
 		"isolatedDeclarations": false,
-		"emitDeclarationOnly": false,
 		"types": ["node"]
 	},
-	"include": ["vite.config.ts", "vitest.config.ts"]
+	"include": ["vite.config.ts", "vitest.config.ts", "../../vitest.config.ts"]
 }

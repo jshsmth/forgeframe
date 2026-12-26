@@ -15,29 +15,11 @@ import {
 	removeIndexedComponentInstance,
 } from "@/core/component-instance-index";
 
-type TestInstance = IndexedComponentInstance;
-
-function createInstance(uid: string): TestInstance {
-	const instance = {
-		uid,
-		render: vi.fn(async () => {}),
-		close: vi.fn(async () => {}),
-		focus: vi.fn(async () => {}),
-		resize: vi.fn(async () => {}),
-		show: vi.fn(async () => {}),
-		hide: vi.fn(async () => {}),
-		updateProps: vi.fn(async () => {}),
-		event: {} as TestInstance["event"],
-		getVerifiedHostOrigin: vi.fn(() => null),
-		getOpenedHostOrigin: vi.fn(() => null),
-		getPeers: vi.fn(() => undefined),
-	} as TestInstance;
-
-	return instance;
+function createInstance(uid: string): IndexedComponentInstance {
+	return { uid } as IndexedComponentInstance;
 }
 
 afterEach(() => {
-	vi.restoreAllMocks();
 	clearIndexedInstances();
 });
 
@@ -71,6 +53,9 @@ describe("component-instance-index", () => {
 		expect(getIndexedComponentInstances()).toEqual([
 			{ tag: "new-tag", instance: replacement },
 		]);
+		// Both instances have the same uid, so toEqual cannot tell them apart.
+		expect(getComponentInstancesByTag("new-tag")[0]).toBe(replacement);
+		expect(getIndexedComponentInstances()[0]?.instance).toBe(replacement);
 	});
 
 	it("should remove a single uid without disturbing sibling instances for the same tag", () => {

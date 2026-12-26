@@ -45,18 +45,6 @@ const INVALID_PAYLOAD: WindowNamePayloadClassification = { kind: "invalid" };
  * are delivered through verified messaging instead: window.name may remain
  * readable after redirects and must not carry sensitive data.
  *
- * @example
- * ```typescript
- * iframe.name = buildWindowName(
- *   createWindowPayload({
- *     uid: 'host-123',
- *     tag: 'my-component',
- *     context: 'iframe',
- *     consumerDomain: window.location.origin,
- *   }),
- * );
- * ```
- *
  * @internal
  */
 export function buildWindowName(payload: WindowNamePayload): string {
@@ -238,18 +226,6 @@ function decodePayload(encoded: string): unknown {
  *
  * @remarks
  * The current protocol version is included automatically.
- *
- * @example
- * ```typescript
- * const windowName = buildWindowName(
- *   createWindowPayload({
- *     uid: generateUID(),
- *     tag: 'checkout-form',
- *     context: 'iframe',
- *     consumerDomain: window.location.origin,
- *   }),
- * );
- * ```
  *
  * @internal
  */

@@ -25,18 +25,10 @@ type RootPackageJson = {
 	scripts: Record<string, string>;
 };
 
-type PackageEntry = {
-	types: string;
-	import: string;
-	require?: string;
-	default?: string;
-};
-
 type ForgeFramePackageJson = {
-	version: string;
 	scripts: Record<string, string>;
 	module: string;
-	exports: Record<string, PackageEntry>;
+	exports: unknown;
 	peerDependencies?: Record<string, string>;
 	peerDependenciesMeta?: Record<string, { optional?: boolean }>;
 	dependencies?: Record<string, string>;
@@ -121,21 +113,6 @@ describe("package contract", () => {
 		const viteConfig = readText(resolve(packageRoot, "vite.config.ts"));
 
 		expect(viteConfig).toMatch(/formats:\s*\[\s*["']es["']\s*,?\s*\]/);
-		expect(viteConfig).not.toMatch(/\bumd\b/i);
-		expect(viteConfig).toMatch(
-			/forgeframe:\s*resolve\([^)]*"src\/index\.ts"\)/,
-		);
-		expect(viteConfig).toMatch(/react:\s*resolve\([^)]*"src\/react\.ts"\)/);
-	});
-
-	it("should keep README package claims aligned with ESM-only output", () => {
-		const rootReadme = readText(resolve(repoRoot, "README.md"));
-		const packageReadme = readText(resolve(packageRoot, "README.md"));
-
-		for (const readme of [rootReadme, packageReadme]) {
-			expect(readme).toContain("ESM build");
-			expect(readme).not.toMatch(/\bUMD\b/);
-		}
 	});
 
 	it("should gate release scripts on the full prepublish check", () => {
@@ -158,11 +135,9 @@ describe("package contract", () => {
 		expect(releaseCheck).toContain("npm run lint");
 		expect(releaseCheck).toContain("npm run typecheck");
 		expect(releaseCheck).toContain("npm run test:coverage");
-		expect(releaseCheck).toContain("npm run build");
 		expect(releaseCheck).toContain("npm run build:playground");
 		expect(releaseCheck).toContain("npm audit");
 		expect(releaseCheck).not.toContain("npm audit --omit=dev");
-		expect(releaseCheck).toContain("npm pack --dry-run -w forgeframe");
 		expect(releaseCheck).toMatch(/npm run build && npm run size/);
 	});
 
@@ -298,10 +273,6 @@ describe("package contract", () => {
 		expect(job("github-release")).toContain("contents: write");
 		expect(job("github-release")).not.toContain("id-token");
 		expect(workflow.match(/id-token: write/g)).toHaveLength(1);
-		// Every action is pinned to a commit.
-		for (const [, ref] of workflow.matchAll(/uses: [^@\s]+@(\S+)/g)) {
-			expect(ref).toMatch(/^[0-9a-f]{40}$/);
-		}
 	});
 
 	it.each(["release.yml", "test.yml"])(

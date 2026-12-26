@@ -1,9 +1,4 @@
 /**
- * @packageDocumentation
- * Dimension normalization utilities for consistent handling of width/height values.
- */
-
-/**
  * Normalizes a dimension value to a CSS-compatible string.
  *
  * @remarks
@@ -13,13 +8,6 @@
  *
  * @param value - The dimension value (number for pixels, string with units, or undefined)
  * @returns A CSS-compatible dimension string
- *
- * @example
- * ```typescript
- * normalizeDimensionToCSS(400);        // '400px'
- * normalizeDimensionToCSS('100%');     // '100%'
- * normalizeDimensionToCSS(undefined);  // '100%'
- * ```
  *
  * @internal
  */
@@ -42,14 +30,6 @@ export function normalizeDimensionToCSS(
  * @param value - The dimension value to normalize
  * @param fallback - The fallback value to use if normalization fails
  * @returns A numeric pixel value
- *
- * @example
- * ```typescript
- * normalizeDimensionToNumber(400, 500);      // 400
- * normalizeDimensionToNumber('500px', 500);  // 500
- * normalizeDimensionToNumber('100%', 500);   // 500 (cannot parse percentage)
- * normalizeDimensionToNumber(undefined, 500); // 500
- * ```
  *
  * @internal
  */

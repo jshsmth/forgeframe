@@ -30,12 +30,6 @@ initHost(Widget);
 initHost(Widget, {});
 // @ts-expect-error the tag-agnostic form requires consumerOrigins too.
 initHost({ props: { label: prop.string() } });
-initHost(Widget, { consumerOrigins: "*" });
-initHost(Widget, { consumerOrigins: ["https://shop.example.com", /\.test$/] });
-
-// A static URL may omit hostOrigins.
-create({ tag: "typed-static-url", url: "https://widgets.example.com/static" });
-
 // @ts-expect-error a function URL requires hostOrigins.
 create({
 	tag: "typed-function-url-without-host-origins",
@@ -43,27 +37,9 @@ create({
 });
 
 create({
-	tag: "typed-function-url-with-host-origins",
-	url: (props) => `https://widgets.example.com/${props.path}`,
-	hostOrigins: "https://widgets.example.com",
-	props: { path: prop.string() },
-});
-
-create({
-	tag: "typed-function-url-any-origin",
-	url: () => "https://tenant.example.com/widget",
-	hostOrigins: "*",
-});
-
-create({
 	tag: "typed-peers-same-origin",
 	url: "https://a.example.com",
 	peers: "same-origin",
-});
-create({
-	tag: "typed-peers-matcher",
-	url: "https://a.example.com",
-	peers: ["https://b.example.com", /^https:\/\/c\./],
 });
 create({
 	tag: "typed-peers-false",

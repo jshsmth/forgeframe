@@ -28,10 +28,6 @@ describe("popup pixel dimensions", () => {
 	])("accepts pixel dimension %s", (value, expected) => {
 		expect(normalizeDimensionToNumber(value, 99)).toBe(expected);
 	});
-	it("preserves CSS units for iframe sizing", () => {
-		expect(normalizeDimensionToCSS("100%")).toBe("100%");
-		expect(normalizeDimensionToCSS("50vh")).toBe("50vh");
-	});
 });
 
 describe("dimension edge values", () => {

@@ -5,7 +5,7 @@ desc: Host runtime callables for bootstrap, origin policy, props, and transport 
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-10-27T21:30:00Z
+updated: 2026-12-26T23:11:39Z
 ---
 
 # Host runtime callables
@@ -52,7 +52,7 @@ Constructor proxies bind the host's own fields and its props and transport runti
 
 The constructor takes one options object (`HostRuntimeOptions`: definitions, the component's `exports` schema, `consumerOrigins`, `autoInit`, and the owner's destruction callback). `export` checks each export with `validateExports` before queueing it on the transport, so an invalid export rejects at the host's call site without being sent; the tag-agnostic form has no schema and sends unchecked. `receiveBootstrap` requests BOOTSTRAP, checks the response's shape, and passes the messaging consumer origin to the shared allowlist policy in `consumer-origin-policy.ts` again, as defence in depth. `assertBootstrapResponse` is the **O** shape check (`VALIDATION`). Any failure there, apart from destruction, goes through `toHandshakeFailure` (an unanswered request becomes `INIT_TIMEOUT`, other codes stay) and is reported on the `error` event, as a `ForgeFrameError` with that code whose `cause` is the failure, before `ready` rejects with the failure itself. When host schemas reject the bootstrap snapshot, the props runtime reports the `Error` instead, and `initializeFromConsumer` passes it through `toHandshakeFailure` (so `ready` always rejects with a code; a schema that throws becomes `VALIDATION` with the original as `cause`) and asks the transport to tell the verified, allowed consumer why; consumer-origin rejections are not reported to the consumer.
 
-- **O:** `assertBootstrapResponse`, `HostComponent.constructor.getConsumerOrigin`, `HostComponent.constructor.beforeInit`, `HostComponent.constructor.getConsumerWindow`, `HostComponent.constructor.getBridge`, `HostComponent.constructor.get`, `HostComponent.constructor.isConsumerWindow`.
+- **O:** `assertBootstrapResponse`, `HostComponent.constructor.getConsumerOrigin`, `HostComponent.constructor.beforeInit`, `HostComponent.constructor.getConsumerWindow`, `HostComponent.constructor.getBridge`, `HostComponent.constructor.isConsumerWindow`.
 - **I:** `HostComponent.constructor`, `HostComponent.constructor.applySerializedProps`, `HostComponent.initializeFromConsumer`, `HostComponent.receiveBootstrap`, `HostComponent.export`, `HostComponent.close`, `HostComponent.focus`, `HostComponent.resize`, `HostComponent.show`, `HostComponent.hide`, `HostComponent.reportError`, `HostComponent.getPeerInstances`, `HostComponent.onProps`, `HostComponent.init`, `HostComponent.destroy`.
 - **O callbacks:** `HostComponent.constructor.callback@124`.
 
@@ -144,8 +144,4 @@ Outbound export batches share a FIFO queue. Both bridges and the PROPS handler a
 
 Evidence: [host](_index.md#evidence-host); typecheck.
 
-### [core/host/types.ts](../../packages/forgeframe/src/core/host/types.ts)
-
-**Contract only:** types, re-exports, or immutable declarations; no runtime callables.
-
-Evidence: [host](_index.md#evidence-host); typecheck.
+**Contract only:** [core/host/types.ts](../../packages/forgeframe/src/core/host/types.ts). Evidence: [host](_index.md#evidence-host); typecheck.

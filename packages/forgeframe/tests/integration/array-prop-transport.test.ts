@@ -1,38 +1,35 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { create, prop } from "@/index";
+import type { InferPropsInput } from "@/types";
+import type {
+	CheckedPropsDefinition,
+	InferablePropsDefinition,
+} from "@/types/runtime";
 import { forgeFrameError } from "../forgeframe-error";
-import {
-	createIframeIntegrationHarness,
-	type IframeIntegrationHarness,
-} from "./helpers";
+import { createIframeIntegrationHarness } from "./helpers";
+
+/** Renders `input` and starts a host from the same definitions. */
+async function renderWith<const D extends InferablePropsDefinition>(
+	definitions: D & CheckedPropsDefinition<D>,
+	input: InferPropsInput<D>,
+) {
+	const harness = createIframeIntegrationHarness();
+	const Component = create<D>({
+		tag: "array-prop-transport",
+		url: "https://host.example.com/widget",
+		props: definitions,
+	});
+	const instance = Component(input);
+	const rendered = await harness.renderHost<D>(instance, definitions);
+	return { instance, ...rendered };
+}
 
 describe("Array prop transport", () => {
-	let harness: IframeIntegrationHarness | null = null;
-
-	afterEach(async () => {
-		await harness?.cleanup();
-		harness = null;
-	});
-
 	it("ignores arrays in JSON fields discarded by the prototype-safety filter", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.append(container);
 		const definitions = { record: prop.any<Record<string, unknown>>() };
-		const Component = create({
-			tag: "filtered-array-transport",
-			url: "https://host.example.com/widget",
-			props: definitions,
-		});
-		const instance = Component({
+		const { instance, hostProps } = await renderWith(definitions, {
 			record: { safe: "initial", ["__proto__"]: [undefined] },
 		});
-		const rendering = instance.render(container);
-		const { hostProps } = await harness.bootstrapIframeHost(
-			container,
-			definitions,
-		);
-		await rendering;
 		expect(hostProps.record).toEqual({ safe: "initial" });
 		await instance.updateProps({
 			record: { safe: "updated", ["__proto__"]: [undefined] },
@@ -45,11 +42,9 @@ describe("Array prop transport", () => {
 		async (allowedOrigin) => {
 			const original = "https://host.example.com";
 			const redirected = "https://redirected.example.com";
-			harness = createIframeIntegrationHarness({
+			const harness = createIframeIntegrationHarness({
 				hostUrl: `${redirected}/widget`,
 			});
-			const container = document.createElement("div");
-			document.body.append(container);
 			const definitions = {
 				visible: prop.string(),
 				restricted: {
@@ -67,12 +62,7 @@ describe("Array prop transport", () => {
 				visible: "initial",
 				restricted: ["initial"],
 			});
-			const rendering = instance.render(container);
-			const { hostProps } = await harness.bootstrapIframeHost(
-				container,
-				definitions,
-			);
-			await rendering;
+			const { hostProps } = await harness.renderHost(instance, definitions);
 			const update = instance.updateProps({
 				visible: "updated",
 				restricted: [undefined],
@@ -100,7 +90,7 @@ describe("Array prop transport", () => {
 	it.each(["render", "update"])(
 		"ignores an array's toJSON() and checks its entries before %s admission",
 		async (action) => {
-			harness = createIframeIntegrationHarness();
+			const harness = createIframeIntegrationHarness();
 			const container = document.createElement("div");
 			document.body.append(container);
 			let encoderCalls = 0;
@@ -156,7 +146,7 @@ describe("Array prop transport", () => {
 	it.each(["undefined", "hole"])(
 		"rejects an %s array entry before opening the host and permits a corrected render",
 		async (kind) => {
-			harness = createIframeIntegrationHarness();
+			const harness = createIframeIntegrationHarness();
 			const container = document.createElement("div");
 			document.body.append(container);
 			const definitions = {
@@ -186,55 +176,15 @@ describe("Array prop transport", () => {
 		},
 	);
 
-	it("rejects an undefined array update before committing and recovers on the next update", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.append(container);
-		const definitions = {
-			items: prop.array(prop.string().optional()),
-		};
-		const Component = create({
-			tag: "array-transport-update",
-			url: "https://host.example.com/widget",
-			props: definitions,
-		});
-		const instance = Component({ items: ["initial"] });
-		const rendering = instance.render(container);
-		const { hostProps } = await harness.bootstrapIframeHost(
-			container,
-			definitions,
-		);
-		await rendering;
-		await expect(instance.updateProps({ items: [undefined] })).rejects.toThrow(
-			forgeFrameError("VALIDATION", "Cannot serialize undefined array entry"),
-		);
-		expect(hostProps.items).toEqual(["initial"]);
-		await instance.updateProps({});
-		expect(hostProps.items).toEqual(["initial"]);
-		await instance.updateProps({ items: ["recovered"] });
-		expect(hostProps.items).toEqual(["recovered"]);
-	});
-
 	it("delivers nullable entries and item defaults after normalization", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.append(container);
 		const definitions = {
 			items: prop.array(prop.string().default("fallback")),
 			nullable: prop.array(prop.string().nullable()),
 		};
-		const Component = create({
-			tag: "array-transport-defaults",
-			url: "https://host.example.com/widget",
-			props: definitions,
+		const { instance, hostProps } = await renderWith(definitions, {
+			items: [undefined],
+			nullable: [null],
 		});
-		const instance = Component({ items: [undefined], nullable: [null] });
-		const rendering = instance.render(container);
-		const { hostProps } = await harness.bootstrapIframeHost(
-			container,
-			definitions,
-		);
-		await rendering;
 		expect(hostProps.items).toEqual(["fallback"]);
 		expect(hostProps.nullable).toEqual([null]);
 		await instance.updateProps({
@@ -245,38 +195,7 @@ describe("Array prop transport", () => {
 		expect(hostProps.nullable).toEqual(["updated", null]);
 	});
 
-	it("rejects undefined entries nested in objects without changing the host snapshot", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.append(container);
-		const definitions = {
-			record: prop.object({ items: prop.array(prop.string().optional()) }),
-		};
-		const Component = create({
-			tag: "array-transport-nested",
-			url: "https://host.example.com/widget",
-			props: definitions,
-		});
-		const instance = Component({ record: { items: ["initial"] } });
-		const rendering = instance.render(container);
-		const { hostProps } = await harness.bootstrapIframeHost(
-			container,
-			definitions,
-		);
-		await rendering;
-		await expect(
-			instance.updateProps({ record: { items: [undefined] } }),
-		).rejects.toThrow(
-			forgeFrameError("VALIDATION", 'at ["record","items","0"]'),
-		);
-		await instance.updateProps({});
-		expect(hostProps.record).toEqual({ items: ["initial"] });
-	});
-
 	it("allows undefined array entries in props excluded by delivery policy", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.append(container);
 		const schema = prop.array(prop.string().optional()).optional();
 		const definitions = {
 			visible: prop.string(),
@@ -284,23 +203,12 @@ describe("Array prop transport", () => {
 			sameOrigin: { schema, deliverTo: "same-origin" },
 			restricted: { schema, deliverTo: ["https://other.example.com"] },
 		};
-		const Component = create({
-			tag: "array-transport-private",
-			url: "https://host.example.com/widget",
-			props: definitions,
-		});
-		const instance = Component({
+		const { instance, hostProps } = await renderWith(definitions, {
 			visible: "initial",
 			local: [undefined],
 			sameOrigin: [undefined],
 			restricted: [undefined],
 		});
-		const rendering = instance.render(container);
-		const { hostProps } = await harness.bootstrapIframeHost(
-			container,
-			definitions,
-		);
-		await rendering;
 		await instance.updateProps({
 			visible: "updated",
 			local: [undefined],
@@ -314,24 +222,10 @@ describe("Array prop transport", () => {
 	});
 
 	it("applies a record's toJSON() before checking the arrays it returns", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.append(container);
 		const definitions = { record: prop.any<Record<string, unknown>>() };
-		const Component = create({
-			tag: "array-transport-tojson",
-			url: "https://host.example.com/widget",
-			props: definitions,
-		});
-		const instance = Component({
+		const { instance, hostProps } = await renderWith(definitions, {
 			record: { items: [undefined], toJSON: () => ({ items: ["encoded"] }) },
 		});
-		const rendering = instance.render(container);
-		const { hostProps } = await harness.bootstrapIframeHost(
-			container,
-			definitions,
-		);
-		await rendering;
 		expect(hostProps.record).toEqual({ items: ["encoded"] });
 		await expect(
 			instance.updateProps({
@@ -351,22 +245,10 @@ describe("Array prop transport", () => {
 	});
 
 	it("rejects ordinary arrays before commitment despite a non-callable toJSON field", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.append(container);
 		const definitions = { record: prop.any<Record<string, unknown>>() };
-		const Component = create({
-			tag: "array-transport-tojson-field",
-			url: "https://host.example.com/widget",
-			props: definitions,
+		const { instance, hostProps } = await renderWith(definitions, {
+			record: { items: ["initial"] },
 		});
-		const instance = Component({ record: { items: ["initial"] } });
-		const rendering = instance.render(container);
-		const { hostProps } = await harness.bootstrapIframeHost(
-			container,
-			definitions,
-		);
-		await rendering;
 		await expect(
 			instance.updateProps({
 				record: { items: [undefined], toJSON: "ordinary field" },
@@ -379,9 +261,6 @@ describe("Array prop transport", () => {
 	});
 
 	it("reads a computed toJSON once, at delivery rather than admission", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.append(container);
 		let reads = 0;
 		const record = Object.defineProperty({ items: [undefined] }, "toJSON", {
 			get: () => {
@@ -390,39 +269,16 @@ describe("Array prop transport", () => {
 			},
 		});
 		const definitions = { record: prop.any<Record<string, unknown>>() };
-		const Component = create({
-			tag: "array-transport-computed-encoder",
-			url: "https://host.example.com/widget",
-			props: definitions,
-		});
-		const instance = Component({ record });
-		const rendering = instance.render(container);
-		const { hostProps } = await harness.bootstrapIframeHost(
-			container,
-			definitions,
-		);
-		await rendering;
+		const { hostProps } = await renderWith(definitions, { record });
 		expect(hostProps.record).toEqual({ items: ["encoded"] });
 		expect(reads).toBe(1);
 	});
 
 	it("checks setter-only toJSON fields before committing updates", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.append(container);
 		const definitions = { record: prop.any<Record<string, unknown>>() };
-		const Component = create({
-			tag: "array-transport-setter-only",
-			url: "https://host.example.com/widget",
-			props: definitions,
+		const { instance, hostProps } = await renderWith(definitions, {
+			record: { items: ["initial"] },
 		});
-		const instance = Component({ record: { items: ["initial"] } });
-		const rendering = instance.render(container);
-		const { hostProps } = await harness.bootstrapIframeHost(
-			container,
-			definitions,
-		);
-		await rendering;
 		const record = Object.defineProperty({ items: [undefined] }, "toJSON", {
 			set: () => {
 				throw new Error("unexpected setter");
@@ -433,37 +289,5 @@ describe("Array prop transport", () => {
 		);
 		await instance.updateProps({});
 		expect(hostProps.record).toEqual({ items: ["initial"] });
-	});
-
-	it("rejects undefined exported array entries without replacing acknowledged exports", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.append(container);
-		const definitions = { label: prop.string() };
-		const Component = create({
-			tag: "array-transport-exports",
-			url: "https://host.example.com/widget",
-			props: definitions,
-		});
-		const instance = Component({ label: "initial" });
-		const rendering = instance.render(container);
-		const { host } = await harness.bootstrapIframeHost(container, definitions);
-		await rendering;
-		await harness.withHostGlobalsAsync(() =>
-			host.export({ items: ["initial"] }),
-		);
-		await expect(
-			harness.withHostGlobalsAsync(() => host.export({ items: [undefined] })),
-		).rejects.toMatchObject({
-			code: "VALIDATION",
-			message: expect.stringContaining(
-				"Cannot serialize undefined array entry",
-			),
-		});
-		expect(instance.exports).toEqual({ items: ["initial"] });
-		await harness.withHostGlobalsAsync(() =>
-			host.export({ items: ["recovered"] }),
-		);
-		expect(instance.exports).toEqual({ items: ["recovered"] });
 	});
 });

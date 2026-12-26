@@ -5,7 +5,7 @@ desc: React adapter callables for lifecycle and prop synchronization with their 
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-26T22:55:51Z
+updated: 2026-12-26T23:11:39Z
 ---
 
 # React driver callables
@@ -35,7 +35,7 @@ Creating the mount state, sync state and the instance handle, selecting the curr
 - **I:** `createInstanceHandle.close`, `createInstanceHandle.focus`, `createInstanceHandle.resize`, `createInstanceHandle.show`, `createInstanceHandle.hide`, `clearRef`, `mountReactInstance`.
 - **M:** `publishHandle`, `unpublishHandle`, `retargetHandle`.
 - **Retained rationale —** `publishHandle`, `unpublishHandle`: each makes one transition of the published-handle state and writes the target through `assignRef` or `clearRef`, isolated by `callReactCallback`; splitting would separate a field write from the ref write it records. `retargetHandle`: it sequences `unpublishHandle` and `publishHandle` around the one `target` field write they depend on.
-- **O callbacks:** `mountReactInstance.callback@271.callback@272`.
+- **O callbacks:** `mountReactInstance.callback@271.callback@273`.
 - **I callbacks:** `publishHandle.callback@149`, `unpublishHandle.callback@163` (each calls `assignRef` or `clearRef` for `callReactCallback`; the first records the returned cleanup), `mountReactInstance.callback@251`, `mountReactInstance.callback@244`, `mountReactInstance.callback@257`, `mountReactInstance.callback@263`, `mountReactInstance.callback@271`. Their single state writes (`reported.add`, `syncState.rendered`, releasing `syncState`) record where the sequence is; the error callback's record lets the render rejection skip a second report.
 
 Evidence: [react](_index.md#evidence-react); typecheck.

@@ -149,24 +149,14 @@ export function renderInvoices(
 			metadata.append(row);
 		}
 		action.append(metadata);
-		const inspectButton = text(
-			"button",
-			"Inspect this callback",
-			"quiet-button",
-		) as HTMLButtonElement;
-		inspectButton.type = "button";
-		inspectButton.addEventListener("click", inspect);
-		action.append(inspectButton);
-		if (next) {
-			const nextButton = text(
-				"button",
-				"Next unpaid invoice",
-				"quiet-button",
-			) as HTMLButtonElement;
-			nextButton.type = "button";
-			nextButton.addEventListener("click", next);
-			action.append(nextButton);
-		}
+		const addButton = (label: string, onClick: () => void) => {
+			const button = text("button", label, "quiet-button") as HTMLButtonElement;
+			button.type = "button";
+			button.addEventListener("click", onClick);
+			action.append(button);
+		};
+		addButton("Inspect this callback", inspect);
+		if (next) addButton("Next unpaid invoice", next);
 	} else {
 		action.className = "invoice-payment-action";
 		const button = document.createElement("button");
