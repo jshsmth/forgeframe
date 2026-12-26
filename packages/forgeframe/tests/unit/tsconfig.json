@@ -10,5 +10,10 @@
 			"forgeframe/react": ["../../src/react.ts"]
 		}
 	},
-	"include": ["./**/*.ts", "./**/*.tsx", "../setup.ts"]
+	"include": [
+		"./**/*.ts",
+		"./**/*.tsx",
+		"../setup.ts",
+		"../jsdom-environment.ts"
+	]
 }

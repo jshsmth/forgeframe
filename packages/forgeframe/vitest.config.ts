@@ -25,8 +25,11 @@ export default defineConfig({
 		],
 	},
 	test: {
-		environment: "jsdom",
+		environment: "./tests/jsdom-environment.ts",
 		include: ["tests/**/*.test.ts"],
+		// Reuse workers, so jsdom loads once per worker instead of once per file.
+		// The setup file gives each file a new window and fresh source modules.
+		isolate: false,
 		setupFiles: ["tests/setup.ts"],
 		restoreMocks: true,
 		clearMocks: true,
