@@ -127,7 +127,7 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
 	await Promise.all(
-		servers.map(
+		servers.splice(0).map(
 			(server) =>
 				new Promise<void>((resolve, reject) => {
 					server.close((error) => (error ? reject(error) : resolve()));
