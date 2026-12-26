@@ -381,10 +381,18 @@ test.beforeAll(async () => {
 				res.setHeader("Content-Security-Policy", "sandbox allow-scripts");
 				return respond(
 					res,
-					`<!doctype html><script type="module">
-				const { initHost, prop } = await import("${attackerOrigin}/library.js");
-				const host = initHost({props:{label:prop.string()}, consumerOrigins:"*"});
-				host?.ready.then(() => { window.ready = true; }, () => {});
+					// Speaks the protocol by hand: an opaque document cannot import the
+					// library cross-origin, so a real host here would never start.
+					`<!doctype html><script>
+				const { uid } = JSON.parse(decodeURIComponent(atob(window.name.slice("__forgeframe__".length))));
+				let count = 0;
+				const request = (name) => parent.postMessage("forgeframe:" + JSON.stringify({
+					id: "opaque-" + ++count, type: "request", name,
+					data: { sessionId: "opaque-session" }, source: { uid, domain: location.origin },
+				}), "${consumerOrigin}");
+				request("forgeframe_bootstrap");
+				setInterval(() => request("forgeframe_init"), 100);
+				parent.postMessage("opaque-host-ran", "${consumerOrigin}");
 				</script>`,
 				);
 			}
@@ -1754,8 +1762,16 @@ test("a cross-origin popup host resizes itself and consumer resizing reports the
 	);
 	expect(await page.evaluate(() => window.resizes)).toEqual([]);
 
+	// Dimensions mean the content area, as they do on open, so the request to
+	// the browser adds the popup's own frame.
+	const frame = await popup.evaluate(() => ({
+		width: Math.max(0, window.outerWidth - window.innerWidth),
+		height: Math.max(0, window.outerHeight - window.innerHeight),
+	}));
 	await popup.evaluate(() => window.host.resize({ width: 640, height: 480 }));
-	expect(await popup.evaluate(() => window.resizeCalls)).toEqual([[640, 480]]);
+	expect(await popup.evaluate(() => window.resizeCalls)).toEqual([
+		[640 + frame.width, 480 + frame.height],
+	]);
 	expect(await page.evaluate(() => window.resizes)).toEqual([
 		{ width: 640, height: 480 },
 	]);
@@ -2103,13 +2119,19 @@ for (const context of ["iframe", "popup"] as const) {
 				return {
 					hostProps: "cspNonce" in received,
 					consumerProps: { ...received },
-					windowName: window.name.includes("nonce"),
+					channelKeys: Object.keys(
+						JSON.parse(
+							decodeURIComponent(
+								atob(window.name.slice("__forgeframe__".length)),
+							),
+						),
+					).sort(),
 				};
 			}),
 		).toEqual({
 			hostProps: false,
 			consumerProps: { record: { label: "sent" } },
-			windowName: false,
+			channelKeys: CHANNEL_METADATA_KEYS,
 		});
 	});
 }
@@ -2395,10 +2417,14 @@ test("'*' on the consumer never admits a host with an opaque origin", async ({
 	page,
 }) => {
 	await page.goto(consumerOrigin);
-	const outcome = await page.evaluate(async (hostOrigin) => {
+	const result = await page.evaluate(async (hostOrigin) => {
 		const libraryUrl = "/library.js";
 		const { create, prop } = await import(libraryUrl);
-		return create({
+		const marks: Array<{ data: string; origin: string }> = [];
+		window.addEventListener("message", ({ data, origin }) => {
+			if (data === "opaque-host-ran") marks.push({ data, origin });
+		});
+		const outcome = await create({
 			tag: "browser-opaque-host",
 			url: () => `${hostOrigin}/opaque-host`,
 			hostOrigins: "*",
@@ -2410,6 +2436,9 @@ test("'*' on the consumer never admits a host with an opaque origin", async ({
 				() => "rendered",
 				(error: Error) => error.message,
 			);
+		return { outcome, marks };
 	}, attackerOrigin);
-	expect(outcome).toContain("did not initialize within 1500ms");
+	// The host's script ran and sent its messages from an opaque origin.
+	expect(result.marks).toEqual([{ data: "opaque-host-ran", origin: "null" }]);
+	expect(result.outcome).toContain("did not initialize within 1500ms");
 });

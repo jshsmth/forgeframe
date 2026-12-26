@@ -12,6 +12,7 @@
  */
 
 import { ForgeFrameError } from "../errors";
+import { observeAsyncResult } from "../utils/promise";
 
 // ============================================================================
 // Standard Schema V1 Types
@@ -113,7 +114,6 @@ export interface StandardSchemaV1SuccessResult<Output> {
 export interface StandardSchemaV1FailureResult {
 	/** Array of validation issues */
 	readonly issues: ReadonlyArray<StandardSchemaV1Issue>;
-	/** Undefined on failure */
 	readonly value?: undefined;
 }
 
@@ -141,9 +141,9 @@ export interface StandardSchemaV1Issue {
  * @public
  */
 export interface StandardSchemaV1PathSegment {
-	/** The property key in an object path segment */
-	readonly key?: PropertyKey | undefined;
-	/** The numeric index in an array path segment */
+	/** The property key, or the index of an array item */
+	readonly key: PropertyKey;
+	/** The numeric index some libraries add for an array item */
 	readonly index?: number | undefined;
 }
 
@@ -301,11 +301,7 @@ export function runSchema<T>(
 export function isAsyncSchemaResult<T>(
 	result: StandardSchemaV1Result<T> | Promise<StandardSchemaV1Result<T>>,
 ): result is Promise<StandardSchemaV1Result<T>> {
-	if (!("then" in result && typeof result.then === "function")) return false;
-	// Callers refuse async validation synchronously. Observe its eventual failure
-	// so default/output probes and nested validation cannot leak a second error.
-	void Promise.resolve(result).catch(() => undefined);
-	return true;
+	return observeAsyncResult(result);
 }
 
 /**

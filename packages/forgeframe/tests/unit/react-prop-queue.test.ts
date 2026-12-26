@@ -33,6 +33,7 @@ describe("React prop commit and retry policy", () => {
 	it("treats snapshots that differ only in undefined-valued keys as the same commit", () => {
 		const queue: ReactPropQueue = {
 			comparableProps: snapshotProps({ count: 0 }),
+			failedProps: null,
 			knownKeys: new Set(["count"]),
 			queue: [],
 		};
@@ -45,6 +46,7 @@ describe("React prop commit and retry policy", () => {
 	it("requests one retry for an equivalent pending commit, then advances FIFO after acknowledgement", () => {
 		const queue: ReactPropQueue = {
 			comparableProps: { count: 0 },
+			failedProps: null,
 			knownKeys: new Set(["count"]),
 			queue: [],
 		};

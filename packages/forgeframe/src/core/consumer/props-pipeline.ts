@@ -6,7 +6,11 @@ import {
 	validateNormalizedProps,
 } from "../../props/normalize";
 import { normalizeError } from "../../utils/error";
-import { createDeferred, type Deferred } from "../../utils/promise";
+import {
+	createDeferred,
+	type Deferred,
+	observeAsyncResult,
+} from "../../utils/promise";
 import {
 	definedInputKeys,
 	mergeNormalizedPatch,
@@ -136,17 +140,25 @@ export class ConsumerPropsPipeline<P extends Record<string, unknown>> {
 
 	/**
 	 * Runs the component's `validate` option. Its rejection becomes a
-	 * `VALIDATION` error that keeps the thrown value as `cause`.
+	 * `VALIDATION` error that keeps the thrown value as `cause`. A returned
+	 * promise is refused, because its verdict would come after the commit.
 	 */
 	validateComponent(props: P): void {
 		if (!this.options.validate) return;
+		let result: unknown;
 		try {
-			this.options.validate({ props });
+			result = this.options.validate({ props });
 		} catch (error) {
 			throw new ForgeFrameError(
 				"VALIDATION",
 				`Component "${this.options.tag}" validate() rejected the props: ${normalizeError(error).message}`,
 				{ cause: error },
+			);
+		}
+		if (observeAsyncResult(result)) {
+			throw new ForgeFrameError(
+				"VALIDATION",
+				`Component "${this.options.tag}" validate() must be synchronous, but it returned a promise. Do asynchronous checks before calling render() or updateProps().`,
 			);
 		}
 	}

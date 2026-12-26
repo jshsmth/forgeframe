@@ -37,12 +37,19 @@ export interface ReactPropUpdate {
 	/** Snapshot plus `undefined` for omitted keys known to this mounted instance. */
 	payload: Record<string, unknown>;
 	retryOnFailure: boolean;
+	/** Whether this is the one retry of a failed snapshot. */
+	isRetry: boolean;
 }
 
 /** Queue state used by snapshot/retry operations, independent of React or a component instance. @internal */
 export interface ReactPropQueue {
-	/** Last acknowledged snapshot; `null` permits resubmission after failure. */
+	/**
+	 * Snapshot an equal commit does not resubmit: the last acknowledged one, or
+	 * one whose retry failed too. `null` permits resubmission after a failure.
+	 */
 	comparableProps: Record<string, unknown> | null;
+	/** Snapshot whose first attempt failed and whose retry is still unused. */
+	failedProps: Record<string, unknown> | null;
 	/** Keys observed with a defined value across commits, including updates that have not succeeded. */
 	knownKeys: Set<string>;
 	queue: ReactPropUpdate[];
@@ -103,18 +110,26 @@ export function buildPropUpdate(
 		desired,
 		payload,
 		retryOnFailure: false,
+		isRetry: false,
 	};
 }
 
-/** Records a failed attempt and permits exactly one explicitly requested retry. @internal */
+/**
+ * Records a failed attempt and permits exactly one retry of its snapshot. When
+ * the retry fails too, equal commits stop resubmitting it: an `onError` that
+ * sets parent state commits again after every failure, which would never end.
+ * @internal
+ */
 export function failPropUpdate(
 	state: ReactPropQueue,
 	update: ReactPropUpdate,
 ): void {
 	state.queue.shift();
 	if (update.retryOnFailure)
-		state.queue.unshift({ ...update, retryOnFailure: false });
-	state.comparableProps = null;
+		state.queue.unshift({ ...update, retryOnFailure: false, isRetry: true });
+	state.comparableProps = update.isRetry ? update.desired : null;
+	state.failedProps =
+		update.isRetry || update.retryOnFailure ? null : update.desired;
 }
 
 /** Advances the queue only after the current instance acknowledges its update. @internal */
@@ -124,6 +139,7 @@ export function acknowledgePropUpdate(
 ): void {
 	state.queue.shift();
 	state.comparableProps = update.desired;
+	state.failedProps = null;
 }
 
 /**
@@ -138,10 +154,16 @@ export function enqueuePropSnapshot(
 	const pending = state.queue.at(-1);
 	const previous = pending?.desired ?? state.comparableProps;
 	if (previous && shallowEqualProps(previous, nextProps)) {
-		if (pending) pending.retryOnFailure = true;
+		if (pending && !pending.isRetry) pending.retryOnFailure = true;
 		return false;
 	}
-	state.queue.push(buildPropUpdate(nextProps, state.knownKeys));
+	state.queue.push({
+		...buildPropUpdate(nextProps, state.knownKeys),
+		isRetry:
+			!pending &&
+			state.failedProps !== null &&
+			shallowEqualProps(state.failedProps, nextProps),
+	});
 	return true;
 }
 

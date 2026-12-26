@@ -5,7 +5,7 @@ desc: Prop schemas, Standard Schema libraries, defaults, URL and body props, upd
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-11-16T03:15:22Z
+updated: 2026-12-26T22:55:51Z
 ---
 
 # Props System
@@ -127,6 +127,7 @@ Validation rules:
 - `prop.string().url()` requires a parseable absolute HTTP(S) URL and returns the string unchanged. It composes with `.pattern()`; only `.trim()` changes the returned string.
 - `prop.object(shape)` and `prop.array(item)` require their shape or item schema. For a value you deliberately do not check, use `prop.any<T>()`; the type parameter only types the value, and it accepts any defined value at runtime.
 - Object schemas validate own fields only. An omitted field is `undefined`, so optional fields and defaults work for names such as `constructor` and `toString`, and inherited values are never treated as input.
+- `prop.object(shape)` copies the fields of its input, so it rejects objects that copying would change: an object that inherits a `toJSON()` method, such as a `Date`, a `URL` or a class that uses it to hide fields, and a `Map`, `Set`, `WeakMap`, `WeakSet`, `Promise` or `RegExp`. Pass the object's `toJSON()` result, or use `prop.any()`, which delivers that result unchecked. Other class instances are accepted by their own fields.
 - Enum values, object shapes, and the item and branch arrays passed to `prop.tuple()` and `prop.union()` are copied when the schema is created. Changing the original array or object later does not affect the schema or the clones made by `.optional()`, `.nullable()`, and `.default()`.
 - `Date` props and exports accept dates created in another window, and record schemas accept plain objects from another window; class instances are rejected.
 - Literal and enum errors describe the rejected input without calling its `toJSON()`, so a later `prop.union()` branch can still accept it.
@@ -338,4 +339,4 @@ Callback arguments and results are JSON-serialized. Pass plain objects, arrays, 
 
 `RemoteValue<T>` types this contract for synchronous signatures: a `Date` result is typed as its ISO string, and a parameter that JSON would change, such as a `Date`, is typed `never`, so the call does not compile. Promise-returning signatures keep their declared types, so declare them with JSON-compatible arguments and results.
 
-Remote calls have no timeout. A call waits until the callback in the other window settles, so a slow step such as a payment confirmation is never reported as failed while it is still running. The call rejects only with the callback's own error, or when the connection ends: the instance closes, the host is destroyed, or the host document reconnects. After the host is destroyed, calls to its exports reject until a host initializes again in that window. While a call is pending, ForgeFrame checks every 10 seconds that the other window still answers, so a call into a page that navigated away or closed without teardown rejects within about 20 seconds. To bound a wait, race the call with your own timer, and remember that the callback may still finish in the other window.
+Remote calls have no timeout. A call waits until the callback in the other window settles, so a slow asynchronous step such as a payment confirmation is never reported as failed while it is still running. The call rejects only with the callback's own error (an error whose `message` is not a string arrives with it converted to one), or when the connection ends: the instance closes, the host is destroyed, or the host document reconnects. After the host is destroyed, calls to its exports reject until a host initializes again in that window. While a call is pending, ForgeFrame checks every 10 seconds that the other window still answers, so a call into a page that navigated away or closed without teardown rejects within about 20 seconds. A callback that blocks its window that long, for example with `confirm()` or a long synchronous loop, cannot answer the check either: the call then rejects with `CLOSED` although the callback may still finish. Use an asynchronous dialog instead, and treat `CLOSED` as an unknown outcome. To bound a wait, race the call with your own timer, and remember that the callback may still finish in the other window.

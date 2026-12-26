@@ -998,6 +998,45 @@ describe("prop.object(shape)", () => {
 		});
 	});
 
+	it.each([
+		["Date", new Date(0), "toJSON() method"],
+		["URL", new URL("https://example.com"), "toJSON() method"],
+		[
+			"class with toJSON()",
+			new (class {
+				name = "Ann";
+				token = "SECRET";
+				toJSON() {
+					return { name: this.name };
+				}
+			})(),
+			"toJSON() method",
+		],
+		["Map", new Map([["name", "Ann"]]), "got Map"],
+		["Set", new Set(["Ann"]), "got Set"],
+		["RegExp", /ann/, "got RegExp"],
+		["Promise", Promise.resolve({ name: "Ann" }), "got Promise"],
+	])(
+		"rejects a %s instead of flattening it to its own fields",
+		(_kind, value, message) => {
+			const schema = prop.object({ name: prop.string().optional() });
+			for (const candidate of [schema, schema.strict()]) {
+				expect(candidate["~standard"].validate(value)).toEqual({
+					issues: [{ message: expect.stringContaining(message) }],
+				});
+			}
+		},
+	);
+
+	it("accepts class instances without toJSON() by their own fields", () => {
+		class User {
+			name = "Ann";
+		}
+		expect(
+			prop.object({ name: prop.string() })["~standard"].validate(new User()),
+		).toEqual({ value: { name: "Ann" } });
+	});
+
 	it("should preserve unknown own keys without inheriting or changing object prototypes", () => {
 		const input = JSON.parse(
 			'{"constructor":"constructor-value","toString":"string-value","hasOwnProperty":"own-value","__proto__":{"injected":true}}',

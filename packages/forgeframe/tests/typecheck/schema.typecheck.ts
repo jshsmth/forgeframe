@@ -20,6 +20,7 @@ import type {
 	StandardSchemaV1Types,
 } from "@/props/schema";
 import type { Assert, IsEqual } from "./assert";
+import type { OfficialStandardSchemaV1 } from "./standard-schema-spec";
 
 type ExampleSchema = StandardSchemaV1<
 	{ rawEmail: string },
@@ -83,7 +84,7 @@ export type RemovedValueExports = [
 
 export const issueWithMixedPathSegments: StandardSchemaV1Issue = {
 	message: "Invalid email",
-	path: ["users", { index: 0 }, { key: "email" }],
+	path: ["users", { key: 0, index: 0 }, { key: "email" }],
 	code: "invalid_email",
 	input: 123,
 };
@@ -94,12 +95,27 @@ export const issueWithoutPath: StandardSchemaV1Issue = {
 
 export const validPathSegmentByKey: StandardSchemaV1PathSegment = { key: "x" };
 export const validPathSegmentByIndex: StandardSchemaV1PathSegment = {
+	key: 1,
 	index: 1,
 };
-export const validPathSegmentEmpty: StandardSchemaV1PathSegment = {};
+// @ts-expect-error the Standard Schema spec requires a key
+export const invalidPathSegmentEmpty: StandardSchemaV1PathSegment = {};
 
-// @ts-expect-error index must be a number when provided
-export const invalidPathSegment: StandardSchemaV1PathSegment = { index: "1" };
+export const invalidPathSegment: StandardSchemaV1PathSegment = {
+	key: "x",
+	// @ts-expect-error index must be a number when provided
+	index: "1",
+};
+
+// Libraries typed against the official spec accept ForgeFrame schemas uncast.
+export const officialSchema: OfficialStandardSchemaV1<string, string> =
+	prop.string();
+export const officialFromExportedType = (
+	schema: StandardSchemaV1<string, number>,
+): OfficialStandardSchemaV1<string, number> => schema;
+export const exportedFromOfficialType = (
+	schema: OfficialStandardSchemaV1<string, number>,
+): StandardSchemaV1<string, number> => schema;
 
 export const successResult: StandardSchemaV1SuccessResult<string> = {
 	value: "ok",

@@ -274,7 +274,8 @@ function applyStyles(iframe: HTMLIFrameElement, style: IframeStyles): void {
 }
 
 /**
- * Applies HTML attributes to an iframe element.
+ * Applies HTML attributes to an iframe element. A `style` attribute follows
+ * the inline styles already written, so the dimensions it does not set remain.
  *
  * @internal
  */
@@ -284,7 +285,9 @@ function applyAttributes(
 ): void {
 	for (const [key, value] of Object.entries(attributes)) {
 		const encoded = encodeIframeAttribute(value);
-		if (encoded !== undefined) iframe.setAttribute(key, encoded);
+		if (encoded === undefined) continue;
+		if (key.toLowerCase() === "style") iframe.style.cssText += encoded;
+		else iframe.setAttribute(key, encoded);
 	}
 }
 

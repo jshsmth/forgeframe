@@ -6,6 +6,7 @@ import {
 	initHost,
 	prop,
 	type RemoteValue,
+	type StandardSchemaV1,
 } from "@/index";
 
 type Props = {
@@ -110,6 +111,22 @@ void InferredComponent({ count: () => 42 });
 const inferredCount: Promise<number> | undefined = (
 	await initHost(InferredComponent, { consumerOrigins: "*" })?.ready
 )?.count();
+
+// An untyped callback still answers asynchronously, so its result needs await.
+type IsAny<T> = 0 extends 1 & T ? true : false;
+type ReturnsAnyPromise<T extends (...args: never[]) => unknown> =
+	IsAny<ReturnType<T>> extends true ? false : IsAny<Awaited<ReturnType<T>>>;
+const untypedCallback = prop.function();
+type UntypedCallback = RemoteValue<
+	StandardSchemaV1.InferOutput<typeof untypedCallback>
+>;
+const untypedReturnsPromise: ReturnsAnyPromise<UntypedCallback> = true;
+type TypedArguments = RemoteValue<
+	(label: string) => ReturnType<typeof JSON.parse>
+>;
+const typedReturnsPromise: ReturnsAnyPromise<TypedArguments> = true;
+const keepsParameters: Parameters<TypedArguments> = ["label"];
+void [untypedReturnsPromise, typedReturnsPromise, keepsParameters];
 
 type Lookup = {
 	(value: string): Promise<string>;

@@ -395,6 +395,40 @@ describe("React driver fault injection", () => {
 			expect(instance(0).updateProps).toHaveBeenCalledTimes(3);
 		});
 
+		it("stops resubmitting a snapshot whose retry failed too, until the props change", async () => {
+			const onError = vi.fn();
+			instance(0).updateProps.mockRejectedValue(new Error("always fails"));
+
+			for (const className of ["a", "b", "c", "d"])
+				await commit({ amount: 2, onError, className });
+			expect(instance(0).updateProps).toHaveBeenCalledTimes(2);
+			expect(onError).toHaveBeenCalledTimes(2);
+
+			instance(0).updateProps.mockResolvedValue(undefined);
+			await commit({ amount: 3, onError });
+			await commit({ amount: 2, onError });
+			expect(instance(0).updateProps.mock.calls.slice(2)).toEqual([
+				[{ amount: 3 }],
+				[{ amount: 2 }],
+			]);
+		});
+
+		it("does not grant another retry to a commit made while the retry is in flight", async () => {
+			const onError = vi.fn();
+			const retry = createDeferred<void>();
+			instance(0)
+				.updateProps.mockRejectedValueOnce(new Error("first"))
+				.mockReturnValueOnce(retry.promise);
+
+			await commit({ amount: 2, onError });
+			await commit({ amount: 2, onError, className: "retry" });
+			await commit({ amount: 2, onError, className: "during-retry" });
+			await settle(() => retry.reject(new Error("second")));
+
+			expect(instance(0).updateProps).toHaveBeenCalledTimes(2);
+			expect(onError).toHaveBeenCalledTimes(2);
+		});
+
 		it("retries an identical snapshot after its earlier update failed", async () => {
 			const onError = vi.fn();
 			const updateError = new Error("retry update");

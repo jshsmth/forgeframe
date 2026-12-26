@@ -50,6 +50,18 @@ type JsonCallArgument<T> = 0 extends 1 & T
 				: T;
 
 /**
+ * Keeps a promise-returning signature, including its overloads and generics.
+ * A result typed `any` also matches such signatures, so it gains the promise
+ * that every remote call returns.
+ * @internal
+ */
+type RemoteAsyncFunction<T> = T extends (...args: infer Args) => infer Result
+	? 0 extends 1 & Result
+		? (...args: Args) => Promise<Awaited<Result>>
+		: T
+	: T;
+
+/**
  * A value received across the component boundary.
  *
  * @remarks
@@ -67,7 +79,7 @@ type JsonCallArgument<T> = 0 extends 1 & T
  * @public
  */
 export type RemoteValue<T> = T extends (...args: never[]) => Promise<unknown>
-	? T
+	? RemoteAsyncFunction<T>
 	: T extends (...args: infer Args) => infer Result
 		? (
 				...args: { [K in keyof Args]: JsonCallArgument<Args[K]> }
@@ -339,7 +351,8 @@ export interface ComponentBaseOptions<P = Record<string, unknown>> {
 	prerenderTemplate?: PrerenderTemplate<P>;
 
 	/**
-	 * Function to validate props before rendering.
+	 * Validates props before rendering and before each update. Throw to reject
+	 * them. It must be synchronous: returning a promise is a `VALIDATION` error.
 	 */
 	validate?: (opts: { props: P }) => void;
 

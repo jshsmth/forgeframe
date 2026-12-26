@@ -28,7 +28,7 @@ function createMockSchema<T>(
 		| {
 				issues: Array<{
 					message: string;
-					path?: Array<PropertyKey | { key?: PropertyKey; index?: number }>;
+					path?: Array<PropertyKey | { key: PropertyKey; index?: number }>;
 				}>;
 		  },
 ): StandardSchemaV1<unknown, T> {
@@ -207,7 +207,7 @@ describe("validateWithSchema", () => {
 
 	it("should format paths with PathSegment index objects", () => {
 		const schema = createMockSchema(() => ({
-			issues: [{ message: "Invalid", path: [{ key: "items" }, { index: 0 }] }],
+			issues: [{ message: "Invalid", path: [{ key: "items" }, { key: 0 }] }],
 		}));
 		expect(() => validateWithSchema(schema, {}, "data")).toThrow(
 			forgeFrameError("VALIDATION", "Validation failed: data.items.0: Invalid"),

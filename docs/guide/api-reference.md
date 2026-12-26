@@ -5,7 +5,7 @@ desc: Package exports, component options, instance methods, lifecycle, and ifram
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-24T03:44:59Z
+updated: 2026-12-26T22:55:51Z
 ---
 
 # API Reference
@@ -49,7 +49,7 @@ interface ComponentOptions<P> {
   hostOrigins?: OriginMatcher; // Consumer-side trusted host origins; required when url is a function
   peers?: 'same-origin' | OriginMatcher; // Opt in to peer discovery; a matcher also admits those host origins
   sandbox?: string | false;    // Iframe sandbox; omitted keeps the default, false writes none
-  validate?: (opts: { props: P }) => void;
+  validate?: (opts: { props: P }) => void; // Synchronous; throw to reject the props
   attributes?: IframeAttributes | ((props: P) => IframeAttributes); // never sandbox
   style?: IframeStyles | ((props: P) => IframeStyles);
   initTimeout?: number;        // Handshake bound in ms (default 10000); remote callbacks have no timeout

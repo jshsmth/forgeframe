@@ -5,7 +5,7 @@ desc: Bridge, messenger, and wire protocol callables with their IOSP classificat
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-11-16T02:57:35Z
+updated: 2026-12-26T22:55:51Z
 ---
 
 # Communication callables
@@ -53,9 +53,9 @@ Evidence: [messaging](_index.md#evidence-messaging); typecheck.
 
 ### [communication/protocol.ts](../../packages/forgeframe/src/communication/protocol.ts)
 
-Envelope framing and decoding are operations. `serializeMessage` (**I**) prefixes the envelope's JSON from the shared `stringifyForWire`, so a value JSON cannot encode rejects as `VALIDATION` with the encoder's error as `cause`. Malformed messages decode to null. An error response carries `code` only for an error ForgeFrame raised (`wireErrorCode`); a non-string `code` makes the message malformed.
+Envelope framing and decoding are operations. `serializeMessage` (**I**) prefixes the envelope's JSON from the shared `stringifyForWire`, so a value JSON cannot encode rejects as `VALIDATION` with the encoder's error as `cause`. Malformed messages decode to null. An error response always carries its message as text (`errorMessageText`), because a non-string message would be dropped as malformed and leave the caller waiting. It carries `code` only for an error ForgeFrame raised (`wireErrorCode`); a non-string `code` makes the message malformed.
 
-- **O:** `deserializeMessage`, `createRequestMessage`, `createResponseMessage`.
+- **O:** `deserializeMessage`, `createRequestMessage`, `createResponseMessage`, `errorMessageText`.
 - **I:** `serializeMessage`.
 
 Evidence: [messaging](_index.md#evidence-messaging); typecheck.

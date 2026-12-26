@@ -789,6 +789,27 @@ describe("Component Creation", () => {
 		void instance.close();
 	});
 
+	it("keeps its own copy of the origin lists, so later changes cannot widen trust", () => {
+		const hostOrigins = ["https://example.com"];
+		const peers = ["https://peer.example"];
+		const deliverTo = ["https://example.com"];
+		const Component = create({
+			tag: "copied-origin-lists",
+			url: "https://example.com/widget",
+			hostOrigins,
+			peers,
+			props: { secret: { schema: prop.string(), deliverTo } },
+		});
+		for (const list of [hostOrigins, peers, deliverTo])
+			list.push("https://attacker.example");
+
+		expect(getComponentOptions(Component)).toMatchObject({
+			hostOrigins: ["https://example.com"],
+			peers: ["https://peer.example"],
+			props: { secret: { deliverTo: ["https://example.com"] } },
+		});
+	});
+
 	it("should reject props named then or children and accept host control names", () => {
 		expect(() =>
 			create({
@@ -1337,6 +1358,41 @@ describe("Component Instance", () => {
 
 		container.remove();
 	});
+
+	it.each([
+		["resolves", () => Promise.resolve()],
+		["rejects", () => Promise.reject(new Error("too late"))],
+	])(
+		"refuses a component validate whose promise %s",
+		async (_kind, validate) => {
+			const unhandled = vi.fn();
+			process.on("unhandledRejection", unhandled);
+			const MyComponent = create({
+				tag: "async-validate-component",
+				url: "https://example.com",
+				props: { amount: prop.number() },
+				validate,
+			});
+			const instance = MyComponent({ amount: 10 });
+			const container = document.createElement("div");
+			document.body.appendChild(container);
+			const rejection = forgeFrameError(
+				"VALIDATION",
+				'Component "async-validate-component" validate() must be synchronous',
+			);
+
+			await expect(instance.render(container)).rejects.toThrow(rejection);
+			expect(container.querySelector("iframe")).toBeNull();
+			await expect(instance.updateProps({ amount: 20 })).rejects.toThrow(
+				rejection,
+			);
+
+			await new Promise((resolve) => setTimeout(resolve));
+			process.off("unhandledRejection", unhandled);
+			expect(unhandled).not.toHaveBeenCalled();
+			container.remove();
+		},
+	);
 
 	it("should open the updated url origin when props change before the first render", async () => {
 		const DynamicUrlComponent = create({

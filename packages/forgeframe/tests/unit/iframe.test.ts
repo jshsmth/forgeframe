@@ -44,6 +44,33 @@ describe("createIframeElement", () => {
 		expect(iframe.style.color).toBe("red");
 	});
 
+	it("keeps the dimensions a style attribute does not set", () => {
+		const styled = (style: string) => {
+			const iframe = createIframeElement({
+				name: "test-iframe",
+				dimensions: { width: 400, height: 300 },
+				attributes: { style },
+				sandbox: null,
+			});
+			const { width, height, border } = iframe.style;
+			return { width, height, border };
+		};
+
+		expect(styled("border: 0px")).toEqual({
+			width: "400px",
+			height: "300px",
+			border: "0px",
+		});
+		expect(styled("height: 180px")).toMatchObject({
+			width: "400px",
+			height: "180px",
+		});
+		expect(styled("width: 320px; height: 180px")).toMatchObject({
+			width: "320px",
+			height: "180px",
+		});
+	});
+
 	it("should set default frame attributes", () => {
 		const iframe = createIframeElement({
 			name: "test-iframe",

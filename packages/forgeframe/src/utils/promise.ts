@@ -105,3 +105,25 @@ export function promiseTimeout<T>(
 			});
 	});
 }
+
+/**
+ * Recognizes a promise or thenable, across window realms, that a synchronous
+ * callback returned by mistake.
+ *
+ * @remarks
+ * The caller refuses the result synchronously, so its eventual rejection is
+ * observed here and cannot surface as a second, unhandled error.
+ *
+ * @internal
+ */
+export function observeAsyncResult(result: unknown): boolean {
+	if (
+		typeof result !== "object" ||
+		result === null ||
+		!("then" in result) ||
+		typeof result.then !== "function"
+	)
+		return false;
+	void Promise.resolve(result).catch(() => undefined);
+	return true;
+}

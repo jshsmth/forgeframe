@@ -87,6 +87,48 @@ describe("Function prop bridge integration", () => {
 		expect(calls).toBe(1);
 	});
 
+	it.each([
+		["undefined", undefined, "Unknown error"],
+		["an array", ["bad", "input"], "bad,input"],
+		[
+			"an object that cannot be converted",
+			Object.create(null),
+			"Unknown error",
+		],
+	])(
+		"rejects a remote call whose error message is %s",
+		async (_kind, message, expected) => {
+			harness = createIframeIntegrationHarness();
+			const container = document.createElement("div");
+			document.body.append(container);
+			const definitions = { onSave: prop.function<() => Promise<void>>() };
+			const Component = create({
+				tag: "integration-non-string-error-message",
+				url: "https://host.example.com/widget",
+				props: definitions,
+			});
+			const instance = Component({
+				onSave: () =>
+					Promise.reject(Object.assign(new Error("replaced"), { message })),
+			});
+			const rendering = instance.render(container);
+			const { hostProps } = await harness.bootstrapIframeHost(
+				container,
+				definitions,
+			);
+			await rendering;
+
+			const outcome = await Promise.race([
+				hostProps.onSave().then(
+					() => "resolved",
+					(error: Error) => error.message,
+				),
+				new Promise((resolve) => setTimeout(() => resolve("pending"), 200)),
+			]);
+			expect(outcome).toBe(expected);
+		},
+	);
+
 	it("rejects a pending host export call when the host reconnects", async () => {
 		harness = createIframeIntegrationHarness();
 		const activeHarness = harness;
