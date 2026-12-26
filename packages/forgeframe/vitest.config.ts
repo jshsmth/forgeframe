@@ -27,6 +27,7 @@ export default defineConfig({
 	test: {
 		environment: "jsdom",
 		include: ["tests/**/*.test.ts"],
+		setupFiles: ["tests/setup.ts"],
 		restoreMocks: true,
 		clearMocks: true,
 		// Stubbed globals and env vars never leak into the next test.

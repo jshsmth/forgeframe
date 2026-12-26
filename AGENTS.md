@@ -51,6 +51,11 @@ For release preparation, run `npm run release:check` and the browser suite.
 Report local results and hosted CI separately; publish or announce only when
 the user requests it.
 
+Start a job that takes minutes (the browser suite, a mutation run) in the
+background and act on its completion notice. Do not hold a turn open with a
+`sleep` loop that polls its log: nothing else, including a user message, gets
+handled until the loop returns.
+
 For documentation changes, validate links and run `npm run docs:check`.
 Edit the root README and run `npm run build` to refresh the package README
 mirror. Reference topics live on their `docs/guide/` page, not in the README;

@@ -10,5 +10,5 @@
 			"forgeframe/react": ["../../src/react.ts"]
 		}
 	},
-	"include": ["./**/*.ts", "./**/*.tsx"]
+	"include": ["./**/*.ts", "./**/*.tsx", "../setup.ts"]
 }
