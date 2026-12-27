@@ -154,15 +154,21 @@ export function applyDimensions(
 /**
  * Fades an element in. Uses `setTimeout` rather than `transitionend`, which
  * behaves less predictably across browsers.
+ *
+ * The starting opacity is applied with no transition active. Otherwise an
+ * element that already has layout would start a transition towards 0, which the
+ * final opacity reverses at once, so the element would pop in.
  */
 function fadeIn(element: HTMLElement, duration: number): Promise<void> {
 	return new Promise((resolve) => {
+		// "none" also overrides a transition from the page's stylesheet.
+		element.style.transition = "none";
 		element.style.opacity = "0";
-		element.style.transition = `opacity ${duration}ms ease-in`;
 
 		// Force reflow
 		void element.offsetHeight;
 
+		element.style.transition = `opacity ${duration}ms ease-in`;
 		element.style.opacity = "1";
 
 		setTimeout(resolve, duration);
@@ -179,6 +185,13 @@ function fadeOut(element: HTMLElement, duration: number): Promise<void> {
 	});
 }
 
+/** Waits as long as a fade takes, without changing any style. */
+function waitForFade(duration: number): Promise<void> {
+	return new Promise((resolve) => {
+		setTimeout(resolve, duration);
+	});
+}
+
 /**
  * Swaps the prerender placeholder with the actual content using fade animations.
  *
@@ -187,8 +200,9 @@ function fadeOut(element: HTMLElement, duration: number): Promise<void> {
  * to the actual content, which is already in the DOM. The process:
  * 1. If a prerender element exists, fade it out and remove it from the DOM
  * 2. Stop if `shouldShow` reports that the content should stay hidden
- * 3. Make the actual content visible with an initial opacity of 0
- * 4. Fade in the actual content
+ * 3. Make the actual content visible and fade it in from an opacity of 0. Content
+ *    that an explicit show already revealed keeps its opacity, because fading it
+ *    in would make it blink; the swap still waits for the same duration
  *
  * Both fade animations use {@link FADE_DURATION_MS} for a quick but smooth transition.
  *
@@ -210,9 +224,17 @@ export async function swapPrerenderContent(
 	}
 
 	if (!shouldShow()) return;
+	// Both properties, because a template can make a frame visible that still has
+	// `display: none`; only a show clears both.
+	const alreadyShown =
+		actualElement.style.visibility === "visible" &&
+		actualElement.style.display !== "none";
 	actualElement.style.display = "";
 	actualElement.style.visibility = "visible";
-	actualElement.style.opacity = "0";
 
+	if (alreadyShown) {
+		await waitForFade(FADE_DURATION_MS);
+		return;
+	}
 	await fadeIn(actualElement, FADE_DURATION_MS);
 }

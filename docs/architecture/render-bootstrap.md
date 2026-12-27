@@ -5,7 +5,7 @@ desc: The render sequence, verified host bootstrap, loading, and visibility.
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-27T01:27:45Z
+updated: 2026-12-27T04:40:57Z
 ---
 
 # Render and verified bootstrap
@@ -88,7 +88,7 @@ The renderer stores explicit iframe visibility separately from loading concealme
 
 - **Eager frames** use `display: none` while loading, so a custom template does not reserve space for both the iframe and the placeholder.
 - **Lazy frames** use hidden visibility and keep their layout. An inline `display` that gives no box is cleared temporarily, so navigation can begin.
-- **Reveal.** Prerender completion checks the current visibility first, so a hide acknowledged during initialization stays in force. After the placeholder fades, the renderer restores the configured display, visibility, opacity, and transition with their CSS priorities.
+- **Reveal.** Prerender completion checks the current visibility first, so a hide acknowledged during initialization stays in force. After the placeholder fades out and is removed, the iframe fades in, whether it is eager or lazy. An iframe that `show()` revealed during loading stays opaque instead, and `render()` still resolves after the same delay. The renderer then restores the configured display, visibility, opacity, and transition with their CSS priorities.
 - **Styled frames.** When the caller configures any of those four styles, the default reveal animation is skipped, so it never overrides them.
 - **Show and hide.** Explicit controls take precedence over configured visibility. A show restores the configured `display` and its priority, whether it is requested before, during, or after loading. It clears the inline value when the configured one gives the iframe no box: `none`, `contents`, or a `var()` that resolves to either.
 - **Popups.** Completion removes loading content and the default wrapper, and restores the original mount. Custom container shells stay until teardown.
