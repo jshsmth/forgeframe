@@ -228,9 +228,15 @@ if (host) {
 const instance = MyComponent();
 await instance.render('#container');
 
-const isValid = await instance.exports?.validate(); // Promise<boolean>
-const data = await instance.exports?.getFormData();
+// render() can resolve before the host's export arrives.
+const exports =
+  instance.exports ?? (await new Promise((resolve) => instance.event.once('exports', resolve)));
+
+const isValid = await exports.validate(); // boolean
+const data = await exports.getFormData();
 ```
+
+Do not read `instance.exports` just after `render()`: the host exports after `ready`, so the value can still be `undefined`, and `instance.exports?.validate()` then does nothing. The `exports` event does not fire if the host never exports.
 
 `export()` is the one way to send data to the consumer; it bridges functions and `Date` values, and exported methods always return promises on the consumer. To push events instead, call a callback prop the consumer passed in.
 
