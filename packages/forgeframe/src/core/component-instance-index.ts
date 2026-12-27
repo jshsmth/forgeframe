@@ -3,8 +3,8 @@
  * Internal active component instance index.
  *
  * @remarks
- * This module tracks active component instances by UID and tag so peer lookups
- * can be performed without scanning the full component registry.
+ * This module tracks active component instances by UID, each with its
+ * component tag, for peer lookups and `closeAll()`.
  */
 
 import type { ComponentInstance, PeersOption } from "../types/runtime";
@@ -22,13 +22,9 @@ export interface IndexedInstanceAccess {
 export type IndexedComponentInstance = ComponentInstance &
 	IndexedInstanceAccess;
 
-const componentInstanceIndexByUid = new Map<
+const indexedInstances = new Map<
 	string,
 	{ tag: string; instance: IndexedComponentInstance }
->();
-const componentInstanceIndexByTag = new Map<
-	string,
-	Map<string, IndexedComponentInstance>
 >();
 
 /**
@@ -39,22 +35,7 @@ export function indexComponentInstance(
 	tag: string,
 	instance: IndexedComponentInstance,
 ): void {
-	const existing = componentInstanceIndexByUid.get(instance.uid);
-	if (existing) {
-		removeIndexedComponentInstance(instance.uid);
-	}
-
-	let instancesByUid = componentInstanceIndexByTag.get(tag);
-	if (!instancesByUid) {
-		instancesByUid = new Map<string, IndexedComponentInstance>();
-		componentInstanceIndexByTag.set(tag, instancesByUid);
-	}
-
-	instancesByUid.set(instance.uid, instance);
-	componentInstanceIndexByUid.set(instance.uid, {
-		tag,
-		instance: instance,
-	});
+	indexedInstances.set(instance.uid, { tag, instance });
 }
 
 /**
@@ -62,37 +43,7 @@ export function indexComponentInstance(
  * @internal
  */
 export function removeIndexedComponentInstance(uid: string): void {
-	const indexed = componentInstanceIndexByUid.get(uid);
-	if (!indexed) {
-		return;
-	}
-
-	componentInstanceIndexByUid.delete(uid);
-	const taggedInstances = componentInstanceIndexByTag.get(indexed.tag);
-	if (!taggedInstances) {
-		return;
-	}
-
-	taggedInstances.delete(uid);
-	if (taggedInstances.size === 0) {
-		componentInstanceIndexByTag.delete(indexed.tag);
-	}
-}
-
-/**
- * Removes all indexed instances for a specific component tag.
- * @internal
- */
-export function clearIndexedInstancesByTag(tag: string): void {
-	const taggedInstances = componentInstanceIndexByTag.get(tag);
-	if (!taggedInstances) {
-		return;
-	}
-
-	for (const uid of taggedInstances.keys()) {
-		componentInstanceIndexByUid.delete(uid);
-	}
-	componentInstanceIndexByTag.delete(tag);
+	indexedInstances.delete(uid);
 }
 
 /**
@@ -100,8 +51,7 @@ export function clearIndexedInstancesByTag(tag: string): void {
  * @internal
  */
 export function clearIndexedInstances(): void {
-	componentInstanceIndexByUid.clear();
-	componentInstanceIndexByTag.clear();
+	indexedInstances.clear();
 }
 
 /**
@@ -111,7 +61,9 @@ export function clearIndexedInstances(): void {
 export function getComponentInstancesByTag(
 	tag: string,
 ): IndexedComponentInstance[] {
-	return Array.from(componentInstanceIndexByTag.get(tag)?.values() ?? []);
+	return getIndexedComponentInstances()
+		.filter((indexed) => indexed.tag === tag)
+		.map(({ instance }) => instance);
 }
 
 /**
@@ -122,5 +74,5 @@ export function getIndexedComponentInstances(): Array<{
 	tag: string;
 	instance: IndexedComponentInstance;
 }> {
-	return Array.from(componentInstanceIndexByUid.values());
+	return Array.from(indexedInstances.values());
 }

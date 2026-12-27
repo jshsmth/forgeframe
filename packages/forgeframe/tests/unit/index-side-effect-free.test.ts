@@ -13,8 +13,8 @@ import type { WindowNamePayload } from "@/window/types";
 const originalWindowName = window.name;
 
 afterEach(async () => {
-	const { clearHostInstance } = await import("@/core/host");
-	clearHostInstance();
+	const { getHost } = await import("@/core/host/bootstrap");
+	getHost()?.destroy();
 	window.name = originalWindowName;
 	vi.restoreAllMocks();
 	vi.resetModules();
@@ -45,7 +45,7 @@ describe("Index side effects", () => {
 		const publicEntrypoint = await import("@/index");
 		await import("@/react");
 
-		const { getHost } = await import("@/core/host");
+		const { getHost } = await import("@/core/host/bootstrap");
 
 		expect(resolveConsumerWindowSpy).not.toHaveBeenCalled();
 		expect(sendSpy).not.toHaveBeenCalled();

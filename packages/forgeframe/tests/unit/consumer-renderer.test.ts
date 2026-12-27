@@ -40,7 +40,6 @@ async function prerenderInto(options?: Parameters<typeof createRenderer>[0]) {
 	const renderer = createRenderer(options);
 	renderer.container = mount;
 	await renderer.prerender(
-		(name) => renderer.createIframeElement(name),
 		() => "renderer-test-frame",
 		() => undefined,
 	);
@@ -106,12 +105,10 @@ describe("ConsumerRenderer popup loading completion", () => {
 			});
 			renderer.container = mount;
 			await renderer.prerender(
-				() => {
-					throw new Error("Popup must not create an iframe");
-				},
 				() => "popup-loading",
 				() => undefined,
 			);
+			expect(renderer.iframe).toBeNull();
 			const loader = renderer.prerenderElement;
 			await renderer.completePrerender();
 			expect(renderer.prerenderElement).toBeNull();
@@ -165,16 +162,15 @@ describe("ConsumerRenderer configured iframe loading styles", () => {
 				containerTemplate: ({ container }) => container,
 			});
 			renderer.container = mount;
+			const createFrame = renderer.createIframeElement.bind(renderer);
+			vi.spyOn(renderer, "createIframeElement").mockImplementation((name) =>
+				// jsdom does not reflect the iframe loading attribute as a property.
+				Object.defineProperty(createFrame(name), "loading", {
+					value: loading ?? "eager",
+				}),
+			);
 			try {
 				await renderer.prerender(
-					(name) => {
-						const frame = renderer.createIframeElement(name);
-						// jsdom does not reflect the iframe loading attribute as a property.
-						Object.defineProperty(frame, "loading", {
-							value: loading ?? "eager",
-						});
-						return frame;
-					},
 					() => "loading-layout",
 					() => undefined,
 				);
@@ -205,7 +201,6 @@ describe("ConsumerRenderer configured iframe loading styles", () => {
 			renderer[control]();
 			try {
 				await renderer.prerender(
-					(name) => renderer.createIframeElement(name),
 					() => "early-eager-control",
 					() => undefined,
 				);

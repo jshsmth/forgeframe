@@ -13,18 +13,12 @@ import {
 import type { ContextType } from "../constants";
 import { getComponentOptions } from "../core/component-registry";
 import { ForgeFrameError } from "../errors";
-import type {
-	AnyComponent,
-	ComponentInstance,
-	ExportsOf,
-	InputOf,
-} from "../types/runtime";
+import type { AnyComponent, ExportsOf, InputOf } from "../types/runtime";
 import { hasOwnDeclaredField } from "../utils/own-field";
 import {
 	assignRef,
 	callReactCallback,
 	createMountState,
-	isCurrentSyncState,
 	isHeldUpdateCancellation,
 	mountReactInstance,
 	type ReactInstance,
@@ -212,22 +206,18 @@ function splitWrapperProps(props: WrapperProps): {
 }
 
 /**
- * The container `div`'s props: the error presentation while an error is
+ * The container `div`'s style: the error presentation while an error is
  * shown, otherwise the default inline-block layout. The caller's `style`
  * wins over both.
  * @internal
  */
-function containerElementProps(
+function containerStyle(
 	error: Error | null,
-	className: string | undefined,
 	style: CSSProperties | undefined,
-): { className: string | undefined; style: CSSProperties } {
-	return {
-		className,
-		style: error
-			? { color: "red", padding: "16px", ...style }
-			: { display: "inline-block", ...style },
-	};
+): CSSProperties {
+	return error
+		? { color: "red", padding: "16px", ...style }
+		: { display: "inline-block", ...style };
 }
 
 /**
@@ -340,8 +330,6 @@ export function createReactComponent(
 	...extraArguments: unknown[]
 ): ReactComponentOf<AnyComponent> {
 	const tag = assertReactComponentArguments(Component, extraArguments);
-	const createInstance: (props: Record<string, unknown>) => ComponentInstance =
-		Component;
 
 	const ReactComponent = forwardRef<HTMLDivElement, WrapperProps>(
 		function ForgeFrameComponent(props, ref): ReactElement {
@@ -383,7 +371,7 @@ export function createReactComponent(
 
 				setError(null);
 				return mountReactInstance(
-					createInstance,
+					Component,
 					snapshotProps(componentPropsRef.current),
 					container,
 					context,
@@ -403,16 +391,12 @@ export function createReactComponent(
 
 			useEffect(() => {
 				const state = mountState.syncState;
-				if (!state || !isCurrentSyncState(state, mountState)) return;
+				if (!state?.active) return;
 				if (enqueuePropSnapshot(state, snapshotProps(componentProps))) {
-					void drainPropUpdates(
-						state,
-						(candidate) => isCurrentSyncState(candidate, mountState),
-						(err) => {
-							if (!isHeldUpdateCancellation(state, err))
-								reportReactError(onErrorRef.current, err);
-						},
-					);
+					void drainPropUpdates(state, (err) => {
+						if (!isHeldUpdateCancellation(state, err))
+							reportReactError(onErrorRef.current, err);
+					});
 				}
 			});
 
@@ -420,11 +404,8 @@ export function createReactComponent(
 				"div",
 				{
 					ref: attachContainer,
-					...containerElementProps(
-						error,
-						wrapperProps.className,
-						wrapperProps.style,
-					),
+					className: wrapperProps.className,
+					style: containerStyle(error, wrapperProps.style),
 				},
 				// Keep error content in its own node so recovery cannot clear an iframe
 				// inserted into this container by the new instance's render call.

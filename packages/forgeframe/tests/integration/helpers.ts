@@ -12,7 +12,7 @@ import {
 	serializeMessage,
 } from "@/communication/protocol";
 import { clearComponents, closeAll } from "@/core/component";
-import { clearHostInstance } from "@/core/host";
+import { getHost } from "@/core/host/bootstrap";
 import { initHost } from "@/index";
 import type {
 	AnyComponent,
@@ -459,7 +459,7 @@ function createBaseIntegrationHarness(options?: {
 		} finally {
 			clearComponents();
 			withHostGlobals(() => {
-				clearHostInstance();
+				getHost()?.destroy();
 			});
 
 			consumerWindow.postMessage = originalConsumerPostMessage;

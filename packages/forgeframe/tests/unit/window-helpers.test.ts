@@ -1,15 +1,13 @@
 /**
  * Unit tests for cross-window helpers in `@/window/helpers`.
  *
- * Covers domain matching, opener/consumer lookup, and iframe/popup detection.
+ * Covers domain matching, opener/consumer lookup.
  */
 import { describe, expect, it } from "vitest";
 import {
 	getConsumer,
 	getOpener,
 	getOrigin,
-	isIframe,
-	isPopup,
 	isWindowClosed,
 	matchOrigin,
 } from "@/window/helpers";
@@ -35,7 +33,7 @@ function crossOriginWindow(key: keyof Window): Window {
 
 describe("getOrigin", () => {
 	it("should return current window origin", () => {
-		const domain = getOrigin();
+		const domain = getOrigin(window);
 		expect(domain).toBe(window.location.origin);
 	});
 
@@ -176,44 +174,5 @@ describe("getConsumer", () => {
 		const win = crossOriginWindow("parent");
 
 		expect(getConsumer(win)).toBeNull();
-	});
-});
-
-describe("isIframe", () => {
-	it("should return false for top-level window", () => {
-		const win = {} as Window;
-		(win as { parent: Window }).parent = win;
-		expect(isIframe(win)).toBe(false);
-	});
-
-	it("should return true when in iframe", () => {
-		const parentWin = {} as Window;
-		const win = { parent: parentWin } as Window;
-		expect(isIframe(win)).toBe(true);
-	});
-
-	it("should return true on cross-origin error (conservative)", () => {
-		const win = crossOriginWindow("parent");
-
-		expect(isIframe(win)).toBe(true);
-	});
-});
-
-describe("isPopup", () => {
-	it("should return false for window without opener", () => {
-		const win = { opener: null } as Window;
-		expect(isPopup(win)).toBe(false);
-	});
-
-	it("should return true for popup with opener", () => {
-		const openerWin = {} as Window;
-		const win = { opener: openerWin } as Window;
-		expect(isPopup(win)).toBe(true);
-	});
-
-	it("should return false on cross-origin error", () => {
-		const win = crossOriginWindow("opener");
-
-		expect(isPopup(win)).toBe(false);
 	});
 });

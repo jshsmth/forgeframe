@@ -8,7 +8,6 @@
  */
 
 import { EVENT } from "../../constants";
-import { ForgeFrameError } from "../../errors";
 import { EMPTY_PROP_DEFINITIONS } from "../../props/definitions";
 import {
 	createDeliveryTarget,
@@ -20,9 +19,8 @@ import { deserializeProps } from "../../props/serialize";
 import type { SerializedProps } from "../../props/types";
 import type { PropsDefinition } from "../../types/props";
 import type { RemoteValue } from "../../types/runtime";
-import { normalizeError } from "../../utils/error";
-import { getOrigin } from "../../window/helpers";
 import type { HostBootstrapData } from "../../window/types";
+import { toValidationFailure } from "./handshake-failure";
 import { RESERVED_PROP_NAMES } from "./reserved-props";
 import type { HostPropDefinitions, HostPropsRuntimeOptions } from "./types";
 
@@ -39,15 +37,15 @@ export class HostPropsRuntime<P extends Record<string, unknown>> {
 	/** The live props object `ready` resolves to; its identity never changes. */
 	public readonly props = {} as RemoteValue<P>;
 
-	public propsHandlers: Set<(props: RemoteValue<P>) => void> = new Set();
-	private propsHandlerRegistrations = new WeakMap<
+	/** Subscribers, each with a token that identifies its current registration. */
+	private readonly propsHandlers = new Map<
 		(props: RemoteValue<P>) => void,
 		object
 	>();
 	private initialized = false;
 	private pendingBootstrapProps: SerializedProps | null = null;
 	/** This host's own origin, read once when the host starts. */
-	private readonly hostOrigin = getOrigin();
+	private readonly hostOrigin = window.location.origin;
 	/** Definitions of the props this host expects, selected on first use. */
 	private deliveredPropDefinitions?: Partial<PropsDefinition<P>>;
 
@@ -104,7 +102,7 @@ export class HostPropsRuntime<P extends Record<string, unknown>> {
 			this.commitProps(nextProps, serializedProps);
 			return nextProps;
 		} catch (error) {
-			const propsError = toPropsFailure(error);
+			const propsError = toValidationFailure(error);
 			console.error("Error deserializing props:", propsError);
 			this.options.event.emit(EVENT.ERROR, propsError);
 			throw propsError;
@@ -131,16 +129,8 @@ export class HostPropsRuntime<P extends Record<string, unknown>> {
 	 * Observes async failures without awaiting subscribers or delaying acknowledgement.
 	 */
 	private notifyPropsHandlers(nextProps: RemoteValue<P>): void {
-		const subscriptions = [...this.propsHandlers].map((handler) => ({
-			handler,
-			registration: this.propsHandlerRegistrations.get(handler),
-		}));
-		for (const { handler, registration } of subscriptions) {
-			if (
-				!this.propsHandlers.has(handler) ||
-				this.propsHandlerRegistrations.get(handler) !== registration
-			)
-				continue;
+		for (const [handler, registration] of [...this.propsHandlers]) {
+			if (this.propsHandlers.get(handler) !== registration) continue;
 			try {
 				void Promise.resolve(handler(nextProps)).catch((error: unknown) => {
 					console.error("Error in props handler:", error);
@@ -157,13 +147,11 @@ export class HostPropsRuntime<P extends Record<string, unknown>> {
 	}
 
 	onProps(handler: (props: RemoteValue<P>) => void): () => void {
-		if (!this.propsHandlers.has(handler))
-			this.propsHandlerRegistrations.set(handler, {});
-		this.propsHandlers.add(handler);
-		const registration = this.propsHandlerRegistrations.get(handler);
+		const registration = this.propsHandlers.get(handler) ?? {};
+		this.propsHandlers.set(handler, registration);
 
 		return () => {
-			if (this.propsHandlerRegistrations.get(handler) === registration)
+			if (this.propsHandlers.get(handler) === registration)
 				this.propsHandlers.delete(handler);
 		};
 	}
@@ -206,16 +194,4 @@ export class HostPropsRuntime<P extends Record<string, unknown>> {
 		);
 		return this.deliveredPropDefinitions;
 	}
-}
-
-/**
- * Gives a rejected props snapshot a code: ForgeFrame failures keep theirs, and
- * anything else, such as a throwing third-party schema, becomes `VALIDATION`
- * with the original as `cause`.
- * @internal
- */
-function toPropsFailure(error: unknown): ForgeFrameError {
-	if (error instanceof ForgeFrameError) return error;
-	const cause = normalizeError(error);
-	return new ForgeFrameError("VALIDATION", cause.message, { cause });
 }

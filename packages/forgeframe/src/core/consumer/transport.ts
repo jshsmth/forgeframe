@@ -16,8 +16,8 @@ import { type MessageHandler, Messenger } from "../../communication/messenger";
 import type { ContextType } from "../../constants";
 import { MESSAGE_NAME } from "../../constants";
 import { errorFromWire, ForgeFrameError } from "../../errors";
-import { getPropsForHost, serializeProps } from "../../props";
-import { createDeliveryTarget } from "../../props/normalize";
+import { createDeliveryTarget, getPropsForHost } from "../../props/normalize";
+import { serializeProps } from "../../props/serialize";
 import type { SerializedProps } from "../../props/types";
 import type { PropsDefinition } from "../../types/props";
 import type {
@@ -25,11 +25,11 @@ import type {
 	PeerInfo,
 	RemoteValue,
 } from "../../types/runtime";
-import type { Dimensions, OriginMatcher } from "../../types/utility";
+import type { Dimensions } from "../../types/utility";
 import { normalizeError } from "../../utils/error";
 import { stringifyForWire } from "../../utils/json";
 import { createDeferred, promiseTimeout } from "../../utils/promise";
-import { getOrigin, isWindowClosed, matchOrigin } from "../../window/helpers";
+import { isWindowClosed, matchOrigin } from "../../window/helpers";
 import {
 	buildWindowName,
 	createWindowPayload,
@@ -112,18 +112,18 @@ export class ConsumerTransport<
 		private options: NormalizedOptions<P>,
 		private resolveUrlOrigin: (url: string) => string,
 	) {
-		this.staticUrlTrustedOrigin = this.resolveStaticUrlOrigin();
-		const trustedOrigins = selectInitialTrustedOrigins(
-			this.options.hostOrigins,
-			this.staticUrlTrustedOrigin,
-		);
+		const { hostOrigins, url } = this.options;
+		this.staticUrlTrustedOrigin =
+			hostOrigins === undefined && typeof url === "string"
+				? this.resolveUrlOrigin(url)
+				: null;
 		// Unrendered instances never receive host messages, so listening waits
 		// until host content opens.
 		this.messenger = new Messenger(
 			this.uid,
 			window,
-			getOrigin(),
-			trustedOrigins,
+			window.location.origin,
+			hostOrigins ?? this.staticUrlTrustedOrigin ?? undefined,
 			false,
 		);
 		this.bridge = new FunctionBridge(this.messenger, (source) =>
@@ -134,12 +134,6 @@ export class ConsumerTransport<
 			(source) => this.isHostControlSource(source),
 			MESSAGE_NAME.PEER_CALL,
 		);
-	}
-
-	/** Resolves the origin of the static URL trusted without `hostOrigins`. */
-	private resolveStaticUrlOrigin(): string | null {
-		const url = staticTrustedUrl(this.options);
-		return url === null ? null : this.resolveUrlOrigin(url);
 	}
 
 	/**
@@ -217,17 +211,11 @@ export class ConsumerTransport<
 		try {
 			return await handlers.onBootstrap(source, resetLocalReferences);
 		} catch (error) {
-			this.failPendingHandshake(normalizeError(error));
+			// Unlike rejectPendingInit(), this keeps the host window's state;
+			// waitForHost() releases the handshake.
+			this.initPromise?.reject(normalizeError(error));
 			throw error;
 		}
-	}
-
-	/**
-	 * Rejects a pending handshake with `error`; `waitForHost` releases it.
-	 * Unlike `rejectPendingInit`, it leaves the host window's state alone.
-	 */
-	private failPendingHandshake(error: Error): void {
-		this.initPromise?.reject(error);
 	}
 
 	/**
@@ -286,7 +274,7 @@ export class ConsumerTransport<
 			uid: this.uid,
 			tag: options.tag,
 			context: options.context,
-			consumerDomain: getOrigin(),
+			consumerDomain: window.location.origin,
 		});
 
 		return buildWindowName(payload);
@@ -377,8 +365,7 @@ export class ConsumerTransport<
 				this.bootstrapSessionId = data.sessionId;
 				this.localReferenceSessionId = data.sessionId;
 				this.bridge.clearRemote();
-				this.peerBridge.startBatch();
-				this.peerBridge.finishBatch();
+				this.peerBridge.clearLocal();
 				handlers.onReconnect();
 				return snapshot;
 			},
@@ -396,7 +383,6 @@ export class ConsumerTransport<
 				}
 				this.activeHostOrigin = source.domain;
 				this.hostInitialized = true;
-				this.hostInitFailure = null;
 				this.bridge.resumeRemoteSession(source.window);
 				if (this.initPromise) {
 					this.initPromise.resolve();
@@ -446,7 +432,9 @@ export class ConsumerTransport<
 			initFailed?: boolean;
 			code?: string;
 		}>(MESSAGE_NAME.ERROR, async (errorData) => {
-			const error = readHostError(errorData);
+			// Only an initialization failure carries a code; a `reportError()` notice
+			// has none, so it arrives as a plain Error.
+			const error = errorFromWire(errorData.message, errorData.code);
 			// The host can still retry initialization on the same page, so a
 			// pending handshake keeps waiting and reports this reason once, at
 			// its timeout. Outside a handshake the failure is reported now.
@@ -577,44 +565,4 @@ export class ConsumerTransport<
 		this.bridge.destroy();
 		this.peerBridge.destroy();
 	}
-}
-
-/**
- * Rebuilds an ERROR notice. An initialization failure keeps its code; an error
- * the host application reports with `reportError()` is a plain `Error`.
- */
-function readHostError(data: {
-	message: string;
-	initFailed?: boolean;
-	code?: string;
-}): Error {
-	return data.initFailed === true
-		? errorFromWire(data.message, data.code)
-		: new Error(data.message);
-}
-
-/**
- * The static URL whose origin the messenger trusts when no `hostOrigins` is
- * configured, which {@link ConsumerTransport.syncTrustedOriginForUrl} then tracks.
- * @internal
- */
-function staticTrustedUrl(options: {
-	readonly hostOrigins?: OriginMatcher | undefined;
-	readonly url: unknown;
-}): string | null {
-	return options.hostOrigins === undefined && typeof options.url === "string"
-		? options.url
-		: null;
-}
-
-/**
- * Selects the origins the messenger trusts first: `hostOrigins`, or else the
- * static URL's origin.
- * @internal
- */
-function selectInitialTrustedOrigins(
-	hostOrigins: OriginMatcher | undefined,
-	staticUrlOrigin: string | null,
-): OriginMatcher | undefined {
-	return hostOrigins ?? staticUrlOrigin ?? undefined;
 }

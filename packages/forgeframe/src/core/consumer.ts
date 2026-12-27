@@ -2,15 +2,12 @@ import type { ContextType } from "../constants";
 import { CONTEXT, EVENT } from "../constants";
 import { ForgeFrameError, hasErrorCode } from "../errors";
 import { createEventSubscriber, EventEmitter } from "../events/emitter";
-import {
-	getPropsForHost,
-	propsToBodyParams,
-	propsToQueryParams,
-} from "../props";
 import { EMPTY_PROP_DEFINITIONS } from "../props/definitions";
 import { validateExports } from "../props/exports";
 import {
 	createDeliveryTarget,
+	getPropsForHost,
+	propsToRequestParams,
 	validatePropsForHostTransport,
 } from "../props/normalize";
 import type { ComponentEvents, EventSubscriber } from "../types/events";
@@ -95,8 +92,6 @@ export class ConsumerComponent<
 
 	private rendered = false;
 
-	private renderPromise: Promise<void> | null = null;
-
 	private activeRenderTask: Deferred<void> | null = null;
 
 	private destroyed = false;
@@ -109,8 +104,6 @@ export class ConsumerComponent<
 
 	/** Why the last render attempt failed; the `cause` of updates its teardown rejects. */
 	private renderFailure: unknown;
-
-	private closing = false;
 
 	/** Whether the host or the user closed the other window, not this page. @internal */
 	private closedFromOutside = false;
@@ -164,7 +157,7 @@ export class ConsumerComponent<
 		);
 
 		this.setupMessageHandlers();
-		this.setupCleanup();
+		this.cleanup.register(() => this.transport.destroy());
 	}
 
 	/** {@inheritDoc ComponentInstance.render} */
@@ -174,15 +167,13 @@ export class ConsumerComponent<
 	): Promise<void> {
 		this.assertRenderAllowed();
 
-		if (this.renderPromise) {
+		if (this.activeRenderTask) {
 			this.assertSameRenderArguments(container, context);
-			return this.renderPromise;
+			return this.activeRenderTask.promise;
 		}
 
 		this.renderArguments = { container, context };
 		const renderTask = createDeferred<void>();
-		const operation = renderTask.promise;
-		this.renderPromise = operation;
 		this.activeRenderTask = renderTask;
 		// Updates requested from here on wait behind this attempt.
 		const propsHold = this.propsPipeline.holdForRender();
@@ -193,11 +184,11 @@ export class ConsumerComponent<
 			renderTask,
 		).then(renderTask.resolve, renderTask.reject);
 		try {
-			await operation;
+			await renderTask.promise;
 		} finally {
 			// Held updates are released first, so bookkeeping can never strand them.
 			propsHold.release();
-			this.finishRenderTask(renderTask, operation);
+			this.activeRenderTask = null;
 		}
 	}
 
@@ -227,22 +218,6 @@ export class ConsumerComponent<
 				"VALIDATION",
 				"Component has already been rendered",
 			);
-		}
-	}
-
-	/**
-	 * Releases this render task's bookkeeping without clearing a newer task.
-	 * Another attempt is permitted only while the instance remains unrendered and active.
-	 */
-	private finishRenderTask(
-		renderTask: Deferred<void>,
-		operation: Promise<void>,
-	): void {
-		if (this.activeRenderTask === renderTask) {
-			this.activeRenderTask = null;
-		}
-		if (!this.rendered && !this.destroyed && this.renderPromise === operation) {
-			this.renderPromise = null;
 		}
 	}
 
@@ -289,7 +264,7 @@ export class ConsumerComponent<
 			// so arrays of the props it may receive are checked now.
 			createDeliveryTarget(new URL(baseUrl).origin, window.location.origin),
 		);
-		this.renderer.container = this.resolveContainer(container);
+		this.renderer.container = this.renderer.resolveContainer(container);
 
 		try {
 			this.#emitter.emit(EVENT.RENDER, undefined);
@@ -316,9 +291,7 @@ export class ConsumerComponent<
 				throw err;
 			}
 			// close() already recorded the cancellation it rejected render() with.
-			const failure = renderWasCancelled
-				? (this.renderFailure ?? this.createRenderCancellationError())
-				: err;
+			const failure = renderWasCancelled ? this.renderFailure : err;
 			// Updates rejected by this teardown name the render failure as cause.
 			this.renderFailure = failure;
 			await this.destroy().catch(() => undefined);
@@ -347,7 +320,6 @@ export class ConsumerComponent<
 		const closeTask = createDeferred<void>();
 		this.closePromise = closeTask.promise;
 
-		this.closing = true;
 		this.cancelActiveRender();
 		void this.performClose().then(closeTask.resolve, closeTask.reject);
 		return closeTask.promise;
@@ -377,13 +349,8 @@ export class ConsumerComponent<
 
 	/** Completes the one admitted close operation before its shared promise settles. */
 	private async performClose(): Promise<void> {
-		try {
-			this.#emitter.emit(EVENT.CLOSE, undefined);
-
-			await this.destroy();
-		} finally {
-			this.closing = false;
-		}
+		this.#emitter.emit(EVENT.CLOSE, undefined);
+		await this.destroy();
 	}
 
 	/**
@@ -424,7 +391,7 @@ export class ConsumerComponent<
 				`Cannot resize the popup for component "${this.options.tag}": the browser blocks resizing a cross-origin window. Call host.resize() from the host instead.`,
 			);
 		}
-		if (outcome === "resized") this.emitResize(dimensions);
+		if (outcome === "resized") this.#emitter.emit(EVENT.RESIZE, dimensions);
 	}
 
 	/**
@@ -442,12 +409,7 @@ export class ConsumerComponent<
 				this.transport.isHostConnected(),
 			)
 		)
-			this.emitResize(dimensions);
-	}
-
-	/** Notifies resize observers. @internal */
-	private emitResize(dimensions: Dimensions): void {
-		this.#emitter.emit(EVENT.RESIZE, dimensions);
+			this.#emitter.emit(EVENT.RESIZE, dimensions);
 	}
 
 	/**
@@ -526,7 +488,7 @@ export class ConsumerComponent<
 			},
 			shouldSendPropsToHost: () => this.transport.isHostConnected(),
 			sendPropsUpdateToHost: (nextProps) =>
-				this.sendPropsUpdateToHost(nextProps),
+				this.transport.sendPropsUpdateToHost(nextProps, this.options.props),
 			emitPropsUpdated: (nextProps) => {
 				this.#emitter.emit(EVENT.PROPS, nextProps);
 			},
@@ -537,7 +499,7 @@ export class ConsumerComponent<
 
 	/** Queued updates must recheck lifecycle state before running user code. @internal */
 	private assertPropsUpdateActive(): void {
-		if (this.destroyed || this.closing) {
+		if (this.isRenderCancelled()) {
 			throw new ForgeFrameError(
 				"CLOSED",
 				"Cannot update props after the component has closed",
@@ -555,29 +517,12 @@ export class ConsumerComponent<
 	private assertStableRenderedOrigin(nextHostOrigin: string): void {
 		const openedHostOrigin = this.transport.openedHostOrigin;
 
-		if (
-			(this.rendered || this.renderPromise !== null) &&
-			openedHostOrigin &&
-			nextHostOrigin !== openedHostOrigin
-		) {
+		if (openedHostOrigin && nextHostOrigin !== openedHostOrigin) {
 			throw new ForgeFrameError(
 				"ORIGIN_REJECTED",
 				`Cannot change component URL origin after render (from "${openedHostOrigin}" to "${nextHostOrigin}")`,
 			);
 		}
-	}
-
-	/**
-	 * Sends the current props snapshot to the host window when available.
-	 * @internal
-	 */
-	private async sendPropsUpdateToHost(nextProps: P): Promise<void> {
-		await this.transport.sendPropsUpdateToHost(nextProps, this.options.props);
-	}
-
-	/** Returns whether construction or lifecycle callbacks destroyed this instance. @internal */
-	isDestroyed(): boolean {
-		return this.destroyed;
 	}
 
 	/** Returns the browser-verified origin of the connected host window, if any. @internal */
@@ -649,32 +594,14 @@ export class ConsumerComponent<
 	}
 
 	/**
-	 * Resolves a container selector or element to an HTMLElement.
-	 * @internal
-	 */
-	private resolveContainer(container?: string | HTMLElement): HTMLElement {
-		return this.renderer.resolveContainer(container);
-	}
-
-	/**
 	 * Creates and displays the prerender (loading) content.
 	 * @internal
 	 */
 	private async prerender(): Promise<void> {
 		await this.renderer.prerender(
-			(windowName) => this.createIframeElement(windowName),
 			() => this.buildWindowName(),
 			() => this.assertRenderActive(),
 		);
-	}
-
-	/**
-	 * Creates an iframe element without setting src (for prerender phase).
-	 * The window name is set immediately as it carries the payload for the host.
-	 * @internal
-	 */
-	private createIframeElement(windowName: string): HTMLIFrameElement {
-		return this.renderer.createIframeElement(windowName);
 	}
 
 	/**
@@ -682,19 +609,14 @@ export class ConsumerComponent<
 	 * @internal
 	 */
 	private async open(baseUrl: string): Promise<void> {
-		this.transport.syncTrustedOriginForUrl(baseUrl);
 		const openedHostOrigin = this.resolveUrlOrigin(baseUrl);
-		this.transport.activeHostOrigin = null;
 
 		this.transport.attachHostWindow(
 			this.renderer.open({
-				baseUrl,
 				assertActive: () => this.assertRenderActive(),
-				buildUrl: (resolvedBaseUrl) => this.buildUrl(resolvedBaseUrl),
+				buildUrl: () => this.buildUrl(baseUrl),
 				buildBodyParams: () => this.buildBodyParams(baseUrl),
 				buildWindowName: () => this.buildWindowName(),
-				submitBodyForm: (target, actionUrl, params) =>
-					this.submitBodyForm(target, actionUrl, params),
 				onPopupClose: () => {
 					void this.closeFromOutside();
 				},
@@ -712,10 +634,11 @@ export class ConsumerComponent<
 	 */
 	private buildUrl(baseUrl: string): string {
 		this.propsPipeline.revalidateSchemaValues();
-		const queryParams = propsToQueryParams(
+		const queryParams = propsToRequestParams(
 			this.propsPipeline.props,
 			this.options.props,
 			this.resolveUrlOrigin(baseUrl),
+			"queryParam",
 		);
 		return appendComponentQuery(baseUrl, queryParams.toString());
 	}
@@ -726,23 +649,12 @@ export class ConsumerComponent<
 	 */
 	private buildBodyParams(baseUrl: string): URLSearchParams {
 		this.propsPipeline.revalidateSchemaValues();
-		return propsToBodyParams(
+		return propsToRequestParams(
 			this.propsPipeline.props,
 			this.options.props,
 			this.resolveUrlOrigin(baseUrl),
+			"bodyParam",
 		);
-	}
-
-	/**
-	 * Submits a hidden form to navigate a target window via POST.
-	 * @internal
-	 */
-	private submitBodyForm(
-		target: string,
-		actionUrl: string,
-		params: URLSearchParams,
-	): void {
-		this.renderer.submitBodyForm(target, actionUrl, params);
 	}
 
 	/**
@@ -793,7 +705,7 @@ export class ConsumerComponent<
 
 	/** Returns whether close/destroy has cancelled the active render operation. @internal */
 	private isRenderCancelled(): boolean {
-		return this.closing || this.destroyed;
+		return this.closePromise !== null || this.destroyed;
 	}
 
 	/** Stops a cancelled render before it can advance to another lifecycle stage. @internal */
@@ -859,16 +771,6 @@ export class ConsumerComponent<
 	}
 
 	/**
-	 * Registers cleanup handlers for the instance.
-	 * @internal
-	 */
-	private setupCleanup(): void {
-		this.cleanup.register(() => {
-			this.transport.destroy();
-		});
-	}
-
-	/**
 	 * Removes render artifacts, including resources created after destroy began.
 	 * Safe to call repeatedly while an asynchronous render unwinds.
 	 * @internal
@@ -892,8 +794,7 @@ export class ConsumerComponent<
 
 	/** Sequences teardown, deregistration and notifications for one destruction task. */
 	private async performDestroy(): Promise<void> {
-		if (!this.beginDestroy()) return;
-
+		this.beginDestroy();
 		this.teardownRenderResources();
 		this.propsPipeline.abandonPending();
 
@@ -904,12 +805,8 @@ export class ConsumerComponent<
 		this.#emitter.dispose();
 	}
 
-	/**
-	 * Marks destruction and rejects an outstanding handshake before teardown starts.
-	 * @returns `false` when destruction had already begun
-	 */
-	private beginDestroy(): boolean {
-		if (this.destroyed) return false;
+	/** Marks destruction and rejects an outstanding handshake before teardown starts. */
+	private beginDestroy(): void {
 		this.destroyed = true;
 
 		this.transport.rejectPendingInit(
@@ -918,7 +815,6 @@ export class ConsumerComponent<
 				`Component "${this.options.tag}" was destroyed before initialization completed`,
 			),
 		);
-		return true;
 	}
 }
 

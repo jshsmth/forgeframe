@@ -12,8 +12,7 @@ import {
 	getPropsForHost,
 	isPropDelivered,
 	normalizeProps,
-	propsToBodyParams,
-	propsToQueryParams,
+	propsToRequestParams,
 	validateUnchanged,
 } from "@/props/normalize";
 import { prop } from "@/props/prop";
@@ -372,8 +371,11 @@ describe("Delivery policy", () => {
 describe.each(["queryParam", "bodyParam"] as const)(
 	"Initial request parameters (%s)",
 	(option) => {
-		const toParams =
-			option === "queryParam" ? propsToQueryParams : propsToBodyParams;
+		const toParams = (
+			props: Record<string, unknown>,
+			definitions: object,
+			hostOrigin: string,
+		) => propsToRequestParams(props, definitions, hostOrigin, option);
 
 		it("applies host delivery policy before encoding", () => {
 			const definitions: PropsDefinition<{

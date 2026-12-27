@@ -22,11 +22,10 @@ export function stringifyForWire(
 		return JSON.stringify(value, replacer as string[] | undefined);
 	} catch (error) {
 		if (!(error instanceof TypeError)) throw error;
-		const cause = error;
 		throw new ForgeFrameError(
 			"VALIDATION",
-			`Cannot send ${context}: ${cause.message}`,
-			{ cause },
+			`Cannot send ${context}: ${error.message}`,
+			{ cause: error },
 		);
 	}
 }

@@ -34,15 +34,12 @@ import { hasOwnDeclaredField } from "../utils/own-field";
 import { resolveComponentHostUrl } from "../utils/url";
 import {
 	clearIndexedInstances,
-	clearIndexedInstancesByTag,
 	getIndexedComponentInstances,
 	indexComponentInstance,
 	removeIndexedComponentInstance,
 } from "./component-instance-index";
 import {
 	clearRegisteredComponents,
-	deleteRegisteredComponent,
-	getRegisteredComponent,
 	hasRegisteredComponent,
 	registerComponent,
 } from "./component-registry";
@@ -63,8 +60,7 @@ function validateComponentOptions<P>(options: ComponentOptions<P>): void {
 	assertNoRemovedComponentOptions(options);
 	assertComponentFields(options);
 	assertComponentMatchers(options);
-	if (options.context !== undefined)
-		resolveRenderContext(options.context, CONTEXT.IFRAME, "Component context");
+	resolveRenderContext(options.context, CONTEXT.IFRAME, "Component context");
 	assertSandboxOption(options.sandbox);
 	assertIframeAttributeNames(options.attributes);
 	assertPropDefinitionsObject(options.props ?? {});
@@ -84,16 +80,6 @@ function validateComponentOptions<P>(options: ComponentOptions<P>): void {
  * have their own checks.
  */
 function assertComponentFields<P>(options: ComponentOptions<P>): void {
-	if (
-		typeof options !== "object" ||
-		options === null ||
-		Array.isArray(options)
-	) {
-		throw new ForgeFrameError(
-			"VALIDATION",
-			"Component options must be an object",
-		);
-	}
 	if (!options.tag) {
 		throw new ForgeFrameError("VALIDATION", "Component tag is required");
 	}
@@ -185,8 +171,7 @@ const REMOVED_COMPONENT_OPTIONS: Readonly<Record<string, string>> = {
 };
 
 /** Throws a migration error for any removed component option. */
-function assertNoRemovedComponentOptions(options: unknown): void {
-	if (typeof options !== "object" || options === null) return;
+function assertNoRemovedComponentOptions(options: object): void {
 	for (const [option, message] of Object.entries(REMOVED_COMPONENT_OPTIONS)) {
 		if (hasOwnDeclaredField(options, option))
 			throw new ForgeFrameError("VALIDATION", message);
@@ -239,12 +224,6 @@ function staticUrlValidationContext(
 
 /** Props as the runtime handles them, after inference has done its work. */
 type RuntimeProps = Record<string, unknown>;
-
-/** Removes one identity from the factory-owned list. */
-function removeTrackedInstance<T>(instances: T[], instance: T): void {
-	const index = instances.indexOf(instance);
-	if (index !== -1) instances.splice(index, 1);
-}
 
 /**
  * Creates a new ForgeFrame component definition.
@@ -308,45 +287,27 @@ export function create(
 	if (runtimeOptions.props !== undefined)
 		runtimeOptions.props = copyPropDefinitions(runtimeOptions.props);
 
-	const instances: ComponentInstance<RuntimeProps>[] = [];
+	const instances = new Set<ComponentInstance<RuntimeProps>>();
 	const componentTag = runtimeOptions.tag;
 
 	function untrackInstance(instance: ConsumerComponent<RuntimeProps>): void {
-		removeTrackedInstance(instances, instance);
+		instances.delete(instance);
 		removeIndexedComponentInstance(instance.uid);
-	}
-
-	function trackInstance(
-		instance: ConsumerComponent<RuntimeProps>,
-	): ConsumerComponent<RuntimeProps> {
-		if (instance.isDestroyed()) {
-			return instance;
-		}
-
-		// The instance calls untrackInstance itself when its teardown finishes.
-		instances.push(instance);
-		indexComponentInstance(componentTag, instance);
-
-		return instance;
-	}
-
-	function createTrackedInstance(
-		props?: RuntimeProps,
-	): ConsumerComponent<RuntimeProps> {
-		return trackInstance(
-			new ConsumerComponent<RuntimeProps>(
-				runtimeOptions,
-				props,
-				untrackInstance,
-			),
-		);
 	}
 
 	// A named regular function keeps a stable factory name and `new` behavior for JavaScript callers.
 	const factory = function component(
 		props?: RuntimeProps,
 	): ComponentInstance<RuntimeProps> {
-		return createTrackedInstance(props);
+		// The instance calls untrackInstance itself when its teardown finishes.
+		const instance = new ConsumerComponent<RuntimeProps>(
+			runtimeOptions,
+			props,
+			untrackInstance,
+		);
+		instances.add(instance);
+		indexComponentInstance(componentTag, instance);
+		return instance;
 	} as Component<RuntimeProps>;
 
 	// A fresh frozen snapshot per read keeps callers from desynchronizing the
@@ -359,18 +320,6 @@ export function create(
 	registerComponent(factory, runtimeOptions);
 
 	return factory;
-}
-
-/**
- * Retrieves a registered component by its tag name.
- *
- * @param tag - The unique tag identifier of the component
- * @returns The component factory function, or undefined if not found
- *
- * @internal
- */
-export function getComponent(tag: string): Component | undefined {
-	return getRegisteredComponent(tag);
 }
 
 /**
@@ -406,20 +355,6 @@ export async function closeAll(): Promise<void> {
 			`${errors.length} ForgeFrame instance(s) failed to close`,
 		);
 	}
-}
-
-/**
- * Removes a component from the registry.
- *
- * @remarks
- * Primarily used for testing and cleanup. Does not destroy active instances.
- *
- * @param tag - The component tag to unregister
- * @internal
- */
-export function unregisterComponent(tag: string): void {
-	deleteRegisteredComponent(tag);
-	clearIndexedInstancesByTag(tag);
 }
 
 /**

@@ -41,11 +41,9 @@ type ConsumerInternals = {
 		};
 	};
 	renderer: Consumer["renderer"];
-	resolveContainer: Consumer["resolveContainer"];
 	resizeForHost: Consumer["resizeForHost"];
 	prerender: Consumer["prerender"];
 	open: Consumer["open"];
-	submitBodyForm: Consumer["submitBodyForm"];
 	destroy: Consumer["destroy"];
 };
 
@@ -303,7 +301,7 @@ describe("Consumer branch coverage and edge paths", () => {
 		container.id = "resolve-container-target";
 		document.body.appendChild(container);
 
-		const resolved = getInternals(consumer).resolveContainer(
+		const resolved = getInternals(consumer).renderer.resolveContainer(
 			"#resolve-container-target",
 		);
 

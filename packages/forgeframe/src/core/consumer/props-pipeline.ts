@@ -1,6 +1,5 @@
 import { ForgeFrameError } from "../../errors";
 import {
-	buildUnnormalizedProps,
 	normalizeProps,
 	revalidatePropInputs,
 	validateNormalizedProps,
@@ -11,12 +10,7 @@ import {
 	type Deferred,
 	observeAsyncResult,
 } from "../../utils/promise";
-import {
-	definedInputKeys,
-	mergeNormalizedPatch,
-	mergePropPatch,
-	selectNormalizationKeys,
-} from "./prop-update";
+import { definedInputKeys, selectNormalizationKeys } from "./prop-update";
 import type { NormalizedOptions } from "./types";
 
 /** A validated update that has not been committed yet. */
@@ -102,10 +96,7 @@ export class ConsumerPropsPipeline<P extends Record<string, unknown>> {
 			// reader calls revalidateSchemaValues() first, which rethrows this
 			// failure, and only an update merges into them.
 			this.pendingNormalizationError = { error };
-			this.props = buildUnnormalizedProps(
-				this.inputProps,
-				this.options.props,
-			) as P;
+			this.props = {} as P;
 		}
 	}
 
@@ -126,13 +117,16 @@ export class ConsumerPropsPipeline<P extends Record<string, unknown>> {
 	 * Schema transforms and the component `validate` may run user code.
 	 */
 	buildCandidate(patch: Record<string, unknown>): PropsCandidate<P> {
-		const inputProps = mergePropPatch(this.inputProps, patch);
+		// A key set to `undefined` counts as not supplied, so normalization
+		// resets it: every input reader treats `undefined` as absent.
+		const inputProps = { ...this.inputProps, ...patch };
 		const normalized = normalizeProps(
 			inputProps,
 			this.options.props,
 			selectNormalizationKeys(patch, this.pendingNormalizationError !== null),
 		);
-		const props = mergeNormalizedPatch(this.props, normalized);
+		// Normalization returns reset keys too, so they replace previous values.
+		const props = { ...this.props, ...normalized };
 		this.validateSnapshot(inputProps, props, new Set(Object.keys(normalized)));
 		this.validateComponent(props);
 		return { inputProps, props };
@@ -309,14 +303,9 @@ export class ConsumerPropsPipeline<P extends Record<string, unknown>> {
 			// another update while this snapshot is built.
 			const pending = createDeferred<R>();
 			this.trackPendingUpdate(pending.promise);
-			try {
-				const immediateUpdate = updateFn();
-				void immediateUpdate.then(pending.resolve, pending.reject);
-				return immediateUpdate;
-			} catch (error) {
-				pending.reject(normalizeError(error));
-				throw error;
-			}
+			const immediateUpdate = updateFn();
+			void immediateUpdate.then(pending.resolve, pending.reject);
+			return immediateUpdate;
 		}
 
 		const queuedUpdate = this.pendingPropsUpdate.then(updateFn, updateFn);

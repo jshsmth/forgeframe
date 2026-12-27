@@ -185,7 +185,6 @@ export function isStandardSchema(value: unknown): value is StandardSchemaV1 {
 	return (
 		((typeof value === "object" && value !== null) ||
 			typeof value === "function") &&
-		"~standard" in value &&
 		typeof (value as StandardSchemaV1)["~standard"] === "object" &&
 		(value as StandardSchemaV1)["~standard"] !== null &&
 		(value as StandardSchemaV1)["~standard"].version === 1 &&

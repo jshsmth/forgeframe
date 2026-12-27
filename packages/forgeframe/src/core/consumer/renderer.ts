@@ -8,7 +8,6 @@ import {
 	ensureIframeBox,
 	focusIframe,
 	hideIframe,
-	resizeIframe,
 	showIframe,
 } from "../../render/iframe";
 import { resolveIframeSandbox } from "../../render/iframe-configuration";
@@ -44,16 +43,10 @@ export type ResizeOutcome = "resized" | "unmounted" | "denied";
  * @internal
  */
 export interface ConsumerOpenParams {
-	baseUrl: string;
 	assertActive: () => void;
-	buildUrl: (baseUrl: string) => string;
+	buildUrl: () => string;
 	buildBodyParams: () => URLSearchParams;
 	buildWindowName: () => string;
-	submitBodyForm: (
-		target: string,
-		actionUrl: string,
-		params: URLSearchParams,
-	) => void;
 	onPopupClose: () => void;
 	registerCleanup: (cleanupFn: () => void) => void;
 }
@@ -138,7 +131,6 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 	 * Creates and displays prerender/loading content.
 	 */
 	async prerender(
-		createIframeElement: (windowName: string) => HTMLIFrameElement,
 		buildWindowName: () => string,
 		assertActive: () => void,
 	): Promise<void> {
@@ -146,7 +138,6 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 
 		const mountContainer = this.container;
 		this.mountContainer = mountContainer;
-		this.ownedContainer = null;
 
 		const props = this.getProps();
 		const prerenderTemplateFn =
@@ -160,7 +151,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		if (this.context === CONTEXT.IFRAME) {
 			const windowName = buildWindowName();
 			assertActive();
-			this.iframe = createIframeElement(windowName);
+			this.iframe = this.createIframeElement(windowName);
 			assertActive();
 			this.concealLoadingFrame(this.iframe);
 			if (this.visibilityRequested && !this.hidden)
@@ -272,10 +263,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 	): void {
 		if (containerEl) {
 			if (containerEl !== mountContainer) {
-				const ownsContainer = !containerEl.parentNode;
-				if (ownsContainer) {
-					this.ownedContainer = containerEl;
-				}
+				if (!containerEl.parentNode) this.ownedContainer = containerEl;
 				mountContainer.appendChild(containerEl);
 				assertActive();
 			}
@@ -320,37 +308,28 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 	 * Opens host content in iframe or popup context.
 	 */
 	open(params: ConsumerOpenParams): Window | null {
-		const url = params.buildUrl(params.baseUrl);
+		const url = params.buildUrl();
 		params.assertActive();
 		const bodyParams = params.buildBodyParams();
 		params.assertActive();
 		const hasBodyParams = bodyParams.toString().length > 0;
 
 		return this.context === CONTEXT.IFRAME
-			? this.openIframe(params, url, bodyParams, hasBodyParams)
+			? this.openIframe(url, bodyParams, hasBodyParams)
 			: this.openPopup(params, url, bodyParams, hasBodyParams);
 	}
 
 	private openIframe(
-		params: ConsumerOpenParams,
 		url: string,
 		bodyParams: URLSearchParams,
 		hasBodyParams: boolean,
 	): Window | null {
-		if (!this.iframe) {
-			throw new ForgeFrameError(
-				"CLOSED",
-				"Iframe not created during prerender",
-			);
-		}
-
-		params.assertActive();
 		// Templates and lifecycle callbacks can detach the mount after resolution.
-		if (!this.iframe.isConnected) {
+		if (!this.iframe?.isConnected) {
 			throw new ForgeFrameError("VALIDATION", DETACHED_IFRAME_CONTAINER_ERROR);
 		}
 		if (hasBodyParams) {
-			params.submitBodyForm(this.iframe.name, url, bodyParams);
+			this.submitBodyForm(this.iframe.name, url, bodyParams);
 		} else {
 			this.iframe.src = url;
 		}
@@ -377,16 +356,14 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		try {
 			params.assertActive();
 			if (hasBodyParams) {
-				params.submitBodyForm(windowName, url, bodyParams);
+				this.submitBodyForm(windowName, url, bodyParams);
 			}
 		} catch (error) {
 			closePopup(popup);
 			throw error;
 		}
 
-		const stopWatching = watchPopupClose(popup, () => {
-			params.onPopupClose();
-		});
+		const stopWatching = watchPopupClose(popup, params.onPopupClose);
 		params.registerCleanup(stopWatching);
 
 		return popup;
@@ -484,7 +461,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 
 	resize(dimensions: Dimensions, hostWindow: Window | null): ResizeOutcome {
 		if (this.context === CONTEXT.IFRAME && this.iframe) {
-			resizeIframe(this.iframe, dimensions);
+			applyDimensions(this.iframe, dimensions);
 			if (this.ownedContainer && !this.options.containerTemplate) {
 				applyDimensions(this.ownedContainer, dimensions);
 			}
@@ -532,15 +509,10 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 			closePopup(hostWindow);
 		}
 
-		if (this.prerenderElement) {
-			this.prerenderElement.remove();
-			this.prerenderElement = null;
-		}
-
-		if (this.ownedContainer) {
-			this.ownedContainer.remove();
-			this.ownedContainer = null;
-		}
+		this.prerenderElement?.remove();
+		this.prerenderElement = null;
+		this.ownedContainer?.remove();
+		this.ownedContainer = null;
 
 		this.container = null;
 		this.mountContainer = null;

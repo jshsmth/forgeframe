@@ -99,10 +99,6 @@ export type RemoteValue<T> = T extends (...args: never[]) => Promise<unknown>
  */
 export type InferablePropsDefinition = Record<string, object>;
 
-/** Reported where a prop entry is neither a schema nor a `{ schema }` definition. @internal */
-export type PropEntryError =
-	"ForgeFrame: a prop entry must be a Standard Schema or a { schema } definition";
-
 /** Whether a schema's output is valid input to the same schema. @internal */
 type IsSelfAccepting<Schema> =
 	Schema extends StandardSchemaV1<infer Input, infer Output>
@@ -127,10 +123,6 @@ type WrappedPropOptions<Entry> = Omit<PropDefinition, "schema"> & {
  */
 export type ReservedPropName = "then" | "children";
 
-/** Reported at a prop named `then` or `children`. @internal */
-export type ReservedPropError =
-	"ForgeFrame: then and children are reserved prop names";
-
 /**
  * Reports, at the offending entry or its wrapped `schema` field, an entry that
  * is not schema-backed, uses a reserved name or an unknown wrapped option, or
@@ -139,7 +131,7 @@ export type ReservedPropError =
  */
 export type CheckedPropsDefinition<D> = {
 	[K in keyof D]: K extends ReservedPropName
-		? ReservedPropError
+		? "ForgeFrame: then and children are reserved prop names"
 		: D[K] extends StandardSchemaV1
 			? IsSelfAccepting<D[K]> extends true
 				? unknown
@@ -150,16 +142,8 @@ export type CheckedPropsDefinition<D> = {
 					: { schema: SelfAcceptanceError }
 				: D[K] extends StandardSchemaV1 | { schema: StandardSchemaV1 }
 					? unknown
-					: PropEntryError;
+					: "ForgeFrame: a prop entry must be a Standard Schema or a { schema } definition";
 };
-
-/**
- * Reported where an `exports` schema's output is not valid input to the same
- * schema.
- * @internal
- */
-export type ExportsSelfAcceptanceError =
-	"ForgeFrame: an exports schema's output must be valid input to the same schema";
 
 /** Reports an `exports` value that is not a self-accepting Standard Schema. @internal */
 type CheckedExportsSchema<S> = S extends undefined
@@ -167,7 +151,7 @@ type CheckedExportsSchema<S> = S extends undefined
 	: S extends StandardSchemaV1
 		? IsSelfAccepting<S> extends true
 			? unknown
-			: ExportsSelfAcceptanceError
+			: "ForgeFrame: an exports schema's output must be valid input to the same schema"
 		: "ForgeFrame: exports must be a Standard Schema";
 
 /** The exports type an optional `exports` schema describes. @internal */

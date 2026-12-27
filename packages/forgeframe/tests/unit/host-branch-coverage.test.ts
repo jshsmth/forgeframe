@@ -7,8 +7,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FunctionBridge } from "@/communication/bridge";
 import { Messenger } from "@/communication/messenger";
-import { MESSAGE_NAME, PROTOCOL_VERSION } from "@/constants";
-import { clearHostInstance, getHost, initHost } from "@/core/host";
+import { MESSAGE_NAME } from "@/constants";
+import { getHost, initHost } from "@/core/host/bootstrap";
 import * as hostSecurity from "@/core/host/security";
 import { ForgeFrameError } from "@/errors";
 import { createDeferred } from "@/utils/promise";
@@ -20,7 +20,7 @@ import { requireValue } from "../require-value";
 const originalWindowName = window.name;
 
 afterEach(() => {
-	clearHostInstance();
+	getHost()?.destroy();
 	window.name = originalWindowName;
 });
 
@@ -190,36 +190,11 @@ describe("Host branch coverage and edge paths", () => {
 			([eventName]) => eventName === "message",
 		).length;
 
-		expect(resolveConsumerWindow.mock.results).toEqual([
-			{ type: "throw", value: forgeFrameError("CLOSED") },
-		]);
+		expect(resolveConsumerWindow).toHaveBeenCalledOnce();
+		// jsdom's missing opener reads as undefined; browsers give null.
+		expect(resolveConsumerWindow.mock.results[0]?.value ?? null).toBeNull();
 		expect(host).toBeNull();
 		expect(getHost()).toBeNull();
 		expect(messageAddCount).toBe(0);
-	});
-
-	it("should rethrow unexpected errors while looking for an older payload's consumer", () => {
-		window.name = buildWindowName({
-			...createPayload(),
-			protocolVersion: PROTOCOL_VERSION - 1,
-		});
-		const unexpected = new Error("Window access failed");
-		vi.spyOn(hostSecurity, "resolveConsumerWindow").mockImplementation(() => {
-			throw unexpected;
-		});
-
-		expect(() => initHost({ consumerOrigins: "*" })).toThrow(unexpected);
-		expect(getHost()).toBeNull();
-	});
-
-	it("should rethrow another CLOSED error raised while resolving the consumer", () => {
-		window.name = buildWindowName(createPayload());
-		const unrelated = new ForgeFrameError("CLOSED", "Something else closed");
-		vi.spyOn(hostSecurity, "resolveConsumerWindow").mockImplementation(() => {
-			throw unrelated;
-		});
-
-		expect(() => initHost({ consumerOrigins: "*" })).toThrow(unrelated);
-		expect(getHost()).toBeNull();
 	});
 });

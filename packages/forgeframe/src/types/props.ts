@@ -152,32 +152,23 @@ type InferPropDefinitionValue<D> =
 		: unknown;
 
 /**
- * The output type of an entry whose schema is typed exactly
- * `StandardSchemaV1<unknown, Output>`, wrapped in a tuple, or `never` for any
- * other entry. Annotating an entry as `PropDefinition<T>`, as
- * `StandardSchemaV1<unknown, T>` or through `PropsDefinition<P>` erases its
- * input type to `unknown`; a concrete schema such as `z.coerce.number()` is
- * never exactly that interface.
+ * Infers the value accepted by a prop-definition entry.
+ *
+ * @remarks
+ * Annotating an entry as `PropDefinition<T>`, as `StandardSchemaV1<unknown, T>`
+ * or through `PropsDefinition<P>` erases its input type to `unknown`, so an
+ * entry typed exactly `StandardSchemaV1<unknown, Output>` accepts its output
+ * type. A concrete schema such as `z.coerce.number()` is never exactly that
+ * interface and accepts its input type.
  * @internal
  */
-type AnnotatedEntryOutput<D> = [PropDefinitionSchema<D>] extends [
-	StandardSchemaV1<unknown, infer Output>,
+type InferPropDefinitionInput<D> = [PropDefinitionSchema<D>] extends [
+	StandardSchemaV1<infer Input, infer Output>,
 ]
 	? [StandardSchemaV1<unknown, Output>] extends [PropDefinitionSchema<D>]
-		? [Output]
-		: never
-	: never;
-
-/**
- * Infers the value accepted by a prop-definition entry. An annotated entry
- * accepts its output type, since the annotation keeps no input type.
- * @internal
- */
-type InferPropDefinitionInput<D> = [AnnotatedEntryOutput<D>] extends [never]
-	? PropDefinitionSchema<D> extends StandardSchemaV1<infer Input, unknown>
-		? Input
-		: unknown
-	: AnnotatedEntryOutput<D>[0];
+		? Output
+		: Input
+	: unknown;
 
 /** Keys whose schemas can produce `undefined`. @internal */
 type OptionalPropDefinitionKeys<D extends Record<string, unknown>> = {

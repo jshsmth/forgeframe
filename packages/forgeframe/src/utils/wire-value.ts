@@ -53,8 +53,8 @@ export function isRecordWireValue(value: unknown): value is RecordWireValue {
 	return (
 		isObjectRecord(value) &&
 		Reflect.ownKeys(value).length === 2 &&
-		hasOwnKey(value, "__forgeframe_wire_type__") &&
-		hasOwnKey(value, "__forgeframe_wire_value__") &&
+		Object.hasOwn(value, "__forgeframe_wire_type__") &&
+		Object.hasOwn(value, "__forgeframe_wire_value__") &&
 		value.__forgeframe_wire_type__ === "record" &&
 		isObjectRecord(value.__forgeframe_wire_value__) &&
 		!Array.isArray(value.__forgeframe_wire_value__)
@@ -79,8 +79,9 @@ export function assertDefinedArrayEntries(
 ): void {
 	if (typeof value !== "object" || value === null || seen.has(value)) return;
 	if (isDate(value)) return;
-	// Encoded values are checked during delivery after their encoder runs.
-	if (convertsThroughJsonEncoder(value)) return;
+	// Encoded values are checked during delivery after their encoder runs. Arrays
+	// are walked, as the JSON bridge never converts them through `toJSON()`.
+	if (!Array.isArray(value) && hasJsonEncoder(value)) return;
 	seen.add(value);
 	if (Array.isArray(value)) {
 		for (let index = 0; index < value.length; index++) {
@@ -94,11 +95,6 @@ export function assertDefinedArrayEntries(
 		if (key === "__proto__") continue;
 		assertDefinedArrayEntries(entry, [...path, key], seen);
 	}
-}
-
-/** Mirrors the JSON bridge, which converts non-array objects through `toJSON()`. */
-function convertsThroughJsonEncoder(value: object): boolean {
-	return !Array.isArray(value) && hasJsonEncoder(value);
 }
 
 /** Detects methods without invoking computed encoders during admission. */
@@ -121,10 +117,6 @@ function isObjectRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null;
 }
 
-function hasOwnKey(value: Record<string, unknown>, key: string): boolean {
-	return Object.hasOwn(value, key);
-}
-
 /**
  * Encodes a Date as a JSON-safe wrapper for cross-window transport.
  * @internal
@@ -141,22 +133,12 @@ export function encodeDateWireValue(value: Date): DateWireValue {
  * @internal
  */
 export function isDateWireValue(value: unknown): value is DateWireValue {
-	if (
-		!isObjectRecord(value) ||
-		!isPlainObject(value) ||
-		Object.getPrototypeOf(value) === null
-	) {
-		return false;
-	}
-
-	const ownKeys = Reflect.ownKeys(value);
-	if (ownKeys.length !== 2) {
-		return false;
-	}
+	if (!isPlainObject(value)) return false;
 
 	return (
-		hasOwnKey(value, "__forgeframe_wire_type__") &&
-		hasOwnKey(value, "__forgeframe_wire_value__") &&
+		Reflect.ownKeys(value).length === 2 &&
+		Object.hasOwn(value, "__forgeframe_wire_type__") &&
+		Object.hasOwn(value, "__forgeframe_wire_value__") &&
 		value.__forgeframe_wire_type__ === "date" &&
 		(typeof value.__forgeframe_wire_value__ === "string" ||
 			value.__forgeframe_wire_value__ === null)

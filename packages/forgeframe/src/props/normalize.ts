@@ -33,9 +33,6 @@ const compiledPropDefinitionsCache = new WeakMap<
 	readonly CompiledPropDefinition[]
 >();
 
-const hasOwn = (value: object, key: PropertyKey): boolean =>
-	Object.hasOwn(value, key);
-
 /**
  * Compares a schema's input and output structurally.
  *
@@ -146,14 +143,13 @@ function schemaOutputMatchesInput(
 function getCompiledPropDefinitions(
 	definitions: object,
 ): readonly CompiledPropDefinition[] {
-	const cacheKey = definitions;
-	const cached = compiledPropDefinitionsCache.get(cacheKey);
+	const cached = compiledPropDefinitionsCache.get(definitions);
 	if (cached) {
 		return cached;
 	}
 
 	const compiledDefinitions = Object.entries(definitions)
-		.filter(([key]) => isDeclaredProp(definitions, key))
+		.filter(([, definition]) => definition !== undefined)
 		.map(([key, definition]) => ({
 			key,
 			definition: (isStandardSchema(definition)
@@ -161,26 +157,15 @@ function getCompiledPropDefinitions(
 				: definition) as PropDefinition,
 		}));
 
-	compiledPropDefinitionsCache.set(cacheKey, compiledDefinitions);
+	compiledPropDefinitionsCache.set(definitions, compiledDefinitions);
 	return compiledDefinitions;
 }
 
 /** Reads a supplied own value, treating an absent key as `undefined`. */
 function readSuppliedProp(props: object, key: string): unknown {
-	return hasOwn(props, key)
+	return Object.hasOwn(props, key)
 		? (props as Record<string, unknown>)[key]
 		: undefined;
-}
-
-/**
- * Returns whether a definitions object declares a prop: an own entry whose
- * value is not `undefined`.
- */
-function isDeclaredProp(definitions: object, key: string): boolean {
-	return (
-		hasOwn(definitions, key) &&
-		(definitions as Record<string, unknown>)[key] !== undefined
-	);
 }
 
 /**
@@ -195,7 +180,9 @@ export function selectExpectedFields<T extends Record<string, unknown>>(
 	deliveredDefinitions: object,
 ): T {
 	const entries = Object.entries(props);
-	const expected = entries.filter(([key]) => hasOwn(deliveredDefinitions, key));
+	const expected = entries.filter(([key]) =>
+		Object.hasOwn(deliveredDefinitions, key),
+	);
 	return expected.length === entries.length
 		? props
 		: (Object.fromEntries(expected) as T);
@@ -315,35 +302,6 @@ export function normalizeProps(
 			compiled.key,
 		);
 		result[compiled.key] = value;
-	}
-	return result;
-}
-
-/**
- * Builds a best-effort snapshot after construction-time normalization failed.
- *
- * @remarks
- * Supplied values are kept as given and omitted props take their schema
- * default when the schema provides one. The snapshot is never delivered: the
- * original failure is rethrown until an update normalizes successfully.
- *
- * @internal
- */
-export function buildUnnormalizedProps(
-	input: Readonly<Record<string, unknown>>,
-	definitions: object,
-): Record<string, unknown> {
-	const result: Record<string, unknown> = {};
-	for (const { key, definition } of getCompiledPropDefinitions(definitions)) {
-		if (hasOwn(input, key) && input[key] !== undefined) {
-			result[key] = input[key];
-			continue;
-		}
-		try {
-			result[key] = validateWithSchema(definition.schema, undefined, key);
-		} catch {
-			result[key] = undefined;
-		}
 	}
 	return result;
 }
@@ -499,8 +457,11 @@ export function validatePropsForHostTransport(
  * The host is not loaded yet, so it cannot be verified as same-origin:
  * `deliverTo: 'same-origin'` props are never sent in the initial request.
  * Delivery policy runs before encoding.
+ *
+ * @param hostOrigin - Origin of the pinned host URL
+ * @internal
  */
-function propsToRequestParams(
+export function propsToRequestParams(
 	props: Readonly<Record<string, unknown>>,
 	definitions: object,
 	hostOrigin: string,
@@ -520,42 +481,6 @@ function propsToRequestParams(
 	}
 
 	return params;
-}
-
-/**
- * Builds URL query parameters from props with the `queryParam` option.
- *
- * @param props - Normalized props
- * @param definitions - Prop definitions
- * @param hostOrigin - Origin of the pinned host URL
- * @returns Query parameters for the initial request
- *
- * @internal
- */
-export function propsToQueryParams(
-	props: Readonly<Record<string, unknown>>,
-	definitions: object,
-	hostOrigin: string,
-): URLSearchParams {
-	return propsToRequestParams(props, definitions, hostOrigin, "queryParam");
-}
-
-/**
- * Builds POST body parameters from props with the `bodyParam` option.
- *
- * @param props - Normalized props
- * @param definitions - Prop definitions
- * @param hostOrigin - Origin of the pinned host URL
- * @returns Body parameters for the initial request
- *
- * @internal
- */
-export function propsToBodyParams(
-	props: Readonly<Record<string, unknown>>,
-	definitions: object,
-	hostOrigin: string,
-): URLSearchParams {
-	return propsToRequestParams(props, definitions, hostOrigin, "bodyParam");
 }
 
 /**

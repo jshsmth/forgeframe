@@ -5,7 +5,7 @@ import { normalizeError } from "../utils/error";
 import { isOpaqueOrigin } from "../utils/origin";
 import {
 	compileWildcardOriginPattern,
-	testOriginRegExpStateless,
+	testRegExpStateless,
 } from "../utils/origin-pattern";
 import { createDeferred, type Deferred } from "../utils/promise";
 import { generateShortUID } from "../utils/uid";
@@ -125,8 +125,6 @@ export class Messenger {
 
 	private allowedOriginPatterns: RegExp[] = [];
 
-	private wildcardPatternRegistry = new Map<string, RegExp>();
-
 	/**
 	 * Creates a new Messenger instance.
 	 *
@@ -163,7 +161,16 @@ export class Messenger {
 	 */
 	listen(): void {
 		if (this.listener || this.destroyed) return;
-		this.setupListener();
+		this.listener = (event: MessageEvent) => {
+			const admitted = this.readTrustedMessage(event);
+			if (admitted)
+				void this.handleMessage(
+					admitted.message,
+					admitted.sourceWin,
+					event.origin,
+				);
+		};
+		this.win.addEventListener("message", this.listener);
 	}
 
 	/**
@@ -175,10 +182,7 @@ export class Messenger {
 		if (typeof origin === "string") {
 			const wildcardPattern = compileWildcardOriginPattern(origin);
 			if (wildcardPattern) {
-				if (!this.wildcardPatternRegistry.has(origin)) {
-					this.wildcardPatternRegistry.set(origin, wildcardPattern);
-					this.allowedOriginPatterns.push(wildcardPattern);
-				}
+				this.allowedOriginPatterns.push(wildcardPattern);
 			} else {
 				this.allowedOrigins.add(origin);
 			}
@@ -192,29 +196,12 @@ export class Messenger {
 	}
 
 	/**
-	 * Removes a trusted origin from this messenger.
+	 * Stops trusting an exact origin.
 	 *
-	 * @param origin - Origin pattern to remove (string, RegExp, or array)
+	 * @param origin - Origin string to remove
 	 */
-	removeTrustedOrigin(origin: OriginMatcher): void {
-		if (typeof origin === "string") {
-			const wildcardPattern = this.wildcardPatternRegistry.get(origin);
-			if (wildcardPattern) {
-				this.allowedOriginPatterns = this.allowedOriginPatterns.filter(
-					(pattern) => pattern !== wildcardPattern,
-				);
-				this.wildcardPatternRegistry.delete(origin);
-			}
-			this.allowedOrigins.delete(origin);
-		} else if (origin instanceof RegExp) {
-			this.allowedOriginPatterns = this.allowedOriginPatterns.filter(
-				(pattern) => pattern !== origin,
-			);
-		} else {
-			for (const d of origin) {
-				this.removeTrustedOrigin(d);
-			}
-		}
+	removeTrustedOrigin(origin: string): void {
+		this.allowedOrigins.delete(origin);
 	}
 
 	private isOriginTrusted(origin: string): boolean {
@@ -226,7 +213,7 @@ export class Messenger {
 		}
 
 		for (const pattern of this.allowedOriginPatterns) {
-			if (testOriginRegExpStateless(pattern, origin)) {
+			if (testRegExpStateless(pattern, origin)) {
 				return true;
 			}
 		}
@@ -338,31 +325,12 @@ export class Messenger {
 	 * @typeParam R - The return type of the handler
 	 * @param name - The message name/type to handle
 	 * @param handler - The handler function
-	 * @returns Function to unregister the handler
 	 */
 	on<T = unknown, R = unknown>(
 		name: string,
 		handler: MessageHandler<T, R>,
-	): () => void {
+	): void {
 		this.handlers.set(name, handler as MessageHandler);
-		return () => this.handlers.delete(name);
-	}
-
-	/**
-	 * Sets up the postMessage event listener.
-	 * @internal
-	 */
-	private setupListener(): void {
-		this.listener = (event: MessageEvent) => {
-			const admitted = this.readTrustedMessage(event);
-			if (admitted)
-				void this.handleMessage(
-					admitted.message,
-					admitted.sourceWin,
-					event.origin,
-				);
-		};
-		this.win.addEventListener("message", this.listener);
 	}
 
 	/** Admission ordering prevents parsing or dispatching traffic from untrusted origins. */
@@ -392,8 +360,7 @@ export class Messenger {
 			this.settlePendingResponse(message, sourceWin, origin);
 			return;
 		}
-		if (message.type === MESSAGE_TYPE.REQUEST)
-			await this.handleRequest(message, sourceWin, origin);
+		await this.handleRequest(message, sourceWin, origin);
 	}
 
 	/** Settles a correlated request only after window and origin verification. */
@@ -425,12 +392,11 @@ export class Messenger {
 		try {
 			// A peer on another version fails fast instead of at its timeout.
 			if (!handler) throw unsupportedRequest(message.name);
-			responseData = await this.executeRequest(
-				handler,
-				message.data,
-				sourceWin,
-				origin,
-			);
+			responseData = await handler(message.data, {
+				uid: this.channelUid,
+				domain: origin,
+				window: sourceWin,
+			});
 		} catch (error) {
 			responseError = normalizeError(error);
 		}
@@ -440,20 +406,6 @@ export class Messenger {
 			responseError,
 		);
 		this.postResponse(sourceWin, origin, serialized);
-	}
-
-	/** Invokes user code with browser-verified metadata, preserving synchronous throw timing. */
-	private executeRequest(
-		handler: MessageHandler,
-		data: unknown,
-		sourceWin: Window,
-		origin: string,
-	): unknown {
-		return handler(data, {
-			uid: this.channelUid,
-			domain: origin,
-			window: sourceWin,
-		});
 	}
 
 	/** An invalid handler result still produces the existing serializable error response. */

@@ -1,5 +1,5 @@
 import { CONTEXT, PROTOCOL_VERSION } from "@/constants";
-import { HostComponent } from "@/core/host";
+import { HostComponent } from "@/core/host/component";
 import type { HostPropDefinitions } from "@/core/host/types";
 import { prop } from "@/props/prop";
 import type { WindowNamePayload } from "@/window/types";

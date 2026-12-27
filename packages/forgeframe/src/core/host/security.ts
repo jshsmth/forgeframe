@@ -8,61 +8,13 @@
  * pure policy in `consumer-origin-policy.ts` to select the messaging target.
  */
 
-import { ForgeFrameError } from "../../errors";
 import type { OriginMatcher } from "../../types/utility";
-import {
-	getConsumer,
-	getOpener,
-	isIframe,
-	isPopup,
-} from "../../window/helpers";
+import { getConsumer, getOpener, getOrigin } from "../../window/helpers";
 import { validateMessagingConsumerContext } from "./consumer-origin-policy";
 
-const CONSUMER_WINDOW_RESOLUTION_ERROR = "Could not resolve consumer window";
-
-/** Failures {@link resolveConsumerWindow} raised because this window has no consumer. */
-const consumerWindowUnavailableErrors = new WeakSet<Error>();
-
-/** Whether {@link resolveConsumerWindow} failed because this window has no consumer. */
-export function isConsumerWindowUnavailable(error: unknown): boolean {
-	return error instanceof Error && consumerWindowUnavailableErrors.has(error);
-}
-
-export function resolveConsumerWindow(hostWindow: Window = window): Window {
-	if (isIframe(hostWindow)) {
-		const consumerWindow = getConsumer(hostWindow);
-		if (consumerWindow) {
-			return consumerWindow;
-		}
-	}
-
-	if (isPopup(hostWindow)) {
-		const openerWindow = getOpener(hostWindow);
-		if (openerWindow) {
-			return openerWindow;
-		}
-	}
-
-	const error = new ForgeFrameError("CLOSED", CONSUMER_WINDOW_RESOLUTION_ERROR);
-	consumerWindowUnavailableErrors.add(error);
-	throw error;
-}
-
-/**
- * Reads the consumer origin only when the browser exposes it directly.
- *
- * @remarks
- * `document.referrer` is not consumer evidence: it names the page that started
- * the host navigation, which need not be the parent or opener window.
- */
-export function getAccessibleConsumerOrigin(
-	consumerWindow: Window,
-): string | null {
-	try {
-		return consumerWindow.location.origin;
-	} catch {
-		return null;
-	}
+/** The parent or opener window, or `null` when this window has no consumer. */
+export function resolveConsumerWindow(): Window | null {
+	return getConsumer(window) ?? getOpener(window);
 }
 
 /**
@@ -76,9 +28,10 @@ export function resolveMessagingConsumerContext(options: {
 	consumerOrigins: OriginMatcher;
 	tag: string;
 }): string {
+	// `document.referrer` is not evidence: it names the page that started the
+	// host navigation, which need not be the parent or opener window.
 	const consumerOrigin =
-		getAccessibleConsumerOrigin(options.consumerWindow) ??
-		options.claimedConsumerOrigin;
+		getOrigin(options.consumerWindow) || options.claimedConsumerOrigin;
 	return validateMessagingConsumerContext(
 		consumerOrigin,
 		options.consumerOrigins,

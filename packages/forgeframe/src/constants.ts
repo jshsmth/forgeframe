@@ -111,21 +111,10 @@ export const PROTOCOL_VERSION = 3;
 export const WINDOW_NAME_PREFIX = "__forgeframe__";
 
 /** Injected by the build and the test tooling. */
-declare const __FORGEFRAME_VERSION__: string | undefined;
+declare const __FORGEFRAME_VERSION__: string;
 
 /**
  * Current library version.
  * @public
  */
-export const VERSION: string = (() => {
-	if (
-		typeof __FORGEFRAME_VERSION__ !== "string" ||
-		__FORGEFRAME_VERSION__.trim().length === 0
-	) {
-		throw new Error(
-			"ForgeFrame VERSION injection is missing. Configure __FORGEFRAME_VERSION__ in build/test tooling.",
-		);
-	}
-
-	return __FORGEFRAME_VERSION__;
-})();
+export const VERSION: string = __FORGEFRAME_VERSION__;

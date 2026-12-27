@@ -1,6 +1,7 @@
 import { ForgeFrameError } from "../errors";
 import type { Dimensions } from "../types/utility";
 import { normalizeDimensionToNumber } from "../utils/dimension";
+import { isWindowClosed } from "../window/helpers";
 import { buildPopupFeatures, nextPopupPollInterval } from "./popup-layout";
 
 /**
@@ -145,6 +146,11 @@ function isPopupBlocked(win: Window): boolean {
 	}
 }
 
+/** Popup close polling starts fast to catch quick closes, then backs off. */
+const INITIAL_POLL_MS = 100;
+const MAX_POLL_MS = 2000;
+const POLL_BACKOFF = 1.5;
+
 /**
  * Watches a popup window and invokes a callback when it closes.
  *
@@ -158,66 +164,31 @@ function isPopupBlocked(win: Window): boolean {
  *
  * @param win - The popup Window object to watch
  * @param callback - Function to call when the popup closes
- * @param options - Optional configuration for polling intervals
  * @returns A cleanup function that stops watching when called
  *
  * @internal
  */
-export function watchPopupClose(
-	win: Window,
-	callback: () => void,
-	options: {
-		initialInterval?: number;
-		maxInterval?: number;
-		multiplier?: number;
-	} = {},
-): () => void {
-	const {
-		initialInterval = 100, // Start fast to catch quick closes
-		maxInterval = 2000, // Cap at 2 seconds
-		multiplier = 1.5, // Exponential backoff multiplier
-	} = options;
-
-	let currentInterval = initialInterval;
+export function watchPopupClose(win: Window, callback: () => void): () => void {
+	let currentInterval = INITIAL_POLL_MS;
 	let timer: ReturnType<typeof setTimeout>;
-	let stopped = false;
-
-	const invokeCallback = (): void => {
-		try {
-			callback();
-		} catch (err) {
-			console.error("Error in popup close callback:", err);
-		}
-	};
 
 	const check = (): void => {
-		if (stopped) return;
-
-		try {
-			if (win.closed) {
-				invokeCallback();
-				return;
-			}
-		} catch {
-			// Window might be inaccessible (cross-origin navigation)
-			invokeCallback();
+		if (isWindowClosed(win)) {
+			callback();
 			return;
 		}
 
 		currentInterval = nextPopupPollInterval(
 			currentInterval,
-			multiplier,
-			maxInterval,
+			POLL_BACKOFF,
+			MAX_POLL_MS,
 		);
 		timer = setTimeout(check, currentInterval);
 	};
 
 	timer = setTimeout(check, currentInterval);
 
-	return () => {
-		stopped = true;
-		clearTimeout(timer);
-	};
+	return () => clearTimeout(timer);
 }
 
 /**

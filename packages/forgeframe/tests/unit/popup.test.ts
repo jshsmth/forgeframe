@@ -222,19 +222,15 @@ describe("watchPopupClose", () => {
 		let isClosed = false;
 		const mockWin = popupWindow(() => isClosed);
 
-		watchPopupClose(mockWin, callback, {
-			initialInterval: 100,
-			maxInterval: 100,
-			multiplier: 1,
-		});
+		watchPopupClose(mockWin, callback);
 
 		// Not closed yet
 		vi.advanceTimersByTime(100);
 		expect(callback).not.toHaveBeenCalled();
 
-		// Close popup
+		// Close popup; the second poll backs off to 150ms
 		isClosed = true;
-		vi.advanceTimersByTime(100);
+		vi.advanceTimersByTime(150);
 
 		expect(callback).toHaveBeenCalledTimes(1);
 	});
@@ -243,11 +239,7 @@ describe("watchPopupClose", () => {
 		const callback = vi.fn();
 		const mockWin = popupWindow();
 
-		const cleanup = watchPopupClose(mockWin, callback, {
-			initialInterval: 100,
-			maxInterval: 100,
-			multiplier: 1,
-		});
+		const cleanup = watchPopupClose(mockWin, callback);
 		cleanup();
 
 		// Simulate popup closing after cleanup
@@ -262,34 +254,11 @@ describe("watchPopupClose", () => {
 			throw new Error("Cross-origin");
 		});
 
-		watchPopupClose(mockWin, callback, {
-			initialInterval: 100,
-			maxInterval: 100,
-			multiplier: 1,
-		});
+		watchPopupClose(mockWin, callback);
 
 		vi.advanceTimersByTime(100);
 
 		expect(callback).toHaveBeenCalledTimes(1);
-	});
-
-	it("logs a close callback that throws", () => {
-		const failure = new Error("callback failed");
-		const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-
-		watchPopupClose(
-			popupWindow(() => true),
-			() => {
-				throw failure;
-			},
-			{ initialInterval: 100, maxInterval: 100, multiplier: 1 },
-		);
-		vi.advanceTimersByTime(100);
-
-		expect(consoleSpy).toHaveBeenCalledExactlyOnceWith(
-			"Error in popup close callback:",
-			failure,
-		);
 	});
 });
 
