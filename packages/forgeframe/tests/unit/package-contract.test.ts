@@ -20,6 +20,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { requireValue } from "../require-value";
 
 type RootPackageJson = {
 	scripts: Record<string, string>;
@@ -107,6 +108,17 @@ describe("package contract", () => {
 			"@types/react": { optional: true },
 			react: { optional: true },
 		});
+	});
+
+	it("should give the README's React example the tag that its host example serves", () => {
+		const guide = readText(resolve(repoRoot, "README.md")).split(
+			"### 1. Define a Component",
+		)[1];
+		const tags = [...requireValue(guide).matchAll(/^ {2}tag: '([^']+)'/gm)].map(
+			([, tag]) => tag,
+		);
+
+		expect(tags).toEqual(["login-form", "login-form"]);
 	});
 
 	it("should build both entries in one ESM library build", () => {

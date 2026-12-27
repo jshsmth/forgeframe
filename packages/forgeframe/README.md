@@ -193,6 +193,10 @@ if (host) {
     await props.onCancel?.();
     await host.close();
   };
+
+  await host.export({
+    reset: () => (document.getElementById('login-form') as HTMLFormElement).reset(),
+  });
 }
 ```
 
@@ -201,6 +205,7 @@ if (host) {
 
 - **`initHost(LoginForm, { consumerOrigins })`**: starts the host runtime. It validates the incoming props with the component's schemas and infers their types, so the host needs no separate props interface. `consumerOrigins` lists the consumer origins that may embed this page; `'*'` allows any. It returns `null` when the page is not opened by ForgeFrame.
 - **`await host.ready`**: resolves to the consumer's props, and only those. Read props only after it resolves. Call callbacks as `props.onLogin()` instead of saving them in variables: updates change this object in place, and a callback that an update replaces stops working.
+- **`host.export()`**: sends the consumer the methods that the component's `exports` schema describes. The React example below calls `reset`.
 - **`host.close()`**: closes the iframe or popup. Every host control lives on the `host` handle, so a prop may use any name except `then` and `children`.
 - Defining a component with `create()` never starts a host, so importing the shared definition has no side effects.
 
@@ -280,13 +285,16 @@ React support lives in its own entry point, `forgeframe/react`. It needs `react`
 
 ### Basic Usage
 
+This wraps the component from [step 1](#1-define-a-component), so the host page from step 2 serves it unchanged.
+
 ```tsx
 import { useRef, useState } from 'react';
 import { create, prop } from 'forgeframe';
 import { createReactComponent, type ReactInstance } from 'forgeframe/react';
 
-const LoginComponent = create({
-  tag: 'login',
+// The component from step 1. An app imports it from './login-form' instead.
+const LoginForm = create({
+  tag: 'login-form',
   url: 'https://auth.example.com/login',
   dimensions: { width: 400, height: 350 },
   props: {
@@ -296,7 +304,7 @@ const LoginComponent = create({
   exports: prop.object({ reset: prop.function<() => void>() }),
 });
 
-const Login = createReactComponent(LoginComponent);
+const Login = createReactComponent(LoginForm);
 
 function App() {
   const [user, setUser] = useState<{ id: number; name: string } | null>(null);
@@ -321,7 +329,7 @@ function App() {
 }
 ```
 
-`createReactComponent(Component)` takes only the component. React DevTools shows the wrapper as `ForgeFrame(<tag>)`, here `ForgeFrame(login)`. Annotate a wrapper with `ReactComponentOf<typeof LoginComponent>`.
+`createReactComponent(Component)` takes only the component. React DevTools shows the wrapper as `ForgeFrame(<tag>)`, here `ForgeFrame(login-form)`. Annotate a wrapper with `ReactComponentOf<typeof LoginForm>`.
 
 The [React guide](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/react.md) covers the wrapper props, the `instanceRef` handle, how prop changes reach the host, error recovery, server rendering, React Server Components and Preact.
 
