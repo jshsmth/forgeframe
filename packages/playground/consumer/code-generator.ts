@@ -1,8 +1,10 @@
+import Prism from "prismjs";
+import "prismjs/components/prism-typescript.js";
+import "prismjs/themes/prism.css";
 import { getComponentDimensions } from "./config";
 import { elements } from "./elements";
 import { getDefaultValue } from "./props-bar";
 import { currentPropValues } from "./state";
-import { highlightCode } from "./syntax-highlighting";
 import type {
 	IframeStyle,
 	PlaygroundConfig,
@@ -187,5 +189,5 @@ export function updateCodePreview(
 ) {
 	const code = generateCode(config, context, iframeStyle);
 	elements.codeOutput.textContent = code;
-	highlightCode(elements.codeOutput);
+	Prism.highlightElement(elements.codeOutput);
 }

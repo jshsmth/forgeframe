@@ -5,7 +5,7 @@ desc: Utility and window-name callables with their IOSP classifications and boun
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-27T02:44:44Z
+updated: 2026-12-27T02:48:16Z
 ---
 
 # Utility and window callables
@@ -102,7 +102,7 @@ Evidence: [utilities](_index.md#evidence-utilities); typecheck.
 
 ### [utils/realm-values.ts](../../packages/forgeframe/src/utils/realm-values.ts)
 
-`Date` detection uses the intrinsic `Date` brand across realms. Ordinary-record detection compares native constructor and prototype evidence, accepting null-prototype records and rejecting class instances. Schemas, output comparison, and codecs share these supplied-value operations.
+`Date` detection uses the intrinsic `Date` brand across realms. The string tag can only reject a value before that brand check; it never accepts one, because proxies can forge it. Ordinary-record detection compares native constructor and prototype evidence, accepting null-prototype records and rejecting class instances. Schemas, output comparison, and codecs share these supplied-value operations.
 
 - **O:** `isDate`, `isPlainObject`.
 

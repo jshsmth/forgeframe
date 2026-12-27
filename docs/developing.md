@@ -5,7 +5,7 @@ desc: Local setup, the playground, wiki maintenance, checks, and the release wor
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-27T02:44:44Z
+updated: 2026-12-27T02:48:16Z
 ---
 
 # Developing ForgeFrame
@@ -121,9 +121,9 @@ npm run test:browser
 
 jsdom tests do not replace browser testing of cross-origin navigation, popup blockers, or visual behavior. WebKit covers the Safari engine, not physical Safari or devices.
 
-CI runs all three engines on Node 24 in the Playwright container image, which ships the browsers and their system libraries. When you update `@playwright/test`, change the image tag in `.github/workflows/test.yml` to the same version.
+CI runs each engine in its own job, on Node 24 in the Playwright container image, which ships the browsers and their system libraries. When you update `@playwright/test`, change the image tag in `.github/workflows/test.yml` to the same version.
 
-In CI, a failed browser test gets one retry. A test that passes only on retry still fails the run. The traces, screenshots and videos of failed tests are uploaded as the `playwright-report` artifact.
+In CI, a failed browser test gets one retry. A test that passes only on retry still fails the run. The traces, screenshots and videos of failed tests are uploaded as the `playwright-report-<engine>` artifact.
 
 ### Package check
 

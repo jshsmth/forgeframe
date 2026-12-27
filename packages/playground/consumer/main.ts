@@ -24,7 +24,6 @@ import {
 	setCurrentContext,
 	setCurrentIframeStyle,
 } from "./state";
-import { loadSyntaxHighlighting } from "./syntax-highlighting";
 import type { IframeStyle, RenderContext } from "./types";
 
 // Callback when props config changes (add/remove prop)
@@ -127,7 +126,6 @@ function init() {
 		region.tabIndex = 0;
 	renderPropsBar(DEFAULT_CONFIG);
 	updateCodePreview(DEFAULT_CONFIG, currentContext, currentIframeStyle);
-	void loadSyntaxHighlighting(elements.codeOutput);
 	const narrowViewport = window.matchMedia("(max-width: 900px)");
 	const codePanel = document.querySelector<HTMLDetailsElement>(".code-panel");
 	const updateCodeDisclosure = () => {

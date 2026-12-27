@@ -5,7 +5,7 @@ desc: Diagnostic playground and company payment demo responsibilities with their
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-27T02:44:44Z
+updated: 2026-12-27T02:48:16Z
 ---
 
 # Playground callables
@@ -17,8 +17,6 @@ The playground applications live in `packages/playground` and are outside the li
 `host/main.ts` keeps static layout insertion and event binding together as a rendering integration. Its **Request Close** handler uses the built-in host control, so copied examples close without a custom lifecycle callback. In the consumer config, the `getComponentDimensions` operation selects popup pixel dimensions for both live rendering and code generation; embedded iframe dimensions keep their configured units.
 
 The local `renderPropsGrid` is a cohesive DOM construction operation that sets labels, values, and IDs through `textContent` and properties; identity text is filled in after the static layout. `consumer/logger.ts` keeps `log` as one append-and-scroll DOM operation with timestamp and message spans. There is no shared escaping abstraction or public API.
-
-`syntax-highlighting.ts` loads Prism from its CDN after the editor starts, so no route waits for the CDN: `loadSyntaxHighlighting` (**I**) sequences the two scripts (`loadScript`, **O**) and then `highlightCode` (**O**), which leaves the code plain until Prism exists.
 
 `renderComponent` tracks one attempt. A render that ends because the component closed keeps the **Closed** status, and a render that fails closes its instance, which a blocked popup would otherwise leave open.
 

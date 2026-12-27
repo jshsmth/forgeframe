@@ -199,7 +199,7 @@ Tests run in parallel on four workers, each with its own headless browser. Tests
 - empty shared arrays, such as `servers`, in `afterAll`;
 - add `-- --workers=1` for a headed run, where windows compete for focus.
 
-CI runs the suite on Node 24 in the Playwright container image; keep the image tag in step with `@playwright/test`. With `CI` set, `test.only` is forbidden, and a failed test is retried once but still fails the run if it then passes. CI uploads failure traces, screenshots, and videos as the `playwright-report` artifact. Open a trace with `npx playwright show-trace <trace.zip>`.
+CI runs each engine in its own job, on Node 24 in the Playwright container image; keep the image tag in step with `@playwright/test`. With `CI` set, `test.only` is forbidden, and a failed test is retried once but still fails the run if it then passes. CI uploads failure traces, screenshots, and videos as the `playwright-report-<engine>` artifact. Open a trace with `npx playwright show-trace <trace.zip>`.
 
 ## Type tests (`typecheck/`)
 

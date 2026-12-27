@@ -40,7 +40,10 @@ test.beforeAll(async () => {
 			createServer((req, res) => {
 				const path = new URL(req.url ?? "/", "http://fixture.invalid").pathname;
 				const consumerFile = consumerFiles.get(
-					path === "/editor" || path === "/tests" || path.startsWith("/tests/")
+					path === "/company" ||
+						path === "/editor" ||
+						path === "/tests" ||
+						path.startsWith("/tests/")
 						? "index.html"
 						: path.slice(1),
 				);
@@ -123,49 +126,6 @@ test.beforeAll(async () => {
 	scripts.logger = entryCode(logger);
 });
 test.afterAll(closeServers);
-
-// Keep the CDN syntax highlighter out: these tests need no network.
-test.beforeEach(({ page }) =>
-	page.route("https://**/*", (route) => route.abort()),
-);
-
-test("playground is usable while its syntax highlighter is still loading", async ({
-	page,
-}) => {
-	const cdnRequests: string[] = [];
-	let release = () => {};
-	const released = new Promise<void>((resolve) => {
-		release = resolve;
-	});
-	await page.route("https://cdnjs.cloudflare.com/**", async (route) => {
-		const url = route.request().url();
-		cdnRequests.push(url);
-		await released;
-		await route.fulfill(
-			url.endsWith("prism.min.js")
-				? {
-						contentType: "text/javascript",
-						body: "window.Prism = { highlightElement: (code) => { code.dataset.highlighted = 'yes'; } };",
-					}
-				: { contentType: "text/plain", body: "" },
-		);
-	});
-	await page.goto(`${consumerOrigin}/tests`);
-	await expect(page.locator(".scenario-card")).toHaveCount(18);
-	expect(cdnRequests).toEqual([]);
-
-	// The held stylesheet delays the load event, but nothing else.
-	await page.goto(`${consumerOrigin}/editor`, { waitUntil: "commit" });
-	await expect(page.locator("#code-output")).toContainText("prop.string()");
-	await expect(page.locator("#code-output")).not.toHaveAttribute(
-		"data-highlighted",
-	);
-	release();
-	await expect(page.locator("#code-output")).toHaveAttribute(
-		"data-highlighted",
-		"yes",
-	);
-});
 
 for (const context of ["iframe", "popup"] as const) {
 	test(`${context} playground displays cross-window markup literally and preserves controls`, async ({
@@ -332,6 +292,42 @@ test("playground Set applies an edit when blur refreshes the code preview", asyn
 	await expect(page.locator("iframe")).toHaveCount(0);
 	await expect(page.locator("[data-remove-prop]")).toHaveCount(2);
 });
+
+test("editor highlights its code with no external request", async ({
+	page,
+}) => {
+	await page.route("https://**/*", (route) => route.abort());
+	await page.goto(`${consumerOrigin}/editor`);
+	const code = page.locator("#code-output");
+	const keyword = code.locator(".token.keyword").first();
+	await expect(keyword).toHaveText("import");
+	// The theme colors keywords; unstyled tokens inherit the code color.
+	await expect(keyword).toHaveCSS("color", "rgb(0, 119, 170)");
+	// The theme sets its own spacing and size, which the panel must override.
+	const pre = page.locator(".code-preview pre");
+	await expect(pre).toHaveCSS("padding", "12px");
+	await expect(pre).toHaveCSS("font-size", "12px");
+	await page.getByRole("button", { name: "Popup", exact: true }).click();
+	await expect(code).toContainText("'popup'");
+	await expect(keyword).toHaveText("import");
+});
+
+for (const { path, content } of [
+	{ path: "/company", content: "body.company-demo" },
+	{ path: "/tests", content: ".scenario-card" },
+	{ path: "/editor", content: "#code-output .token" },
+]) {
+	test(`${path} loads nothing from a CDN`, async ({ page }) => {
+		const external: string[] = [];
+		await page.route("https://**/*", (route) => {
+			external.push(route.request().url());
+			return route.abort();
+		});
+		await page.goto(`${consumerOrigin}${path}`);
+		await expect(page.locator(content).first()).toBeAttached();
+		expect(external).toEqual([]);
+	});
+}
 
 test("playground labels controls, disables unavailable styles and reflows at mobile width", async ({
 	page,

@@ -148,7 +148,7 @@ function isPopupBlocked(win: Window): boolean {
 
 /** Popup close polling starts fast to catch quick closes, then backs off. */
 const INITIAL_POLL_MS = 100;
-const MAX_POLL_MS = 2000;
+const MAX_POLL_MS = 500;
 const POLL_BACKOFF = 1.5;
 
 /**
