@@ -5,7 +5,7 @@ desc: Consumer runtime callables for rendering, props, peers, and transport with
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-27T05:14:04Z
+updated: 2026-12-27T05:40:08Z
 ---
 
 # Consumer runtime callables
@@ -78,7 +78,7 @@ Evidence: [consumer](_index.md#evidence-consumer), [prop-update.test](../../pack
 
 ### [core/consumer/props-pipeline.ts](../../packages/forgeframe/src/core/consumer/props-pipeline.ts)
 
-Candidate construction, validation, and commitment are separate steps. `buildCandidate` spreads the patch over the raw inputs, where a key set to `undefined` stays and counts as not supplied, and composes the key selection from `prop-update.ts` with normalization: it converts only the patched keys, lays the results over the current snapshot, then `validateSnapshot` rechecks the other supplied inputs and normalized outputs before the component `validate` runs.
+Candidate construction, validation, and commitment are separate steps. `buildCandidate` spreads the patch over the raw inputs, where a key set to `undefined` stays and counts as not supplied, and composes the key selection from `prop-update.ts` with normalization: it converts only the patched keys, lays the results over the current snapshot, then `validateSnapshot` rechecks the other supplied inputs and normalized outputs before the component `validate` runs. `updateProps` calls `recheckCandidate` after the component `validate` and after the origin check of a `url` function: it refuses a closed instance, then runs `validateSnapshot` over every key, because either function can change the props it receives.
 
 `validateComponent` is the supplied-callback boundary for that option: its rejection becomes `VALIDATION` with the thrown value as `cause`, and a returned promise is refused through `observeAsyncResult`, for render and update alike. A construction-time schema failure is kept with an empty snapshot and rethrown at every trust boundary until an update normalizes every prop.
 
@@ -87,10 +87,10 @@ Candidate construction, validation, and commitment are separate steps. `buildCan
 Update admission checks deliverable array values after URL/origin policy and before snapshot commitment; render admission checks them before allocating resources. Arrays produced by custom encoders are checked at delivery, after commitment, where a transport failure does not roll back the committed snapshot. [consumer-props-queue.test](../../packages/forgeframe/tests/unit/consumer-props-queue.test.ts) covers the queue; [consumer-host-handshake.test](../../packages/forgeframe/tests/integration/consumer-host-handshake.test.ts), [body-param-bootstrap.test](../../packages/forgeframe/tests/integration/body-param-bootstrap.test.ts) and [props-sync.test](../../packages/forgeframe/tests/integration/props-sync.test.ts) cover the render hold.
 
 - **O:** `ConsumerPropsPipeline.validateComponent`, `ConsumerPropsPipeline.commitCandidate`, `ConsumerPropsPipeline.appendOwnWork`, `ConsumerPropsPipeline.appendOwnWork.settle`, `ConsumerPropsPipeline.releaseRenderHold`, `ConsumerPropsPipeline.abandonPending`.
-- **I:** `ConsumerPropsPipeline.constructor`, `ConsumerPropsPipeline.revalidateSchemaValues`, `ConsumerPropsPipeline.buildCandidate`, `ConsumerPropsPipeline.validateSnapshot`, `ConsumerPropsPipeline.updateProps`, `ConsumerPropsPipeline.readCurrentProps`, `ConsumerPropsPipeline.readCurrentProps.readSnapshot`, `ConsumerPropsPipeline.holdForRender.release`, `ConsumerPropsPipeline.queuePropsUpdate`, `ConsumerPropsPipeline.trackPendingUpdate`.
+- **I:** `ConsumerPropsPipeline.constructor`, `ConsumerPropsPipeline.revalidateSchemaValues`, `ConsumerPropsPipeline.buildCandidate`, `ConsumerPropsPipeline.validateSnapshot`, `ConsumerPropsPipeline.updateProps`, `ConsumerPropsPipeline.recheckCandidate`, `ConsumerPropsPipeline.readCurrentProps`, `ConsumerPropsPipeline.readCurrentProps.readSnapshot`, `ConsumerPropsPipeline.holdForRender.release`, `ConsumerPropsPipeline.queuePropsUpdate`, `ConsumerPropsPipeline.trackPendingUpdate`.
 - **M:** `ConsumerPropsPipeline.holdForRender`.
-- **O callbacks:** `ConsumerPropsPipeline.holdForRender.callback@254`, `ConsumerPropsPipeline.trackPendingUpdate.callback@321`, `ConsumerPropsPipeline.trackPendingUpdate.callback@322`, `ConsumerPropsPipeline.trackPendingUpdate.callback@327`.
-- **I callbacks:** `ConsumerPropsPipeline.updateProps.callback@189`.
+- **O callbacks:** `ConsumerPropsPipeline.holdForRender.callback@273`, `ConsumerPropsPipeline.trackPendingUpdate.callback@340`, `ConsumerPropsPipeline.trackPendingUpdate.callback@341`, `ConsumerPropsPipeline.trackPendingUpdate.callback@346`.
+- **I callbacks:** `ConsumerPropsPipeline.updateProps.callback@190`.
 - **Retained rationale —** `ConsumerPropsPipeline.holdForRender`: Building the hold record, installing it as the active hold and tracking its queue tail are one placement; each step reads what the previous one created, and a separate builder would only pass the half-built hold back.
 
 Evidence: [consumer](_index.md#evidence-consumer); typecheck.

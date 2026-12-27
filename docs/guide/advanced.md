@@ -5,7 +5,7 @@ desc: Popup windows, origin security and sandboxing, pre-render checks, and nest
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-27T01:27:45Z
+updated: 2026-12-27T05:40:08Z
 ---
 
 # Advanced Features
@@ -155,7 +155,7 @@ const Checkout = create({
 
 ## Pre-render Checks
 
-Use the component `validate` option to check props before anything opens. `render()` runs schema validation and then `validate({ props })`, before it resolves the URL or creates an iframe or popup. Throw to stop the render. `updateProps()` runs `validate` on the next props too.
+Use the component `validate` option to check props before anything opens. `render()` runs schema validation and then `validate({ props })`, before it resolves the URL or creates an iframe or popup. Throw to stop the render. `updateProps()` runs `validate` on the next props too. Props that `validate` changes are [checked against their schemas again](props.md#updating-props).
 
 `validate` must be synchronous. If it returns a promise, as an `async` function does, the call rejects with `VALIDATION`. Do asynchronous checks before calling `render()` or `updateProps()`.
 

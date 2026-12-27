@@ -5,7 +5,7 @@ desc: The serialized props update sequence, from patch merge to host delivery an
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-27T03:32:45Z
+updated: 2026-12-27T05:40:08Z
 ---
 
 # Props update pipeline
@@ -17,8 +17,8 @@ updated: 2026-12-27T03:32:45Z
 1. Merge the patch into a copy of the raw input.
 2. Convert the patched props with their schemas, which also apply defaults.
 3. Check that each schema accepts its own output unchanged, and recheck the other props.
-4. Run the component `validate`.
-5. Check the resolved URL and its origin, then the arrays the host may receive.
+4. Run the component `validate`, then recheck every prop.
+5. Resolve the URL and check its origin. After a `url` function, recheck every prop. Then check the arrays the host may receive.
 6. Commit the new snapshot.
 7. Send the props to the host, when its window is open and its session has not ended. After a host TEARDOWN this step is skipped, because the next session's bootstrap snapshot carries the commit.
 8. Emit `props`.
@@ -45,7 +45,8 @@ A failure in steps 1 to 5 leaves the previous snapshot intact. A transport failu
 ## Validation
 
 - **Self-acceptance.** Each normalized value must pass its own schema unchanged (`validateUnchanged`, shared by normalization, the consumer's rechecks, and the host). Normalization reports a violation as a definition mistake.
-- **Rechecks.** Trust boundaries recheck supplied inputs and normalized outputs, so a mutated value is caught before it is used. An update skips the keys it has just normalized.
+- **Rechecks.** Trust boundaries recheck supplied inputs and normalized outputs, so a mutated value is caught before it is used. In step 3, an update skips the keys it has just normalized.
+- **Rechecks after callbacks.** The component `validate` and a `url` function receive the candidate's own props and can change them, so an update rechecks every input and output after each one, as a render does. A change that the schema accepts unchanged is kept. A component with neither option skips these rechecks, because each one runs every schema twice more. Such an update therefore does not catch a schema that changes another prop of the same patch.
 - **Synchronous only.** An asynchronous schema or component `validate` is refused with `VALIDATION`. The returned promise is observed, so it cannot cause an unhandled rejection. Detection works across realms and inside composite schemas.
 - **Strings and numbers.** String URL schemas accept absolute HTTP(S) URLs and return the input unchanged. Number schemas accept only finite numbers, so JSON transport cannot turn them into `null`. Refinements accumulate instead of overwriting each other, so `.email().pattern()` and `.min(10).positive()` enforce both rules.
 - **Objects.** `prop.object` validates by copying fields. It rejects values that this would change: `Map`, `Set`, `RegExp`, and promises, and objects that inherit a `toJSON()`, such as `Date` and `URL`.
