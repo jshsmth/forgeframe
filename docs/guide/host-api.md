@@ -5,7 +5,7 @@ desc: initHost(), the host handle and its controls, deferred init, and exporting
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-27T03:32:45Z
+updated: 2026-12-27T05:12:07Z
 ---
 
 # Host Window API
@@ -149,6 +149,31 @@ if (host) {
 ### Focus
 
 `focus()` resolves once this window has focus, or after a short wait, so the host can then focus its own element. It resolves without waiting when the consumer page has no focus to pass on. WebKit ignores `focus()` on elements in a cross-origin iframe until that frame has user activation, which can arrive a few frames later, so check `document.activeElement` and retry if the focus must land.
+
+### Sizing the iframe to its content
+
+An iframe has no layout while it loads, unless it uses `loading="lazy"`. If you measure the page just after `ready`, `scrollHeight` is `0` in Chromium and Firefox. In WebKit it is the height of the page at zero width, which is too tall when text wraps. `host.resize()` applies the value it gets, so the iframe collapses or grows too tall.
+
+Resize from a `ResizeObserver` instead, and skip measurements taken without a width:
+
+```typescript
+const host = initHost(LoginForm, { consumerOrigins });
+if (host) {
+  await host.ready;
+  renderForm();
+
+  new ResizeObserver(() => {
+    if (window.innerWidth === 0) return; // the iframe has no layout yet
+    host.resize({ height: document.documentElement.offsetHeight }).catch(() => {
+      // The instance closed.
+    });
+  }).observe(document.documentElement);
+}
+```
+
+The observer runs when the iframe is revealed, and again when the content changes. The page must not size `html` or `body` from the viewport, for example with `height: 100%`, because the height would then follow the iframe instead of the content.
+
+`await host.show()` before measuring is not enough. In Firefox, a host on another site can receive the answer before its new layout.
 
 ### Peer discovery
 

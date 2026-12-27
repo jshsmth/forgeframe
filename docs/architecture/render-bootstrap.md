@@ -5,7 +5,7 @@ desc: The render sequence, verified host bootstrap, loading, and visibility.
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-27T04:40:57Z
+updated: 2026-12-27T05:12:07Z
 ---
 
 # Render and verified bootstrap
@@ -86,7 +86,7 @@ It never consults the registry for another definition, and nothing reconfigures 
 
 The renderer stores explicit iframe visibility separately from loading concealment.
 
-- **Eager frames** use `display: none` while loading, so a custom template does not reserve space for both the iframe and the placeholder.
+- **Eager frames** use `display: none` while loading, so a custom template does not reserve space for both the iframe and the placeholder. The host therefore has no layout when `ready` resolves, and a height it measures then is wrong; the guide documents a [`ResizeObserver` pattern](../guide/host-api.md#sizing-the-iframe-to-its-content). Giving the frame layout before `ready` was measured and rejected: the host cannot get `ready` until its whole page is laid out, and in Chromium a same-origin host then takes focus from the consumer page, even when the iframe is `inert`.
 - **Lazy frames** use hidden visibility and keep their layout. An inline `display` that gives no box is cleared temporarily, so navigation can begin.
 - **Reveal.** Prerender completion checks the current visibility first, so a hide acknowledged during initialization stays in force. After the placeholder fades out and is removed, the iframe fades in, whether it is eager or lazy. An iframe that `show()` revealed during loading stays opaque instead, and `render()` still resolves after the same delay. The renderer then restores the configured display, visibility, opacity, and transition with their CSS priorities.
 - **Styled frames.** When the caller configures any of those four styles, the default reveal animation is skipped, so it never overrides them.

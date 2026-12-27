@@ -1,0 +1,101 @@
+import { createServer } from "node:http";
+import { expect, test } from "@playwright/test";
+import { hostFrame } from "./host-frame";
+import { buildLibrary } from "./library-build";
+import { closeServers, listen } from "./servers";
+
+/**
+ * The guide's pattern for a host that sizes its iframe to its content. An eager
+ * iframe has no layout until it is revealed, so a height measured just after
+ * `ready` is wrong. Text that wraps shows that the final width was used.
+ */
+
+let consumerOrigin: string;
+let hostOrigin: string;
+
+test.beforeAll(async () => {
+	const library = await buildLibrary();
+	const serve = (html: string) =>
+		listen(
+			createServer((req, res) => {
+				const script = library.get(req.url ?? "/");
+				res.setHeader("Content-Type", script ? "text/javascript" : "text/html");
+				res.end(script ?? html);
+			}),
+		);
+	consumerOrigin = await serve(
+		'<!doctype html><input id="name"><div id="mount" style="width: 400px"></div>',
+	);
+	hostOrigin = await serve(`<!doctype html><body><script type="module">
+		import {initHost} from "/library.js";
+		const host = initHost({props:{}, consumerOrigins:"*"});
+		await host.ready;
+		const text = document.createElement("p");
+		text.textContent = "words that wrap ".repeat(40);
+		document.body.append(text);
+		new ResizeObserver(() => {
+			if (window.innerWidth === 0) return;
+			host.resize({ height: document.documentElement.offsetHeight }).catch(() => {});
+		}).observe(document.documentElement);
+		</script>`);
+});
+
+test.afterAll(closeServers);
+
+for (const site of ["the same site", "another site"] as const) {
+	for (const loading of ["default", "custom"] as const) {
+		test(`a host on ${site} sizes its iframe to its content after ${loading} loading content`, async ({
+			page,
+		}) => {
+			const origin =
+				site === "another site"
+					? hostOrigin.replace("127.0.0.1", "localhost")
+					: hostOrigin;
+			await page.goto(consumerOrigin);
+			await page.locator("#name").focus();
+			await page.evaluate(
+				async ({ origin, loading }) => {
+					const libraryUrl = "/library.js";
+					const { create } = await import(libraryUrl);
+					await create({
+						tag: "browser-self-sizing",
+						url: origin,
+						initTimeout: 10_000,
+						dimensions: { width: "100%", height: 50 },
+						...(loading === "custom"
+							? {
+									prerenderTemplate: ({ doc }: { doc: Document }) =>
+										doc.createElement("p"),
+								}
+							: {}),
+						props: {},
+					})().render("#mount");
+				},
+				{ origin, loading },
+			);
+			const host = await hostFrame(page, origin);
+			const iframeHeight = () =>
+				page
+					.locator("iframe")
+					.evaluate((iframe) => iframe.getBoundingClientRect().height);
+			const contentHeight = () =>
+				host.evaluate(() => document.documentElement.offsetHeight);
+			const difference = async () =>
+				(await iframeHeight()) - (await contentHeight());
+
+			await expect.poll(difference).toBe(0);
+			expect(await host.evaluate(() => window.innerWidth)).toBe(400);
+			const first = await iframeHeight();
+			expect(first).toBeGreaterThan(100);
+
+			await host.evaluate(() => {
+				document.body.append("more ".repeat(400));
+			});
+			await expect.poll(iframeHeight).toBeGreaterThan(first);
+			await expect.poll(difference).toBe(0);
+			expect(await page.evaluate(() => document.activeElement?.id)).toBe(
+				"name",
+			);
+		});
+	}
+}
