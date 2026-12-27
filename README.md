@@ -403,7 +403,8 @@ In 2.x:
 - Minor releases may add error codes, lifecycle events, options and host controls. Existing failures keep their codes, so give every `switch` on `error.code` a `default` branch. A peer that receives a code its version does not know sees a plain `Error` with the message.
 - A newer 2.x side may send a request an older 2.x side does not know; the older side answers `VERSION_MISMATCH` at once instead of timing out, so a feature the other side lacks fails fast. Run the same 2.x version on both sides when you can.
 - Minimum supported versions (browsers, Node.js for tooling, TypeScript) move only in a minor release, and the release notes say so. 2.0.0 needs TypeScript 5.0 or later.
-- A minor or patch release may tighten a type so that code which already failed at runtime stops compiling, as 2.1.0 did for `updateProps()` with `undefined` for a required prop. Runtime behavior that worked keeps working.
+- A minor or patch release may tighten a type so that code which already failed at runtime stops compiling, as 2.1.0 did for `updateProps()` with `undefined` for a required prop. Runtime behavior that worked keeps working, except as the next point says.
+- A minor or patch release may reject input that an earlier release accepted by mistake, when accepting it leaked data or skipped validation. The release notes list each case. 2.2.0 does this for an async `validate()`, whose result was ignored, and for a class with `toJSON()` passed to `prop.object()`, whose hidden fields were sent.
 
 Upgrading:
 
