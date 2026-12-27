@@ -265,6 +265,61 @@ describe("render template helpers", () => {
 			expect(resolved).toBe(true);
 		});
 
+		it("should apply the starting opacity with no transition active", async () => {
+			const actual = document.createElement("div");
+			actual.style.visibility = "hidden";
+			const atReflow: string[] = [];
+			Object.defineProperty(actual, "offsetHeight", {
+				get: () => {
+					atReflow.push(actual.style.opacity, actual.style.transition);
+					return 0;
+				},
+			});
+
+			const swapPromise = swapPrerenderContent(null, actual, () => true);
+
+			expect(atReflow).toEqual(["0", "none"]);
+			expect(actual.style.opacity).toBe("1");
+			expect(actual.style.transition).toBe("opacity 150ms ease-in");
+
+			vi.advanceTimersByTime(150);
+			await swapPromise;
+		});
+
+		it("should keep the opacity of already shown content and still wait the fade duration", async () => {
+			const prerender = document.createElement("div");
+			const actual = document.createElement("div");
+			let resolved = false;
+
+			void swapPrerenderContent(prerender, actual, () => true).then(() => {
+				resolved = true;
+			});
+			// Shown while the loading content fades out.
+			actual.style.visibility = "visible";
+
+			await vi.advanceTimersByTimeAsync(299);
+			expect(actual.style.opacity).toBe("");
+			expect(actual.style.transition).toBe("");
+			expect(resolved).toBe(false);
+
+			await vi.advanceTimersByTimeAsync(1);
+			expect(resolved).toBe(true);
+		});
+
+		it("should fade in visible content that still has no layout box", async () => {
+			const actual = document.createElement("div");
+			actual.style.display = "none";
+			actual.style.visibility = "visible";
+
+			const swapPromise = swapPrerenderContent(null, actual, () => true);
+
+			expect(actual.style.display).toBe("");
+			expect(actual.style.transition).toBe("opacity 150ms ease-in");
+
+			vi.advanceTimersByTime(150);
+			await swapPromise;
+		});
+
 		it("should leave the content hidden when shouldShow declines after the fade out", async () => {
 			const prerender = document.createElement("div");
 			const actual = document.createElement("div");

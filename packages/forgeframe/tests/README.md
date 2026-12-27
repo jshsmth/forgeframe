@@ -178,6 +178,7 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | Suite | Covers |
 |-------|--------|
 | `navigation.spec.ts` | The production library across origins: GET and POST navigation, redirects, reconnection, teardown, loading layout, and prop and export transport. |
+| `reveal.spec.ts` | The iframe's opacity on each animation frame after the loader is removed: eager and lazy fades, and a `show()` during loading. |
 | `v2-guarantees.spec.ts` | Sandbox enforcement, a forged message from another origin, a popup the user closes, a blocked popup, and calls to a window that has closed. |
 | `peer-exports.spec.ts` | Peer discovery and callable peer exports, for same-origin hosts and across host origins. |
 | `react-journey.spec.ts` | React and the production `forgeframe/react` entry, in normal and StrictMode. It uses development React on purpose, because only that build replays effects. |

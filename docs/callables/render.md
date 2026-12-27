@@ -5,7 +5,7 @@ desc: Iframe, popup, and template rendering callables with their IOSP classifica
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-27T00:45:28Z
+updated: 2026-12-27T04:40:57Z
 ---
 
 # Render callables
@@ -51,12 +51,12 @@ Evidence: [render](_index.md#evidence-render); typecheck.
 
 ### [render/templates.ts](../../packages/forgeframe/src/render/templates.ts)
 
-DOM creation, style insertion, fade scheduling, and dimension writes are cohesive browser operations. Swap coordinates the module-private fade operations and checks the caller's visibility request after the loading content fades. The fade length is `FADE_DURATION_MS` in `render/fade-duration.ts`, a constant-only module that the test setup sets to zero.
+DOM creation, style insertion, fade scheduling, and dimension writes are cohesive browser operations. `fadeIn` applies the starting opacity with transitions off and forces a reflow before it sets the transition, so an element that already has layout, such as a lazy iframe, fades in too. Swap coordinates the module-private fade operations and checks the caller's visibility request after the loading content fades. Content that `show()` already revealed keeps its opacity, because a fade would make it blink; swap still waits for the same duration. The fade length is `FADE_DURATION_MS` in `render/fade-duration.ts`, a constant-only module that the test setup sets to zero.
 
-- **O:** `ensureSpinnerKeyframes`, `defaultContainerTemplate`, `defaultPrerenderTemplate`, `fadeIn`, `fadeOut`.
+- **O:** `ensureSpinnerKeyframes`, `defaultContainerTemplate`, `defaultPrerenderTemplate`, `fadeIn`, `fadeOut`, `waitForFade`.
 - **I:** `swapPrerenderContent`.
 - **M:** `applyDimensions`.
-- **O callbacks:** `fadeIn.callback@159`, `fadeOut.callback@174`.
+- **O callbacks:** `fadeIn.callback@163`, `fadeOut.callback@180`, `waitForFade.callback@190`.
 - **Retained rationale —** `applyDimensions`: Keep the two dimension guards beside their style writes; the shared dimension conversion is already isolated.
 
 Evidence: [render](_index.md#evidence-render); typecheck.
