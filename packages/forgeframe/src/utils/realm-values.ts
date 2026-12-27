@@ -4,6 +4,13 @@ const objectConstructorSource = Function.prototype.toString.call(Object);
 export function isDate(value: unknown): value is Date {
 	if (typeof value !== "object" || value === null) return false;
 	try {
+		// The tag may only reject, sparing ordinary objects a thrown brand check.
+		// Proxies can forge it, so acceptance always needs the brand check below.
+		if (
+			!(Symbol.toStringTag in value) &&
+			Object.prototype.toString.call(value) !== "[object Date]"
+		)
+			return false;
 		Date.prototype.getTime.call(value);
 		return true;
 	} catch {
