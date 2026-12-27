@@ -151,6 +151,7 @@ Most of these suites run a consumer and a host in separate jsdom windows, throug
 | `function-prop-bridge.test.ts` | Remote callbacks: results, errors, long calls, capacity, reconnection, and a host that stops answering. |
 | `host-controls-routing.test.ts` | Host controls, export and peer capacity, peer discovery, and spoofed messages. |
 | `exports-schema.test.ts` | The component `exports` schema in both host forms. |
+| `prop-rechecks.test.ts` | Prop values that a callback, validator or transform changes in the middle of a render or an update, and callbacks that close the instance. |
 | `array-prop-transport.test.ts` | Missing array entries: where they are rejected, and which props are exempt. |
 | `object-prop-roundtrip.test.ts` | Records that look like wire markers, `toJSON()` output, boxed values, and values JSON cannot encode. |
 | `cross-realm-props.test.ts` | `Date`s, records, arrays, and raw JSON from other windows. |
