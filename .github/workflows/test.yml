@@ -70,6 +70,13 @@ jobs:
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+
+    strategy:
+      # One engine's failure must not hide the others' results.
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+
     # The image ships the browsers and their system libraries for the pinned
     # @playwright/test version, so no apt install runs here. Keep its tag in
     # step with package.json.
@@ -93,8 +100,10 @@ jobs:
       # Firefox refuses to start as root when HOME belongs to another user.
       # Actions sets HOME=/github/home for container steps, overriding the
       # container's env, so set it on the step.
+      # Call the workspace script directly: the root test:browser script drops
+      # --project without an error, and every leg would run all three engines.
       - name: Run browser suite
-        run: npm run test:browser
+        run: npm run test:browser -w forgeframe -- --project=${{ matrix.browser }}
         env:
           HOME: /root
 
@@ -103,7 +112,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.browser }}
           path: |
             packages/forgeframe/playwright-report
             packages/forgeframe/test-results
