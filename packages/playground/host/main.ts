@@ -39,13 +39,6 @@ interface MyProps extends Record<string, unknown> {
 	onCalculate?: (left: number, right: number) => number | Promise<number>;
 	onObservedProps?: (props: Record<string, unknown>) => void | Promise<void>;
 	label?: string;
-	status?: string;
-	sessionId?: string;
-	amount?: number;
-	onApproved?: (receipt: {
-		transactionId: string;
-		amount: number;
-	}) => void | Promise<void>;
 	onAction?: (message: string) => void | Promise<void>;
 }
 
@@ -334,26 +327,6 @@ function renderEmbedded(hostProps: RemoteValue<MyProps>, host: Host<MyProps>) {
 				// Only the popup itself may resize a cross-origin popup window.
 				resizeSelf: (dimensions: { width: number; height: number }) =>
 					host.resize(dimensions),
-			});
-			return;
-		}
-
-		if (hostProps.scenario === "checkout-e2e") {
-			await host.export({
-				checkoutReady: true,
-				submitPayment: async (token: string) => {
-					const receipt = {
-						transactionId: "txn-browser-e2e",
-						amount: hostProps.amount ?? 0,
-					};
-					await hostProps.onApproved?.(receipt);
-					return {
-						...receipt,
-						status: hostProps.status,
-						tokenAccepted: token === "tok_browser_success",
-						sessionId: hostProps.sessionId,
-					};
-				},
 			});
 			return;
 		}

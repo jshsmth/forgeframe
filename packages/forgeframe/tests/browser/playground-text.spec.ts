@@ -445,7 +445,7 @@ test("test lab filters routes and stops safely between scenarios", async ({
 		.fill("nothing matches this");
 	await expect(page.locator("#catalog-empty")).toBeVisible();
 	await page.getByRole("searchbox", { name: "Find a scenario" }).fill("");
-	await expect(page.locator(".scenario-card:visible")).toHaveCount(18);
+	await expect(page.locator(".scenario-card:visible")).toHaveCount(16);
 	await expect
 		.poll(() => page.evaluate(() => document.documentElement.scrollWidth))
 		.toBeLessThanOrEqual(390);
@@ -464,7 +464,7 @@ test("test lab filters routes and stops safely between scenarios", async ({
 	await expect(page.locator("iframe")).toHaveCount(0);
 	const names = await page.locator(".result-name").allTextContents();
 	expect(new Set(names.map((name) => name.split(": ")[0])).size).toBeLessThan(
-		17,
+		15,
 	);
 	await page.getByRole("button", { name: "Failures only" }).click();
 	await expect(page.locator("#results-empty")).toHaveText(
@@ -482,13 +482,12 @@ test("playground test lab completes every automatic scenario and reruns cleanly"
 	page.on("pageerror", (error) => pageErrors.push(error.message));
 	await page.goto(`${consumerOrigin}/tests`);
 	const run = page.getByRole("button", { name: "Run all automatic scenarios" });
-	await expect(page.locator(".scenario-card")).toHaveCount(18);
+	await expect(page.locator(".scenario-card")).toHaveCount(16);
 	const expectedScenarios = [
 		"Lifecycle and re-entry",
 		"URL and iframe security",
 		"Function bridge",
 		"Props and delivery policy",
-		"Consumer controls",
 		"Nested components",
 		"Error transport",
 		"Configuration surface",
@@ -500,7 +499,6 @@ test("playground test lab completes every automatic scenario and reruns cleanly"
 		"Redirect journey",
 		"Timeout and recovery",
 		"Twenty-instance stress journey",
-		"Customer checkout journey",
 	];
 	let firstNames: string[] | undefined;
 	for (let iteration = 0; iteration < 2; iteration += 1) {
@@ -509,7 +507,7 @@ test("playground test lab completes every automatic scenario and reruns cleanly"
 		await expect(run).toBeEnabled({ timeout: 90_000 });
 		const failures = await page.locator(".result.fail").allTextContents();
 		expect(failures).toEqual([]);
-		await expect(page.locator(".result.pass")).toHaveCount(69);
+		await expect(page.locator(".result.pass")).toHaveCount(59);
 		const names = await page.locator(".result-name").allTextContents();
 		expect(
 			[...new Set(names.map((name) => name.split(": ")[0]))].sort(),

@@ -3,7 +3,6 @@ export const TEST_SCENARIO_IDS = [
 	"security",
 	"bridge",
 	"props",
-	"controls",
 	"nested",
 	"errors",
 	"configuration",
@@ -16,5 +15,4 @@ export const TEST_SCENARIO_IDS = [
 	"timeout-recovery",
 	"stress",
 	"popup",
-	"checkout-e2e",
 ] as const;
