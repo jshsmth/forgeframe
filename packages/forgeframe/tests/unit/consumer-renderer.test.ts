@@ -80,6 +80,86 @@ describe("ConsumerRenderer teardown", () => {
 	});
 });
 
+describe("ConsumerRenderer resize", () => {
+	const size = ({ style }: HTMLElement) => [style.width, style.height];
+	const resized = { width: 400, height: 220 };
+
+	it("resizes the default wrapper and loader with the iframe", async () => {
+		const { mount, renderer } = await prerenderInto();
+		const loader = renderer.prerenderElement as HTMLElement;
+
+		expect(renderer.resize(resized, null)).toBe("resized");
+
+		const wrapper = mount.firstElementChild as HTMLElement;
+		const frame = mount.querySelector("iframe") as HTMLIFrameElement;
+		expect([wrapper, loader, frame].map(size)).toEqual([
+			["400px", "220px"],
+			["400px", "220px"],
+			["400px", "220px"],
+		]);
+	});
+
+	it("resizes the wrapper and iframe after the loader is gone", async () => {
+		vi.useFakeTimers();
+		try {
+			const { mount, renderer } = await prerenderInto();
+			const completion = renderer.completePrerender();
+			await vi.runAllTimersAsync();
+			await completion;
+			expect(renderer.prerenderElement).toBeNull();
+
+			expect(renderer.resize(resized, null)).toBe("resized");
+
+			const wrapper = mount.firstElementChild as HTMLElement;
+			const frame = mount.querySelector("iframe") as HTMLIFrameElement;
+			expect([wrapper, frame].map(size)).toEqual([
+				["400px", "220px"],
+				["400px", "220px"],
+			]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("leaves custom wrapper and loader sizes to the caller", async () => {
+		const sized = (tag: string) => {
+			const element = document.createElement(tag);
+			Object.assign(element.style, { width: "50vw", height: "50vh" });
+			return element;
+		};
+		const wrapper = sized("section");
+		const loader = sized("p");
+		const { mount, renderer } = await prerenderInto({
+			containerTemplate: () => wrapper,
+			prerenderTemplate: () => loader,
+		});
+
+		expect(renderer.resize(resized, null)).toBe("resized");
+
+		const frame = mount.querySelector("iframe") as HTMLIFrameElement;
+		expect([wrapper, loader, frame].map(size)).toEqual([
+			["50vw", "50vh"],
+			["50vw", "50vh"],
+			["400px", "220px"],
+		]);
+	});
+
+	it("resizes only the iframe when templates add no elements", async () => {
+		const { mount, renderer } = await prerenderInto({
+			containerTemplate: () => null,
+			prerenderTemplate: () => null,
+		});
+
+		expect(renderer.resize(resized, null)).toBe("resized");
+
+		expect(size(mount)).toEqual(["", ""]);
+		expect(size(mount.querySelector("iframe") as HTMLIFrameElement)).toEqual([
+			"400px",
+			"220px",
+		]);
+	});
+});
+
 describe("ConsumerRenderer popup loading completion", () => {
 	it.each(["default", "custom", "null"])(
 		"should remove %s loading content while preserving the caller mount",
