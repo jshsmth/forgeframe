@@ -63,7 +63,8 @@ export interface ConsumerPropsUpdateHooks<P extends Record<string, unknown>> {
  * Every update runs one schema-driven sequence: serialized queue, isolated
  * patch merge, schema conversion (which applies schema defaults), output
  * contract checks, the component `validate`, URL and origin checks, snapshot
- * commitment, host synchronization, then notifications.
+ * commitment, host synchronization, then notifications. The component
+ * `validate` and a `url` function are each followed by a schema recheck.
  *
  * @internal
  */
@@ -189,9 +190,13 @@ export class ConsumerPropsPipeline<P extends Record<string, unknown>> {
 		return this.queuePropsUpdate(async () => {
 			hooks.assertActive();
 			const candidate = this.buildCandidate(newProps);
+			if (this.options.validate) this.recheckCandidate(candidate, hooks);
 			const resolvedUrl = hooks.resolveUrl(candidate.props);
 			const nextHostOrigin = hooks.resolveUrlOrigin(resolvedUrl);
 			hooks.assertStableRenderedOrigin(nextHostOrigin);
+			if (typeof this.options.url === "function") {
+				this.recheckCandidate(candidate, hooks);
+			}
 			hooks.validateTransportProps(candidate.props, nextHostOrigin);
 			hooks.assertActive();
 
@@ -203,6 +208,20 @@ export class ConsumerPropsPipeline<P extends Record<string, unknown>> {
 			hooks.assertActive();
 			hooks.emitPropsUpdated(candidate.props);
 		});
+	}
+
+	/**
+	 * Rechecks every candidate value after the component `validate` or `url`
+	 * function ran, because either can change the props it receives. An update
+	 * without them skips this cost.
+	 */
+	private recheckCandidate(
+		candidate: PropsCandidate<P>,
+		hooks: ConsumerPropsUpdateHooks<P>,
+	): void {
+		// The function may have closed the instance; run no schema after that.
+		hooks.assertActive();
+		this.validateSnapshot(candidate.inputProps, candidate.props);
 	}
 
 	/** Commits only a completely validated, origin-checked candidate. */

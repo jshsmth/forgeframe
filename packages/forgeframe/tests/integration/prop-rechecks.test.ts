@@ -293,6 +293,186 @@ describe("Prop rechecks while updating", () => {
 			expect(hostProps).toEqual({ items: ["a"], step: 3 });
 		},
 	);
+
+	it.each(["validate", "url"] as const)(
+		"rejects an update when %s changed a prop to a value its schema rejects",
+		async (callback) => {
+			const harness = createIframeIntegrationHarness();
+			const pick = vi.fn(async (value: string) => `first:${value}`);
+			// The host accepts any plan, so only the consumer can refuse it.
+			const definitions = {
+				plan: prop.any<{ name: string }>(),
+				onPick: prop.function<(value: string) => Promise<string>>(),
+				step: prop.number(),
+			};
+			const change = (
+				name: string,
+				props: { plan: { name: string }; step: number },
+			) => {
+				if (name === callback && props.step === 2) corrupt(props.plan);
+			};
+			const instance = create({
+				tag: "recheck-update-callback",
+				url: (props) => {
+					change("url", props);
+					return URL_BASE;
+				},
+				hostOrigins: "https://host.example.com",
+				props: { ...definitions, plan: planSchema },
+				validate: ({ props }) => change("validate", props),
+			})({ plan: { name: "free" }, onPick: pick, step: 1 });
+			const { hostProps } = await harness.renderHost(instance, definitions);
+			const firstPick = hostProps.onPick;
+			const updated = vi.fn();
+			instance.event.on("props", updated);
+			const secondPick = vi.fn(async (value: string) => `second:${value}`);
+
+			const [rejected, queued] = await Promise.allSettled([
+				instance.updateProps({
+					plan: { name: "pro" },
+					onPick: secondPick,
+					step: 2,
+				}),
+				instance.updateProps({ step: 3 }),
+			]);
+
+			expect(rejected).toEqual({ status: "rejected", reason: PLAN_REJECTED });
+			expect(queued.status).toBe("fulfilled");
+			// The queued update starts from the props before the rejected one.
+			expect(updated).toHaveBeenCalledTimes(1);
+			expect(updated).toHaveBeenCalledWith({
+				plan: { name: "free" },
+				onPick: pick,
+				step: 3,
+			});
+			expect(hostProps).toMatchObject({ plan: { name: "free" }, step: 3 });
+			expect(hostProps.onPick).toBe(firstPick);
+			await expect(firstPick("a")).resolves.toBe("first:a");
+			expect(secondPick).not.toHaveBeenCalled();
+		},
+	);
+
+	it.each(["validate", "url"] as const)(
+		"rejects an update before render when %s changed a prop that the update left out",
+		async (callback) => {
+			createIframeIntegrationHarness();
+			const change = (
+				name: string,
+				props: { plan: { name: string }; step: number },
+			) => {
+				if (name === callback && props.step === 2) corrupt(props.plan);
+			};
+			const instance = create({
+				tag: "recheck-update-other-prop",
+				// Each component has one callback, so each recheck is needed.
+				...(callback === "url"
+					? {
+							url: (props: { plan: { name: string }; step: number }) => {
+								change("url", props);
+								return URL_BASE;
+							},
+							hostOrigins: "https://host.example.com",
+						}
+					: {
+							url: URL_BASE,
+							validate: ({
+								props,
+							}: {
+								props: { plan: { name: string }; step: number };
+							}) => change("validate", props),
+						}),
+				props: { plan: planSchema, step: prop.number() },
+			})({ plan: { name: "free" }, step: 1 });
+			const updated = vi.fn();
+			instance.event.on("props", updated);
+
+			await expect(instance.updateProps({ step: 2 })).rejects.toThrow(
+				PLAN_REJECTED,
+			);
+			expect(updated).not.toHaveBeenCalled();
+
+			// Supplying a valid plan again repairs the instance.
+			await instance.updateProps({ plan: { name: "pro" }, step: 3 });
+			expect(updated).toHaveBeenCalledExactlyOnceWith({
+				plan: { name: "pro" },
+				step: 3,
+			});
+		},
+	);
+
+	it("does not pass a value that validate changed to the url function of an update", async () => {
+		createIframeIntegrationHarness();
+		const url = vi.fn(() => URL_BASE);
+		const instance = create({
+			tag: "recheck-update-before-url",
+			url,
+			hostOrigins: "https://host.example.com",
+			props: { plan: planSchema },
+			validate: ({ props }) => corrupt(props.plan),
+		})({ plan: { name: "free" } });
+
+		await expect(
+			instance.updateProps({ plan: { name: "pro" } }),
+		).rejects.toThrow(PLAN_REJECTED);
+		expect(url).not.toHaveBeenCalled();
+	});
+
+	it("does not check an updated prop again when no validate or url function ran", async () => {
+		createIframeIntegrationHarness();
+		const check = vi.fn(() => true);
+		const instance = create({
+			tag: "recheck-update-skipped",
+			url: URL_BASE,
+			props: { step: z.number().refine(check) },
+		})({ step: 1 });
+		check.mockClear();
+
+		await instance.updateProps({ step: 2 });
+		// Once on the supplied value and once on the schema's own output.
+		expect(check).toHaveBeenCalledTimes(2);
+	});
+
+	it.each(["validate", "url"] as const)(
+		"delivers a change by %s that the schema accepts",
+		async (callback) => {
+			const harness = createIframeIntegrationHarness();
+			const definitions = {
+				plan: planSchema,
+				label: prop.string().trim(),
+				step: z.coerce.number(),
+			};
+			const change = (
+				name: string,
+				props: { plan: { name: string }; label: string; step: number },
+			) => {
+				if (name !== callback || props.step !== 2) return;
+				props.plan.name = "pro";
+				props.label = "changed";
+			};
+			const instance = create({
+				tag: "recheck-update-accepted",
+				url: (props) => {
+					change("url", props);
+					return URL_BASE;
+				},
+				hostOrigins: "https://host.example.com",
+				props: definitions,
+				validate: ({ props }) => change("validate", props),
+			})({ plan: { name: "free" }, label: "first", step: 1 });
+			const { hostProps } = await harness.renderHost(instance, definitions);
+
+			await instance.updateProps({
+				plan: { name: "free" },
+				label: "  second  ",
+				step: "2",
+			});
+			expect(hostProps).toEqual({
+				plan: { name: "pro" },
+				label: "changed",
+				step: 2,
+			});
+		},
+	);
 });
 
 describe("Closing from a callback", () => {

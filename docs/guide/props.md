@@ -5,7 +5,7 @@ desc: Prop schemas, Standard Schema libraries, defaults, URL and body props, upd
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-27T05:18:39Z
+updated: 2026-12-27T05:40:08Z
 ---
 
 # Props System
@@ -258,7 +258,11 @@ const Checkout = create({
 
 ## Updating Props
 
-`updateProps()` works before, during and after rendering. Each update runs one sequence: merge the patch, run the schemas (which apply their defaults), check that each schema accepts its own output unchanged, run the component's `validate`, check the URL and origin, commit, deliver to the host, then notify. It resolves once the update is committed and, when a live host is connected, acknowledged.
+`updateProps()` works before, during and after rendering. Each update runs one sequence: merge the patch, run the schemas (which apply their defaults), check that each schema accepts its own output unchanged, run the component's `validate`, resolve the URL and check its origin, commit, deliver to the host, then notify. It resolves once the update is committed and, when a live host is connected, acknowledged.
+
+`validate` and a `url` function receive the props that the update will commit. Either one can change a prop, so ForgeFrame checks all props against their schemas again after each one, as `render()` does. The update rejects with `VALIDATION` if a schema no longer accepts its value unchanged. These extra checks add time to each update of a component with a `validate` or `url` function, mostly for large arrays.
+
+A rejected update keeps the previous props. However, props left out of the patch are the same objects as before, so a nested change that a callback made to one of them remains. Pass a valid value for that prop to repair it. Treat props as read-only in these functions.
 
 A patch is shallow, and `undefined` means "not supplied", the same as in the factory input:
 
