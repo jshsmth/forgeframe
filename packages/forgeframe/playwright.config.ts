@@ -21,7 +21,9 @@ export default defineConfig({
 	use: {
 		trace: "retain-on-failure",
 		screenshot: "only-on-failure",
-		video: "retain-on-failure",
+		// Recording every passing test slows the CI run, so CI records only the
+		// retry. The trace of a first failure already holds its screenshots.
+		video: ci ? "on-first-retry" : "retain-on-failure",
 	},
 	projects: [
 		{ name: "chromium", use: { browserName: "chromium" } },
