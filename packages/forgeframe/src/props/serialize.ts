@@ -1,10 +1,6 @@
 /**
  * @packageDocumentation
  * Props serialization module for cross-domain transfer.
- *
- * @remarks
- * This module handles serializing and deserializing props for transfer
- * between consumer and host windows across origin boundaries.
  */
 
 import {
@@ -22,11 +18,6 @@ import type { SerializedProps } from "./types";
  * Every prop value is JSON-encoded through the function bridge: functions
  * become references, Dates become Date wrappers, and other values convert as
  * native JSON does. A prop whose root `toJSON()` returns `undefined` is omitted.
- *
- * @typeParam P - The props type
- * @param props - Props to serialize
- * @param bridge - Function bridge for serializing functions
- * @returns Serialized props ready for postMessage
  *
  * @internal
  */
@@ -52,13 +43,6 @@ export function serializeProps<P extends Record<string, unknown>>(
  * @remarks
  * Function references are converted back to callable functions that
  * invoke the original via postMessage.
- *
- * @typeParam P - The props type
- * @param serialized - Serialized props from consumer
- * @param bridge - Function bridge for deserializing functions
- * @param consumerWin - Consumer window reference
- * @param consumerOrigin - Consumer origin
- * @returns Deserialized props
  *
  * @internal
  */

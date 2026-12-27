@@ -91,31 +91,13 @@ export function isSafeObjectKey(key: string): boolean {
  * that can be called across domains via postMessage. The bridge maintains
  * mappings of local and remote functions.
  *
- * @example
- * ```typescript
- * const bridge = new FunctionBridge(
- *   messenger,
- *   (source) => source.window === hostWindow && source.domain === hostOrigin,
- * );
- *
- * // Serialize a local function
- * const ref = bridge.serialize(() => console.log('Hello'));
- *
- * // Deserialize a remote reference
- * const remoteFn = bridge.deserialize(ref, targetWin, targetOrigin);
- * await remoteFn(); // Calls the original function cross-domain
- * ```
- *
  * @internal
  */
 export class FunctionBridge {
-	/** @internal */
 	private localFunctions = new Map<string, CallableFunction>();
 
-	/** @internal */
 	private localFunctionIds = new WeakMap<CallableFunction, string>();
 
-	/** @internal */
 	private remoteFunctions = new Map<string, RemoteFunctionEntry>();
 
 	/**

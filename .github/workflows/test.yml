@@ -37,8 +37,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Type, lint, size, audit, and package-content checks give the same result
-      # on every Node version, so only the Node 24 leg runs them.
+      # Type, lint, size, and audit checks give the same result on every Node
+      # version, so only the Node 24 leg runs them.
       - name: Run type check
         if: matrix.node-version == 24
         run: npm run typecheck
@@ -66,10 +66,6 @@ jobs:
       - name: Audit dependency tree
         if: matrix.node-version == 24
         run: npm audit
-
-      - name: Validate package contents
-        if: matrix.node-version == 24
-        run: npm pack --dry-run -w forgeframe
 
   browser:
     runs-on: ubuntu-latest

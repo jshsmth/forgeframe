@@ -36,9 +36,7 @@ const ARRAY_MAX_LENGTH_RANK = 1;
  * @public
  */
 export class ArraySchema<T = unknown, I = T> extends PropSchema<T[], I[]> {
-	/** @internal */
 	private _itemSchema: PropSchema<T, I>;
-	/** @internal */
 	private _checks: readonly SchemaCheck<number>[] = [];
 
 	constructor(item: PropSchema<T, I>) {
@@ -65,7 +63,6 @@ export class ArraySchema<T = unknown, I = T> extends PropSchema<T[], I[]> {
 		return clone;
 	}
 
-	/** @internal */
 	private _withCheck(check: SchemaCheck<number>): ArraySchema<T, I> {
 		const clone = this._clone();
 		clone._checks = addSchemaCheck(this._checks, check);
@@ -123,7 +120,6 @@ export class ArraySchema<T = unknown, I = T> extends PropSchema<T[], I[]> {
 export class TupleSchema<
 	S extends readonly PropSchema<unknown, unknown>[] = [],
 > extends PropSchema<InferTupleShape<S>, InferTupleInputShape<S>> {
-	/** @internal */
 	private _itemSchemas: S;
 
 	constructor(schemas: S) {
@@ -232,9 +228,7 @@ export class ObjectSchema<
 	T extends object = Record<string, unknown>,
 	I extends object = T,
 > extends PropSchema<T, I> {
-	/** @internal */
 	private _shape: Record<string, PropSchema<unknown, unknown>>;
-	/** @internal */
 	private _strict = false;
 
 	constructor(shape: Record<string, PropSchema<unknown, unknown>>) {
@@ -313,7 +307,6 @@ export class RecordSchema<T = unknown, I = T> extends PropSchema<
 	Record<string, T>,
 	Record<string, I>
 > {
-	/** @internal */
 	private _valueSchema: PropSchema<T, I>;
 
 	constructor(schema: PropSchema<T, I>) {

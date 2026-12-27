@@ -1,7 +1,4 @@
-/**
- * State management for ForgeFrame Playground
- */
-import type { Component, ComponentInstance } from "forgeframe";
+import type { ComponentInstance } from "forgeframe";
 import { DEFAULT_CONFIG } from "./config";
 import type {
 	DynamicProps,
@@ -10,13 +7,10 @@ import type {
 	RenderContext,
 } from "./types";
 
-// Current state
 export let currentContext: RenderContext = "iframe";
 export let currentIframeStyle: IframeStyle = "embedded";
 export let currentConfig: PlaygroundConfig = { ...DEFAULT_CONFIG };
 export let instance: ComponentInstance<DynamicProps> | null = null;
-export let modalOverlay: HTMLElement | null = null;
-export let modalBody: HTMLElement | null = null;
 export let currentPropValues: Record<string, unknown> = {};
 
 // Raw editor text and parse outcome are separate from the last valid typed value.
@@ -67,10 +61,6 @@ export function recordAppliedProp(key: string, value: unknown) {
 		runningConfiguration.props[key] = describePropValue(value);
 }
 
-// Cache created components to avoid re-registration errors
-export const componentCache = new Map<string, Component<DynamicProps>>();
-
-// State setters
 export function setCurrentContext(context: RenderContext) {
 	currentContext = context;
 }
@@ -87,14 +77,6 @@ export function setCurrentConfig(config: PlaygroundConfig) {
 export function setInstance(inst: ComponentInstance<DynamicProps> | null) {
 	instance = inst;
 	if (!inst) runningConfiguration = null;
-}
-
-export function setModalOverlay(overlay: HTMLElement | null) {
-	modalOverlay = overlay;
-}
-
-export function setModalBody(body: HTMLElement | null) {
-	modalBody = body;
 }
 
 /** Test seam: clears edited prop values and drafts between test cases. */
@@ -115,15 +97,12 @@ export function deletePropValue(key: string) {
 export function addPropToConfig(
 	name: string,
 	type: string,
-	defaultValue?: unknown,
+	defaultValue: unknown,
 ) {
 	if (!currentConfig.props) {
 		currentConfig.props = {};
 	}
-	currentConfig.props[name] = {
-		type,
-		...(defaultValue !== undefined ? { default: defaultValue } : {}),
-	};
+	currentConfig.props[name] = { type, default: defaultValue };
 }
 
 export function removePropFromConfig(name: string) {

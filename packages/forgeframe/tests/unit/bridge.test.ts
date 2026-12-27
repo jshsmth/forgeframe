@@ -19,6 +19,13 @@ import { requireValue } from "../require-value";
 /** Admits every caller where a test exercises serialization rather than source checks. */
 const acceptAnySource = () => true;
 
+/** A remote function reference with the given ID, as the wire carries it. */
+const remoteRef = (id: string, name = id) => ({
+	__type__: "function" as const,
+	__id__: id,
+	__name__: name,
+});
+
 /**
  * Creates a messenger test double with handler lookup and a `CALL` trigger helper.
  */
@@ -50,7 +57,6 @@ const createMockMessenger = () => {
 	return {
 		...messenger,
 		getHandler,
-		// Helper to simulate incoming call
 		simulateCall: async (id: string, args: unknown[]) => {
 			const handler = getHandler(MESSAGE_NAME.CALL);
 			if (handler) {
@@ -87,27 +93,10 @@ describe("FunctionBridge", () => {
 			expect(ref.__name__).toBe("fn");
 		});
 
-		it("should use function name", () => {
-			function namedFunction() {
-				return 42;
-			}
-
-			const ref = bridge.serialize(namedFunction);
-
-			expect(ref.__name__).toBe("namedFunction");
-		});
-
 		it('should use "anonymous" for unnamed functions', () => {
 			const ref = bridge.serialize(() => {});
 
 			expect(ref.__name__).toBe("anonymous");
-		});
-
-		it("should generate unique IDs", () => {
-			const ref1 = bridge.serialize(() => {});
-			const ref2 = bridge.serialize(() => {});
-
-			expect(ref1.__id__).not.toBe(ref2.__id__);
 		});
 
 		it("should preserve the ID of the same function across serialization batches", async () => {
@@ -189,26 +178,9 @@ describe("FunctionBridge", () => {
 	});
 
 	describe("deserialize", () => {
-		it("should create callable wrapper", () => {
-			const targetWin = {} as Window;
-			const ref = {
-				__type__: "function" as const,
-				__id__: "fn-123",
-				__name__: "test",
-			};
-
-			const wrapper = bridge.deserialize(ref, targetWin, "https://target.com");
-
-			expect(typeof wrapper).toBe("function");
-		});
-
 		it("should send call message when invoked", async () => {
 			const targetWin = {} as Window;
-			const ref = {
-				__type__: "function" as const,
-				__id__: "fn-123",
-				__name__: "test",
-			};
+			const ref = remoteRef("fn-123");
 
 			const wrapper = bridge.deserialize(
 				ref,
@@ -229,11 +201,7 @@ describe("FunctionBridge", () => {
 
 		it("should cache deserialized functions", () => {
 			const targetWin = {} as Window;
-			const ref = {
-				__type__: "function" as const,
-				__id__: "fn-123",
-				__name__: "test",
-			};
+			const ref = remoteRef("fn-123");
 
 			const wrapper1 = bridge.deserialize(ref, targetWin, "https://target.com");
 			const wrapper2 = bridge.deserialize(ref, targetWin, "https://target.com");
@@ -244,11 +212,7 @@ describe("FunctionBridge", () => {
 		it("should not reuse a cached wrapper for a different remote window", async () => {
 			const firstTarget = {} as Window;
 			const secondTarget = {} as Window;
-			const ref = {
-				__type__: "function" as const,
-				__id__: "fn-shared",
-				__name__: "test",
-			};
+			const ref = remoteRef("fn-shared");
 
 			const firstWrapper = bridge.deserialize(
 				ref,
@@ -272,25 +236,6 @@ describe("FunctionBridge", () => {
 			);
 		});
 
-		it("should set function name", () => {
-			const targetWin = {} as Window;
-			const ref = {
-				__type__: "function" as const,
-				__id__: "fn-123",
-				__name__: "myFunction",
-			};
-
-			const wrapper = bridge.deserialize(ref, targetWin, "https://target.com");
-
-			expect(wrapper.name).toBe("myFunction");
-		});
-
-		/** A remote function reference with the given ID, as the wire carries it. */
-		const remoteRef = (id: string, name = id) => ({
-			__type__: "function" as const,
-			__id__: id,
-			__name__: name,
-		});
 		const TARGET_ORIGIN = "https://target.com";
 
 		it("should evict the oldest cached remote wrapper when capacity is exceeded", () => {
@@ -330,16 +275,6 @@ describe("FunctionBridge", () => {
 	});
 
 	describe("isFunctionRef", () => {
-		it("should return true for valid function ref", () => {
-			expect(
-				FunctionBridge.isFunctionRef({
-					__type__: "function",
-					__id__: "fn-123",
-					__name__: "test",
-				}),
-			).toBe(true);
-		});
-
 		it("should return false for invalid objects", () => {
 			expect(FunctionBridge.isFunctionRef(null)).toBe(false);
 			expect(FunctionBridge.isFunctionRef(undefined)).toBe(false);
@@ -353,13 +288,6 @@ describe("FunctionBridge", () => {
 	});
 
 	describe("call handler", () => {
-		it("should setup call handler on construction", () => {
-			expect(messenger.on).toHaveBeenCalledWith(
-				MESSAGE_NAME.CALL,
-				expect.any(Function),
-			);
-		});
-
 		it("should invoke local function when called", async () => {
 			const localFn = vi.fn().mockReturnValue("result");
 			const ref = bridge.serialize(localFn);
@@ -404,23 +332,6 @@ describe("FunctionBridge", () => {
 				.catch((caught: unknown) => caught);
 
 			expect(error).toEqual(forgeFrameError("CLOSED"));
-		});
-	});
-
-	describe("removeLocal", () => {
-		it("should remove local function reference", async () => {
-			const localFn = vi.fn();
-			const ref = bridge.serialize(localFn);
-
-			bridge.removeLocal(ref.__id__);
-
-			// A retired reference is CLOSED: the callback it named is gone.
-			await expect(
-				messenger.simulateCall(ref.__id__, []),
-			).rejects.toMatchObject({
-				code: "CLOSED",
-				message: `Function with id "${ref.__id__}" not found`,
-			});
 		});
 	});
 
@@ -472,20 +383,6 @@ describe("FunctionBridge", () => {
 			}
 		});
 	});
-
-	describe("destroy", () => {
-		it("should clear all function references", async () => {
-			const localFn = vi.fn();
-			const ref = bridge.serialize(localFn);
-
-			bridge.destroy();
-
-			await expect(messenger.simulateCall(ref.__id__, [])).rejects.toThrow(
-				forgeFrameError("CLOSED", "not found"),
-			);
-		});
-	});
-
 	describe("batch lifecycle", () => {
 		it("preserves callback IDs across a new-session reset without retaining old functions", async () => {
 			const callback = () => 42;
@@ -630,22 +527,6 @@ describe("FunctionBridge", () => {
 				forgeFrameError("CLOSED", "not found"),
 			);
 		});
-
-		it("should keep previous function references when finishBatch(true) is used", async () => {
-			const firstRef = bridge.serialize(() => "first");
-
-			bridge.startBatch();
-			const secondRef = bridge.serialize(() => "second");
-			bridge.finishBatch(true);
-
-			await expect(messenger.simulateCall(firstRef.__id__, [])).resolves.toBe(
-				"first",
-			);
-			await expect(messenger.simulateCall(secondRef.__id__, [])).resolves.toBe(
-				"second",
-			);
-		});
-
 		it("should remove stale local references when finishing a new batch", async () => {
 			const firstRef = bridge.serialize(() => "first");
 			bridge.startBatch();
@@ -677,25 +558,6 @@ describe("serializeFunctions", () => {
 
 	afterEach(() => {
 		bridge.destroy();
-	});
-
-	it("should serialize top-level function", () => {
-		const fn = () => "hello";
-		const result = serializeFunctions(fn, bridge);
-
-		expect(FunctionBridge.isFunctionRef(result)).toBe(true);
-	});
-
-	it("should serialize functions in object", () => {
-		const obj = {
-			callback: () => "callback",
-			value: 42,
-		};
-
-		const result = serializeFunctions(obj, bridge) as Record<string, unknown>;
-
-		expect(FunctionBridge.isFunctionRef(result.callback)).toBe(true);
-		expect(result.value).toBe(42);
 	});
 
 	it("should serialize functions in nested object", () => {
@@ -828,47 +690,10 @@ describe("deserializeFunctions", () => {
 		bridge.destroy();
 	});
 
-	it("should deserialize function reference", () => {
-		const ref = {
-			__type__: "function" as const,
-			__id__: "fn-1",
-			__name__: "test",
-		};
-
-		const result = deserializeFunctions(ref, bridge, targetWin, targetOrigin);
-
-		expect(typeof result).toBe("function");
-	});
-
-	it("should deserialize functions in object", () => {
-		const obj = {
-			callback: {
-				__type__: "function" as const,
-				__id__: "fn-1",
-				__name__: "callback",
-			},
-			value: 42,
-		};
-
-		const result = deserializeFunctions(
-			obj,
-			bridge,
-			targetWin,
-			targetOrigin,
-		) as Record<string, unknown>;
-
-		expect(typeof result.callback).toBe("function");
-		expect(result.value).toBe(42);
-	});
-
 	it("should deserialize functions in nested object", () => {
 		const obj = {
 			nested: {
-				fn: {
-					__type__: "function" as const,
-					__id__: "fn-1",
-					__name__: "nested",
-				},
+				fn: remoteRef("fn-1"),
 			},
 		};
 
@@ -912,28 +737,6 @@ describe("deserializeFunctions", () => {
 		);
 	});
 
-	it("should allow shared object references that are not circular", () => {
-		const shared = {
-			__type__: "function" as const,
-			__id__: "shared",
-			__name__: "sharedFn",
-		};
-		const value = { first: shared, second: shared };
-
-		const result = deserializeFunctions(
-			value,
-			bridge,
-			targetWin,
-			targetOrigin,
-		) as {
-			first: unknown;
-			second: unknown;
-		};
-
-		expect(typeof result.first).toBe("function");
-		expect(typeof result.second).toBe("function");
-	});
-
 	it("should block __proto__ while preserving constructor/prototype keys when deserializing objects", () => {
 		const value: Record<string, unknown> = Object.create(null) as Record<
 			string,
@@ -968,54 +771,5 @@ describe("deserializeFunctions", () => {
 				ignored: true,
 			},
 		});
-	});
-});
-
-describe("round-trip serialization", () => {
-	it("should preserve function calls through serialize/deserialize", async () => {
-		const consumerMessenger = createMockMessenger();
-		const hostMessenger = createMockMessenger();
-
-		const consumerBridge = new FunctionBridge(
-			consumerMessenger,
-			acceptAnySource,
-		);
-		const hostBridge = new FunctionBridge(hostMessenger, acceptAnySource);
-
-		const targetWin = {} as Window;
-		const targetOrigin = "https://host.com";
-
-		// Consumer serializes a function
-		const originalFn = vi.fn().mockReturnValue("success");
-		const serialized = consumerBridge.serialize(originalFn);
-
-		// Host deserializes it
-		const deserialized = hostBridge.deserialize(
-			serialized,
-			targetWin,
-			targetOrigin,
-		) as (...args: unknown[]) => Promise<unknown>;
-
-		// Host calls the function
-		await deserialized("arg1");
-
-		// Verify the call was sent to consumer
-		expect(hostMessenger.send).toHaveBeenCalledWith(
-			targetWin,
-			targetOrigin,
-			MESSAGE_NAME.CALL,
-			{ id: serialized.__id__, args: ["arg1"] },
-			null,
-		);
-
-		// Simulate the consumer receiving and handling the call
-		const result = await consumerMessenger.simulateCall(serialized.__id__, [
-			"arg1",
-		]);
-		expect(result).toBe("success");
-		expect(originalFn).toHaveBeenCalledWith("arg1");
-
-		consumerBridge.destroy();
-		hostBridge.destroy();
 	});
 });

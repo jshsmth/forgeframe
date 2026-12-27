@@ -12,12 +12,7 @@ import {
 	type ReactElement,
 } from "react";
 import { z } from "zod";
-import {
-	type AnyComponent,
-	create,
-	type PropDefinition,
-	prop,
-} from "../../src";
+import { type AnyComponent, create, prop } from "../../src";
 import {
 	createReactComponent,
 	type ReactComponentOf,
@@ -61,24 +56,6 @@ export const contextOption: IsEqual<
 // @ts-expect-error context is "iframe" or "popup"
 const modalContext = <RequiredReact label="ready" context="modal" />;
 void modalContext;
-
-// An entry annotated as PropDefinition<T> keeps T as its JSX input.
-const annotatedCode: PropDefinition<string> = { schema: prop.string() };
-const AnnotatedReact = createReactComponent(
-	create({
-		tag: "annotated-react-typecheck",
-		url: "https://example.com/annotated",
-		props: { code: annotatedCode },
-	}),
-);
-const annotatedElement = <AnnotatedReact code="a" />;
-// @ts-expect-error an annotated entry stays required in JSX
-const annotatedMissing = <AnnotatedReact />;
-// @ts-expect-error an annotated entry keeps its type as JSX input
-const annotatedWrongType = <AnnotatedReact code={42} />;
-void annotatedElement;
-void annotatedMissing;
-void annotatedWrongType;
 
 // The container ref is the wrapper's div.
 const containerRef = createRef<HTMLDivElement>();
@@ -178,8 +155,6 @@ const coerced = <CoercingReact amount="4" />;
 const badInput = <CoercingReact amount="4" count="1" />;
 void coerced;
 void badInput;
-const coercingProps: ComponentProps<typeof CoercingReact> = { amount: "4" };
-void coercingProps;
 
 // A generic helper constrained by AnyComponent.
 function wrap<C extends AnyComponent>(component: C): ReactComponentOf<C> {

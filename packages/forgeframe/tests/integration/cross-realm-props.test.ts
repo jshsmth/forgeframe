@@ -1,11 +1,8 @@
 import { runInNewContext } from "node:vm";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { create, prop } from "@/index";
 import { forgeFrameError } from "../forgeframe-error";
-import {
-	createIframeIntegrationHarness,
-	type IframeIntegrationHarness,
-} from "./helpers";
+import { createIframeIntegrationHarness } from "./helpers";
 
 interface Payload {
 	createdAt: Date;
@@ -42,13 +39,8 @@ function hasRawJSON(json: JSON): json is RawJSONSupport {
 }
 
 describe("Cross-realm prop and export delivery", () => {
-	let harness: IframeIntegrationHarness | null = null;
-	afterEach(async () => {
-		await harness?.cleanup();
-		harness = null;
-	});
 	it("delivers captured Date accessors from JSON encoders through bootstrap and updates", async () => {
-		harness = createIframeIntegrationHarness();
+		const harness = createIframeIntegrationHarness();
 		let reads = 0;
 		let encodings = 0;
 		const createPayload = (createdAt: string) => {
@@ -77,14 +69,7 @@ describe("Cross-realm prop and export delivery", () => {
 			props: definitions,
 		});
 		const instance = Component({ payload: createPayload("2026-01-01") });
-		const container = document.createElement("div");
-		document.body.append(container);
-		const rendering = instance.render(container);
-		const { hostProps } = await harness.bootstrapIframeHost(
-			container,
-			definitions,
-		);
-		await rendering;
+		const { hostProps } = await harness.renderHost(instance, definitions);
 		expect(hostProps.payload).toEqual({
 			custom: { createdAt: new Date("2026-01-01") },
 		});
@@ -98,7 +83,7 @@ describe("Cross-realm prop and export delivery", () => {
 		expect(encodings).toBe(2);
 	});
 	it("preserves null-prototype and shadowed-method arrays through bootstrap, updates and exports", async () => {
-		harness = createIframeIntegrationHarness();
+		const harness = createIframeIntegrationHarness();
 		const array = (value: string, nullPrototype: boolean): string[] => {
 			const values = [value];
 			if (nullPrototype) Object.setPrototypeOf(values, null);
@@ -120,14 +105,7 @@ describe("Cross-realm prop and export delivery", () => {
 		const instance = Component({
 			payload: { values: array("initial", true) },
 		});
-		const container = document.createElement("div");
-		document.body.append(container);
-		const rendering = instance.render(container);
-		const { host, hostProps } = await harness.bootstrapIframeHost(
-			container,
-			definitions,
-		);
-		await rendering;
+		const { host, hostProps } = await harness.renderHost(instance, definitions);
 		expect(hostProps.payload).toEqual({ values: ["initial"] });
 		await instance.updateProps({
 			payload: { values: array("updated", false) },
@@ -140,7 +118,7 @@ describe("Cross-realm prop and export delivery", () => {
 	});
 
 	it("preserves foreign Dates, dictionary values and callbacks through bootstrap, updates and exports", async () => {
-		harness = createIframeIntegrationHarness();
+		const harness = createIframeIntegrationHarness();
 		const definitions = {
 			createdAt: prop.date(),
 			metadata: prop.record(prop.string()),
@@ -155,14 +133,7 @@ describe("Cross-realm prop and export delivery", () => {
 		const initial = foreignValues("2026-10-01T00:00:00.000Z", "initial");
 		expect(initial.createdAt).not.toBeInstanceOf(Date);
 		const instance = Component(initial);
-		const container = document.createElement("div");
-		document.body.append(container);
-		const rendering = instance.render(container);
-		const { host, hostProps } = await harness.bootstrapIframeHost(
-			container,
-			definitions,
-		);
-		await rendering;
+		const { host, hostProps } = await harness.renderHost(instance, definitions);
 		expect(hostProps.createdAt).toBeInstanceOf(Date);
 		expect(hostProps.createdAt.toISOString()).toBe("2026-10-01T00:00:00.000Z");
 		expect(hostProps.metadata).toEqual({ label: "initial" });
@@ -195,7 +166,7 @@ describe("Cross-realm prop and export delivery", () => {
 	});
 
 	it("delivers native and foreign raw JSON as the values their text represents", async () => {
-		harness = createIframeIntegrationHarness();
+		const harness = createIframeIntegrationHarness();
 		const hostJSON = harness.hostWindow.JSON;
 		if (!hasRawJSON(JSON) || !hasRawJSON(hostJSON)) {
 			throw new Error("The test runtime must support native raw JSON");
@@ -225,14 +196,7 @@ describe("Cross-realm prop and export delivery", () => {
 			custom: new RawValues("initial"),
 			nested: { count: rawJSON("1"), label: rawJSON('"initial"') },
 		});
-		const container = document.createElement("div");
-		document.body.append(container);
-		const rendering = instance.render(container);
-		const { host, hostProps } = await harness.bootstrapIframeHost(
-			container,
-			definitions,
-		);
-		await rendering;
+		const { host, hostProps } = await harness.renderHost(instance, definitions);
 		expect(hostProps.custom).toEqual({ values: [42, true, "initial", null] });
 		expect(hostProps.nested).toEqual({ count: 1, label: "initial" });
 		expect(encodings).toBe(1);

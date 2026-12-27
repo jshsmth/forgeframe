@@ -47,18 +47,6 @@ function ensureSpinnerKeyframes(doc: Document, nonce?: string): void {
  * @param ctx - The template context containing document, dimensions, and metadata
  * @returns The created container HTMLElement
  *
- * @example
- * ```typescript
- * const container = defaultContainerTemplate({
- *   doc: document,
- *   dimensions: { width: 400, height: 300 },
- *   uid: 'abc123',
- *   tag: 'payment-button',
- *   props: {}
- * });
- * document.body.appendChild(container);
- * ```
- *
  * @internal
  */
 export function defaultContainerTemplate<P>(
@@ -100,19 +88,6 @@ export function defaultContainerTemplate<P>(
  * @typeParam P - The props type for the component
  * @param ctx - The template context with optional CSP nonce
  * @returns The created prerender overlay HTMLElement
- *
- * @example
- * ```typescript
- * const prerender = defaultPrerenderTemplate({
- *   doc: document,
- *   dimensions: { width: 400, height: 300 },
- *   uid: 'abc123',
- *   tag: 'payment-button',
- *   props: {},
- *   cspNonce: 'abc123xyz'
- * });
- * container.appendChild(prerender);
- * ```
  *
  * @internal
  */
@@ -162,13 +137,6 @@ export function defaultPrerenderTemplate<P>(
  * @param element - The HTML element to apply dimensions to
  * @param dimensions - The dimensions object containing width and/or height
  *
- * @example
- * ```typescript
- * const div = document.createElement('div');
- * applyDimensions(div, { width: 400, height: 300 });
- * applyDimensions(div, { width: '100%' }); // Only width, height unchanged
- * ```
- *
  * @internal
  */
 export function applyDimensions(
@@ -184,29 +152,8 @@ export function applyDimensions(
 }
 
 /**
- * Animates an element fading in from transparent to fully opaque.
- *
- * @remarks
- * This function applies a CSS opacity transition to create a smooth fade-in
- * effect. It sets the initial opacity to 0, triggers a reflow to ensure the
- * transition applies, then sets opacity to 1.
- *
- * The returned Promise resolves after the animation duration completes.
- * Note that the Promise uses `setTimeout` rather than `transitionend` events
- * for more predictable behavior across browsers.
- *
- * @param element - The HTML element to fade in
- * @param duration - Animation duration in milliseconds (default: 200)
- * @returns A Promise that resolves when the animation completes
- *
- * @example
- * ```typescript
- * const element = document.getElementById('my-element')!;
- * await fadeIn(element, 300);
- * console.log('Fade in complete');
- * ```
- *
- * @internal
+ * Fades an element in. Uses `setTimeout` rather than `transitionend`, which
+ * behaves less predictably across browsers.
  */
 function fadeIn(element: HTMLElement, duration = 200): Promise<void> {
 	return new Promise((resolve) => {
@@ -222,31 +169,7 @@ function fadeIn(element: HTMLElement, duration = 200): Promise<void> {
 	});
 }
 
-/**
- * Animates an element fading out from its current opacity to transparent.
- *
- * @remarks
- * This function applies a CSS opacity transition to create a smooth fade-out
- * effect. Unlike {@link fadeIn}, it does not force a reflow since the element
- * is already visible and the transition can begin immediately.
- *
- * The returned Promise resolves after the animation duration completes.
- * Note that this function only changes opacity; the element remains in the
- * DOM and may need to be removed or hidden separately after fading out.
- *
- * @param element - The HTML element to fade out
- * @param duration - Animation duration in milliseconds (default: 200)
- * @returns A Promise that resolves when the animation completes
- *
- * @example
- * ```typescript
- * const element = document.getElementById('my-element')!;
- * await fadeOut(element, 300);
- * element.remove(); // Remove after fade completes
- * ```
- *
- * @internal
- */
+/** Fades an element out, timed as {@link fadeIn}; the caller removes it. */
 function fadeOut(element: HTMLElement, duration = 200): Promise<void> {
 	return new Promise((resolve) => {
 		element.style.transition = `opacity ${duration}ms ease-out`;
@@ -273,15 +196,6 @@ function fadeOut(element: HTMLElement, duration = 200): Promise<void> {
  * @param actualElement - The actual content element to display
  * @param shouldShow - Checks the latest explicit visibility request after loading fades
  * @returns A Promise that resolves when the swap animation completes
- *
- * @example
- * ```typescript
- * const prerender = container.querySelector('.prerender');
- * const iframe = createIframeElement({ name, dimensions, sandbox: resolveIframeSandbox(undefined) });
- * container.appendChild(iframe);
- *
- * await swapPrerenderContent(prerender, iframe, () => !hidden);
- * ```
  *
  * @internal
  */

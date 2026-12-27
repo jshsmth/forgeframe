@@ -1,11 +1,11 @@
 ---
 name: developing
 title: Developing ForgeFrame
-desc: Local setup, the playground, source layout, wiki maintenance, checks, and the release workflow.
+desc: Local setup, the playground, wiki maintenance, checks, and the release workflow.
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-26T12:41:57Z
+updated: 2026-12-26T23:11:39Z
 ---
 
 # Developing ForgeFrame
@@ -36,12 +36,6 @@ For a custom deployment, set `VITE_HOST_URL` in the consumer build and `VITE_CON
 ## Architecture and Ownership
 
 The [architecture guide](architecture/_index.md) covers state ownership and the render/bootstrap, props, callback, and React flows. The [callable reference](callables/_index.md) classifies runtime responsibilities and links their boundary tests.
-
-- The package has two entries, built together so they share one copy of the core: `packages/forgeframe/src/index.ts` (`forgeframe`) defines the public exports, and `src/react.ts` (`forgeframe/react`) exports the React adapter. Other source barrels are internal.
-- `core/component.ts` owns component factories and instance tracking. `core/consumer.ts` coordinates rendering, the prop pipeline, and transport; `core/host/` owns host bootstrap, the `Host` handle and the host's props.
-- `communication/` owns request/response messaging and callback bridging. Transports hold their peer window and validate browser-provided sources and origins.
-- `props/` owns schemas, normalization, and serialization. Each prop has one schema that must accept its own output unchanged, so every trust boundary revalidates normalized props with that same schema.
-- `render/` owns iframe and popup resources and templates; `drivers/` holds the optional React adapter, published only through `forgeframe/react`. `packages/playground/` exercises the library as consumer and host.
 
 ## Project Wiki
 
@@ -77,7 +71,7 @@ Tests and playground bindings use explicit value guards, so a missing fixture or
 | `npm run size` | Minified and gzipped size of each published entry (`forgeframe` and `forgeframe/react`, each with the shared chunks it imports) against its budgets in `packages/forgeframe/scripts/check-bundle-size.mjs`; run after `npm run build` |
 | `npm run build:playground` | Consumer and host production builds |
 | `npm run test:package` | Pack and install the built library in an isolated project; verify both entries' ESM imports, `require()` through the `default` condition, and NodeNext consumer types (root types checked before React is installed, and again with TypeScript 5.0, which it downloads); compile every TypeScript example in the README and the wiki pages, except the v1 migration guide. Mark a block that is not meant to compile with `<!-- readme-check: skip -->` on the line before it |
-| `npm run release:check` | Lint, types, tests once with coverage, builds, bundle size, dependency audit, package dry run, and installed-package checks; does not publish |
+| `npm run release:check` | Lint, types, tests once with coverage, builds, bundle size, dependency audit, and installed-package checks; does not publish |
 
 See the [test index](../packages/forgeframe/tests/README.md) for suite selection and single-file commands. jsdom tests do not replace browser testing of cross-origin navigation, popup blockers, or visual behavior. `npm audit` needs registry access; if the audit service fails, the release check is incomplete even when the local checks pass.
 
@@ -99,5 +93,3 @@ A version with a pre-release component, such as `2.1.0-beta.1`, publishes under 
 If the workflow fails before anything reaches npm, fix the problem through a normal pull request, then recreate the tag on the fixed commit or use the next pre-release number. If npm published but a later step failed, do not publish again: create the GitHub release by hand from the tag. A published version number can never be reused; fix a bad release with a new patch version and deprecate the bad one if necessary.
 
 Trusted publishing needs a one-time setup on npmjs.com: in the `forgeframe` package settings, add a trusted publisher for this GitHub repository with the workflow file `release.yml`. There is no local publish script: every release goes through the workflow, so each published version has provenance and passed the browser suite.
-
-There are no `release:patch`, `release:minor`, or `release:major` scripts, because workspace versioning does not create commits or tags. `npm run release:check` verifies locally without publishing or pushing.

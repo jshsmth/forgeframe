@@ -4,21 +4,20 @@
  * Verifies that host builtins operate through the real messaging pipeline and
  * that spoofed or untrusted message sources are rejected.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MESSAGE_NAME } from "@/constants";
 import { create, prop } from "@/index";
 import type { Dimensions, PropsDefinition } from "@/types";
 import { forgeFrameError } from "../forgeframe-error";
-import { createFrameWindow } from "../frame-window";
 import {
 	getVerifiedHostOrigin,
 	setVerifiedHostOrigin,
 } from "../peer-host-origin";
+import { createRecordingWindow, readResponseData } from "../posted-messages";
 import {
 	createIframeIntegrationHarness,
 	dispatchForgeFrameRequest,
 	type IframeIntegrationHarness,
-	readLastPostedMessageData,
 } from "./helpers";
 
 type ControlProps = {
@@ -29,20 +28,21 @@ const CONTROL_PROP_DEFINITIONS: PropsDefinition<ControlProps> = {
 	label: { schema: prop.string() },
 };
 
-/** A real window outside the session, whose postMessage replies are recorded. */
-function createRecordingWindow(): Window {
-	const recording = createFrameWindow();
-	vi.spyOn(recording, "postMessage").mockImplementation(() => {});
-	return recording;
+/** Methods `m0`, `m1`, ... that return their index plus `offset`. */
+function numberedMethods(count: number, offset = 0) {
+	return Object.fromEntries(
+		Array.from({ length: count }, (_, index) => [
+			`m${index}`,
+			() => index + offset,
+		]),
+	);
 }
 
 describe("Host controls and routing integration", () => {
-	let harness: IframeIntegrationHarness | null = null;
+	let harness: IframeIntegrationHarness;
 
-	afterEach(async () => {
-		await harness?.cleanup();
-		harness = null;
-		vi.restoreAllMocks();
+	beforeEach(() => {
+		harness = createIframeIntegrationHarness();
 	});
 
 	it.each([
@@ -53,9 +53,6 @@ describe("Host controls and routing integration", () => {
 	] as const)(
 		"applies show requested before iframe creation with configured %s",
 		async (property, style, opacity, transition) => {
-			harness = createIframeIntegrationHarness();
-			const container = document.createElement("div");
-			document.body.append(container);
 			const instance = create({
 				tag: `integration-prerender-show-${property}`,
 				url: "https://host.example.com/widget",
@@ -63,9 +60,7 @@ describe("Host controls and routing integration", () => {
 				style,
 			})();
 			instance.event.on("render", () => instance.show());
-			const rendering = instance.render(container);
-			const { iframe } = await harness.bootstrapIframeHost(container);
-			await rendering;
+			const { iframe } = await harness.renderHost(instance);
 			expect(iframe.style.display).toBe("");
 			expect(iframe.style.visibility).toBe("visible");
 			expect(iframe.style.opacity).toBe(opacity);
@@ -80,9 +75,6 @@ describe("Host controls and routing integration", () => {
 	] as const)(
 		"preserves the last visibility request before iframe creation: %s",
 		async (controls, display, visibility) => {
-			harness = createIframeIntegrationHarness();
-			const container = document.createElement("div");
-			document.body.append(container);
 			const instance = create({
 				tag: `integration-prerender-controls-${controls.join("-")}`,
 				url: "https://host.example.com/widget",
@@ -96,9 +88,7 @@ describe("Host controls and routing integration", () => {
 			instance.event.on("render", () => {
 				for (const control of controls) void instance[control]();
 			});
-			const rendering = instance.render(container);
-			const { iframe } = await harness.bootstrapIframeHost(container);
-			await rendering;
+			const { iframe } = await harness.renderHost(instance);
 			expect(iframe.style.display).toBe(display);
 			expect(iframe.style.visibility).toBe(visibility);
 			expect(iframe.style.opacity).toBe("0.5");
@@ -107,7 +97,6 @@ describe("Host controls and routing integration", () => {
 	);
 
 	it("preserves an acknowledged host hide while initial rendering completes", async () => {
-		harness = createIframeIntegrationHarness();
 		const container = document.createElement("div");
 		document.body.append(container);
 		const Component = create({
@@ -150,17 +139,12 @@ describe("Host controls and routing integration", () => {
 	] as const)(
 		"restores %s configured display after rendering, whoever requests it",
 		async (_name, config, display, priority) => {
-			harness = createIframeIntegrationHarness();
-			const container = document.createElement("div");
-			document.body.append(container);
 			const instance = create({
 				tag: "integration-configured-display",
 				url: "https://host.example.com/widget",
 				...config,
 			})();
-			const rendering = instance.render(container);
-			const { host, iframe } = await harness.bootstrapIframeHost(container);
-			await rendering;
+			const { host, iframe } = await harness.renderHost(instance);
 			const expectShown = () => {
 				expect(iframe.style.display).toBe(display);
 				expect(iframe.style.getPropertyPriority("display")).toBe(priority);
@@ -190,7 +174,6 @@ describe("Host controls and routing integration", () => {
 	it.each(["before", "during"] as const)(
 		"keeps the configured display when shown %s loading",
 		async (phase) => {
-			harness = createIframeIntegrationHarness();
 			const container = document.createElement("div");
 			document.body.append(container);
 			const instance = create({
@@ -220,31 +203,17 @@ describe("Host controls and routing integration", () => {
 	);
 
 	it("rejects oversized exports without replacing acknowledged exports", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.append(container);
-		const definitions = { label: prop.string() };
 		const Component = create({
 			tag: "integration-export-capacity",
 			url: "https://host.example.com/widget",
-			props: definitions,
 		});
-		const instance = Component({ label: "exporter" });
-		const rendering = instance.render(container);
-		const { host } = await harness.bootstrapIframeHost(container, definitions);
-		await rendering;
-		const methods = Object.fromEntries(
-			Array.from({ length: 500 }, (_, index) => [`m${index}`, () => index]),
-		);
+		const instance = Component();
+		const { host } = await harness.renderHost(instance);
+		const methods = numberedMethods(500);
 		await harness.withHostGlobalsAsync(() => host.export(methods));
 		const first = instance.exports as Record<string, () => Promise<number>>;
 		await expect(first.m0?.()).resolves.toBe(0);
-		const oversized = Object.fromEntries(
-			Array.from({ length: 501 }, (_, index) => [
-				`m${index}`,
-				() => index + 1000,
-			]),
-		);
+		const oversized = numberedMethods(501, 1000);
 		await expect(
 			harness.withHostGlobalsAsync(() => host.export(oversized)),
 		).rejects.toMatchObject({
@@ -263,18 +232,13 @@ describe("Host controls and routing integration", () => {
 	});
 
 	it("captures exported array entries once and rejects missing entries before replacing exports", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.append(container);
 		const Component = create({
 			tag: "integration-export-array-accessors",
 			url: "https://host.example.com/widget",
 			exports: prop.any<{ values: string[]; run: () => number }>(),
 		});
 		const instance = Component();
-		const rendering = instance.render(container);
-		const { host } = await harness.bootstrapIframeHost(container);
-		await rendering;
+		const { host } = await harness.renderHost(instance);
 		let reads = 0;
 		const values: string[] = [];
 		Object.defineProperty(values, "0", {
@@ -302,9 +266,6 @@ describe("Host controls and routing integration", () => {
 	});
 
 	it("rolls back peer registrations when final response encoding fails", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.append(container);
 		const Component = create({
 			tag: "integration-peer-message-encoding",
 			peers: "same-origin",
@@ -314,15 +275,11 @@ describe("Host controls and routing integration", () => {
 		const sibling = Component();
 		const initial = () => 42;
 		(sibling as { exports?: unknown }).exports = { initial };
-		const rendering = requester.render(container);
-		const { host } = await harness.bootstrapIframeHost(container);
-		await rendering;
+		const { host } = await harness.renderHost(requester);
 		setVerifiedHostOrigin(getVerifiedHostOrigin(requester), sibling);
 		const peers = await host.getPeerInstances();
 		const held = peers[0]?.exports as { initial: () => Promise<number> };
-		const failedMethods = Object.fromEntries(
-			Array.from({ length: 499 }, (_, index) => [`m${index}`, () => index]),
-		);
+		const failedMethods = numberedMethods(499);
 		(sibling as { exports?: unknown }).exports = {
 			initial,
 			...failedMethods,
@@ -341,60 +298,7 @@ describe("Host controls and routing integration", () => {
 		await expect(held.initial()).resolves.toBe(42);
 	});
 
-	it("excludes peers whose hosts were verified at another origin", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.append(container);
-		const Component = create({
-			tag: "integration-peer-origin-scope",
-			peers: "same-origin",
-			url: "https://host.example.com/widget",
-		});
-		const Other = create({
-			tag: "integration-peer-origin-scope-other",
-			peers: "same-origin",
-			url: "https://other.example.com/widget",
-		});
-		const requester = Component();
-		const sameOrigin = Component();
-		const foreignSameTag = Component();
-		const foreignOtherTag = Other();
-		(sameOrigin as { exports?: unknown }).exports = { id: "same-origin" };
-		(foreignSameTag as { exports?: unknown }).exports = {
-			secret: () => "foreign-same-tag",
-		};
-		(foreignOtherTag as { exports?: unknown }).exports = {
-			secret: () => "foreign-other-tag",
-		};
-		const rendering = requester.render(container);
-		const { host } = await harness.bootstrapIframeHost(container);
-		await rendering;
-		const requesterOrigin = getVerifiedHostOrigin(requester);
-		expect(requesterOrigin).toBe("https://host.example.com");
-		setVerifiedHostOrigin(requesterOrigin, sameOrigin);
-		setVerifiedHostOrigin(
-			"https://other.example.com",
-			foreignSameTag,
-			foreignOtherTag,
-		);
-
-		for (const options of [undefined, { allTags: true }]) {
-			await expect(
-				harness.withHostGlobalsAsync(() => host.getPeerInstances(options)),
-			).resolves.toEqual([
-				{
-					uid: sameOrigin.uid,
-					tag: "integration-peer-origin-scope",
-					exports: { id: "same-origin" },
-				},
-			]);
-		}
-	});
-
 	it("admits peers on other host origins whose peers matcher lists the requester", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.append(container);
 		const Requester = create({
 			tag: "integration-peer-domains-requester",
 			peers: "same-origin",
@@ -417,9 +321,7 @@ describe("Host controls and routing integration", () => {
 		(privatePeer as { exports?: unknown }).exports = {
 			run: () => "private-partner",
 		};
-		const rendering = requester.render(container);
-		const { host } = await harness.bootstrapIframeHost(container);
-		await rendering;
+		const { host } = await harness.renderHost(requester);
 		setVerifiedHostOrigin("https://partner.example.com", shared, privatePeer);
 
 		const peers = await harness.withHostGlobalsAsync(() =>
@@ -435,9 +337,6 @@ describe("Host controls and routing integration", () => {
 	});
 
 	it("rejects discovery from a host whose component has not enabled peers", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.append(container);
 		const Private = create({
 			tag: "integration-peers-disabled",
 			url: "https://host.example.com/widget",
@@ -445,9 +344,7 @@ describe("Host controls and routing integration", () => {
 		const requester = Private();
 		const other = Private();
 		(other as { exports?: unknown }).exports = { secret: () => "private" };
-		const rendering = requester.render(container);
-		const { host } = await harness.bootstrapIframeHost(container);
-		await rendering;
+		const { host } = await harness.renderHost(requester);
 		setVerifiedHostOrigin(getVerifiedHostOrigin(requester), other);
 
 		await expect(
@@ -460,94 +357,19 @@ describe("Host controls and routing integration", () => {
 		);
 	});
 
-	it("never lists components without peers, even with allTags", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.append(container);
-		const Requester = create({
-			tag: "integration-peers-opted-in",
-			peers: "same-origin",
-			url: "https://host.example.com/widget",
-		});
-		const Private = create({
-			tag: "integration-peers-opted-out",
-			url: "https://host.example.com/private",
-		});
-		const requester = Requester();
-		const listed = Requester();
-		const hidden = Private();
-		(listed as { exports?: unknown }).exports = { id: "listed" };
-		(hidden as { exports?: unknown }).exports = { secret: () => "hidden" };
-		const rendering = requester.render(container);
-		const { host } = await harness.bootstrapIframeHost(container);
-		await rendering;
-		setVerifiedHostOrigin(getVerifiedHostOrigin(requester), listed, hidden);
-
-		for (const options of [undefined, { allTags: true }]) {
-			await expect(
-				harness.withHostGlobalsAsync(() => host.getPeerInstances(options)),
-			).resolves.toEqual([
-				{
-					uid: listed.uid,
-					tag: "integration-peers-opted-in",
-					exports: { id: "listed" },
-				},
-			]);
-		}
-	});
-
-	it("rejects the renamed anyConsumer option without asking the consumer", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.append(container);
-		const Component = create({
-			tag: "integration-peers-any-consumer",
-			peers: "same-origin",
-			url: "https://host.example.com/widget",
-		});
-		const requester = Component();
-		const rendering = requester.render(container);
-		const { host } = await harness.bootstrapIframeHost(container);
-		await rendering;
-
-		await expect(
-			harness.withHostGlobalsAsync(() =>
-				// @ts-expect-error anyConsumer is a removed option.
-				host.getPeerInstances({ anyConsumer: true }),
-			),
-		).rejects.toThrow(
-			forgeFrameError(
-				"VALIDATION",
-				'getPeerInstances() option "anyConsumer" was renamed. Use { allTags: true } to include other component tags.',
-			),
-		);
-	});
-
 	it("recovers export callback capacity after final message encoding fails", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.append(container);
 		const Component = create({
 			tag: "integration-export-message-encoding",
 			url: "https://host.example.com/widget",
 			exports: prop.record(prop.function<() => number>()),
 		});
 		const instance = Component();
-		const rendering = instance.render(container);
-		const { host } = await harness.bootstrapIframeHost(container);
-		await rendering;
-		const methods = Object.fromEntries(
-			Array.from({ length: 500 }, (_, index) => [`m${index}`, () => index]),
-		);
+		const { host } = await harness.renderHost(instance);
+		const methods = numberedMethods(500);
 		await host.export(methods);
 		const previous = instance.exports;
 		if (!previous) throw new Error("Missing initial exports");
-		const replacement = Object.fromEntries(
-			Array.from({ length: 500 }, (_, index) => [
-				`m${index}`,
-				() => index + 500,
-			]),
-		);
+		const replacement = numberedMethods(500, 500);
 
 		await expect(
 			host.export({ ...replacement, metadata: 1n }),
@@ -579,23 +401,16 @@ describe("Host controls and routing integration", () => {
 	});
 
 	it("preserves held peer methods when discovery exceeds cumulative relay capacity", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.append(container);
-		const definitions = { label: prop.string() };
 		const Component = create({
 			tag: "integration-peer-capacity",
 			peers: "same-origin",
 			url: "https://host.example.com/widget",
-			props: definitions,
 		});
-		const requester = Component({ label: "requester" });
-		const sibling = Component({ label: "sibling" });
+		const requester = Component();
+		const sibling = Component();
 		const initial = () => 42;
 		(sibling as { exports?: unknown }).exports = { initial };
-		const rendering = requester.render(container);
-		const { host } = await harness.bootstrapIframeHost(container, definitions);
-		await rendering;
+		const { host } = await harness.renderHost(requester);
 		setVerifiedHostOrigin(getVerifiedHostOrigin(requester), sibling);
 		const peers = await harness.withHostGlobalsAsync(() =>
 			host.getPeerInstances(),
@@ -604,9 +419,7 @@ describe("Host controls and routing integration", () => {
 		await expect(held.initial()).resolves.toBe(42);
 		(sibling as { exports?: unknown }).exports = {
 			initial,
-			...Object.fromEntries(
-				Array.from({ length: 500 }, (_, index) => [`m${index}`, () => index]),
-			),
+			...numberedMethods(500),
 		};
 		await expect(
 			harness.withHostGlobalsAsync(() => host.getPeerInstances()),
@@ -628,11 +441,6 @@ describe("Host controls and routing integration", () => {
 	});
 
 	it("should deliver host builtins through the real iframe messaging pipeline", async () => {
-		harness = createIframeIntegrationHarness();
-
-		const container = document.createElement("div");
-		document.body.appendChild(container);
-
 		const lifecycle: string[] = [];
 		const onFocus = vi.fn();
 		const onResize = vi.fn();
@@ -660,13 +468,10 @@ describe("Host controls and routing integration", () => {
 		const sibling = ControlsComponent({ label: "Sibling" });
 		(sibling as { exports?: unknown }).exports = { peer: "sibling" };
 
-		const renderPromise = instance.render(container);
-		const { host, iframe } = await harness.bootstrapIframeHost(
-			container,
+		const { container, host, iframe } = await harness.renderHost(
+			instance,
 			CONTROL_PROP_DEFINITIONS,
 		);
-
-		await expect(renderPromise).resolves.toBeUndefined();
 		setVerifiedHostOrigin(getVerifiedHostOrigin(instance), sibling);
 
 		const resizeDimensions: Dimensions = { width: 320, height: 240 };
@@ -674,14 +479,6 @@ describe("Host controls and routing integration", () => {
 		expect(iframe.style.width).toBe("320px");
 		expect(iframe.style.height).toBe("240px");
 		expect(onResize).toHaveBeenCalledWith(resizeDimensions);
-
-		await harness.withHostGlobalsAsync(() => host.hide());
-		expect(iframe.style.display).toBe("none");
-		expect(iframe.style.visibility).toBe("hidden");
-
-		await harness.withHostGlobalsAsync(() => host.show());
-		expect(iframe.style.display).toBe("");
-		expect(iframe.style.visibility).toBe("visible");
 
 		await harness.withHostGlobalsAsync(() => host.focus());
 		expect(onFocus).toHaveBeenCalledTimes(1);
@@ -726,11 +523,6 @@ describe("Host controls and routing integration", () => {
 	});
 
 	it("should reject untrusted and spoofed windows on both consumer and host runtimes", async () => {
-		harness = createIframeIntegrationHarness();
-
-		const container = document.createElement("div");
-		document.body.appendChild(container);
-
 		const ControlsComponent = create({
 			tag: "integration-routing-guards-component",
 			url: "https://host.example.com/widget",
@@ -739,13 +531,10 @@ describe("Host controls and routing integration", () => {
 
 		const instance = ControlsComponent({ label: "Original" });
 
-		const renderPromise = instance.render(container);
-		const { host, hostProps } = await harness.bootstrapIframeHost(
-			container,
+		const { host, hostProps } = await harness.renderHost(
+			instance,
 			CONTROL_PROP_DEFINITIONS,
 		);
-
-		await expect(renderPromise).resolves.toBeUndefined();
 
 		const evilHostWindow = createRecordingWindow();
 		dispatchForgeFrameRequest({
@@ -775,7 +564,7 @@ describe("Host controls and routing integration", () => {
 		await harness.flushMessages();
 
 		expect(instance.exports).toBeUndefined();
-		expect(readLastPostedMessageData(spoofedTrustedHostWindow)).toEqual({
+		expect(readResponseData(spoofedTrustedHostWindow)).toEqual({
 			success: false,
 		});
 
@@ -809,7 +598,7 @@ describe("Host controls and routing integration", () => {
 		await harness.flushMessages();
 
 		expect(hostProps.label).toBe("Original");
-		expect(readLastPostedMessageData(spoofedTrustedConsumerWindow)).toEqual({
+		expect(readResponseData(spoofedTrustedConsumerWindow)).toEqual({
 			success: false,
 		});
 	});

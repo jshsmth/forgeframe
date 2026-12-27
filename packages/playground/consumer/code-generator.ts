@@ -1,25 +1,21 @@
-/**
- * Code generation for ForgeFrame Playground
- */
 import { getComponentDimensions } from "./config";
 import { elements } from "./elements";
 import { getDefaultValue } from "./props-bar";
 import { currentPropValues } from "./state";
-import type { IframeStyle, PlaygroundConfig, RenderContext } from "./types";
+import type {
+	IframeStyle,
+	PlaygroundConfig,
+	PropDefinition,
+	RenderContext,
+} from "./types";
 
 // Prism.js type declaration (loaded via CDN)
 declare const Prism: {
 	highlightElement: (element: Element) => void;
 };
 
-/**
- * Generates prop schema code for the new prop.* API
- */
-function generatePropSchemaCode(
-	type: string,
-	options: { required?: boolean; default?: unknown },
-): string {
-	const { required, default: defaultValue } = options;
+function generatePropSchemaCode(definition: PropDefinition): string {
+	const { type, required, default: defaultValue } = definition;
 
 	const builders: Record<string, string> = {
 		string: "prop.string()",
@@ -29,7 +25,7 @@ function generatePropSchemaCode(
 		array: "prop.array(prop.any())",
 		object: "prop.any()",
 	};
-	let code = builders[(type || "string").toLowerCase()] ?? "prop.string()";
+	let code = builders[type.toLowerCase()] ?? "prop.string()";
 
 	if (defaultValue !== undefined) {
 		code += `.default(${JSON.stringify(defaultValue)})`;
@@ -51,22 +47,17 @@ export function generateCode(
 		([key]) => key !== "onGreet",
 	);
 	const propsEntries = [
-		...customProps.map(([key, val]) => {
-			const v = val as Record<string, unknown>;
-			const schemaCode = generatePropSchemaCode(v.type as string, {
-				required: v.required as boolean,
-				default: v.default,
-			});
-			return `    ${JSON.stringify(key)}: ${schemaCode}`;
-		}),
+		...customProps.map(
+			([key, def]) =>
+				`    ${JSON.stringify(key)}: ${generatePropSchemaCode(def)}`,
+		),
 		"    onGreet: prop.function().optional()",
 	].join(",\n");
 
-	// Generate instance prop values based on config
 	const instancePropsEntries = customProps
-		.map(([key, val]) => {
-			const v = val as Record<string, unknown>;
-			const value = currentPropValues[key] ?? v.default ?? getDefaultValue(v);
+		.map(([key, def]) => {
+			const value =
+				currentPropValues[key] ?? def.default ?? getDefaultValue(def);
 			const literal =
 				typeof value === "function"
 					? "(...args) => console.log(...args)"
@@ -82,7 +73,14 @@ export function generateCode(
 	const styleStr = styleEntries ? `  style: {\n${styleEntries}\n  },` : "";
 	const propsStr = propsEntries ? `  props: {\n${propsEntries}\n  },` : "";
 
-	// Generate modal-specific or embedded-specific code
+	const instanceCode = `// Create and render component
+const myComponent = MyComponent({
+${instancePropsEntries ? `${instancePropsEntries},` : ""}
+  onGreet: (msg) => console.log('Greeting:', msg),
+});
+myComponent.event.on('close', () => console.log('Closing'));
+myComponent.event.on('error', (err) => console.error(err));`;
+
 	const isModal = context === "iframe" && iframeStyle === "modal";
 	const ms = config.modalStyle || {};
 
@@ -159,13 +157,7 @@ ${styleStr}
 ${propsStr}
 });
 
-// Create and render component
-const myComponent = MyComponent({
-${instancePropsEntries ? `${instancePropsEntries},` : ""}
-  onGreet: (msg) => console.log('Greeting:', msg),
-});
-myComponent.event.on('close', () => console.log('Closing'));
-myComponent.event.on('error', (err) => console.error(err));
+${instanceCode}
 
 await myComponent.render(document.body);`;
 	}
@@ -187,13 +179,7 @@ ${styleStr}
 ${propsStr}
 });
 
-// Create and render component
-const myComponent = MyComponent({
-${instancePropsEntries ? `${instancePropsEntries},` : ""}
-  onGreet: (msg) => console.log('Greeting:', msg),
-});
-myComponent.event.on('close', () => console.log('Closing'));
-myComponent.event.on('error', (err) => console.error(err));
+${instanceCode}
 
 await myComponent.render('#container'${context === "popup" ? `, '${context}'` : ""});`;
 }
@@ -205,7 +191,6 @@ export function updateCodePreview(
 ) {
 	const code = generateCode(config, context, iframeStyle);
 	elements.codeOutput.textContent = code;
-	// Re-highlight with Prism
 	if (typeof Prism !== "undefined") {
 		Prism.highlightElement(elements.codeOutput);
 	}

@@ -24,22 +24,6 @@ export function setVerifiedHostOrigin(
 	}
 }
 
-/**
- * Marks consumer instances as opened at a host origin whose host has not been
- * verified yet, as while the host is still loading.
- */
-export function setOpenedHostOrigin(
-	origin: string | null,
-	...instances: object[]
-): void {
-	for (const instance of instances) {
-		vi.spyOn(
-			instance as { getOpenedHostOrigin(): string | null },
-			"getOpenedHostOrigin",
-		).mockReturnValue(origin);
-	}
-}
-
 /** Reads the verified host origin that peer discovery uses for an instance. */
 export function getVerifiedHostOrigin(instance: object): string | null {
 	return (instance as VerifiedHostOriginAccess).getVerifiedHostOrigin();

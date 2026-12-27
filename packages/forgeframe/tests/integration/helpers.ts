@@ -6,7 +6,7 @@
  * separate jsdom window with an explicit consumer allowlist.
  */
 import { JSDOM } from "jsdom";
-import { vi } from "vitest";
+import { onTestFinished, vi } from "vitest";
 import {
 	createRequestMessage,
 	serializeMessage,
@@ -16,6 +16,7 @@ import { clearHostInstance } from "@/core/host";
 import { initHost } from "@/index";
 import type {
 	AnyComponent,
+	ComponentInstance,
 	Host,
 	InferablePropsDefinition,
 	InferProps,
@@ -59,45 +60,6 @@ function restoreGlobalBindings(snapshot: GlobalBindingSnapshot): void {
 		}
 
 		Reflect.deleteProperty(globalThis, binding);
-	}
-}
-
-function resolveRequestedOrigin(
-	targetOrigin: string | WindowPostMessageOptions | undefined,
-): string {
-	if (typeof targetOrigin === "string") {
-		return targetOrigin;
-	}
-
-	if (
-		targetOrigin &&
-		typeof targetOrigin === "object" &&
-		"targetOrigin" in targetOrigin &&
-		typeof targetOrigin.targetOrigin === "string"
-	) {
-		return targetOrigin.targetOrigin;
-	}
-
-	return "*";
-}
-
-function shouldDispatchMessage(
-	requestedOrigin: string,
-	targetOrigin: string,
-	senderOrigin: string,
-): boolean {
-	if (requestedOrigin === "*") {
-		return true;
-	}
-
-	if (requestedOrigin === "/") {
-		return targetOrigin === senderOrigin;
-	}
-
-	try {
-		return new URL(requestedOrigin, senderOrigin).origin === targetOrigin;
-	} catch {
-		return requestedOrigin === targetOrigin;
 	}
 }
 
@@ -152,24 +114,6 @@ interface PopupOpenRecord {
 	features: string;
 }
 
-function collectFormFields(form: HTMLFormElement): Record<string, string> {
-	const fields: Record<string, string> = {};
-
-	for (const element of Array.from(form.elements)) {
-		if (!(element instanceof HTMLInputElement)) {
-			continue;
-		}
-
-		if (!element.name) {
-			continue;
-		}
-
-		fields[element.name] = element.value;
-	}
-
-	return fields;
-}
-
 export function dispatchForgeFrameRequest(options: {
 	targetWindow: Window & typeof globalThis;
 	sourceWindow: Window;
@@ -198,21 +142,6 @@ export function dispatchForgeFrameRequest(options: {
 	);
 }
 
-export function readLastPostedMessageData(sourceWindow: Window): unknown {
-	const { postMessage } = sourceWindow;
-
-	if (!vi.isMockFunction(postMessage)) {
-		return undefined;
-	}
-
-	const lastCall = postMessage.mock.calls.at(-1);
-	if (!lastCall || typeof lastCall[0] !== "string") {
-		return undefined;
-	}
-
-	return JSON.parse(lastCall[0].slice("forgeframe:".length)).data;
-}
-
 interface BaseIntegrationHarness {
 	consumerWindow: Window & typeof globalThis;
 	consumerOrigin: string;
@@ -236,6 +165,20 @@ export interface IframeIntegrationHarness extends BaseIntegrationHarness {
 	) => Promise<
 		BootstrappedHost<HarnessHostProps<D>> & { iframe: HTMLIFrameElement }
 	>;
+	/**
+	 * Renders `instance` into a new container, starts its host from `definition`,
+	 * and resolves once both sides are ready.
+	 */
+	renderHost: <const D extends HarnessHostDefinition = never>(
+		instance: { render: ComponentInstance<never>["render"] },
+		definition?: D,
+		options?: HarnessHostOptions,
+	) => Promise<
+		BootstrappedHost<HarnessHostProps<D>> & {
+			iframe: HTMLIFrameElement;
+			container: HTMLElement;
+		}
+	>;
 }
 
 export interface PopupIntegrationHarness extends BaseIntegrationHarness {
@@ -248,9 +191,6 @@ export interface PopupIntegrationHarness extends BaseIntegrationHarness {
 	) => Promise<BootstrappedHost<HarnessHostProps<D>>>;
 }
 
-/**
- * Creates a shared cross-window integration harness backed by two jsdom windows.
- */
 function createBaseIntegrationHarness(options?: {
 	hostUrl?: string;
 	popup?: boolean;
@@ -261,6 +201,7 @@ function createBaseIntegrationHarness(options?: {
 	getLastPopupOpen: () => PopupOpenRecord | null;
 	blockNextPopup: () => void;
 	bootstrapIframeHost: IframeIntegrationHarness["bootstrapIframeHost"];
+	renderHost: IframeIntegrationHarness["renderHost"];
 	bootstrapPopupHost: PopupIntegrationHarness["bootstrapPopupHost"];
 } {
 	const consumerWindow = window;
@@ -285,9 +226,6 @@ function createBaseIntegrationHarness(options?: {
 	let popupBlocked = false;
 	let lastFormSubmission: FormSubmissionRecord | null = null;
 	let lastPopupOpen: PopupOpenRecord | null = null;
-	let activeIframe: HTMLIFrameElement | null = null;
-	let popupOpenResolve: ((record: PopupOpenRecord) => void) | null = null;
-	let popupOpenPromise: Promise<PopupOpenRecord> | null = null;
 
 	Object.defineProperty(hostWindow, "parent", {
 		configurable: true,
@@ -307,94 +245,38 @@ function createBaseIntegrationHarness(options?: {
 		value: () => undefined,
 	});
 
-	const dispatchMessage = (
-		targetWindow: Window & typeof globalThis,
-		sourceWindow: Window & typeof globalThis,
-		sourceOrigin: string,
-		targetOrigin: string,
-		data: unknown,
-		requestedOrigin: string,
+	/** Delivers messages posted to `target` as the browser does: to its exact origin. */
+	const receiveMessagesFrom = (
+		target: Window & typeof globalThis,
+		sender: Window & typeof globalThis,
 	): void => {
-		if (!shouldDispatchMessage(requestedOrigin, targetOrigin, sourceOrigin)) {
-			return;
-		}
-
-		queueMicrotask(() => {
-			const event = new targetWindow.MessageEvent("message", {
-				data,
-				origin: sourceOrigin,
-				source: sourceWindow,
+		const { origin } = sender.location;
+		target.postMessage = ((data: unknown, targetOrigin: string) => {
+			if (targetOrigin !== target.location.origin) return;
+			queueMicrotask(() => {
+				target.dispatchEvent(
+					new target.MessageEvent("message", { data, origin, source: sender }),
+				);
 			});
-
-			targetWindow.dispatchEvent(event);
-		});
+		}) as Window["postMessage"];
 	};
-
-	consumerWindow.postMessage = ((
-		data: unknown,
-		targetOrigin?: string | WindowPostMessageOptions,
-	) => {
-		dispatchMessage(
-			consumerWindow,
-			hostWindow,
-			hostOrigin,
-			consumerOrigin,
-			data,
-			resolveRequestedOrigin(targetOrigin ?? "*"),
-		);
-	}) as Window["postMessage"];
-
-	hostWindow.postMessage = ((
-		data: unknown,
-		targetOrigin?: string | WindowPostMessageOptions,
-	) => {
-		dispatchMessage(
-			hostWindow,
-			consumerWindow,
-			consumerOrigin,
-			hostOrigin,
-			data,
-			resolveRequestedOrigin(targetOrigin ?? "*"),
-		);
-	}) as Window["postMessage"];
+	receiveMessagesFrom(consumerWindow, hostWindow);
+	receiveMessagesFrom(hostWindow, consumerWindow);
 
 	if (options?.popup) {
 		consumerWindow.open = ((
-			url?: string | URL,
-			name?: string,
-			features?: string,
+			url: string,
+			name: string,
+			features: string,
 		): Window | null => {
 			if (popupBlocked) {
 				popupBlocked = false;
 				return null;
 			}
 
-			const popupUrl = typeof url === "string" ? url : (url?.toString() ?? "");
-			const record: PopupOpenRecord = {
-				url: popupUrl,
-				name: name ?? "",
-				features: features ?? "",
-			};
-
-			lastPopupOpen = record;
-			hostWindow.name = record.name;
-
-			try {
-				hostDom.reconfigure({
-					url: popupUrl || options.hostUrl || DEFAULT_HOST_URL,
-				});
-			} catch {
-				hostDom.reconfigure({ url: options?.hostUrl ?? DEFAULT_HOST_URL });
-			}
-
-			if (!popupOpenPromise) {
-				popupOpenPromise = new Promise((resolve) => {
-					popupOpenResolve = resolve;
-				});
-			}
-			popupOpenResolve?.(record);
-			popupOpenResolve = null;
-
+			lastPopupOpen = { url, name, features };
+			hostWindow.name = name;
+			hostDom.reconfigure({ url });
 			return hostWindow;
 		}) as Window["open"];
 	}
@@ -406,22 +288,12 @@ function createBaseIntegrationHarness(options?: {
 			action: this.action,
 			target: this.target,
 			method: (this.method || "get").toUpperCase(),
-			fields: collectFormFields(this),
+			fields: Object.fromEntries(new consumerWindow.FormData(this)) as Record<
+				string,
+				string
+			>,
 		};
-
-		if (options?.popup) {
-			if (!lastPopupOpen || this.target !== lastPopupOpen.name) {
-				return;
-			}
-		} else if (activeIframe && this.target !== activeIframe.name) {
-			return;
-		}
-
-		try {
-			hostDom.reconfigure({ url: this.action });
-		} catch {
-			// Ignore invalid navigation targets in tests.
-		}
+		hostDom.reconfigure({ url: this.action });
 	};
 
 	const withHostGlobals = <T>(callback: () => T): T => {
@@ -472,7 +344,6 @@ function createBaseIntegrationHarness(options?: {
 		);
 
 	const attachHostToIframe = (iframe: HTMLIFrameElement): void => {
-		activeIframe = iframe;
 		Object.defineProperty(iframe, "contentWindow", {
 			configurable: true,
 			value: hostWindow,
@@ -496,19 +367,8 @@ function createBaseIntegrationHarness(options?: {
 		}
 	};
 
-	const waitForPopupOpen = async (): Promise<PopupOpenRecord> => {
-		if (lastPopupOpen) {
-			return lastPopupOpen;
-		}
-
-		if (!popupOpenPromise) {
-			popupOpenPromise = new Promise((resolve) => {
-				popupOpenResolve = resolve;
-			});
-		}
-
-		return popupOpenPromise;
-	};
+	const waitForPopupOpen = (): Promise<PopupOpenRecord> =>
+		vi.waitFor(() => requireValue(lastPopupOpen), { timeout: 1000 });
 
 	const bootstrapHost: BootstrapHost = <D extends HarnessHostDefinition>(
 		definition?: D,
@@ -552,6 +412,19 @@ function createBaseIntegrationHarness(options?: {
 			attachHostToIframe(iframe);
 			return { ...(await startReadyHost(definition, options)), iframe };
 		};
+
+	const renderHost: IframeIntegrationHarness["renderHost"] = async (
+		instance,
+		definition,
+		options,
+	) => {
+		const container = document.createElement("div");
+		document.body.append(container);
+		const rendered = instance.render(container);
+		const started = await bootstrapIframeHost(container, definition, options);
+		await rendered;
+		return { ...started, container };
+	};
 
 	const bootstrapPopupHost: PopupIntegrationHarness["bootstrapPopupHost"] =
 		async (definition, options) => {
@@ -598,6 +471,8 @@ function createBaseIntegrationHarness(options?: {
 		}
 	};
 
+	onTestFinished(cleanup);
+
 	return {
 		consumerWindow,
 		consumerOrigin,
@@ -614,23 +489,19 @@ function createBaseIntegrationHarness(options?: {
 		blockNextPopup,
 		bootstrapHost,
 		bootstrapIframeHost,
+		renderHost,
 		bootstrapPopupHost,
 		cleanup,
 	};
 }
 
-/**
- * Creates a consumer/host iframe harness backed by two jsdom windows.
- */
+/** The harness cleans up after itself when the test that created it finishes. */
 export function createIframeIntegrationHarness(options?: {
 	hostUrl?: string;
 }): IframeIntegrationHarness {
 	return createBaseIntegrationHarness(options);
 }
 
-/**
- * Creates a consumer/host popup harness backed by two jsdom windows.
- */
 export function createPopupIntegrationHarness(options?: {
 	hostUrl?: string;
 }): PopupIntegrationHarness {

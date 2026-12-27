@@ -1,7 +1,8 @@
-import { createServer, type Server } from "node:http";
+import { createServer } from "node:http";
 import { expect, type Page, test } from "@playwright/test";
 import type { ComponentInstance } from "../../src/types";
 import { buildLibrary } from "./library-build";
+import { closeServers, listen } from "./servers";
 
 /**
  * Real-browser checks for v2 guarantees the other specs do not reach:
@@ -12,7 +13,6 @@ import { buildLibrary } from "./library-build";
 let consumerOrigin: string;
 let hostOrigin: string;
 let attackerOrigin: string;
-const servers: Server[] = [];
 
 /** What the consumer page keeps between `page.evaluate` calls. */
 interface GuaranteeState {
@@ -24,7 +24,7 @@ interface GuaranteeState {
 
 /** The consumer page's state, declared for this module only. */
 declare const window: Window &
-	typeof globalThis & { v2Guarantees?: GuaranteeState };
+	typeof globalThis & { v2Guarantees: GuaranteeState };
 
 function serve(
 	routes: (url: string) => string | undefined,
@@ -36,15 +36,7 @@ function serve(
 		res.setHeader("Content-Type", script ? "text/javascript" : "text/html");
 		res.end(script ?? routes(url) ?? '<!doctype html><div id="mount"></div>');
 	});
-	servers.push(server);
-	return new Promise((resolve, reject) =>
-		server.listen(0, "127.0.0.1", () => {
-			const address = server.address();
-			if (!address || typeof address === "string")
-				reject(new Error("Missing server port"));
-			else resolve(`http://127.0.0.1:${address.port}`);
-		}),
-	);
+	return listen(server);
 }
 
 test.beforeAll(async () => {
@@ -90,24 +82,14 @@ test.beforeAll(async () => {
 					: `<!doctype html><script type="module">
 				import {initHost,prop} from "/library.js";
 				const host = initHost({props:{label:prop.string()}, consumerOrigins:"*"});
-				window.received = await host.ready;
+				await host.ready;
 				await host.export({ ready: true });
-				window.ready = true;
 				</script>`,
 		library,
 	);
 });
 
-test.afterAll(async () => {
-	await Promise.all(
-		servers
-			.splice(0)
-			.map(
-				(server) =>
-					new Promise<void>((resolve) => server.close(() => resolve())),
-			),
-	);
-});
+test.afterAll(closeServers);
 
 /** Renders a host page from the consumer page and records its lifecycle. */
 async function renderHost(
@@ -176,13 +158,12 @@ for (const [label, sandbox, popups, forms] of [
 		);
 		// The probe reports window.open, then whether form.submit() returned.
 		await expect
-			.poll(() => page.evaluate(() => window.v2Guarantees?.probes))
+			.poll(() => page.evaluate(() => window.v2Guarantees.probes))
 			.toEqual([popups, "submitted"]);
 		if (forms) await expect.poll(() => submissions).toEqual(["POST"]);
 		else {
 			// A blocked submission sends nothing, so wait a bounded time for a
 			// POST that should never come; the allowed case shows one arrives.
-			await expect(page.locator("#mount iframe")).toBeAttached();
 			await new Promise((resolve) => setTimeout(resolve, 500));
 			expect(submissions).toEqual([]);
 		}
@@ -194,19 +175,13 @@ test("a well-formed message from another origin is ignored", async ({
 }) => {
 	expect(await renderHost(page, { path: "/plain-host" })).toBe("rendered");
 	await expect
-		.poll(() => page.evaluate(() => window.v2Guarantees?.instance.exports))
+		.poll(() => page.evaluate(() => window.v2Guarantees.instance.exports))
 		.toEqual({ ready: true });
-	const uid = await page.evaluate(() => {
-		const state = window.v2Guarantees;
-		if (!state) throw new Error("Missing consumer state");
-		return state.instance.uid;
-	});
+	const uid = await page.evaluate(() => window.v2Guarantees.instance.uid);
 
 	await page.evaluate(
 		({ attackerOrigin, uid }) => {
 			const state = window.v2Guarantees;
-			if (!state) throw new Error("Missing consumer state");
-			state.forgerDone = false;
 			window.addEventListener("message", (event) => {
 				if ((event.data as { forgerDone?: boolean } | null)?.forgerDone)
 					state.forgerDone = true;
@@ -219,14 +194,14 @@ test("a well-formed message from another origin is ignored", async ({
 		{ attackerOrigin, uid },
 	);
 	await expect
-		.poll(() => page.evaluate(() => window.v2Guarantees?.forgerDone))
+		.poll(() => page.evaluate(() => window.v2Guarantees.forgerDone))
 		.toBe(true);
 
 	// The forged export neither replaces the exports nor emits a second event.
 	expect(
 		await page.evaluate(() => ({
-			exports: window.v2Guarantees?.instance.exports,
-			events: window.v2Guarantees?.events,
+			exports: window.v2Guarantees.instance.exports,
+			events: window.v2Guarantees.events,
 		})),
 	).toEqual({ exports: { ready: true }, events: ["exports"] });
 });
@@ -237,13 +212,13 @@ test("a popup the user closes ends the instance", async ({ page }) => {
 	const popup = await popupOpened;
 	expect(await rendering).toBe("rendered");
 	await expect
-		.poll(() => page.evaluate(() => window.v2Guarantees?.events))
+		.poll(() => page.evaluate(() => window.v2Guarantees.events))
 		.toEqual(["exports"]);
 
 	await popup.close();
 
 	await expect
-		.poll(() => page.evaluate(() => window.v2Guarantees?.events))
+		.poll(() => page.evaluate(() => window.v2Guarantees.events))
 		.toEqual(["exports", "close", "closed"]);
 });
 
@@ -258,11 +233,9 @@ test("a blocked popup rejects with POPUP_BLOCKED and leaves the instance usable"
 		await renderHost(page, { path: "/plain-host", context: "popup" }),
 	).toMatch(/^POPUP_BLOCKED: /);
 	expect(
-		await page.evaluate(() => {
-			const state = window.v2Guarantees;
-			if (!state) throw new Error("Missing consumer state");
-			return state.instance.render("#mount").then(() => "rendered");
-		}),
+		await page.evaluate(() =>
+			window.v2Guarantees.instance.render("#mount").then(() => "rendered"),
+		),
 	).toBe("rendered");
 	await expect(page.locator("#mount iframe")).toHaveCount(1);
 });

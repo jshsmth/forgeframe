@@ -17,9 +17,7 @@ function codedError(code: string, message: string) {
 	});
 }
 
-afterEach(async () => {
-	const { clearComponents } = await import("@/core/component");
-	clearComponents();
+afterEach(() => {
 	vi.resetModules();
 });
 
@@ -31,26 +29,15 @@ describe("Index node smoke", () => {
 		const { ForgeFrameError, VERSION, create, initHost, isHost, prop } =
 			publicEntrypoint;
 
-		for (const removed of [
-			"default",
-			"ForgeFrame",
-			"getHostProps",
-			"isEmbedded",
-			"PROP_SERIALIZATION",
-			// Literal unions and type-only schema classes replace these values.
-			"CONTEXT",
-			"EVENT",
-			"isStandardSchema",
-			"PropSchema",
-			"StringSchema",
-			"ObjectSchema",
-			"PopupOpenError",
-			// React moved to forgeframe/react.
-			"createReactComponent",
-			"withReactComponent",
-		]) {
-			expect(publicEntrypoint).not.toHaveProperty(removed);
-		}
+		expect(Object.keys(publicEntrypoint).sort()).toEqual([
+			"ForgeFrameError",
+			"VERSION",
+			"closeAll",
+			"create",
+			"initHost",
+			"isHost",
+			"prop",
+		]);
 		expect(new ForgeFrameError("CLOSED", "gone")).toMatchObject({
 			name: "ForgeFrameError",
 			code: "CLOSED",

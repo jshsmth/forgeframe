@@ -137,7 +137,6 @@ const SCENARIO_GROUPS = [
 ];
 
 let latestResults: TestResult[] = [];
-let executionRunning = false;
 let failuresOnly = false;
 
 const LAB_STYLES = `
@@ -255,9 +254,6 @@ export function renderScenario(scenario: ScenarioDefinition): void {
 }
 
 function bindReviewControls(): void {
-	latestResults = [];
-	executionRunning = false;
-	failuresOnly = false;
 	document
 		.querySelector<HTMLInputElement>("#scenario-search")
 		?.addEventListener("input", (event) => {
@@ -291,7 +287,7 @@ function bindReviewControls(): void {
 }
 
 export function setSandboxState(
-	state: "idle" | "running" | "completed" | "stopped",
+	state: "running" | "completed" | "stopped",
 ): void {
 	const panel = requireValue(
 		document.querySelector<HTMLDetailsElement>("#sandbox-panel"),
@@ -299,7 +295,6 @@ export function setSandboxState(
 	panel.hidden = state !== "running";
 	if (state === "running") panel.open = true;
 	const messages = {
-		idle: "Idle · no temporary component is mounted.",
 		running: "Running · temporary components appear here during assertions.",
 		completed: "Completed · temporary components removed.",
 		stopped: "Stopped between scenarios · temporary components removed.",
@@ -308,8 +303,15 @@ export function setSandboxState(
 		messages[state];
 }
 
+function updateTestStatus(running: boolean): void {
+	document.body.dataset.testStatus = running
+		? "running"
+		: latestResults.some((result) => result.status === "fail")
+			? "failed"
+			: "passed";
+}
+
 export function setRunning(running: boolean): void {
-	executionRunning = running;
 	const button = requireValue(
 		document.querySelector<HTMLButtonElement>("#run-scenario"),
 	);
@@ -319,15 +321,10 @@ export function setRunning(running: boolean): void {
 		requireValue(document.querySelector("#scenario-summary")).textContent =
 			"Running scenario…";
 	setSandboxState(running ? "running" : "completed");
-	document.body.dataset.testStatus = running
-		? "running"
-		: latestResults.some((result) => result.status === "fail")
-			? "failed"
-			: "passed";
+	updateTestStatus(running);
 }
 
 export function setSuiteRunning(running: boolean, progress?: string): void {
-	executionRunning = running;
 	const button = requireValue(
 		document.querySelector<HTMLButtonElement>("#run-all-scenarios"),
 	);
@@ -348,11 +345,7 @@ export function setSuiteRunning(running: boolean, progress?: string): void {
 				progress;
 	}
 	setSandboxState(running ? "running" : "completed");
-	document.body.dataset.testStatus = running
-		? "running"
-		: latestResults.some((result) => result.status === "fail")
-			? "failed"
-			: "passed";
+	updateTestStatus(running);
 }
 
 export function renderResults(results: TestResult[]): void {
@@ -378,11 +371,6 @@ export function renderResults(results: TestResult[]): void {
 				`<li><a href="/tests/${id}">Investigate ${SCENARIOS.find((entry) => entry.id === id)?.title ?? id}</a></li>`,
 		)
 		.join("");
-	document.body.dataset.testStatus = executionRunning
-		? "running"
-		: failed === 0
-			? "passed"
-			: "failed";
 	updateResultsView();
 }
 
@@ -417,7 +405,6 @@ export function getSandbox(): HTMLElement {
 }
 
 function renderHeader(overview: boolean): void {
-	document.head.querySelector("#test-lab-styles")?.remove();
 	const style = document.createElement("style");
 	style.id = "test-lab-styles";
 	style.textContent = LAB_STYLES;

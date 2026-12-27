@@ -63,13 +63,11 @@ export interface ConsumerOpenParams {
  * @internal
  */
 export class ConsumerRenderer<P extends Record<string, unknown>> {
-	/** Active rendering context. */
 	public context: ContextType;
 
 	/** Active iframe instance when rendering in iframe mode. */
 	public iframe: HTMLIFrameElement | null = null;
 
-	/** Resolved container element. */
 	public container: HTMLElement | null = null;
 
 	/** Prerender element currently displayed while host initializes. */
@@ -109,9 +107,6 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		this.context = this.options.context;
 	}
 
-	/**
-	 * Resolves a container selector or element to an HTMLElement.
-	 */
 	resolveContainer(container?: string | HTMLElement): HTMLElement {
 		if (!container) {
 			throw new ForgeFrameError(
@@ -487,9 +482,6 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		return false;
 	}
 
-	/**
-	 * Resizes iframe/popup context.
-	 */
 	resize(dimensions: Dimensions, hostWindow: Window | null): ResizeOutcome {
 		if (this.context === CONTEXT.IFRAME && this.iframe) {
 			resizeIframe(this.iframe, dimensions);
@@ -507,9 +499,6 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		return "unmounted";
 	}
 
-	/**
-	 * Shows iframe context.
-	 */
 	show(): void {
 		if (this.context === CONTEXT.IFRAME) {
 			this.hidden = false;
@@ -518,9 +507,6 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		}
 	}
 
-	/**
-	 * Hides iframe context.
-	 */
 	hide(): void {
 		if (this.context === CONTEXT.IFRAME) {
 			this.hidden = true;

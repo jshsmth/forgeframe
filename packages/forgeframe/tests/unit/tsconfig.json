@@ -1,19 +1,7 @@
 {
-	"extends": "../typecheck/tsconfig.json",
+	"extends": "../integration/tsconfig.json",
 	"compilerOptions": {
-		"rootDir": "../../..",
-		"types": ["node", "vite/client"],
-		/* Match workspace/Vite resolution without requiring generated declarations. */
-		"paths": {
-			"@/*": ["../../src/*"],
-			"forgeframe": ["../../src/index.ts"],
-			"forgeframe/react": ["../../src/react.ts"]
-		}
+		"types": ["node", "vite/client"]
 	},
-	"include": [
-		"./**/*.ts",
-		"./**/*.tsx",
-		"../setup.ts",
-		"../jsdom-environment.ts"
-	]
+	"include": ["./**/*.ts"]
 }

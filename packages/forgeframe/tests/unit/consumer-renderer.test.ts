@@ -33,63 +33,51 @@ function createRenderer(
 	);
 }
 
+/** Prerenders into a mount attached to the page. */
+async function prerenderInto(options?: Parameters<typeof createRenderer>[0]) {
+	const mount = document.createElement("div");
+	document.body.appendChild(mount);
+	const renderer = createRenderer(options);
+	renderer.container = mount;
+	await renderer.prerender(
+		(name) => renderer.createIframeElement(name),
+		() => "renderer-test-frame",
+		() => undefined,
+	);
+	return { mount, renderer };
+}
+
 afterEach(() => {
-	vi.restoreAllMocks();
 	document.body.innerHTML = "";
 	document.getElementById("forgeframe-spinner-style")?.remove();
 });
 
 describe("ConsumerRenderer teardown", () => {
 	it("should remove renderer-owned wrapper containers on destroy", async () => {
-		const mountContainer = document.createElement("div");
-		document.body.appendChild(mountContainer);
-
-		const renderer = createRenderer();
-		renderer.container = mountContainer;
-
-		await renderer.prerender(
-			(windowName) => renderer.createIframeElement(windowName),
-			() => "renderer-test-frame",
-			() => undefined,
-		);
+		const { mount, renderer } = await prerenderInto();
 
 		expect(
-			mountContainer.querySelector("#forgeframe-container-renderer-test-uid"),
+			mount.querySelector("#forgeframe-container-renderer-test-uid"),
 		).toBeInstanceOf(HTMLElement);
 
 		renderer.destroy(null);
 
-		expect(mountContainer.childElementCount).toBe(0);
-		expect(
-			mountContainer.querySelector("#forgeframe-container-renderer-test-uid"),
-		).toBeNull();
+		expect(mount.childElementCount).toBe(0);
 		expect(renderer.container).toBeNull();
 	});
 
 	it("should preserve caller-owned containers on destroy", async () => {
-		const mountContainer = document.createElement("div");
-		document.body.appendChild(mountContainer);
-
-		const renderer = createRenderer({
+		const { mount, renderer } = await prerenderInto({
 			containerTemplate: ({ container }) => container,
 			prerenderTemplate: () => null,
 		});
-		renderer.container = mountContainer;
 
-		await renderer.prerender(
-			(windowName) => renderer.createIframeElement(windowName),
-			() => "renderer-test-frame",
-			() => undefined,
-		);
-
-		expect(mountContainer.querySelector("iframe")).toBeInstanceOf(
-			HTMLIFrameElement,
-		);
+		expect(mount.querySelector("iframe")).toBeInstanceOf(HTMLIFrameElement);
 
 		renderer.destroy(null);
 
-		expect(document.body.contains(mountContainer)).toBe(true);
-		expect(mountContainer.childElementCount).toBe(0);
+		expect(document.body.contains(mount)).toBe(true);
+		expect(mount.childElementCount).toBe(0);
 	});
 });
 
@@ -146,17 +134,9 @@ describe("ConsumerRenderer popup loading completion", () => {
 	);
 
 	it("should keep completion safe when removing the loader triggers teardown", async () => {
-		const mount = document.createElement("div");
-		document.body.appendChild(mount);
-		const renderer = createRenderer({ context: CONTEXT.POPUP });
-		renderer.container = mount;
-		await renderer.prerender(
-			() => {
-				throw new Error("Unexpected iframe");
-			},
-			() => "popup-loading",
-			() => undefined,
-		);
+		const { mount, renderer } = await prerenderInto({
+			context: CONTEXT.POPUP,
+		});
 		const loader = renderer.prerenderElement;
 		if (!loader) throw new Error("Missing popup loader");
 		vi.spyOn(loader, "remove").mockImplementationOnce(() =>
@@ -260,16 +240,10 @@ describe("ConsumerRenderer configured iframe loading styles", () => {
 		"retains configured %s: %s while completing the loading transition",
 		async (property, value) => {
 			vi.useFakeTimers();
-			const mount = document.createElement("div");
-			document.body.appendChild(mount);
-			const renderer = createRenderer({ style: { [property]: value } });
-			renderer.container = mount;
 			try {
-				await renderer.prerender(
-					(name) => renderer.createIframeElement(name),
-					() => "configured-loading-styles",
-					() => undefined,
-				);
+				const { renderer } = await prerenderInto({
+					style: { [property]: value },
+				});
 				const frame = renderer.iframe;
 				if (!frame) throw new Error("Missing iframe");
 				const completion = renderer.completePrerender();
@@ -281,8 +255,8 @@ describe("ConsumerRenderer configured iframe loading styles", () => {
 				await completion;
 				expect(frame.style.getPropertyValue(property)).toBe(value);
 				expect(renderer.prerenderElement).toBeNull();
-			} finally {
 				renderer.destroy(null);
+			} finally {
 				vi.useRealTimers();
 			}
 		},
@@ -290,11 +264,6 @@ describe("ConsumerRenderer configured iframe loading styles", () => {
 });
 
 describe("ConsumerRenderer submitBodyForm", () => {
-	afterEach(() => {
-		vi.restoreAllMocks();
-		document.body.innerHTML = "";
-	});
-
 	it("should create a hidden POST form, submit it, and remove it afterwards", () => {
 		const mountContainer = document.createElement("div");
 		document.body.appendChild(mountContainer);
@@ -348,12 +317,7 @@ describe("ConsumerRenderer submitBodyForm", () => {
 			renderer.submitBodyForm(
 				"target",
 				"https://host.example/widget",
-				new URLSearchParams({
-					submit: "token",
-					remove: "cleanup",
-					appendChild: "field",
-					extra: "last",
-				}),
+				new URLSearchParams({ token: "abc123" }),
 			),
 		).toThrow(failure);
 		expect(document.querySelector("form")).toBeNull();
@@ -377,7 +341,7 @@ describe("ConsumerRenderer submitBodyForm", () => {
 		renderer.submitBodyForm(
 			"target",
 			"https://host.example/widget",
-			new URLSearchParams({ submit: "abc" }),
+			new URLSearchParams({ token: "abc123" }),
 		);
 		expect(submit).toHaveBeenCalledTimes(1);
 		expect(doc.querySelector("form")).toBeNull();

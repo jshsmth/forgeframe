@@ -224,7 +224,7 @@ async function cancelPayment(): Promise<void> {
  * Do not insert an await before `instance.render`: popup opening must retain the
  * initiating click's user activation. The native dialog is the merchant's shell;
  * ForgeFrame owns its iframe/popup, props transport and cleanup. `close` marks
- * cancellation, while `destroy` releases the UI only after resource cleanup.
+ * cancellation, while `closed` releases the UI only after resource cleanup.
  */
 async function openPayment(): Promise<void> {
 	if (active || resetting || selected.receipt) return;
@@ -300,9 +300,6 @@ async function openPayment(): Promise<void> {
 		session.failed = true;
 		phase = "failed";
 		await instance.close();
-		if (active === session) active = null;
-		workspace.inert = false;
-		dialog.close();
 		logEvent(
 			`Payment could not open · ${error instanceof Error ? error.message : "connection failed"}`,
 		);
@@ -311,7 +308,6 @@ async function openPayment(): Promise<void> {
 				? "Harbor Pay could not open. Allow popups or choose Modal iframe, then try again."
 				: "Harbor Pay could not connect. Check the playground host is running, then try again.",
 		);
-		render();
 	}
 }
 
@@ -328,7 +324,6 @@ element("#reset-demo").addEventListener("click", () => {
 		invoices = seedInvoices();
 		selected = requireValue(invoices[0]);
 		eventCount = 0;
-		events.replaceChildren();
 		logEvent("Demo reset · all sample invoices restored");
 		mode.value = "iframe";
 		outcome.value = "success";

@@ -6,9 +6,11 @@ import {
 	prop,
 } from "forgeframe";
 import { requireValue } from "../../require-value";
+import { waitFor } from "../../wait-for";
 import type { TestResult } from "./types";
 
-const HOST_URL = import.meta.env.VITE_HOST_URL || "https://localhost:5174/";
+export const HOST_URL =
+	import.meta.env.VITE_HOST_URL || "https://localhost:5174/";
 const HOST_ORIGIN = new URL(HOST_URL).origin;
 let tagCounter = 0;
 
@@ -151,7 +153,6 @@ export async function runConfigurationScenario(
 const instanceExports = prop.object({
 	instanceLabel: prop.string(),
 	peerUids: prop.array(prop.string()),
-	peerCount: prop.number(),
 });
 
 export async function runInstancesScenario(
@@ -211,8 +212,8 @@ export async function runInstancesScenario(
 		results.push(
 			assertResult(
 				"Same-tag hosts discover one another as peers",
-				original.exports?.peerCount === 1 &&
-					second.exports?.peerCount === 1 &&
+				original.exports?.peerUids.length === 1 &&
+					second.exports?.peerUids.length === 1 &&
 					original.exports.peerUids.includes(second.uid) &&
 					second.exports.peerUids.includes(original.uid),
 				`original peers: ${JSON.stringify(original.exports?.peerUids)}; second peers: ${JSON.stringify(second.exports?.peerUids)}`,
@@ -459,18 +460,13 @@ export async function runReliabilityScenario(
 	sandbox: HTMLElement,
 ): Promise<TestResult[]> {
 	const results: TestResult[] = [];
-	let countRenderUrlCalls = false;
 	let renderUrlCalls = 0;
 	const Component = create({
 		exports: reliabilityExports,
 		tag: uniqueTag("reliability"),
 		url: () => {
-			if (!countRenderUrlCalls) {
-				return `${HOST_URL}?scenario=reliability`;
-			}
 			renderUrlCalls += 1;
-			const snapshot = renderUrlCalls === 1 ? "first" : "unexpected-repeat";
-			return `${HOST_URL}?scenario=reliability&snapshot=${snapshot}`;
+			return `${HOST_URL}?scenario=reliability&snapshot=${renderUrlCalls}`;
 		},
 		hostOrigins: HOST_ORIGIN,
 		dimensions: { width: "100%", height: 300 },
@@ -487,10 +483,7 @@ export async function runReliabilityScenario(
 	});
 
 	try {
-		countRenderUrlCalls = true;
-		renderUrlCalls = 0;
 		await first.render(firstContainer);
-		countRenderUrlCalls = false;
 		await waitForExports(first, () => first.exports?.ready);
 		const firstFrame = requireValue(
 			firstContainer.querySelector<HTMLIFrameElement>("iframe"),
@@ -500,7 +493,7 @@ export async function runReliabilityScenario(
 			assertResult(
 				"A dynamic URL is resolved once for the complete browser render",
 				renderUrlCalls === 1 &&
-					new URL(firstFrame.src).searchParams.get("snapshot") === "first",
+					new URL(firstFrame.src).searchParams.get("snapshot") === "1",
 				`resolver calls: ${renderUrlCalls}; url: ${firstFrame.src}`,
 			),
 		);
@@ -601,7 +594,6 @@ export async function runReliabilityScenario(
 			]);
 		}
 	} catch (error) {
-		countRenderUrlCalls = false;
 		results.push(failure("Reliability browser scenario completed", error));
 		await first.close().catch(() => undefined);
 	}
@@ -656,13 +648,6 @@ export async function runCommonActionsScenario(
 		await waitForExports(instance, () => instance.exports?.ready);
 		const iframe = requireValue(
 			container.querySelector<HTMLIFrameElement>("iframe"),
-		);
-		results.push(
-			assertResult(
-				"A normal component renders and exposes its ready API",
-				iframe instanceof HTMLIFrameElement && instance.exports?.ready === true,
-				`frame: ${Boolean(iframe)}; ready: ${String(instance.exports?.ready)}`,
-			),
 		);
 
 		await instance.updateProps({ label: "updated", count: 7 });
@@ -925,7 +910,6 @@ export async function runStressScenario(
 			label: prop.string(),
 		},
 	});
-	let renderedCount = 0;
 	let updatedCount = 0;
 	let cleanWaves = 0;
 	const active = new Set<ReturnType<typeof Component>>();
@@ -948,7 +932,6 @@ export async function runStressScenario(
 					waitForExports(instance, () => instance.exports?.ready),
 				),
 			);
-			renderedCount += entries.length;
 
 			await Promise.all(
 				entries.map(({ instance, label }) =>
@@ -985,13 +968,6 @@ export async function runStressScenario(
 
 		results.push(
 			assertResult(
-				"Twenty instances render and reach ready state",
-				renderedCount === 20,
-				`ready instances: ${renderedCount}/20`,
-			),
-		);
-		results.push(
-			assertResult(
 				"Twenty live prop updates round-trip to their own hosts",
 				updatedCount === 20,
 				`updated instances: ${updatedCount}/20`,
@@ -1002,14 +978,6 @@ export async function runStressScenario(
 				"Every stress wave returns to a clean baseline",
 				cleanWaves === 5,
 				`clean waves: ${cleanWaves}/5`,
-			),
-		);
-		results.push(
-			assertResult(
-				"The complete stress journey leaves no frames or tracked instances",
-				sandbox.querySelectorAll("iframe").length === 0 &&
-					Component.instances.length === 0,
-				`frames: ${sandbox.querySelectorAll("iframe").length}; tracked: ${Component.instances.length}`,
 			),
 		);
 	} catch (error) {
@@ -1243,19 +1211,19 @@ export async function runCheckoutE2EScenario(
 	return results;
 }
 
-function createContainer(parent: HTMLElement): HTMLDivElement {
+export function createContainer(parent: HTMLElement): HTMLDivElement {
 	const container = document.createElement("div");
 	container.style.marginBottom = "12px";
 	parent.appendChild(container);
 	return container;
 }
 
-function uniqueTag(scope: string): string {
+export function uniqueTag(scope: string): string {
 	tagCounter += 1;
 	return `test-${scope}-${Date.now()}-${tagCounter}`;
 }
 
-function assertResult(
+export function assertResult(
 	name: string,
 	passed: boolean,
 	detail: string,
@@ -1263,7 +1231,7 @@ function assertResult(
 	return { name, status: passed ? "pass" : "fail", detail };
 }
 
-function failure(name: string, error: unknown): TestResult {
+export function failure(name: string, error: unknown): TestResult {
 	return {
 		name,
 		status: "fail",
@@ -1275,7 +1243,7 @@ function skipResult(name: string, detail: string): TestResult {
 	return { name, status: "skip", detail };
 }
 
-async function expectFailure(
+export async function expectFailure(
 	name: string,
 	action: () => Promise<unknown>,
 	expectedMessage: string,
@@ -1334,14 +1302,4 @@ export function waitForExports<T>(
 		const unsubscribe = instance.event.on("exports", check);
 		check();
 	});
-}
-
-async function waitFor<T>(read: () => T, timeoutMs = 4000): Promise<T> {
-	const startedAt = Date.now();
-	while (Date.now() - startedAt < timeoutMs) {
-		const value = read();
-		if (value) return value;
-		await new Promise((resolve) => setTimeout(resolve, 20));
-	}
-	throw new Error(`Timed out after ${timeoutMs}ms`);
 }

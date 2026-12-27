@@ -2,8 +2,8 @@
  * Type-level assertions for Standard Schema typings in `@/props/schema`.
  *
  * Covers the `StandardSchemaV1.InferInput`/`InferOutput` helpers, issue/path
- * segment type contracts, success/failure result constraints, metadata typing,
- * and the schema classes, which the public entry exports as types only.
+ * segment type contracts, success/failure result constraints, and the schema
+ * classes, which the public entry exports as types only.
  */
 import { z } from "zod";
 import {
@@ -17,7 +17,6 @@ import type {
 	StandardSchemaV1Issue,
 	StandardSchemaV1PathSegment,
 	StandardSchemaV1SuccessResult,
-	StandardSchemaV1Types,
 } from "@/props/schema";
 import type { Assert, IsEqual } from "./assert";
 import type { OfficialStandardSchemaV1 } from "./standard-schema-spec";
@@ -89,15 +88,6 @@ export const issueWithMixedPathSegments: StandardSchemaV1Issue = {
 	input: 123,
 };
 
-export const issueWithoutPath: StandardSchemaV1Issue = {
-	message: "Missing value",
-};
-
-export const validPathSegmentByKey: StandardSchemaV1PathSegment = { key: "x" };
-export const validPathSegmentByIndex: StandardSchemaV1PathSegment = {
-	key: 1,
-	index: 1,
-};
 // @ts-expect-error the Standard Schema spec requires a key
 export const invalidPathSegmentEmpty: StandardSchemaV1PathSegment = {};
 
@@ -131,9 +121,4 @@ export const invalidFailureResult: StandardSchemaV1FailureResult = {
 	issues: [{ message: "Not ok" }],
 	// @ts-expect-error failure result value cannot be a concrete value
 	value: "not-undefined",
-};
-
-export const schemaTypesMetadata: StandardSchemaV1Types<string, number> = {
-	input: "",
-	output: 0,
 };

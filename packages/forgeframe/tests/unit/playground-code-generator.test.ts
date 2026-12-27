@@ -14,8 +14,16 @@ afterEach(async () => {
 	await closeAll();
 	clearComponents();
 	resetPropValues();
-	vi.restoreAllMocks();
 });
+
+/** Runs a generated example with this suite's `create` and `prop`. */
+function runExample(code: string): Promise<void> {
+	return new Function(
+		"create",
+		"prop",
+		`return (async () => {${code.replace(/^import .*\n/, "")} })()`,
+	)(create, prop);
+}
 
 describe("playground generated examples", () => {
 	it.each([
@@ -44,12 +52,7 @@ describe("playground generated examples", () => {
 					},
 				};
 				const code = generateCode(config, context, style);
-				const run = new Function(
-					"create",
-					"prop",
-					`return (async () => {${code.replace(/^import .*\n/, "")} })()`,
-				);
-				await run(create, prop);
+				await runExample(code);
 				// onClose is an ordinary prop now; lifecycle uses events.
 				expect(code).toContain('"onClose":');
 				expect(code).not.toContain('"onGreet":');
@@ -76,12 +79,7 @@ describe("playground generated examples", () => {
 				context,
 				style,
 			);
-			const run = new Function(
-				"create",
-				"prop",
-				`return (async () => {${code.replace(/^import .*\n/, "")} })()`,
-			);
-			await run(create, prop);
+			await runExample(code);
 			expect(render).toHaveBeenCalledOnce();
 			expect(code).toContain("onGreet: prop.function().optional()");
 		},
@@ -106,12 +104,7 @@ describe("playground generated examples", () => {
 			modalStyle: { borderColor: "var(--border, 'red')" },
 		};
 		const code = generateCode(config, "iframe", "modal");
-		const run = new Function(
-			"create",
-			"prop",
-			`return (async () => {${code.replace(/^import .*\n/, "")} })()`,
-		);
-		await run(create, prop);
+		await runExample(code);
 		const Component = requireValue(getComponent(config.tag));
 		expect(Component.instances).toHaveLength(1);
 	});
@@ -133,12 +126,7 @@ describe("playground generated examples", () => {
 				onGreet: () => undefined,
 			}).render("#container", "popup");
 			const code = generateCode(config, "popup", "embedded");
-			const run = new Function(
-				"create",
-				"prop",
-				`return (async () => {${code.replace(/^import .*\n/, "")} })()`,
-			);
-			await run(create, prop);
+			await runExample(code);
 			expect(render).toHaveBeenCalledTimes(2);
 			const generated = requireValue(getComponent(config.tag));
 			const expected = {

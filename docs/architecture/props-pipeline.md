@@ -5,7 +5,7 @@ desc: The serialized props update sequence, from patch merge to host delivery an
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-10-28T00:00:00Z
+updated: 2026-12-26T23:11:39Z
 ---
 
 # Props update pipeline
@@ -29,6 +29,6 @@ updated: 2026-10-28T00:00:00Z
 
 ## Consumer-only and withheld props
 
-The host expects only the props delivered to it: it drops definitions that set `sendToHost: false` and those whose `deliverTo` excludes its origin, using its own origin (read when the host starts) and the verified consumer origin. Fields for the other definitions are discarded before decoding bootstrap or update snapshots, including values sent by stale or misconfigured consumers, so they never enter host state or notifications. Every expected prop is validated with its output schema, or its schema, present or not; withheld props are neither required nor accepted. Consumer validation still applies every definition. Undeclared fields, including those of `undefined` definition entries, are discarded the same way. Only a tag-agnostic host started without `props` keeps every field, unvalidated; the component form always has definitions, empty for a component without `props`.
+The host expects only the props delivered to it: it drops definitions that set `sendToHost: false` and those whose `deliverTo` excludes its origin, using its own origin (read when the host starts) and the verified consumer origin. Fields for the other definitions are discarded before decoding bootstrap or update snapshots, including values sent by stale or misconfigured consumers, so they never enter host state or notifications. Every expected prop is validated with its schema, present or not; withheld props are neither required nor accepted. Consumer validation still applies every definition. Undeclared fields, including those of `undefined` definition entries, are discarded the same way. Only a tag-agnostic host started without `props` keeps every field, unvalidated; the component form always has definitions, empty for a component without `props`.
 
 Host definitions are fixed when `initHost()` starts the runtime. A pending bootstrap selects the latest acknowledged wire snapshot and filters it with those definitions before commitment, so consumer-only and withheld fields cannot return.

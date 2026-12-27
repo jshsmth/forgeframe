@@ -4,7 +4,7 @@
  * Covers the consumer's `message` listeners, the popup close watcher, and
  * host requests that arrive after `close()`.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MESSAGE_NAME } from "@/constants";
 import { create } from "@/index";
 import * as popupWindow from "@/render/popup";
@@ -12,36 +12,19 @@ import {
 	createIframeIntegrationHarness,
 	createPopupIntegrationHarness,
 	dispatchForgeFrameRequest,
-	type IframeIntegrationHarness,
-	type PopupIntegrationHarness,
 } from "./helpers";
 
 const HOST_URL = "https://host.example.com/widget";
 
 describe("Consumer teardown", () => {
-	let harness: IframeIntegrationHarness | PopupIntegrationHarness | null = null;
-
-	afterEach(async () => {
-		await harness?.cleanup();
-		harness = null;
-	});
-
 	it("removes every message listener it added and the iframe on close()", async () => {
-		const iframeHarness = createIframeIntegrationHarness();
-		harness = iframeHarness;
-		const container = document.createElement("div");
-		document.body.append(container);
-		const added = vi.spyOn(iframeHarness.consumerWindow, "addEventListener");
-		const removed = vi.spyOn(
-			iframeHarness.consumerWindow,
-			"removeEventListener",
-		);
+		const harness = createIframeIntegrationHarness();
+		const added = vi.spyOn(harness.consumerWindow, "addEventListener");
+		const removed = vi.spyOn(harness.consumerWindow, "removeEventListener");
 		const Component = create({ tag: "teardown-listeners", url: HOST_URL });
 		const instance = Component();
 
-		const rendering = instance.render(container);
-		await iframeHarness.bootstrapIframeHost(container);
-		await rendering;
+		const { container } = await harness.renderHost(instance);
 		await instance.close();
 
 		const messageListeners = (spy: typeof added) =>
@@ -59,22 +42,17 @@ describe("Consumer teardown", () => {
 	});
 
 	it("answers host requests until close() and ignores them afterwards", async () => {
-		const iframeHarness = createIframeIntegrationHarness();
-		harness = iframeHarness;
-		const container = document.createElement("div");
-		document.body.append(container);
+		const harness = createIframeIntegrationHarness();
 		const instance = create({ tag: "teardown-requests", url: HOST_URL })();
 		const resized = vi.fn();
 		instance.event.on("resize", resized);
-		const rendering = instance.render(container);
-		await iframeHarness.bootstrapIframeHost(container);
-		await rendering;
-		const replies = vi.spyOn(iframeHarness.hostWindow, "postMessage");
+		await harness.renderHost(instance);
+		const replies = vi.spyOn(harness.hostWindow, "postMessage");
 		const requestResize = () =>
 			dispatchForgeFrameRequest({
-				targetWindow: iframeHarness.consumerWindow,
-				sourceWindow: iframeHarness.hostWindow,
-				origin: iframeHarness.hostOrigin,
+				targetWindow: harness.consumerWindow,
+				sourceWindow: harness.hostWindow,
+				origin: harness.hostOrigin,
 				name: MESSAGE_NAME.RESIZE,
 				data: { width: 200, height: 100 },
 				claimedUid: instance.uid,
@@ -87,15 +65,14 @@ describe("Consumer teardown", () => {
 		await instance.close();
 		replies.mockClear();
 		requestResize();
-		await iframeHarness.flushMessages();
+		await harness.flushMessages();
 
 		expect(replies).not.toHaveBeenCalled();
 		expect(resized).toHaveBeenCalledOnce();
 	});
 
 	it("stops watching a popup for closure on close()", async () => {
-		const popupHarness = createPopupIntegrationHarness();
-		harness = popupHarness;
+		const harness = createPopupIntegrationHarness();
 		const container = document.createElement("div");
 		document.body.append(container);
 		const watchPopupClose = popupWindow.watchPopupClose;
@@ -110,7 +87,7 @@ describe("Consumer teardown", () => {
 		const instance = create({ tag: "teardown-popup", url: HOST_URL })();
 
 		const rendering = instance.render(container, "popup");
-		await popupHarness.bootstrapPopupHost();
+		await harness.bootstrapPopupHost();
 		await rendering;
 		expect(stops).toHaveLength(1);
 		expect(stops[0]).not.toHaveBeenCalled();

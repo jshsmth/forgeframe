@@ -7,37 +7,10 @@ type CleanupTask = () => void | Promise<void>;
 /**
  * Manages cleanup tasks for proper resource disposal in a LIFO (Last-In-First-Out) order.
  *
- * @remarks
- * The CleanupManager provides a centralized way to register and execute cleanup tasks,
- * ensuring resources are properly disposed of when components or processes are torn down.
- * Tasks are executed in reverse registration order (LIFO), which is appropriate for
- * nested resource allocation patterns.
- *
- * @example
- * ```typescript
- * const cleanup = new CleanupManager();
- *
- * // Register cleanup tasks
- * cleanup.register(() => console.log('First registered, last executed'));
- * cleanup.register(() => console.log('Last registered, first executed'));
- *
- * // Execute all cleanup tasks
- * await cleanup.cleanup();
- * ```
- *
  * @internal
  */
 export class CleanupManager {
-	/**
-	 * Array of registered cleanup tasks awaiting execution.
-	 * @internal
-	 */
 	private tasks: CleanupTask[] = [];
-
-	/**
-	 * Flag indicating whether cleanup has already been performed.
-	 * @internal
-	 */
 	private cleaned = false;
 
 	/**
@@ -50,17 +23,6 @@ export class CleanupManager {
 	 * and executed asynchronously rather than being registered. This ensures
 	 * late-registered tasks are still handled appropriately while safely capturing
 	 * both sync and async task failures.
-	 *
-	 * @example
-	 * ```typescript
-	 * cleanup.register(() => {
-	 *   eventEmitter.dispose();
-	 * });
-	 *
-	 * cleanup.register(async () => {
-	 *   await database.close();
-	 * });
-	 * ```
 	 *
 	 * @internal
 	 */
@@ -86,14 +48,6 @@ export class CleanupManager {
 	 * Each task is awaited individually, and errors are caught and logged
 	 * to prevent one failing task from blocking subsequent cleanup operations.
 	 * Calling this method multiple times has no effect after the first call.
-	 *
-	 * @example
-	 * ```typescript
-	 * // In a component's destroy lifecycle
-	 * async destroy() {
-	 *   await this.cleanupManager.cleanup();
-	 * }
-	 * ```
 	 *
 	 * @internal
 	 */

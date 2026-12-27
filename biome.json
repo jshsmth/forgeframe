@@ -6,31 +6,7 @@
 		"useIgnoreFile": true
 	},
 	"files": {
-		"includes": [
-			"**",
-			"!!**/node_modules",
-			"!!**/dist",
-			"!!**/dist-ssr",
-			"!!**/coverage",
-			"!!**/package-lock.json",
-			"!!skills-lock.json"
-		]
-	},
-	"formatter": {
-		"enabled": true
-	},
-	"linter": {
-		"enabled": true,
-		"rules": {
-			"preset": "recommended"
-		}
-	},
-	"assist": {
-		"actions": {
-			"source": {
-				"organizeImports": "on"
-			}
-		}
+		"includes": ["**", "!!**/package-lock.json", "!!skills-lock.json"]
 	},
 	"html": {
 		"formatter": {

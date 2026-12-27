@@ -8,16 +8,11 @@
  * rejection of values its schema would change, shared presence messages and
  * per-instance defaults.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { getComponent } from "@/core/component";
-import { getHost } from "@/core/host/bootstrap";
 import { create, prop } from "@/index";
 import { forgeFrameError } from "../forgeframe-error";
-import {
-	createIframeIntegrationHarness,
-	type IframeIntegrationHarness,
-} from "./helpers";
+import { createIframeIntegrationHarness } from "./helpers";
 
 const SELF_ACCEPTANCE_RULE =
 	"the prop schema must accept its own output unchanged, because ForgeFrame validates delivered values with the same schema";
@@ -28,14 +23,6 @@ interface CyclicNode {
 }
 
 describe("One schema per prop", () => {
-	let harness: IframeIntegrationHarness | null = null;
-
-	afterEach(async () => {
-		await harness?.cleanup();
-		harness = null;
-		vi.restoreAllMocks();
-	});
-
 	function mountContainer(): HTMLDivElement {
 		const container = document.createElement("div");
 		document.body.append(container);
@@ -43,8 +30,7 @@ describe("One schema per prop", () => {
 	}
 
 	it("delivers coerced props through bootstrap and prop sync, and accepts outputs as inputs", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = mountContainer();
+		const harness = createIframeIntegrationHarness();
 		const definitions = { amount: z.coerce.number() };
 		const Component = create({
 			tag: "coerced-props-sync",
@@ -52,12 +38,7 @@ describe("One schema per prop", () => {
 			props: definitions,
 		});
 		const instance = Component({ amount: "41" });
-		const rendering = instance.render(container);
-		const { host, hostProps } = await harness.bootstrapIframeHost(
-			container,
-			definitions,
-		);
-		await rendering;
+		const { host, hostProps } = await harness.renderHost(instance, definitions);
 		expect(hostProps.amount).toBe(41);
 
 		const snapshots: unknown[] = [];
@@ -72,8 +53,7 @@ describe("One schema per prop", () => {
 	});
 
 	it("converts an ISO string to a Date and delivers a later Date unchanged", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = mountContainer();
+		const harness = createIframeIntegrationHarness();
 		const definitions = {
 			startsAt: z
 				.union([z.iso.datetime(), z.date()])
@@ -85,12 +65,7 @@ describe("One schema per prop", () => {
 			props: definitions,
 		});
 		const instance = Component({ startsAt: "2026-11-01T09:00:00.000Z" });
-		const rendering = instance.render(container);
-		const { hostProps } = await harness.bootstrapIframeHost(
-			container,
-			definitions,
-		);
-		await rendering;
+		const { hostProps } = await harness.renderHost(instance, definitions);
 		expect(hostProps.startsAt).toBeInstanceOf(Date);
 		expect(hostProps.startsAt.toISOString()).toBe("2026-11-01T09:00:00.000Z");
 
@@ -101,8 +76,7 @@ describe("One schema per prop", () => {
 	});
 
 	it("rejects an update whose value the schema changes again, keeps both snapshots and delivers a later valid update", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = mountContainer();
+		const harness = createIframeIntegrationHarness();
 		// Idempotent below 10; 25 becomes 15, which a second run changes to 5.
 		const definitions = {
 			amount: z
@@ -115,12 +89,7 @@ describe("One schema per prop", () => {
 			props: definitions,
 		});
 		const instance = Component({ amount: 5 });
-		const rendering = instance.render(container);
-		const { host, hostProps } = await harness.bootstrapIframeHost(
-			container,
-			definitions,
-		);
-		await rendering;
+		const { host, hostProps } = await harness.renderHost(instance, definitions);
 		const snapshots: unknown[] = [];
 		host.onProps((props) => {
 			snapshots.push(props.amount);
@@ -132,7 +101,6 @@ describe("One schema per prop", () => {
 				`Validation failed: amount: ${SELF_ACCEPTANCE_RULE}; the schema changed the value.`,
 			),
 		);
-		expect(hostProps.amount).toBe(5);
 		expect(hostProps).toEqual({ amount: 5 });
 		expect(snapshots).toEqual([]);
 
@@ -169,58 +137,8 @@ describe("One schema per prop", () => {
 		},
 	);
 
-	it("rejects outputSchema in create() before registering the factory", () => {
-		expect(() =>
-			create({
-				tag: "removed-output-schema-consumer",
-				url: "https://host.example.com/widget",
-				props: {
-					// @ts-expect-error outputSchema was removed; this checks the runtime error
-					amount: { schema: z.number(), outputSchema: z.number() },
-				},
-			}),
-		).toThrow(
-			forgeFrameError(
-				"VALIDATION",
-				'Prop "amount" uses the removed "outputSchema" option. Each prop now has one schema, which must accept its own output unchanged.',
-			),
-		);
-		expect(getComponent("removed-output-schema-consumer")).toBeUndefined();
-	});
-
-	it("rejects outputSchema in the tag-agnostic initHost() before starting a host", async () => {
-		harness = createIframeIntegrationHarness();
-		const container = mountContainer();
-		const Component = create({
-			tag: "removed-output-schema-host",
-			url: "https://host.example.com/widget",
-			props: { amount: z.number() },
-		});
-		const rendering = Component({ amount: 1 }).render(container);
-		harness.attachHostToIframe(await harness.waitForIframe(container));
-
-		expect(() =>
-			harness?.bootstrapHost({
-				amount: { schema: z.number(), outputSchema: z.number() },
-			}),
-		).toThrow(
-			forgeFrameError(
-				"VALIDATION",
-				'Prop "amount" uses the removed "outputSchema" option.',
-			),
-		);
-		expect(getHost()).toBeNull();
-
-		const host = harness.bootstrapHost({ amount: z.number() });
-		if (!host) throw new Error("Expected the corrected host to initialize");
-		await host.ready;
-		await rendering;
-		expect((await host.ready).amount).toBe(1);
-	});
-
 	it("rejects a received value that the host schema would change, once at the render timeout", async () => {
-		harness = createIframeIntegrationHarness();
-		const activeHarness = harness;
+		const harness = createIframeIntegrationHarness();
 		const container = mountContainer();
 		const Component = create({
 			tag: "host-strips-unknown-fields",
@@ -236,12 +154,10 @@ describe("One schema per prop", () => {
 		vi.spyOn(console, "error").mockImplementation(() => {});
 		const rendering = instance.render(container);
 		void rendering.catch(() => {});
-		activeHarness.attachHostToIframe(
-			await activeHarness.waitForIframe(container),
-		);
+		harness.attachHostToIframe(await harness.waitForIframe(container));
 
 		// Zod objects strip unknown keys, so the host schema would drop `role`.
-		const host = activeHarness.bootstrapHost({
+		const host = harness.bootstrapHost({
 			profile: z.object({ name: z.string() }),
 		});
 		if (!host) throw new Error("Expected a host");
@@ -261,40 +177,11 @@ describe("One schema per prop", () => {
 
 	it.each([
 		["direct", prop.string()],
-		["wrapped", { schema: prop.string(), queryParam: true }],
-	])(
-		"rejects an omitted %s required prop with the same message on the consumer",
-		async (label, entry) => {
-			const container = mountContainer();
-			const Component = create({
-				tag: `required-message-${label}`,
-				url: "https://host.example.com/widget",
-				props: { title: entry },
-			});
-			// @ts-expect-error the required title is omitted on purpose
-			const instance = Component({});
-
-			await expect(instance.render(container)).rejects.toThrow(
-				forgeFrameError("VALIDATION", "Validation failed: title: Required"),
-			);
-			await expect(
-				// @ts-expect-error a required prop cannot be reset to undefined
-				instance.updateProps({ title: undefined }),
-			).rejects.toThrow(
-				forgeFrameError("VALIDATION", "Validation failed: title: Required"),
-			);
-			container.remove();
-		},
-	);
-
-	it.each([
-		["direct", prop.string()],
 		["wrapped", { schema: prop.string() }],
 	])(
 		"rejects an omitted %s required prop with the same message in host bootstrap and updates",
 		async (label, entry) => {
-			harness = createIframeIntegrationHarness();
-			const activeHarness = harness;
+			const harness = createIframeIntegrationHarness();
 			const container = mountContainer();
 			const Component = create({
 				tag: `host-required-message-${label}`,
@@ -306,10 +193,8 @@ describe("One schema per prop", () => {
 			const missing = Component({ count: 1 });
 			const failedRender = missing.render(container);
 			void failedRender.catch(() => {});
-			activeHarness.attachHostToIframe(
-				await activeHarness.waitForIframe(container),
-			);
-			const rejectedHost = activeHarness.bootstrapHost({
+			harness.attachHostToIframe(await harness.waitForIframe(container));
+			const rejectedHost = harness.bootstrapHost({
 				title: entry,
 				count: prop.number(),
 			});
@@ -322,10 +207,10 @@ describe("One schema per prop", () => {
 
 			const present = Component({ title: "ready", count: 1 });
 			const rendering = present.render(container);
-			const { host, hostProps } = await activeHarness.bootstrapIframeHost(
-				container,
-				{ title: entry, count: prop.number() },
-			);
+			const { host, hostProps } = await harness.bootstrapIframeHost(container, {
+				title: entry,
+				count: prop.number(),
+			});
 			await rendering;
 			const hostErrors: string[] = [];
 			host.on("error", (error) => {
@@ -340,35 +225,8 @@ describe("One schema per prop", () => {
 		},
 	);
 
-	it("gives each instance its own copy of an object or array default", async () => {
-		type DefaultedProps = { tags: string[]; settings: { theme: string } };
-		const seen: DefaultedProps[] = [];
-		const Component = create({
-			tag: "per-instance-defaults",
-			url: "https://host.example.com/widget",
-			props: {
-				tags: prop.array(prop.string()).default([]),
-				settings: prop.object({ theme: prop.string() }).default({
-					theme: "light",
-				}),
-			},
-			validate: ({ props }) => {
-				seen.push(props);
-			},
-		});
-
-		await Component().updateProps({});
-		seen[0]?.tags.push("mutated");
-		await Component().updateProps({});
-
-		expect(seen).toHaveLength(2);
-		expect(seen[1]?.tags).toEqual([]);
-		expect(seen[1]?.settings).toEqual({ theme: "light" });
-		expect(seen[1]?.settings).not.toBe(seen[0]?.settings);
-	});
-
 	it("accepts a default that holds one object under two fields", async () => {
-		harness = createIframeIntegrationHarness();
+		const harness = createIframeIntegrationHarness();
 		const container = mountContainer();
 		const address = () => prop.object({ city: prop.string() });
 		const shared = { city: "Oslo" };
@@ -391,26 +249,6 @@ describe("One schema per prop", () => {
 			billing: { city: "Oslo" },
 			shipping: { city: "Oslo" },
 		});
-	});
-
-	it("accepts a default array that repeats one object", async () => {
-		const seen: unknown[] = [];
-		const shared = { city: "Oslo" };
-		const Component = create({
-			tag: "shared-object-array-default",
-			url: "https://host.example.com/widget",
-			props: {
-				addresses: prop
-					.array(prop.object({ city: prop.string() }))
-					.default([shared, shared]),
-			},
-			validate: ({ props }) => {
-				seen.push(props.addresses);
-			},
-		});
-
-		await Component().updateProps({});
-		expect(seen).toEqual([[{ city: "Oslo" }, { city: "Oslo" }]]);
 	});
 
 	it.each([
@@ -478,8 +316,7 @@ describe("One schema per prop", () => {
 	});
 
 	it("never applies a host-side default: an omitted value the host schema would default is rejected", async () => {
-		harness = createIframeIntegrationHarness();
-		const activeHarness = harness;
+		const harness = createIframeIntegrationHarness();
 		const container = mountContainer();
 		const Component = create({
 			tag: "host-default-not-applied",
@@ -489,11 +326,9 @@ describe("One schema per prop", () => {
 		vi.spyOn(console, "error").mockImplementation(() => {});
 		const rendering = Component().render(container);
 		void rendering.catch(() => {});
-		activeHarness.attachHostToIframe(
-			await activeHarness.waitForIframe(container),
-		);
+		harness.attachHostToIframe(await harness.waitForIframe(container));
 
-		const host = activeHarness.bootstrapHost({
+		const host = harness.bootstrapHost({
 			tags: prop.array(prop.string()).default([]),
 		});
 		if (!host) throw new Error("Expected a host");

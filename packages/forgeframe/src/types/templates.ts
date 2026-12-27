@@ -1,7 +1,3 @@
-/**
- * Shared public render template types.
- */
-
 import type { ContextType } from "../constants";
 import type { Dimensions } from "./utility";
 

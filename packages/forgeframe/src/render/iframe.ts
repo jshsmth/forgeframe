@@ -16,24 +16,9 @@ import { applyDimensions } from "./templates";
  * @internal
  */
 interface IframeElementOptions {
-	/**
-	 * The name attribute for the iframe, used for targeting.
-	 */
 	name: string;
-
-	/**
-	 * The width and height dimensions for the iframe.
-	 */
 	dimensions: Dimensions;
-
-	/**
-	 * Optional additional HTML attributes to set on the iframe element.
-	 */
 	attributes?: IframeAttributes;
-
-	/**
-	 * Optional CSS styles to apply to the iframe element.
-	 */
 	style?: IframeStyles;
 
 	/**
@@ -79,13 +64,6 @@ export function createIframeElement(
  *
  * @param iframe - The iframe element to destroy
  *
- * @example
- * ```typescript
- * const iframe = createIframeElement({ name, dimensions, sandbox: resolveIframeSandbox(undefined) });
- * // Later, when done with the iframe:
- * destroyIframe(iframe);
- * ```
- *
  * @internal
  */
 export function destroyIframe(iframe: HTMLIFrameElement): void {
@@ -102,12 +80,6 @@ export function destroyIframe(iframe: HTMLIFrameElement): void {
  *
  * @param iframe - The iframe element to resize
  * @param dimensions - The new width and height to apply
- *
- * @example
- * ```typescript
- * resizeIframe(iframe, { width: 600, height: 400 });
- * resizeIframe(iframe, { width: '100%', height: 'auto' });
- * ```
  *
  * @internal
  */
@@ -176,13 +148,6 @@ export function ensureIframeBox(iframe: HTMLIFrameElement): void {
  * @param iframe - The iframe element to show
  * @param configuredDisplay - The `display` the iframe was configured with
  *
- * @example
- * ```typescript
- * hideIframe(iframe);
- * // Later:
- * showIframe(iframe, { value: "block", priority: "" });
- * ```
- *
  * @internal
  */
 export function showIframe(
@@ -201,20 +166,6 @@ export function showIframe(
 /**
  * Hides an iframe by setting display to none and visibility to hidden.
  *
- * @remarks
- * This function sets both `display: none` and `visibility: hidden` to ensure
- * the iframe is completely hidden and does not affect layout. Use
- * {@link showIframe} to make the iframe visible again.
- *
- * @param iframe - The iframe element to hide
- *
- * @example
- * ```typescript
- * showIframe(iframe);
- * // Later:
- * hideIframe(iframe);
- * ```
- *
  * @internal
  */
 export function hideIframe(iframe: HTMLIFrameElement): void {
@@ -232,14 +183,6 @@ export function hideIframe(iframe: HTMLIFrameElement): void {
  *
  * @param iframe - The iframe element to focus
  *
- * @example
- * ```typescript
- * // Focus the iframe after user interaction
- * button.addEventListener('click', () => {
- *   focusIframe(iframe);
- * });
- * ```
- *
  * @internal
  */
 export function focusIframe(iframe: HTMLIFrameElement): void {
@@ -251,19 +194,6 @@ export function focusIframe(iframe: HTMLIFrameElement): void {
 	}
 }
 
-/**
- * Applies CSS styles to an iframe element.
- *
- * @remarks
- * Iterates through the style object and applies each property to the iframe's
- * style. Numeric values are converted to pixel strings for properties that
- * typically use pixels.
- *
- * @param iframe - The iframe element to style
- * @param style - Object containing CSS property-value pairs
- *
- * @internal
- */
 function applyStyles(iframe: HTMLIFrameElement, style: IframeStyles): void {
 	for (const [key, value] of Object.entries(style)) {
 		if (value === undefined) continue;

@@ -39,29 +39,21 @@ import {
 export const prop = {
 	/**
 	 * Creates a string schema.
-	 *
-	 * @returns A new string schema.
 	 */
 	string: (): StringSchema => new StringSchema(),
 
 	/**
 	 * Creates a number schema.
-	 *
-	 * @returns A new number schema.
 	 */
 	number: (): NumberSchema => new NumberSchema(),
 
 	/**
 	 * Creates a date schema.
-	 *
-	 * @returns A new date schema.
 	 */
 	date: (): DateSchema => new DateSchema(),
 
 	/**
 	 * Creates a boolean schema.
-	 *
-	 * @returns A new boolean schema.
 	 */
 	boolean: (): BooleanSchema => new BooleanSchema(),
 
@@ -69,7 +61,6 @@ export const prop = {
 	 * Creates a function schema.
 	 *
 	 * @typeParam T - Function type signature.
-	 * @returns A new function schema.
 	 */
 	function: <
 		// biome-ignore lint/suspicious/noExplicitAny: Generic callbacks must accept arbitrary argument and return types.
@@ -82,7 +73,6 @@ export const prop = {
 	 * @typeParam T - Normalized item type.
 	 * @typeParam I - Item input type.
 	 * @param item - Schema used to validate each item.
-	 * @returns A new array schema.
 	 */
 	array: <T, I = T>(item: PropSchema<T, I>): ArraySchema<T, I> =>
 		new ArraySchema(item),
@@ -92,7 +82,6 @@ export const prop = {
 	 *
 	 * @typeParam S - Tuple of item schemas.
 	 * @param schemas - Positional item schemas.
-	 * @returns A new tuple schema.
 	 */
 	tuple: <S extends readonly PropSchema<unknown, unknown>[]>(
 		...schemas: S
@@ -116,7 +105,6 @@ export const prop = {
 	 * @typeParam T - Normalized record value type.
 	 * @typeParam I - Record value input type.
 	 * @param schema - Schema used to validate each record value.
-	 * @returns A new record schema.
 	 */
 	record: <T, I = T>(schema: PropSchema<T, I>): RecordSchema<T, I> =>
 		new RecordSchema(schema),
@@ -125,7 +113,6 @@ export const prop = {
 	 * Creates a literal schema for exact value matching.
 	 *
 	 * @param value - Exact value to match.
-	 * @returns A new literal schema.
 	 */
 	literal: <T extends string | number | boolean>(value: T): LiteralSchema<T> =>
 		new LiteralSchema(value),
@@ -134,7 +121,6 @@ export const prop = {
 	 * Creates an enum schema for a set of allowed values.
 	 *
 	 * @param values - Allowed values.
-	 * @returns A new enum schema.
 	 */
 	enum: <const T extends string | number>(
 		values: readonly T[],
@@ -145,7 +131,6 @@ export const prop = {
 	 *
 	 * @typeParam S - Tuple of branch schemas.
 	 * @param schemas - One or more schemas to try in order.
-	 * @returns A new union schema.
 	 */
 	union: <
 		S extends readonly [

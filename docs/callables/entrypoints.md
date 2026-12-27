@@ -5,7 +5,7 @@ desc: Package entry points, constants, errors, events, and type-only modules wit
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-10-27T21:30:00Z
+updated: 2026-12-26T23:11:39Z
 ---
 
 # Entry point and type modules
@@ -16,7 +16,7 @@ Classifications use the legend and evidence groups in the [callable reference in
 
 The `VERSION` initializer validates the injected build value. Other entries are immutable protocol constants.
 
-- **O callbacks:** `callback@130`.
+- **O callbacks:** `callback@120`.
 
 Evidence: [contract](_index.md#evidence-contract); typecheck.
 
@@ -32,27 +32,15 @@ Evidence: [naming-and-errors.test](../../packages/forgeframe/tests/integration/n
 
 Each runtime keeps its emitter private; callers get the frozen `on`/`once` facade from `createEventSubscriber`, which rejects names outside the supplied set and non-function handlers before registering, so nobody outside the owning runtime can emit or remove other listeners. Listener storage keeps one registration token per handler and event, as DOM listeners do: registering a handler again keeps the first registration. Each returned unsubscribe function removes only the registration it created, so a stale handle cannot remove a newer registration of the same handler, and it also cancels a pending `once`. Emission runs each supplied observer in isolation, from a registration snapshot, in subscription order, and skips registrations removed before their turn. A `once` registration is removed immediately before its observer runs. New or replaced registrations wait for the next emission, so a rearmed `once` observer cannot loop within one dispatch. `dispose` clears every listener at the end of teardown and makes later registrations inert.
 
-- **O:** `EventEmitter.register`, `EventEmitter.register.callback@84`, `EventEmitter.register.callback@94`, `EventEmitter.removeRegistration`, `EventEmitter.invokeHandler`, `EventEmitter.dispose`, `createEventSubscriber`, `createEventSubscriber.assertKnown`.
+- **O:** `EventEmitter.register`, `EventEmitter.register.callback@58`, `EventEmitter.register.callback@68`, `EventEmitter.removeRegistration`, `EventEmitter.invokeHandler`, `EventEmitter.dispose`, `createEventSubscriber`, `createEventSubscriber.assertKnown`.
 - **I:** `EventEmitter.on`, `EventEmitter.once`, `EventEmitter.emit`, `createEventSubscriber.on`, `createEventSubscriber.once`.
-- **O callbacks:** `EventEmitter.invokeHandler.callback@159`.
+- **O callbacks:** `EventEmitter.invokeHandler.callback@133`.
 
 Evidence: [consumer](_index.md#evidence-consumer), [component-events.test](../../packages/forgeframe/tests/unit/component-events.test.ts), [host](_index.md#evidence-host); typecheck.
 
 ### [index.ts](../../packages/forgeframe/src/index.ts)
 
 **Contract only:** types, re-exports, or immutable declarations; no runtime callables. The `forgeframe` entrypoint has named exports only and no React exports.
-
-Evidence: [contract](_index.md#evidence-contract); typecheck.
-
-### [types.ts](../../packages/forgeframe/src/types.ts)
-
-**Contract only:** types, re-exports, or immutable declarations; no runtime callables.
-
-Evidence: [contract](_index.md#evidence-contract); typecheck.
-
-### [types/events.ts](../../packages/forgeframe/src/types/events.ts)
-
-**Contract only:** types, re-exports, or immutable declarations; no runtime callables.
 
 Evidence: [contract](_index.md#evidence-contract); typecheck.
 
@@ -68,14 +56,4 @@ Evidence: [contract](_index.md#evidence-contract); typecheck.
 
 Evidence: [contract](_index.md#evidence-contract); typecheck.
 
-### [types/templates.ts](../../packages/forgeframe/src/types/templates.ts)
-
-**Contract only:** types, re-exports, or immutable declarations; no runtime callables.
-
-Evidence: [contract](_index.md#evidence-contract); typecheck.
-
-### [types/utility.ts](../../packages/forgeframe/src/types/utility.ts)
-
-**Contract only:** types, re-exports, or immutable declarations; no runtime callables.
-
-Evidence: [contract](_index.md#evidence-contract); typecheck.
+**Contract only:** [types.ts](../../packages/forgeframe/src/types.ts), [types/events.ts](../../packages/forgeframe/src/types/events.ts), [types/templates.ts](../../packages/forgeframe/src/types/templates.ts), [types/utility.ts](../../packages/forgeframe/src/types/utility.ts). Evidence: [contract](_index.md#evidence-contract); typecheck.

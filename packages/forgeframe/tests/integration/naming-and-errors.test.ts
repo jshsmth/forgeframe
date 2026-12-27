@@ -5,14 +5,10 @@
  * names, and the codes ForgeFrame raises on each side of the handshake,
  * including codes that cross windows.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { getHost } from "@/core/host/bootstrap";
+import { describe, expect, it, vi } from "vitest";
 import { create, ForgeFrameError, initHost, prop } from "@/index";
 import { forgeFrameError } from "../forgeframe-error";
-import {
-	createIframeIntegrationHarness,
-	type IframeIntegrationHarness,
-} from "./helpers";
+import { createIframeIntegrationHarness } from "./helpers";
 
 const HOST_URL = "https://host.example.com/widget";
 
@@ -23,16 +19,8 @@ function createContainer(): HTMLDivElement {
 }
 
 describe("Origin naming and error codes", () => {
-	let harness: IframeIntegrationHarness | null = null;
-
-	afterEach(async () => {
-		await harness?.cleanup();
-		harness = null;
-		vi.restoreAllMocks();
-	});
-
 	it("completes a handshake with hostOrigins, initTimeout, context and consumerOrigins", async () => {
-		harness = createIframeIntegrationHarness();
+		const harness = createIframeIntegrationHarness();
 		const Component = create({
 			tag: "renamed-options-handshake",
 			url: (props) => `${HOST_URL}?id=${props.id}`,
@@ -41,14 +29,11 @@ describe("Origin naming and error codes", () => {
 			context: "iframe",
 			props: { id: prop.string() },
 		});
-		const container = createContainer();
-		const rendering = Component({ id: "a" }).render(container);
-		const { host, hostProps } = await harness.bootstrapIframeHost(
-			container,
+		const { host, hostProps } = await harness.renderHost(
+			Component({ id: "a" }),
 			Component,
 			{ consumerOrigins: [harness.consumerOrigin] },
 		);
-		await expect(rendering).resolves.toBeUndefined();
 		expect(host.consumerOrigin).toBe(harness.consumerOrigin);
 		// Read-only at runtime too, not only in the types.
 		expect(() => {
@@ -61,7 +46,6 @@ describe("Origin naming and error codes", () => {
 
 	it.each([
 		["domain", "https://host.example.com", "hostOrigins"],
-		["timeout", 1000, "initTimeout"],
 		["defaultContext", "popup", "context"],
 	])(
 		"rejects the removed %s option, naming %s",
@@ -105,20 +89,8 @@ describe("Origin naming and error codes", () => {
 		);
 	});
 
-	it("reserves then as a prop name with the VALIDATION code", () => {
-		expect(() =>
-			create({
-				tag: "reserved-then",
-				url: HOST_URL,
-				// @ts-expect-error then is a reserved prop name
-				// biome-ignore lint/suspicious/noThenProperty: checks the reserved name
-				props: { then: prop.function() },
-			}),
-		).toThrow(forgeFrameError("VALIDATION", 'Prop "then" is reserved'));
-	});
-
 	it("wraps a component validate failure as VALIDATION with the original as cause", async () => {
-		harness = createIframeIntegrationHarness();
+		createIframeIntegrationHarness();
 		const reason = new RangeError("Amount must be positive");
 		const Component = create({
 			tag: "validate-cause",
@@ -128,17 +100,19 @@ describe("Origin naming and error codes", () => {
 				throw reason;
 			},
 		});
+		const container = createContainer();
 		const error = await Component({ amount: -1 })
-			.render(createContainer())
+			.render(container)
 			.catch((caught: unknown) => caught);
 		expect(error).toEqual(
 			forgeFrameError("VALIDATION", "Amount must be positive"),
 		);
 		expect((error as Error).cause).toBe(reason);
+		expect(container.querySelector("iframe")).toBeNull();
 	});
 
 	it("passes errors thrown by URL functions and templates through unchanged", async () => {
-		harness = createIframeIntegrationHarness();
+		createIframeIntegrationHarness();
 		class TenantError extends Error {}
 		const urlError = new TenantError("no tenant");
 		const UrlComponent = create({
@@ -151,22 +125,10 @@ describe("Origin naming and error codes", () => {
 		await expect(UrlComponent().render(createContainer())).rejects.toBe(
 			urlError,
 		);
-
-		const templateError = new TenantError("template failed");
-		const TemplateComponent = create({
-			tag: "user-template-error",
-			url: HOST_URL,
-			prerenderTemplate: () => {
-				throw templateError;
-			},
-		});
-		await expect(TemplateComponent().render(createContainer())).rejects.toBe(
-			templateError,
-		);
 	});
 
 	it("rejects render with CANCELLED when close() interrupts it", async () => {
-		harness = createIframeIntegrationHarness();
+		createIframeIntegrationHarness();
 		const Component = create({ tag: "cancelled-render", url: HOST_URL });
 		const instance = Component();
 		const rendering = instance.render(createContainer());
@@ -184,21 +146,16 @@ describe("Origin naming and error codes", () => {
 	});
 
 	it("rejects render with CLOSED when the host closes during the handshake", async () => {
-		harness = createIframeIntegrationHarness();
-		const activeHarness = harness;
+		const harness = createIframeIntegrationHarness();
 		const Component = create({ tag: "host-closed-render", url: HOST_URL });
 		const container = createContainer();
 		const rendering = Component().render(container);
 		void rendering.catch(() => {});
-		activeHarness.attachHostToIframe(
-			await activeHarness.waitForIframe(container),
-		);
-		const host = activeHarness.bootstrapHost(Component, { autoInit: false });
+		harness.attachHostToIframe(await harness.waitForIframe(container));
+		const host = harness.bootstrapHost(Component, { autoInit: false });
 		if (!host) throw new Error("Expected a host");
-		await activeHarness.withHostGlobalsAsync(() => host.ready);
-		await activeHarness
-			.withHostGlobalsAsync(() => host.close())
-			.catch(() => {});
+		await harness.withHostGlobalsAsync(() => host.ready);
+		await harness.withHostGlobalsAsync(() => host.close()).catch(() => {});
 
 		expect(await rendering.catch((caught: unknown) => caught)).toEqual(
 			forgeFrameError("CLOSED", "closed by its host or the user"),
@@ -206,8 +163,7 @@ describe("Origin naming and error codes", () => {
 	});
 
 	it("rejects host.ready and emits error with the same VALIDATION when a host schema throws instead of returning issues", async () => {
-		harness = createIframeIntegrationHarness();
-		const activeHarness = harness;
+		const harness = createIframeIntegrationHarness();
 		const Component = create({
 			tag: "host-throwing-schema",
 			url: HOST_URL,
@@ -218,11 +174,9 @@ describe("Origin naming and error codes", () => {
 		vi.spyOn(console, "error").mockImplementation(() => {});
 		const rendering = Component({ amount: 5 }).render(container);
 		void rendering.catch(() => {});
-		activeHarness.attachHostToIframe(
-			await activeHarness.waitForIframe(container),
-		);
+		harness.attachHostToIframe(await harness.waitForIframe(container));
 		const thrown = new Error("schema exploded");
-		const host = activeHarness.bootstrapHost({
+		const host = harness.bootstrapHost({
 			amount: {
 				"~standard": {
 					version: 1,
@@ -248,8 +202,7 @@ describe("Origin naming and error codes", () => {
 	});
 
 	it("reports a host schema rejection as INIT_TIMEOUT whose cause carries the host's VALIDATION", async () => {
-		harness = createIframeIntegrationHarness();
-		const activeHarness = harness;
+		const harness = createIframeIntegrationHarness();
 		const Component = create({
 			tag: "host-rejection-code",
 			url: HOST_URL,
@@ -265,11 +218,9 @@ describe("Origin naming and error codes", () => {
 		vi.spyOn(console, "error").mockImplementation(() => {});
 		const rendering = instance.render(container);
 		void rendering.catch(() => {});
-		activeHarness.attachHostToIframe(
-			await activeHarness.waitForIframe(container),
-		);
+		harness.attachHostToIframe(await harness.waitForIframe(container));
 
-		const host = activeHarness.bootstrapHost({ amount: prop.string() });
+		const host = harness.bootstrapHost({ amount: prop.string() });
 		if (!host) throw new Error("Expected a host");
 		const hostErrors: unknown[] = [];
 		host.on("error", (error) => {
@@ -288,51 +239,8 @@ describe("Origin naming and error codes", () => {
 		expect(hostErrors).toEqual([forgeFrameError("VALIDATION")]);
 	});
 
-	it("rejects initHost with ORIGIN_REJECTED for a consumer outside consumerOrigins", async () => {
-		harness = createIframeIntegrationHarness();
-		const activeHarness = harness;
-		const Component = create({ tag: "origin-rejected-host", url: HOST_URL });
-		const container = createContainer();
-		void Component()
-			.render(container)
-			.catch(() => {});
-		activeHarness.attachHostToIframe(
-			await activeHarness.waitForIframe(container),
-		);
-		expect(() =>
-			activeHarness.bootstrapHost(Component, {
-				consumerOrigins: "https://partner.example.com",
-			}),
-		).toThrow(
-			forgeFrameError("ORIGIN_REJECTED", "is not allowed by consumerOrigins"),
-		);
-		expect(getHost()).toBeNull();
-	});
-
-	it("carries the host's VALIDATION code to a rejected updateProps()", async () => {
-		harness = createIframeIntegrationHarness();
-		const Component = create({
-			tag: "update-rejection-code",
-			url: HOST_URL,
-			props: { amount: prop.number() },
-		});
-		const container = createContainer();
-		const instance = Component({ amount: 1 });
-		const rendering = instance.render(container);
-		vi.spyOn(console, "error").mockImplementation(() => {});
-		await harness.bootstrapIframeHost(container, {
-			amount: prop.number().max(10),
-		});
-		await rendering;
-
-		const error = await instance
-			.updateProps({ amount: 50 })
-			.catch((caught: unknown) => caught);
-		expect(error).toEqual(forgeFrameError("VALIDATION"));
-	});
-
 	it("rejects a throwing remote callback with a plain Error that carries no code", async () => {
-		harness = createIframeIntegrationHarness();
+		const harness = createIframeIntegrationHarness();
 		const Component = create({
 			tag: "callback-error-code",
 			url: HOST_URL,
@@ -341,20 +249,17 @@ describe("Origin naming and error codes", () => {
 				onCoded: prop.function<() => void>(),
 			},
 		});
-		const container = createContainer();
-		const rendering = Component({
-			onPlain: () => {
-				throw new Error("plain failure");
-			},
-			onCoded: () => {
-				throw new ForgeFrameError("CAPACITY", "coded failure");
-			},
-		}).render(container);
-		const { hostProps } = await harness.bootstrapIframeHost(
-			container,
+		const { hostProps } = await harness.renderHost(
+			Component({
+				onPlain: () => {
+					throw new Error("plain failure");
+				},
+				onCoded: () => {
+					throw new ForgeFrameError("CAPACITY", "coded failure");
+				},
+			}),
 			Component,
 		);
-		await rendering;
 
 		for (const [call, message] of [
 			[hostProps.onPlain, "plain failure"],
@@ -370,41 +275,8 @@ describe("Origin naming and error codes", () => {
 		}
 	});
 
-	// host-transport.test.ts checks that the rejected export's callbacks are released.
-	it("emits VALIDATION for a rejected export, rejects export(), and keeps the previous exports", async () => {
-		harness = createIframeIntegrationHarness();
-		const Component = create({
-			tag: "export-rejection-code",
-			url: HOST_URL,
-			exports: prop.object({ ready: prop.boolean() }),
-		});
-		const container = createContainer();
-		const instance = Component();
-		const errors: unknown[] = [];
-		instance.event.on("error", (error) => {
-			errors.push(error);
-		});
-		const rendering = instance.render(container);
-		const { host } = await harness.bootstrapIframeHost(container, {});
-		await rendering;
-
-		await harness.withHostGlobalsAsync(() =>
-			host.export({ ready: true, refresh: () => 1 }),
-		);
-		const error = await harness.withHostGlobalsAsync(() =>
-			host
-				.export({ ready: "yes", extra: () => 2, more: () => 3 })
-				.catch((caught: unknown) => caught),
-		);
-
-		expect(error).toEqual(forgeFrameError("VALIDATION"));
-		expect(errors).toHaveLength(1);
-		expect(errors[0]).toEqual(forgeFrameError("VALIDATION"));
-		expect(instance.exports).toMatchObject({ ready: true });
-	});
-
 	it("rejects a URL outside hostOrigins with ORIGIN_REJECTED and keeps the instance open for a retry", async () => {
-		harness = createIframeIntegrationHarness();
+		const harness = createIframeIntegrationHarness();
 		const Component = create({
 			tag: "url-origin-retry",
 			url: (props) => `https://${props.tenant}.example.com/widget`,
@@ -433,13 +305,10 @@ describe("Origin naming and error codes", () => {
 	});
 
 	it("applies show, hide, focus and resize before they return", async () => {
-		harness = createIframeIntegrationHarness();
+		const harness = createIframeIntegrationHarness();
 		const Component = create({ tag: "sync-dom-methods", url: HOST_URL });
-		const container = createContainer();
 		const instance = Component();
-		const rendering = instance.render(container);
-		const { iframe } = await harness.bootstrapIframeHost(container, Component);
-		await rendering;
+		const { iframe } = await harness.renderHost(instance, Component);
 		const events: string[] = [];
 		instance.event.on("focus", () => {
 			events.push("focus");

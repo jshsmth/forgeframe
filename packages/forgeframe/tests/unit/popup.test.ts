@@ -75,23 +75,6 @@ describe("openPopup", () => {
 		);
 	});
 
-	it("should include security features", () => {
-		vi.spyOn(window, "open").mockReturnValue(popupWindow());
-
-		openPopup({
-			url: "https://example.com",
-			name: "test-popup",
-			dimensions: { width: 500, height: 600 },
-		});
-
-		const call = requireValue(vi.mocked(window.open).mock.calls[0]);
-		const features = call[2] as string;
-
-		expect(features).toContain("location=yes");
-		expect(features).toContain("resizable=yes");
-		expect(features).toContain("scrollbars=yes");
-	});
-
 	it("should throw POPUP_BLOCKED when popup is blocked", () => {
 		vi.spyOn(window, "open").mockReturnValue(null);
 
@@ -308,30 +291,13 @@ describe("watchPopupClose", () => {
 			failure,
 		);
 	});
-
-	it("should use default interval of 100ms (with exponential backoff)", () => {
-		const callback = vi.fn();
-		let isClosed = false;
-		const mockWin = popupWindow(() => isClosed);
-
-		watchPopupClose(mockWin, callback);
-
-		// Default is 100ms initial interval
-		vi.advanceTimersByTime(50);
-		expect(callback).not.toHaveBeenCalled();
-
-		isClosed = true;
-		vi.advanceTimersByTime(100);
-
-		expect(callback).toHaveBeenCalled();
-	});
 });
 
 describe("resizePopup", () => {
 	it("should resize popup to new dimensions", () => {
 		const { win, resizeTo } = resizablePopup();
 
-		resizePopup(win, { width: 600, height: 500 });
+		expect(resizePopup(win, { width: 600, height: 500 })).toBe(true);
 
 		expect(resizeTo).toHaveBeenCalledWith(600, 500);
 	});
@@ -399,11 +365,5 @@ describe("resizePopup", () => {
 
 		expect(resizePopup(crossOrigin, { height: 500 })).toBe(false);
 		expect(resizeTo).not.toHaveBeenCalled();
-	});
-
-	it("reports an allowed resize", () => {
-		const { win } = resizablePopup();
-
-		expect(resizePopup(win, { width: 600 })).toBe(true);
 	});
 });

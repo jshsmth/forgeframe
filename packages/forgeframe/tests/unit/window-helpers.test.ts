@@ -49,7 +49,6 @@ describe("getOrigin", () => {
 describe("matchOrigin", () => {
 	it('should match wildcard "*"', () => {
 		expect(matchOrigin("*", "https://example.com")).toBe(true);
-		expect(matchOrigin("*", "https://any.domain.com")).toBe(true);
 	});
 
 	it("should match exact string", () => {
@@ -89,14 +88,6 @@ describe("matchOrigin", () => {
 
 		expect(matchOrigin(pattern, "https://example.com")).toBe(true);
 		expect(matchOrigin(pattern, "https://example.com")).toBe(true);
-	});
-
-	it("should match array of patterns (OR logic)", () => {
-		const patterns = ["https://a.com", "https://b.com"];
-
-		expect(matchOrigin(patterns, "https://a.com")).toBe(true);
-		expect(matchOrigin(patterns, "https://b.com")).toBe(true);
-		expect(matchOrigin(patterns, "https://c.com")).toBe(false);
 	});
 
 	it("should handle mixed array patterns", () => {

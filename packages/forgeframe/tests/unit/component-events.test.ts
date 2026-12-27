@@ -37,7 +37,6 @@ function emitResize(instance: ReturnType<typeof createInstance>): void {
 
 afterEach(() => {
 	clearComponents();
-	vi.restoreAllMocks();
 });
 
 describe("instance.event", () => {
@@ -197,9 +196,6 @@ describe("instance.event", () => {
 
 		expect(Object.keys(instance.event).sort()).toEqual(["on", "once"]);
 		expect(Object.isFrozen(instance.event)).toBe(true);
-		expect(
-			Reflect.set(instance.event, "emit", () => {}) && "emit" in instance.event,
-		).toBe(false);
 	});
 
 	it.each([

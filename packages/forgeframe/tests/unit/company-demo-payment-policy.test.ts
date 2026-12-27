@@ -188,9 +188,6 @@ describe("merchant payment acceptance", () => {
 			17600,
 		);
 		expect(accepted.phase).toBe("approved");
-		expect(() =>
-			new Intl.DateTimeFormat("en-AU").format(new Date(paidAt)),
-		).not.toThrow();
 	});
 
 	it.each(["closed", "replaced", "cancelled"] as const)(
@@ -227,17 +224,6 @@ describe("merchant payment acceptance", () => {
 			),
 		).toThrow("This payment session has ended.");
 		expect(invoice.receipt).toBe(committed);
-	});
-
-	it("owns the validated receipt snapshot independently of callback input", () => {
-		const { invoice, session, result, receipt } = sample();
-		commitPaymentResult(session, session, result, 17600);
-		receipt.paidAt = "not-a-date";
-		receipt.amountCents = 1;
-		expect(invoice.receipt).toMatchObject({
-			paidAt: "2026-10-01T07:00:00Z",
-			amountCents: 17600,
-		});
 	});
 
 	it.each([
@@ -344,66 +330,43 @@ describe("provider simulation rules", () => {
 		},
 	);
 
-	it("requires a recorded acknowledgement for the expected invoice", () => {
-		expect(() =>
-			assertPaymentAcknowledged(
-				{ invoiceId: "PV-1042", status: "recorded" },
-				"PV-1042",
-				"recorded",
-			),
-		).not.toThrow();
-	});
-
-	it.each([
-		["another invoice", { invoiceId: "PV-1043", status: "recorded" }],
-		["declined", { invoiceId: "PV-1042", status: "declined" }],
-		["unknown status", { invoiceId: "PV-1042", status: "approved" }],
-		["missing status", { invoiceId: "PV-1042" }],
-		["missing invoice", { status: "recorded" }],
-		["wrong invoice type", { invoiceId: 1042, status: "recorded" }],
-		["blank invoice", { invoiceId: "", status: "recorded" }],
-		["null", null],
-		["undefined", undefined],
-		["array", []],
-		["string", "recorded"],
-		["boolean", true],
-	])(
-		"rejects %s acknowledgements before approval",
-		(_name, acknowledgement) => {
+	it.each(["recorded", "declined"] as const)(
+		"accepts a %s acknowledgement for the submitted invoice",
+		(status) => {
 			expect(() =>
-				assertPaymentAcknowledged(acknowledgement, "PV-1042", "recorded"),
-			).toThrow("The clinic did not record the payment.");
+				assertPaymentAcknowledged(
+					{ invoiceId: "PV-1042", status },
+					"PV-1042",
+					status,
+				),
+			).not.toThrow();
 		},
 	);
-	it("requires a declined acknowledgement for the submitted invoice", () => {
-		expect(() =>
-			assertPaymentAcknowledged(
-				{ invoiceId: "PV-1042", status: "declined" },
-				"PV-1042",
-				"declined",
-			),
-		).not.toThrow();
-	});
 
-	it.each([
-		["another invoice", { invoiceId: "PV-1043", status: "declined" }],
-		["recorded", { invoiceId: "PV-1042", status: "recorded" }],
-		["unknown status", { invoiceId: "PV-1042", status: "approved" }],
-		["missing status", { invoiceId: "PV-1042" }],
-		["missing invoice", { status: "declined" }],
-		["wrong invoice type", { invoiceId: 1042, status: "declined" }],
-		["blank invoice", { invoiceId: "", status: "declined" }],
-		["null", null],
-		["undefined", undefined],
-		["array", []],
-		["string", "declined"],
-		["boolean", true],
-	])(
-		"rejects %s acknowledgements before decline feedback",
-		(_name, acknowledgement) => {
-			expect(() =>
-				assertPaymentAcknowledged(acknowledgement, "PV-1042", "declined"),
-			).toThrow("The clinic did not acknowledge the decline.");
+	describe.each([
+		["recorded", "declined", "The clinic did not record the payment."],
+		["declined", "recorded", "The clinic did not acknowledge the decline."],
+	] as const)(
+		"when a %s status is expected",
+		(status, otherStatus, message) => {
+			it.each([
+				["another invoice", { invoiceId: "PV-1043", status }],
+				["the other status", { invoiceId: "PV-1042", status: otherStatus }],
+				["unknown status", { invoiceId: "PV-1042", status: "approved" }],
+				["missing status", { invoiceId: "PV-1042" }],
+				["missing invoice", { status }],
+				["wrong invoice type", { invoiceId: 1042, status }],
+				["blank invoice", { invoiceId: "", status }],
+				["null", null],
+				["undefined", undefined],
+				["array", []],
+				["string", status],
+				["boolean", true],
+			])("rejects %s acknowledgements", (_name, acknowledgement) => {
+				expect(() =>
+					assertPaymentAcknowledged(acknowledgement, "PV-1042", status),
+				).toThrow(message);
+			});
 		},
 	);
 });

@@ -1,7 +1,3 @@
-/**
- * DOM element references for ForgeFrame Playground
- */
-
 export const elements = {
 	codeOutput: document.getElementById("code-output") as HTMLElement,
 	eventLog: document.getElementById("event-log") as HTMLDivElement,
@@ -21,7 +17,4 @@ export const elements = {
 	styleButtons: document.querySelectorAll(
 		"[data-style]",
 	) as NodeListOf<HTMLButtonElement>,
-	iframeStyleGroup: document.getElementById(
-		"iframe-style-group",
-	) as HTMLDivElement,
 };

@@ -52,27 +52,6 @@ export interface PopupOptions {
  * @returns The opened Window object
  * @throws ForgeFrameError `POPUP_BLOCKED` if the browser blocks the popup
  *
- * @example
- * ```typescript
- * // Open a popup for authentication
- * try {
- *   const authPopup = openPopup({
- *     url: 'https://auth.example.com/login',
- *     name: 'auth-popup',
- *     dimensions: { width: 500, height: 600 }
- *   });
- *
- *   // Watch for the popup to close
- *   watchPopupClose(authPopup, () => {
- *     console.log('Authentication completed');
- *   });
- * } catch (error) {
- *   if (error instanceof ForgeFrameError && error.code === 'POPUP_BLOCKED') {
- *     // Handle blocked popup
- *   }
- * }
- * ```
- *
  * @internal
  */
 export function openPopup(options: PopupOptions): Window {
@@ -104,13 +83,6 @@ export function openPopup(options: PopupOptions): Window {
  *
  * @param win - The popup Window object to close
  *
- * @example
- * ```typescript
- * const popup = openPopup({ ... });
- * // Later, when done:
- * closePopup(popup);
- * ```
- *
  * @internal
  */
 export function closePopup(win: Window): void {
@@ -132,14 +104,6 @@ export function closePopup(win: Window): void {
  * browsers may restrict focusing windows in certain contexts.
  *
  * @param win - The popup Window object to focus
- *
- * @example
- * ```typescript
- * // Refocus the popup when user clicks a button
- * button.addEventListener('click', () => {
- *   focusPopup(popup);
- * });
- * ```
  *
  * @internal
  */
@@ -197,19 +161,6 @@ function isPopupBlocked(win: Window): boolean {
  * @param options - Optional configuration for polling intervals
  * @returns A cleanup function that stops watching when called
  *
- * @example
- * ```typescript
- * const popup = openPopup({ ... });
- *
- * const stopWatching = watchPopupClose(popup, () => {
- *   console.log('Popup was closed');
- *   // Handle post-close logic (e.g., check authentication state)
- * });
- *
- * // Optionally stop watching early
- * stopWatching();
- * ```
- *
  * @internal
  */
 export function watchPopupClose(
@@ -253,7 +204,6 @@ export function watchPopupClose(
 			return;
 		}
 
-		// Schedule next check with exponential backoff
 		currentInterval = nextPopupPollInterval(
 			currentInterval,
 			multiplier,
@@ -288,11 +238,6 @@ export function watchPopupClose(
  * @param win - The popup Window object to resize
  * @param dimensions - The new dimensions for the popup
  * @returns `false` when the browser denied access to the window, otherwise `true`
- *
- * @example
- * ```typescript
- * resizePopup(popup, { width: 800, height: 600 });
- * ```
  *
  * @internal
  */

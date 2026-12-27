@@ -1,7 +1,3 @@
-/**
- * Type definitions for ForgeFrame Playground
- */
-
 export type RenderContext = "iframe" | "popup";
 export type IframeStyle = "embedded" | "modal";
 
@@ -17,6 +13,13 @@ interface ModalStyle {
 	borderColor?: string;
 }
 
+export interface PropDefinition {
+	/** One of: 'string', 'number', 'boolean', 'function', 'array', 'object'. */
+	type: string;
+	required?: boolean;
+	default?: unknown;
+}
+
 export interface PlaygroundConfig {
 	tag: string;
 	url: string;
@@ -25,15 +28,8 @@ export interface PlaygroundConfig {
 		height?: string | number;
 	};
 	style?: Record<string, string | number>;
-	attributes?: Record<string, string | boolean>;
-	timeout?: number;
 	modalStyle?: ModalStyle | undefined;
-	props?: {
-		/** Prop definitions. Type can be: 'string', 'number', 'boolean', 'function', 'array', 'object' */
-		name?: { type: string; required?: boolean; default?: string };
-		count?: { type: string; default?: number };
-		[key: string]: unknown;
-	};
+	props?: Record<string, PropDefinition>;
 }
 
 // Dynamic props - any user-defined props plus the optional host-facing callback

@@ -15,6 +15,28 @@ import type { Dimensions, TemplateContext } from "@/types";
 // These tests sample the fades, so they need the shipped duration.
 vi.unmock("@/render/fade-duration");
 
+type TestContext = TemplateContext<Record<string, unknown>> & {
+	cspNonce?: string;
+};
+
+/** The context a template receives, with defaults for what a test leaves out. */
+function templateContext(overrides: Partial<TestContext> = {}): TestContext {
+	return {
+		doc: document,
+		context: "iframe",
+		container: document.createElement("div"),
+		frame: null,
+		prerenderFrame: null,
+		close: async () => {},
+		focus: async () => {},
+		dimensions: { width: 400, height: 300 },
+		uid: "test-uid",
+		tag: "test",
+		props: {},
+		...overrides,
+	};
+}
+
 describe("render template helpers", () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
@@ -28,21 +50,9 @@ describe("render template helpers", () => {
 
 	describe("defaultContainerTemplate", () => {
 		it("should create a container div with correct attributes", () => {
-			const ctx: TemplateContext<Record<string, unknown>> = {
-				doc: document,
-				context: "iframe",
-				container: document.createElement("div"),
-				frame: null,
-				prerenderFrame: null,
-				close: async () => {},
-				focus: async () => {},
-				dimensions: { width: 400, height: 300 },
-				uid: "test-uid-123",
-				tag: "my-component",
-				props: {},
-			};
-
-			const container = defaultContainerTemplate(ctx);
+			const container = defaultContainerTemplate(
+				templateContext({ uid: "test-uid-123", tag: "my-component" }),
+			);
 
 			expect(container.tagName).toBe("DIV");
 			expect(container.id).toBe("forgeframe-container-test-uid-123");
@@ -52,63 +62,23 @@ describe("render template helpers", () => {
 		});
 
 		it("should apply numeric dimensions as pixels", () => {
-			const ctx: TemplateContext<Record<string, unknown>> = {
-				doc: document,
-				context: "iframe",
-				container: document.createElement("div"),
-				frame: null,
-				prerenderFrame: null,
-				close: async () => {},
-				focus: async () => {},
-				dimensions: { width: 400, height: 300 },
-				uid: "test-uid",
-				tag: "test",
-				props: {},
-			};
-
-			const container = defaultContainerTemplate(ctx);
+			const container = defaultContainerTemplate(templateContext());
 
 			expect(container.style.width).toBe("400px");
 			expect(container.style.height).toBe("300px");
 		});
 
 		it("should apply string dimensions as-is", () => {
-			const ctx: TemplateContext<Record<string, unknown>> = {
-				doc: document,
-				context: "iframe",
-				container: document.createElement("div"),
-				frame: null,
-				prerenderFrame: null,
-				close: async () => {},
-				focus: async () => {},
-				dimensions: { width: "100%", height: "50vh" },
-				uid: "test-uid",
-				tag: "test",
-				props: {},
-			};
-
-			const container = defaultContainerTemplate(ctx);
+			const container = defaultContainerTemplate(
+				templateContext({ dimensions: { width: "100%", height: "50vh" } }),
+			);
 
 			expect(container.style.width).toBe("100%");
 			expect(container.style.height).toBe("50vh");
 		});
 
 		it("should apply correct base styles", () => {
-			const ctx: TemplateContext<Record<string, unknown>> = {
-				doc: document,
-				context: "iframe",
-				container: document.createElement("div"),
-				frame: null,
-				prerenderFrame: null,
-				close: async () => {},
-				focus: async () => {},
-				dimensions: { width: 400, height: 300 },
-				uid: "test-uid",
-				tag: "test",
-				props: {},
-			};
-
-			const container = defaultContainerTemplate(ctx);
+			const container = defaultContainerTemplate(templateContext());
 
 			expect(container.style.display).toBe("inline-block");
 			expect(container.style.position).toBe("relative");
@@ -118,65 +88,23 @@ describe("render template helpers", () => {
 
 	describe("defaultPrerenderTemplate", () => {
 		it("should create a wrapper with spinner", () => {
-			const ctx: TemplateContext<Record<string, unknown>> & {
-				cspNonce?: string;
-			} = {
-				doc: document,
-				context: "iframe",
-				container: document.createElement("div"),
-				frame: null,
-				prerenderFrame: null,
-				close: async () => {},
-				focus: async () => {},
-				dimensions: { width: 400, height: 300 },
-				uid: "test-uid",
-				tag: "test",
-				props: {},
-			};
-
-			const wrapper = defaultPrerenderTemplate(ctx);
+			const wrapper = defaultPrerenderTemplate(templateContext());
 
 			expect(wrapper.tagName).toBe("DIV");
 			expect(wrapper.children.length).toBe(1); // spinner
 		});
 
 		it("should apply dimensions to wrapper", () => {
-			const ctx: TemplateContext<Record<string, unknown>> = {
-				doc: document,
-				context: "iframe",
-				container: document.createElement("div"),
-				frame: null,
-				prerenderFrame: null,
-				close: async () => {},
-				focus: async () => {},
-				dimensions: { width: 500, height: 400 },
-				uid: "test-uid",
-				tag: "test",
-				props: {},
-			};
-
-			const wrapper = defaultPrerenderTemplate(ctx);
+			const wrapper = defaultPrerenderTemplate(
+				templateContext({ dimensions: { width: 500, height: 400 } }),
+			);
 
 			expect(wrapper.style.width).toBe("500px");
 			expect(wrapper.style.height).toBe("400px");
 		});
 
 		it("should have correct positioning styles", () => {
-			const ctx: TemplateContext<Record<string, unknown>> = {
-				doc: document,
-				context: "iframe",
-				container: document.createElement("div"),
-				frame: null,
-				prerenderFrame: null,
-				close: async () => {},
-				focus: async () => {},
-				dimensions: { width: 400, height: 300 },
-				uid: "test-uid",
-				tag: "test",
-				props: {},
-			};
-
-			const wrapper = defaultPrerenderTemplate(ctx);
+			const wrapper = defaultPrerenderTemplate(templateContext());
 
 			expect(wrapper.style.position).toBe("absolute");
 			expect(wrapper.style.top).toBe("0px");
@@ -185,24 +113,9 @@ describe("render template helpers", () => {
 		});
 
 		it("should apply CSP nonce to style element when provided", () => {
-			const ctx: TemplateContext<Record<string, unknown>> & {
-				cspNonce?: string;
-			} = {
-				doc: document,
-				context: "iframe",
-				container: document.createElement("div"),
-				frame: null,
-				prerenderFrame: null,
-				close: async () => {},
-				focus: async () => {},
-				dimensions: { width: 400, height: 300 },
-				uid: "test-uid",
-				tag: "test",
-				props: {},
-				cspNonce: "my-nonce-123",
-			};
-
-			const wrapper = defaultPrerenderTemplate(ctx);
+			const wrapper = defaultPrerenderTemplate(
+				templateContext({ cspNonce: "my-nonce-123" }),
+			);
 			const styleElement = document.getElementById("forgeframe-spinner-style");
 
 			expect(styleElement?.getAttribute("nonce")).toBe("my-nonce-123");
@@ -216,24 +129,7 @@ describe("render template helpers", () => {
 				"@keyframes forgeframe-spin { to { transform: rotate(360deg); } }";
 			document.head.appendChild(staleStyle);
 
-			const ctx: TemplateContext<Record<string, unknown>> & {
-				cspNonce?: string;
-			} = {
-				doc: document,
-				context: "iframe",
-				container: document.createElement("div"),
-				frame: null,
-				prerenderFrame: null,
-				close: async () => {},
-				focus: async () => {},
-				dimensions: { width: 400, height: 300 },
-				uid: "test-uid",
-				tag: "test",
-				props: {},
-				cspNonce: "fresh-nonce",
-			};
-
-			defaultPrerenderTemplate(ctx);
+			defaultPrerenderTemplate(templateContext({ cspNonce: "fresh-nonce" }));
 
 			const styleElements = document.querySelectorAll(
 				"#forgeframe-spinner-style",
@@ -243,40 +139,14 @@ describe("render template helpers", () => {
 		});
 
 		it("should include keyframe animation in style", () => {
-			const ctx: TemplateContext<Record<string, unknown>> = {
-				doc: document,
-				context: "iframe",
-				container: document.createElement("div"),
-				frame: null,
-				prerenderFrame: null,
-				close: async () => {},
-				focus: async () => {},
-				dimensions: { width: 400, height: 300 },
-				uid: "test-uid",
-				tag: "test",
-				props: {},
-			};
-
-			defaultPrerenderTemplate(ctx);
+			defaultPrerenderTemplate(templateContext());
 			const styleElement = document.getElementById("forgeframe-spinner-style");
 
 			expect(styleElement?.textContent).toContain("@keyframes forgeframe-spin");
 		});
 
 		it("should inject spinner keyframes once per document", () => {
-			const ctx: TemplateContext<Record<string, unknown>> = {
-				doc: document,
-				context: "iframe",
-				container: document.createElement("div"),
-				frame: null,
-				prerenderFrame: null,
-				close: async () => {},
-				focus: async () => {},
-				dimensions: { width: 400, height: 300 },
-				uid: "first",
-				tag: "test",
-				props: {},
-			};
+			const ctx = templateContext({ uid: "first" });
 
 			defaultPrerenderTemplate(ctx);
 			defaultPrerenderTemplate({ ...ctx, uid: "second" });
@@ -289,16 +159,6 @@ describe("render template helpers", () => {
 	});
 
 	describe("applyDimensions", () => {
-		it("should apply width and height to element", () => {
-			const element = document.createElement("div");
-			const dimensions: Dimensions = { width: 200, height: 150 };
-
-			applyDimensions(element, dimensions);
-
-			expect(element.style.width).toBe("200px");
-			expect(element.style.height).toBe("150px");
-		});
-
 		it("should apply only width when height is undefined", () => {
 			const element = document.createElement("div");
 			element.style.height = "100px";
@@ -367,7 +227,6 @@ describe("render template helpers", () => {
 
 			const swapPromise = swapPrerenderContent(null, actual, () => true);
 
-			// Should reset display and visibility
 			expect(actual.style.display).toBe("");
 			expect(actual.style.visibility).toBe("visible");
 

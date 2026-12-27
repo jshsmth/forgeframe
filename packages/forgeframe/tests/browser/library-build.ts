@@ -1,6 +1,23 @@
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
 
+type BuildResult = Awaited<ReturnType<typeof build>>;
+
+/** The files of a single-output, non-watch build. */
+export function buildOutput(result: BuildResult) {
+	const built = Array.isArray(result) ? result[0] : result;
+	if (built === undefined || !("output" in built))
+		throw new Error("Unexpected watch build");
+	return built.output;
+}
+
+/** The code of a build's first JavaScript chunk. */
+export function entryCode(result: BuildResult): string {
+	const chunk = buildOutput(result).find((entry) => entry.type === "chunk");
+	if (!chunk) throw new Error("Missing JavaScript bundle");
+	return chunk.code;
+}
+
 /**
  * The production library build, in memory, keyed by the path each file is
  * served at: `/library.js` (the root `forgeframe` entry), `/react.js` (the
@@ -13,11 +30,8 @@ export async function buildLibrary(): Promise<ReadonlyMap<string, string>> {
 		logLevel: "silent",
 		build: { write: false },
 	});
-	const built = Array.isArray(result) ? result[0] : result;
-	if (built === undefined || !("output" in built))
-		throw new Error("Unexpected watch build");
 	const files = new Map<string, string>();
-	for (const entry of built.output) {
+	for (const entry of buildOutput(result)) {
 		if (entry.type !== "chunk") continue;
 		const path =
 			entry.fileName === "forgeframe.js" ? "library.js" : entry.fileName;

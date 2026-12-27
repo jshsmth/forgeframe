@@ -32,7 +32,6 @@
 
 export type { ContextType } from "./constants";
 export { VERSION } from "./constants";
-// Named exports for tree-shaking
 export { closeAll, create, initHost, isHost } from "./core";
 export { ForgeFrameError, type ForgeFrameErrorCode } from "./errors";
 // Prop schema builders; the schema classes are types, built with prop.*
@@ -56,9 +55,7 @@ export {
 	type TupleSchema,
 	type UnionSchema,
 } from "./props/prop";
-// Type exports
 export type {
-	// Component types
 	AnyComponent,
 	Component,
 	ComponentBaseOptions,
@@ -67,9 +64,7 @@ export type {
 	ComponentOptions,
 	ComponentUrlOptions,
 	ContainerTemplate,
-	// Utility types
 	Dimensions,
-	// Event types
 	EventHandler,
 	EventSubscriber,
 	EventType,
@@ -89,16 +84,13 @@ export type {
 	OriginMatcher,
 	PeerInfo,
 	PrerenderTemplate,
-	// Props types
 	PropDefinition,
 	PropDelivery,
 	PropsDefinition,
 	PropsOf,
 	PropsPatch,
 	RemoteValue,
-	// Standard Schema types
 	StandardSchemaV1,
 	StandardSchemaV1Props,
-	// Template types
 	TemplateContext,
 } from "./types";

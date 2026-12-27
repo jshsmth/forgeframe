@@ -3,10 +3,6 @@
  *
  * @typeParam T - The type of value the promise will resolve to
  *
- * @remarks
- * This interface is useful when you need to create a promise that will be
- * resolved or rejected from outside the promise executor function.
- *
  * @internal
  */
 export interface Deferred<T> {
@@ -23,21 +19,6 @@ export interface Deferred<T> {
  *
  * @typeParam T - The type of value the promise will resolve to
  * @returns A {@link Deferred} object containing the promise and its control functions
- *
- * @remarks
- * This utility is helpful when the resolution of a promise depends on external
- * events or callbacks that occur outside the promise executor scope.
- *
- * @example
- * ```typescript
- * const deferred = createDeferred<string>();
- *
- * // Pass the promise to something that will await it
- * someAsyncOperation(deferred.promise);
- *
- * // Later, resolve from elsewhere
- * deferred.resolve('Success!');
- * ```
  *
  * @internal
  */
@@ -65,22 +46,8 @@ export function createDeferred<T>(): Deferred<T> {
  * @throws The error `createError` builds, when the timeout is exceeded before the promise resolves
  *
  * @remarks
- * This is useful for adding time constraints to operations that might hang
- * or take unexpectedly long. The original promise continues executing even
- * after timeout, but its result is ignored.
- *
- * @example
- * ```typescript
- * try {
- *   const result = await promiseTimeout(
- *     fetchData(),
- *     5000,
- *     () => new Error('Data fetch timed out (5000ms)'),
- *   );
- * } catch (error) {
- *   console.error(error.message); // "Data fetch timed out (5000ms)"
- * }
- * ```
+ * The original promise continues executing after timeout, but its result is
+ * ignored.
  *
  * @internal
  */

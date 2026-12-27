@@ -46,9 +46,7 @@ const DATE_UPPER_BOUND_RANK = 1;
  * @public
  */
 export class StringSchema extends PropSchema<string> {
-	/** @internal */
 	private _checks: readonly SchemaCheck<string>[] = [];
-	/** @internal */
 	private _trim = false;
 
 	/** @internal */
@@ -70,7 +68,6 @@ export class StringSchema extends PropSchema<string> {
 		return clone;
 	}
 
-	/** @internal */
 	private _withCheck(check: SchemaCheck<string>): StringSchema {
 		const clone = this._clone();
 		clone._checks = addSchemaCheck(this._checks, check);
@@ -196,7 +193,6 @@ export class StringSchema extends PropSchema<string> {
  * @public
  */
 export class NumberSchema extends PropSchema<number> {
-	/** @internal */
 	private _checks: readonly SchemaCheck<number>[] = [];
 
 	/** @internal */
@@ -221,7 +217,6 @@ export class NumberSchema extends PropSchema<number> {
 		return clone;
 	}
 
-	/** @internal */
 	private _withCheck(check: SchemaCheck<number>): NumberSchema {
 		const clone = this._clone();
 		clone._checks = addSchemaCheck(this._checks, check);
@@ -316,7 +311,6 @@ export class NumberSchema extends PropSchema<number> {
  * @public
  */
 export class DateSchema extends PropSchema<Date> {
-	/** @internal */
 	private _checks: readonly SchemaCheck<number>[] = [];
 
 	/** @internal */
@@ -343,7 +337,6 @@ export class DateSchema extends PropSchema<Date> {
 		return clone;
 	}
 
-	/** @internal */
 	private _withCheck(check: SchemaCheck<number>): DateSchema {
 		const clone = this._clone();
 		clone._checks = addSchemaCheck(this._checks, check);

@@ -1,6 +1,3 @@
-/**
- * Default configuration for ForgeFrame Playground
- */
 import type { PlaygroundConfig, RenderContext } from "./types";
 
 /** Selects the same configured dimensions for live rendering and copied examples. */

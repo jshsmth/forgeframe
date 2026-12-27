@@ -27,7 +27,6 @@ afterEach(async () => {
 	clearComponents();
 	document.body.innerHTML = "";
 	for (const base of document.querySelectorAll("base")) base.remove();
-	vi.restoreAllMocks();
 });
 
 describe("Consumer navigation admission", () => {

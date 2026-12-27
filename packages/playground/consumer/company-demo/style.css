@@ -1,22 +1,14 @@
 @import "../../assets/theme.css";
 
 .company-demo {
-	--clinic-ink: var(--demo-navy);
-	--clinic-muted: var(--demo-muted);
-	--clinic-line: var(--demo-line);
-	margin: 0;
-	padding: 0;
 	height: auto;
 	min-height: 100vh;
 	display: block;
 	background: var(--demo-surface);
-	color: var(--clinic-ink);
+	color: var(--demo-navy);
 	font: 14px / 1.5 var(--demo-font);
 	caret-color: var(--demo-navy);
 	scrollbar-color: var(--demo-scrollbar) var(--demo-surface);
-}
-.company-demo * {
-	box-sizing: border-box;
 }
 .company-demo ::selection {
 	background: var(--demo-selection);
@@ -65,7 +57,7 @@
 	gap: 20px;
 	padding: 10px 28px;
 	background: var(--demo-white);
-	border-bottom: 1px solid var(--clinic-line);
+	border-bottom: 1px solid var(--demo-line);
 }
 .playground-link,
 .test-link {
@@ -85,15 +77,15 @@
 }
 .demo-label {
 	font-size: 11px;
-	color: var(--clinic-muted);
+	color: var(--demo-muted);
 }
 .quiet-button {
 	min-height: 44px;
-	border: 1px solid var(--clinic-line);
+	border: 1px solid var(--demo-line);
 	border-radius: 6px;
 	padding: 8px 12px;
 	background: var(--demo-white);
-	color: var(--clinic-ink);
+	color: var(--demo-navy);
 }
 .quiet-button:hover {
 	background: var(--demo-quiet);
@@ -185,11 +177,11 @@
 }
 .workspace-heading p {
 	margin-top: 2px;
-	color: var(--clinic-muted);
+	color: var(--demo-muted);
 	font-size: 13px;
 }
 .invoice-summary {
-	color: var(--clinic-muted);
+	color: var(--demo-muted);
 	font-size: 12px;
 }
 .company-demo summary {
@@ -212,10 +204,9 @@
 	display: grid;
 	gap: 5px;
 	font-size: 12px;
-	color: var(--clinic-muted);
+	color: var(--demo-muted);
 }
 .demo-controls select {
-	-webkit-appearance: none;
 	appearance: none;
 	min-height: 44px;
 	background:
@@ -225,11 +216,11 @@
 	border: 1px solid var(--demo-field-line);
 	border-radius: 6px;
 	padding: 8px 40px 8px 12px;
-	color: var(--clinic-ink);
+	color: var(--demo-navy);
 	font-size: 13px;
 }
 .demo-controls > span {
-	color: var(--clinic-muted);
+	color: var(--demo-muted);
 	font-size: 12px;
 	padding-bottom: 10px;
 }
@@ -247,15 +238,12 @@
 	gap: 24px;
 	align-items: start;
 }
-.invoice-picker {
-	min-width: 0;
-}
 .invoice-picker > summary {
 	display: none;
 }
 .invoice-sidebar,
 .invoice-detail {
-	border: 1px solid var(--clinic-line);
+	border: 1px solid var(--demo-line);
 	border-radius: 14px;
 	background: var(--demo-white);
 	overflow: hidden;
@@ -263,7 +251,7 @@
 .invoice-sidebar > h2 {
 	padding: 16px 18px;
 	font-size: 13px;
-	border-bottom: 1px solid var(--clinic-line);
+	border-bottom: 1px solid var(--demo-line);
 }
 .invoice-choice {
 	display: block;
@@ -272,8 +260,8 @@
 	padding: 16px 18px;
 	background: var(--demo-white);
 	border: 0;
-	border-bottom: 1px solid var(--clinic-line);
-	color: var(--clinic-ink);
+	border-bottom: 1px solid var(--demo-line);
+	color: var(--demo-navy);
 }
 .invoice-choice:hover {
 	background: var(--demo-surface);
@@ -298,7 +286,7 @@
 .invoice-customer {
 	display: block;
 	margin: 4px 0 8px;
-	color: var(--clinic-muted);
+	color: var(--demo-muted);
 	font-size: 12px;
 }
 .invoice-status {
@@ -338,7 +326,7 @@
 .clinic-care .list-note {
 	margin-top: 6px;
 	font-size: 11px;
-	color: var(--clinic-muted);
+	color: var(--demo-muted);
 }
 .invoice-detail {
 	padding: 24px 28px;
@@ -355,7 +343,7 @@
 	letter-spacing: -0.02em;
 }
 .invoice-detail-header p {
-	color: var(--clinic-muted);
+	color: var(--demo-muted);
 	margin-top: 4px;
 	font-size: 13px;
 }
@@ -366,7 +354,7 @@
 	margin: 0 0 20px;
 }
 .invoice-parties dt {
-	color: var(--clinic-muted);
+	color: var(--demo-muted);
 	font-size: 12px;
 	margin-bottom: 4px;
 }
@@ -376,13 +364,13 @@
 }
 #pet-description {
 	display: block;
-	color: var(--clinic-muted);
+	color: var(--demo-muted);
 	font-size: 12px;
 	font-weight: 400;
 	margin-top: 2px;
 }
 .invoice-payment-summary {
-	border-top: 1px solid var(--clinic-line);
+	border-top: 1px solid var(--demo-line);
 	padding-top: 18px;
 }
 .invoice-total {
@@ -398,7 +386,7 @@
 .invoice-total small {
 	display: block;
 	font-weight: 400;
-	color: var(--clinic-muted);
+	color: var(--demo-muted);
 	font-size: 11px;
 }
 .invoice-total strong {
@@ -425,20 +413,20 @@
 	gap: 16px;
 }
 .invoice-payment-action p {
-	color: var(--clinic-muted);
+	color: var(--demo-muted);
 	font-size: 12px;
 	max-width: 32ch;
 }
 .invoice-services {
 	margin-top: 20px;
-	border-top: 1px solid var(--clinic-line);
+	border-top: 1px solid var(--demo-line);
 }
 .invoice-services summary {
 	padding: 12px 0;
 }
 .invoice-services summary span {
 	float: right;
-	color: var(--clinic-muted);
+	color: var(--demo-muted);
 	font-size: 12px;
 	font-weight: 400;
 }
@@ -456,7 +444,7 @@
 	clip-path: inset(50%);
 }
 .invoice-items th {
-	color: var(--clinic-muted);
+	color: var(--demo-muted);
 	background: var(--demo-surface);
 	font-size: 12px;
 	font-weight: 500;
@@ -464,7 +452,7 @@
 .invoice-items th,
 .invoice-items td {
 	padding: 12px;
-	border-bottom: 1px solid var(--clinic-line);
+	border-bottom: 1px solid var(--demo-line);
 }
 .invoice-items th:last-child,
 .invoice-items td:last-child {
@@ -495,7 +483,7 @@
 	margin-top: 4px;
 }
 .payment-receipt dt {
-	color: var(--clinic-muted);
+	color: var(--demo-muted);
 	min-width: 44px;
 }
 .payment-receipt dd {
@@ -523,7 +511,7 @@
 }
 .integration-content p {
 	margin: 8px 0 12px;
-	color: var(--clinic-muted);
+	color: var(--demo-muted);
 	font-size: 13px;
 }
 #origin-description {
@@ -532,7 +520,7 @@
 }
 .clinic-footer {
 	padding-top: 16px;
-	color: var(--clinic-muted);
+	color: var(--demo-muted);
 	font-size: 11px;
 }
 #invoice-title,
@@ -549,7 +537,7 @@
 	padding: 0;
 	border: 0;
 	border-radius: 14px;
-	color: var(--clinic-ink);
+	color: var(--demo-navy);
 	background: var(--demo-white);
 	box-shadow: 0 24px 80px rgb(0 20 70 / 0.25);
 	overflow: hidden;
@@ -567,7 +555,7 @@
 	justify-content: space-between;
 	gap: 8px;
 	padding: 8px 16px;
-	border-bottom: 1px solid var(--clinic-line);
+	border-bottom: 1px solid var(--demo-line);
 	font-size: 12px;
 	flex-shrink: 0;
 }
@@ -585,7 +573,7 @@
 }
 .payment-loading {
 	padding: 24px;
-	color: var(--clinic-muted);
+	color: var(--demo-muted);
 	font-size: 14px;
 }
 .payment-mount .payment-loading {
@@ -612,7 +600,6 @@
 }
 @media (forced-colors: active) {
 	.demo-controls select {
-		-webkit-appearance: auto;
 		appearance: auto;
 		background-image: none;
 	}
@@ -645,14 +632,10 @@
 @media (max-width: 650px) {
 	.demo-toolbar {
 		gap: 4px 12px;
-		padding: 10px 16px;
-	}
-	.playground-link {
-		order: 0;
+		padding: 6px 16px;
 	}
 	.demo-title {
 		order: 1;
-		flex: 1;
 		min-width: 160px;
 	}
 	.view-switch {
@@ -672,7 +655,7 @@
 		order: 4;
 	}
 	.clinic-header {
-		padding: 12px 16px;
+		padding: 8px 16px;
 		gap: 12px;
 	}
 	.clinic-brand {
@@ -680,12 +663,15 @@
 		gap: 10px;
 	}
 	.clinic-main {
-		padding: 16px;
+		padding: 8px 16px 16px;
+		display: grid;
+		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 	}
 	.company-demo h1 {
 		font-size: 27px;
 	}
 	.workspace-heading {
+		grid-column: 1 / -1;
 		margin-bottom: 0;
 		align-items: start;
 	}
@@ -700,7 +686,15 @@
 		padding-top: 6px;
 	}
 	.demo-settings {
+		grid-column: 2;
+		grid-row: 2;
+		justify-self: end;
+		z-index: 1;
 		margin: 0;
+	}
+	.demo-settings[open] {
+		grid-column: 1 / -1;
+		justify-self: stretch;
 	}
 	.demo-controls {
 		display: grid;
@@ -716,84 +710,6 @@
 		display: none;
 	}
 	.invoice-workspace {
-		grid-template-columns: minmax(0, 1fr);
-		gap: 8px;
-	}
-	.invoice-picker > summary {
-		display: list-item;
-	}
-	.invoice-picker[open] {
-		margin-bottom: 8px;
-	}
-	.invoice-detail {
-		padding: 18px;
-	}
-	.invoice-detail-header {
-		flex-wrap: wrap;
-		gap: 8px;
-		margin-bottom: 16px;
-	}
-	.invoice-detail-header h2 {
-		font-size: 20px;
-	}
-	.invoice-detail-header p {
-		font-size: 12px;
-	}
-	.invoice-parties {
-		gap: 12px;
-		margin-bottom: 16px;
-	}
-	.invoice-payment-summary {
-		padding-top: 14px;
-	}
-	.invoice-total {
-		margin-bottom: 12px;
-	}
-	.invoice-payment-action {
-		flex-direction: column;
-		gap: 8px;
-	}
-	.invoice-payment-action .primary-button {
-		width: 100%;
-	}
-	.invoice-payment-action p {
-		font-size: 11px;
-		max-width: none;
-	}
-	.invoice-services {
-		margin-top: 16px;
-	}
-	.invoice-items th,
-	.invoice-items td {
-		padding: 10px 8px;
-	}
-}
-@media (max-width: 650px) {
-	.demo-toolbar {
-		padding-block: 6px;
-	}
-	.clinic-header {
-		padding-block: 8px;
-	}
-	.clinic-main {
-		padding-top: 8px;
-		display: grid;
-		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-	}
-	.workspace-heading {
-		grid-column: 1 / -1;
-	}
-	.demo-settings {
-		grid-column: 2;
-		grid-row: 2;
-		justify-self: end;
-		z-index: 1;
-	}
-	.demo-settings[open] {
-		grid-column: 1 / -1;
-		justify-self: stretch;
-	}
-	.invoice-workspace {
 		display: contents;
 	}
 	.invoice-picker {
@@ -801,6 +717,7 @@
 		grid-row: 2;
 	}
 	.invoice-picker > summary {
+		display: list-item;
 		width: 60%;
 	}
 	.clinic-main:has(.demo-settings[open]) .invoice-picker {
@@ -815,14 +732,22 @@
 	.clinic-footer {
 		grid-column: 1 / -1;
 	}
-	.invoice-detail,
-	.is-technical .invoice-detail {
+	.invoice-detail {
 		padding: 16px;
 	}
 	.invoice-detail-header {
+		flex-wrap: wrap;
+		gap: 8px;
 		margin-bottom: 12px;
 	}
+	.invoice-detail-header h2 {
+		font-size: 20px;
+	}
+	.invoice-detail-header p {
+		font-size: 12px;
+	}
 	.invoice-parties {
+		gap: 12px;
 		margin-bottom: 12px;
 	}
 	.invoice-payment-summary {
@@ -830,5 +755,19 @@
 	}
 	.invoice-total {
 		margin-bottom: 8px;
+	}
+	.invoice-payment-action .primary-button {
+		width: 100%;
+	}
+	.invoice-payment-action p {
+		font-size: 11px;
+		max-width: none;
+	}
+	.invoice-services {
+		margin-top: 16px;
+	}
+	.invoice-items th,
+	.invoice-items td {
+		padding: 10px 8px;
 	}
 }

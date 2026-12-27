@@ -1,6 +1,3 @@
-/**
- * Dynamic props bar for ForgeFrame Playground
- */
 import { RESERVED_PROP_NAMES } from "../../forgeframe/src/core/host/reserved-props";
 import { requireValue } from "../require-value";
 import { updateConfigurationStatus } from "./configuration-status";
@@ -16,7 +13,7 @@ import {
 	removePropFromConfig,
 	setPropValue,
 } from "./state";
-import type { DynamicProps, PlaygroundConfig } from "./types";
+import type { DynamicProps, PlaygroundConfig, PropDefinition } from "./types";
 
 // Callback for when config changes (set by main.ts)
 let onConfigChange: (() => void) | null = null;
@@ -30,10 +27,9 @@ export function setOnPropValuesChange(callback: () => void) {
 	onPropValuesChange = callback;
 }
 
-export function getDefaultValue(propDef: Record<string, unknown>): unknown {
+export function getDefaultValue(propDef: PropDefinition): unknown {
 	if (propDef.default !== undefined) return propDef.default;
-	const type = ((propDef.type as string) || "").toLowerCase();
-	switch (type) {
+	switch (propDef.type.toLowerCase()) {
 		case "string":
 			return "";
 		case "number":
@@ -131,10 +127,9 @@ export function validatePropInput(
 export function renderPropsBar(config: PlaygroundConfig) {
 	const props = config.props || {};
 
-	// Initialize prop values from config defaults
 	for (const [key, def] of Object.entries(props)) {
 		if (currentPropValues[key] === undefined) {
-			setPropValue(key, getDefaultValue(def as Record<string, unknown>));
+			setPropValue(key, getDefaultValue(def));
 		}
 	}
 
@@ -149,9 +144,8 @@ export function renderPropsBar(config: PlaygroundConfig) {
 
 	const propsHtml = Object.entries(props)
 		.map(([key, def], index) => {
-			const propDef = def as Record<string, unknown>;
-			const type = ((propDef.type as string) || "").toLowerCase();
-			const value = currentPropValues[key] ?? getDefaultValue(propDef);
+			const type = def.type.toLowerCase();
+			const value = currentPropValues[key] ?? getDefaultValue(def);
 			const inputType = type === "number" ? "number" : "text";
 			const displayValue =
 				typeof value === "object" ? JSON.stringify(value) : String(value);
@@ -194,7 +188,6 @@ export function renderPropsBar(config: PlaygroundConfig) {
 	elements.propsBar.innerHTML = propsHtml + addPropHtml;
 	updateConfigurationStatus();
 
-	// Bind update buttons
 	elements.propsBar
 		.querySelectorAll("button[data-update-prop]")
 		.forEach((btn) => {
@@ -205,13 +198,12 @@ export function renderPropsBar(config: PlaygroundConfig) {
 				const input = (btn as HTMLElement)
 					.closest(".prop-item")
 					?.querySelector("input") as HTMLInputElement;
-				if (!input) return;
 
-				const propDef = props[propName] as Record<string, unknown>;
+				const propDef = requireValue(props[propName]);
 				const targetInstance = instance;
 				const submittedText = input.value;
 				try {
-					const type = ((propDef.type as string) || "").toLowerCase();
+					const type = propDef.type.toLowerCase();
 					const value = validatePropInput(
 						input,
 						type,
@@ -247,9 +239,9 @@ export function renderPropsBar(config: PlaygroundConfig) {
 	elements.propsBar.querySelectorAll("input[data-prop]").forEach((input) => {
 		const updateDraft = (reportErrors: boolean) => {
 			const propName = requireValue((input as HTMLInputElement).dataset.prop);
-			const propDef = props[propName] as Record<string, unknown>;
+			const propDef = requireValue(props[propName]);
 			try {
-				const type = ((propDef.type as string) || "").toLowerCase();
+				const type = propDef.type.toLowerCase();
 				const field = input as HTMLInputElement;
 				const value = validatePropInput(
 					field,
@@ -258,7 +250,6 @@ export function renderPropsBar(config: PlaygroundConfig) {
 					reportErrors,
 				);
 				setPropValue(propName, value);
-				setPropInputError(field, "");
 				onPropValuesChange?.();
 				updateConfigurationStatus();
 			} catch (error) {
@@ -273,38 +264,38 @@ export function renderPropsBar(config: PlaygroundConfig) {
 
 	// Add prop button and form handlers (only when not rendered)
 	if (!isRendered) {
-		const btnAddProp = document.getElementById("btn-add-prop");
-		const addPropForm = document.getElementById("add-prop-form");
-		const btnConfirmAdd = document.getElementById("btn-confirm-add");
-		const btnCancelAdd = document.getElementById("btn-cancel-add");
-		const newPropName = document.getElementById(
-			"new-prop-name",
+		const btnAddProp = requireValue(document.getElementById("btn-add-prop"));
+		const addPropForm = requireValue(document.getElementById("add-prop-form"));
+		const btnConfirmAdd = requireValue(
+			document.getElementById("btn-confirm-add"),
+		);
+		const btnCancelAdd = requireValue(
+			document.getElementById("btn-cancel-add"),
+		);
+		const newPropName = requireValue(
+			document.getElementById("new-prop-name"),
 		) as HTMLInputElement;
-		const newPropType = document.getElementById(
-			"new-prop-type",
+		const newPropType = requireValue(
+			document.getElementById("new-prop-type"),
 		) as HTMLSelectElement;
 
-		btnAddProp?.addEventListener("click", () => {
-			if (addPropForm && btnAddProp) {
-				btnAddProp.style.display = "none";
-				addPropForm.style.display = "flex";
-				newPropName?.focus();
-			}
+		btnAddProp.addEventListener("click", () => {
+			btnAddProp.style.display = "none";
+			addPropForm.style.display = "flex";
+			newPropName.focus();
 		});
 
-		btnCancelAdd?.addEventListener("click", () => {
-			if (addPropForm && btnAddProp) {
-				addPropForm.style.display = "none";
-				btnAddProp.style.display = "inline-flex";
-				if (newPropName) newPropName.value = "";
-				if (newPropName) setPropInputError(newPropName, "");
-				btnAddProp.focus();
-			}
+		btnCancelAdd.addEventListener("click", () => {
+			addPropForm.style.display = "none";
+			btnAddProp.style.display = "inline-flex";
+			newPropName.value = "";
+			setPropInputError(newPropName, "");
+			btnAddProp.focus();
 		});
 
-		btnConfirmAdd?.addEventListener("click", () => {
-			const name = newPropName?.value.trim();
-			const type = newPropType?.value || "string";
+		btnConfirmAdd.addEventListener("click", () => {
+			const name = newPropName.value.trim();
+			const type = newPropType.value;
 
 			if (
 				!name ||
@@ -328,7 +319,6 @@ export function renderPropsBar(config: PlaygroundConfig) {
 				return;
 			}
 
-			// Add the prop to config
 			const defaultValue =
 				type === "number" ? 0 : type === "boolean" ? false : "";
 			addPropToConfig(name, type, defaultValue);
@@ -336,11 +326,9 @@ export function renderPropsBar(config: PlaygroundConfig) {
 
 			log(`Added prop: ${name} (${type})`, "success");
 
-			// Trigger re-render and code update
 			onConfigChange?.();
 		});
 
-		// Remove prop buttons
 		elements.propsBar
 			.querySelectorAll("button[data-remove-prop]")
 			.forEach((btn) => {

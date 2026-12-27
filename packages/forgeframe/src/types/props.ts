@@ -1,7 +1,3 @@
-/**
- * Shared public prop-system types.
- */
-
 import type { StandardSchemaV1 } from "../props/schema";
 import type { OriginMatcher } from "./utility";
 
@@ -294,5 +290,4 @@ export type InferPropsInput<D extends Record<string, unknown>> = {
 	[K in OptionalPropDefinitionInputKeys<D>]?: InferPropDefinitionInput<D[K]>;
 };
 
-// Re-export StandardSchemaV1 for convenience
 export type { StandardSchemaV1, StandardSchemaV1Props } from "../props/schema";

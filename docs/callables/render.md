@@ -5,7 +5,7 @@ desc: Iframe, popup, and template rendering callables with their IOSP classifica
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-26T22:55:51Z
+updated: 2026-12-26T23:11:39Z
 ---
 
 # Render callables
@@ -43,7 +43,7 @@ Opening coordinates geometry with the browser action; a `null` window and the mo
 
 - **O:** `closePopup`, `focusPopup`, `isPopupBlocked`, `watchPopupClose`, `watchPopupClose.invokeCallback`, `watchPopupClose.check`, `resizePopup`.
 - **I:** `openPopup`.
-- **O callbacks:** `watchPopupClose.callback@267`.
+- **O callbacks:** `watchPopupClose.callback@217`.
 
 Evidence: [render](_index.md#evidence-render); typecheck.
 
@@ -54,7 +54,7 @@ DOM creation, style insertion, fade scheduling, and dimension writes are cohesiv
 - **O:** `ensureSpinnerKeyframes`, `defaultContainerTemplate`, `defaultPrerenderTemplate`, `fadeIn`, `fadeOut`.
 - **I:** `swapPrerenderContent`.
 - **M:** `applyDimensions`.
-- **O callbacks:** `fadeIn.callback@212`, `fadeOut.callback@251`.
+- **O callbacks:** `fadeIn.callback@159`, `fadeOut.callback@174`.
 - **Retained rationale —** `applyDimensions`: Keep the two dimension guards beside their style writes; the shared dimension conversion is already isolated.
 
 Evidence: [render](_index.md#evidence-render); typecheck.

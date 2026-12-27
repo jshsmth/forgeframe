@@ -5,7 +5,7 @@ desc: Utility and window-name callables with their IOSP classifications and boun
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-26T22:55:51Z
+updated: 2026-12-26T23:11:39Z
 ---
 
 # Utility and window callables
@@ -26,7 +26,7 @@ Taking the LIFO task batch marks cleanup as claimed before any callback runs. Cl
 
 - **O:** `CleanupManager.register`, `CleanupManager.takeCleanupTasks`.
 - **I:** `CleanupManager.cleanup`.
-- **O callbacks:** `CleanupManager.register.callback@70`, `CleanupManager.register.callback@71`.
+- **O callbacks:** `CleanupManager.register.callback@32`, `CleanupManager.register.callback@33`.
 
 Evidence: [utilities](_index.md#evidence-utilities); typecheck.
 
@@ -83,7 +83,7 @@ Evidence: [messaging](_index.md#evidence-messaging), [consumer](_index.md#eviden
 Deferred creation and timeout wrapping are cohesive platform operations. Executor, timer, and completion callbacks claim resolver references or settle the owned promise; there is no domain workflow.
 
 - **O:** `createDeferred`, `promiseTimeout`, `observeAsyncResult`.
-- **O callbacks:** `createDeferred.callback@48`, `promiseTimeout.callback@92`, `promiseTimeout.callback@92.callback@93`, `promiseTimeout.callback@92.callback@98`, `promiseTimeout.callback@92.callback@102`.
+- **O callbacks:** `createDeferred.callback@29`, `promiseTimeout.callback@59`, `promiseTimeout.callback@59.callback@60`, `promiseTimeout.callback@59.callback@65`, `promiseTimeout.callback@59.callback@69`.
 
 Evidence: [utilities](_index.md#evidence-utilities); typecheck.
 
@@ -108,7 +108,7 @@ Evidence: [utilities](_index.md#evidence-utilities); typecheck.
 
 ### [utils/url.ts](../../packages/forgeframe/src/utils/url.ts)
 
-HTTP(S), credential, and origin URL validation is one cohesive supplied-data operation and reads no browser globals; browser integrations supply `document.baseURI` and pin the validated absolute URL before lifecycle callbacks. Query suffixes are inserted before the first fragment delimiter without changing existing query bytes.
+HTTP(S) and origin URL validation is one cohesive supplied-data operation and reads no browser globals; browser integrations supply `document.baseURI` and pin the validated absolute URL before lifecycle callbacks. Query suffixes are inserted before the first fragment delimiter without changing existing query bytes.
 
 - **O:** `resolveComponentHostUrl`, `appendComponentQuery`.
 
@@ -134,7 +134,7 @@ Evidence: [utilities](_index.md#evidence-utilities); typecheck.
 Browser observations and defensive window reads are operations. Recursive origin matching is a cohesive algorithm; security exceptions are part of the browser boundary.
 
 - **O:** `getOrigin`, `matchOrigin`, `isWindowClosed`, `getOpener`, `getConsumer`, `isIframe`, `isPopup`, `waitForWindowFocus`.
-- **O callbacks:** `matchOrigin.callback@90`, `waitForWindowFocus.callback@262`, `waitForWindowFocus.callback@262.done`.
+- **O callbacks:** `matchOrigin.callback@81`, `waitForWindowFocus.callback@210`, `waitForWindowFocus.callback@210.done`.
 
 Evidence: [utilities](_index.md#evidence-utilities); typecheck.
 
@@ -150,8 +150,4 @@ Envelope framing is separate from protocol classification. `classifyWindowNamePa
 
 Evidence: [utilities](_index.md#evidence-utilities); typecheck.
 
-### [window/types.ts](../../packages/forgeframe/src/window/types.ts)
-
-**Contract only:** types, re-exports, or immutable declarations; no runtime callables.
-
-Evidence: [utilities](_index.md#evidence-utilities); typecheck.
+**Contract only:** [window/types.ts](../../packages/forgeframe/src/window/types.ts). Evidence: [utilities](_index.md#evidence-utilities); typecheck.

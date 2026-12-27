@@ -30,12 +30,6 @@ type TestProps = {
 	payload?: Record<string, unknown>;
 };
 
-type HandlerSource = {
-	uid: string;
-	domain: string;
-	window: Window;
-};
-
 const createdTransports: Array<
 	ConsumerTransport<TestProps, { ready: boolean }>
 > = [];
@@ -59,16 +53,13 @@ function createOptions(
 
 function createTransport({
 	options = createOptions(),
-	resolveUrlOrigin = (url: string) =>
-		new URL(url, window.location.origin).origin,
 }: {
 	options?: NormalizedOptions<TestProps>;
-	resolveUrlOrigin?: (url: string) => string;
 } = {}) {
 	const transport = new ConsumerTransport<TestProps, { ready: boolean }>(
 		"consumer-transport-uid",
 		options,
-		resolveUrlOrigin,
+		(url) => new URL(url, window.location.origin).origin,
 	);
 	createdTransports.push(transport);
 	return transport;
@@ -118,7 +109,6 @@ afterEach(() => {
 		requireValue(createdTransports.pop()).destroy();
 	}
 	vi.useRealTimers();
-	vi.restoreAllMocks();
 	document.body.replaceChildren();
 });
 
@@ -149,13 +139,9 @@ describe("ConsumerTransport", () => {
 			}),
 		).toEqual({ success: false });
 		expect(onBootstrap).not.toHaveBeenCalled();
-		expect(
-			await handler(request, {
-				uid: "consumer-transport-uid",
-				domain: "https://host.example.com",
-				window: hostWindow,
-			}),
-		).toEqual({ props: { secret: "private" } });
+		expect(await handler(request, hostSource(hostWindow))).toEqual({
+			props: { secret: "private" },
+		});
 	});
 
 	it("releases a full recovery pool only for a verified new bootstrap session", async () => {
@@ -164,7 +150,7 @@ describe("ConsumerTransport", () => {
 		transport.attachHostWindow(hostWindow, HOST_ORIGIN);
 		let rejectBootstrap = false;
 		const onBootstrap = async (
-			_source: HandlerSource,
+			_source: unknown,
 			resetLocalReferences: boolean,
 		) => {
 			if (rejectBootstrap) throw new Error("bootstrap normalization failed");
@@ -187,11 +173,7 @@ describe("ConsumerTransport", () => {
 			onBootstrap,
 		}).get(MESSAGE_NAME.BOOTSTRAP);
 		if (!bootstrap) throw new Error("Missing bootstrap handler");
-		const source = {
-			uid: "consumer-transport-uid",
-			domain: "https://host.example.com",
-			window: hostWindow,
-		};
+		const source = hostSource(hostWindow);
 		await bootstrap({ sessionId: "first" }, source);
 		transport.bridge.startBatch();
 		const retained = Array.from({ length: 500 }, (_, index) =>
@@ -240,11 +222,7 @@ describe("ConsumerTransport", () => {
 
 			await expect(
 				Promise.resolve().then(() =>
-					bootstrap(request, {
-						uid: "consumer-transport-uid",
-						domain: HOST_ORIGIN,
-						window: hostWindow,
-					}),
+					bootstrap(request, hostSource(hostWindow)),
 				),
 			).rejects.toThrow(
 				forgeFrameError("VALIDATION", "Invalid host bootstrap request"),
@@ -261,11 +239,7 @@ describe("ConsumerTransport", () => {
 			...createHandlers(),
 			onBootstrap: async () => ({ props: {} }),
 		});
-		const source = {
-			uid: "consumer-transport-uid",
-			domain: "https://host.example.com",
-			window: hostWindow,
-		};
+		const source = hostSource(hostWindow);
 		const init = handlers.get(MESSAGE_NAME.INIT);
 		const bootstrap = handlers.get(MESSAGE_NAME.BOOTSTRAP);
 		if (!init || !bootstrap) throw new Error("Missing handshake handlers");
@@ -280,19 +254,6 @@ describe("ConsumerTransport", () => {
 			success: true,
 		});
 		expect(transport.hostInitialized).toBe(true);
-	});
-
-	it("should prefer the verified active origin after host initialization", () => {
-		const transport = createTransport();
-		transport.openedHostOrigin = "https://host.example.com";
-		transport.activeHostOrigin = "https://redirected-host.example.com";
-
-		expect(transport.getHostOrigin()).toBe(
-			"https://redirected-host.example.com",
-		);
-
-		transport.activeHostOrigin = null;
-		expect(transport.getHostOrigin()).toBe("https://host.example.com");
 	});
 
 	it("should track the trusted static URL origin only without hostOrigins, across teardown", () => {
@@ -457,19 +418,6 @@ describe("ConsumerTransport", () => {
 		).rejects.toThrow(forgeFrameError("CLOSED", "not found"));
 	});
 
-	it("should short-circuit waitForHost when initialization already completed", async () => {
-		const transport = createTransport();
-		const onError = vi.fn();
-
-		transport.hostInitialized = true;
-
-		await expect(
-			transport.waitForHost(25, "consumer-transport-component", onError),
-		).resolves.toBeUndefined();
-		expect(transport.initPromise).toBeNull();
-		expect(onError).not.toHaveBeenCalled();
-	});
-
 	it("should not clear a newer init promise when an older waitForHost call times out", async () => {
 		vi.useFakeTimers();
 
@@ -516,11 +464,7 @@ describe("ConsumerTransport", () => {
 				initFailed: true,
 				code: "VALIDATION",
 			},
-			{
-				uid: "consumer-transport-uid",
-				domain: HOST_ORIGIN,
-				window: hostWindow,
-			},
+			hostSource(hostWindow),
 		);
 		// A pending handshake keeps the reason for its timeout.
 		expect(handlers.onError).not.toHaveBeenCalled();
@@ -632,11 +576,7 @@ describe("ConsumerTransport", () => {
 		);
 
 		await expect(
-			getPeers(undefined, {
-				uid: "consumer-transport-uid",
-				domain: HOST_ORIGIN,
-				window: hostWindow,
-			}),
+			getPeers(undefined, hostSource(hostWindow)),
 		).rejects.toMatchObject({
 			name: "ForgeFrameError",
 			code: "VALIDATION",

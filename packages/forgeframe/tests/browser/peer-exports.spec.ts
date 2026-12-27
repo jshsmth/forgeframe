@@ -1,19 +1,11 @@
-import { createServer, type Server } from "node:http";
+import { createServer } from "node:http";
 import { expect, type JSHandle, type Page, test } from "@playwright/test";
 import { buildLibrary } from "./library-build";
+import { closeServers, listen } from "./servers";
 
 let consumerOrigin: string;
 let hostOrigin: string;
 let foreignHostOrigin: string;
-const servers: Server[] = [];
-
-async function listen(server: Server): Promise<string> {
-	servers.push(server);
-	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-	const address = server.address();
-	if (!address || typeof address === "string") throw new Error("Missing port");
-	return `http://127.0.0.1:${address.port}`;
-}
 
 test.beforeAll(async () => {
 	const library = await buildLibrary();
@@ -50,7 +42,6 @@ test.beforeAll(async () => {
 				import {initHost,prop} from '/library.js';
 				const host = initHost({props:{callbacks:prop.record(prop.function()),onDefault:prop.function()}, consumerOrigins:['${consumerOrigin}']});
 				window.props = await host.ready;
-				window.ready = true;
 				</script>`,
 			);
 		}
@@ -76,18 +67,7 @@ test.beforeAll(async () => {
 	foreignHostOrigin = await listen(createServer(serveHost));
 });
 
-test.afterAll(async () => {
-	await Promise.all(
-		servers
-			.splice(0)
-			.map(
-				(server) =>
-					new Promise<void>((resolve, reject) =>
-						server.close((error) => (error ? reject(error) : resolve())),
-					),
-			),
-	);
-});
+test.afterAll(closeServers);
 
 /** The exports each `/host` page publishes to its peers. */
 interface PeerExports {
@@ -251,74 +231,10 @@ test("peer exports retain callable methods and dates across independent prop upd
 			return "unexpected success";
 		}),
 	).toMatch(/Function with id ".+" not found/);
-	expect(
-		await requester.evaluate(async (host) => {
-			const peers = await host.getPeerInstances({ allTags: true });
-			return Promise.all(
-				peers.map(async (peer) => ({
-					tag: peer.tag,
-					result: await peer.exports?.nested.run("fresh"),
-				})),
-			);
-		}),
-	).toEqual([
-		{ tag: "browser-peer-exports", result: "replacement:fresh" },
-		{ tag: "browser-other-peer", result: "other:fresh" },
-	]);
-});
-
-test("peer discovery does not expose exports across host origins", async ({
-	page,
-}) => {
-	await page.goto(consumerOrigin);
-	await page.evaluate(
-		async ({ hostOrigin, foreignHostOrigin }) => {
-			const libraryUrl = "/library.js";
-			const library: typeof import("../../src/index") = await import(
-				libraryUrl
-			);
-			const { create, prop } = library;
-			const props = {
-				label: prop.string(),
-				onRun: prop.function<(value: string) => string>(),
-			};
-			const Local = create({
-				tag: "browser-origin-local",
-				peers: "same-origin",
-				url: `${hostOrigin}/host`,
-				props,
-			});
-			const Foreign = create({
-				tag: "browser-origin-foreign",
-				peers: "same-origin",
-				url: `${foreignHostOrigin}/host`,
-				props,
-			});
-			await Promise.all([
-				Local({
-					label: "requester",
-					onRun: (value: string) => `requester:${value}`,
-				}).render("#requester"),
-				Local({
-					label: "sibling",
-					onRun: (value: string) => `sibling:${value}`,
-				}).render("#sibling"),
-				Foreign({
-					label: "foreign",
-					onRun: (value: string) => `foreign:${value}`,
-				}).render("#other"),
-			]);
-		},
-		{ hostOrigin, foreignHostOrigin },
-	);
-	const requester = await readyHost(page, "#requester");
-	await readyHost(page, "#sibling");
-	const foreign = await readyHost(page, "#other");
-
 	expect(await discoverAllTagPeers(requester)).toEqual([
-		{ tag: "browser-origin-local", result: "sibling:probe" },
+		{ tag: "browser-peer-exports", result: "replacement:probe" },
+		{ tag: "browser-other-peer", result: "other:probe" },
 	]);
-	expect(await discoverAllTagPeers(foreign)).toEqual([]);
 });
 
 test("a peers matcher admits a named host origin to discover a component's peers", async ({

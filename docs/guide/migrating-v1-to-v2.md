@@ -5,7 +5,7 @@ desc: Every v1 to v2 change, with the v1 form, the v2 form, and what to do.
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-11-16T03:15:22Z
+updated: 2026-12-26T23:11:39Z
 ---
 
 # Migrating from v1 to v2
@@ -165,7 +165,6 @@ instance.event.on('error', onError);
 | `timeout` and `dimensions` as props | `Checkout({ timeout, dimensions })`, which was ignored | Component options only | Set them on `create()` |
 | Host prop subscription | `const { cancel } = hostProps.onProps(fn); cancel();` | `const stop = host.onProps(fn); stop();`; `fn` gets the same props shape as `ready` | Call the returned function |
 | Reporting a host error | `await hostProps.onError(err)` | `await host.reportError(err)`; `onError` is now an ordinary prop name | Rename the call |
-| Host props event | `host.on('props', fn)` | `host.onProps(fn)` | Subscribe with `host.onProps()` |
 | `rendered` timing | Before `render()` resolved; a listener that closed the instance made `render()` reject | After `render()` resolves, so a listener may close the instance | None |
 | Event types | `EventEmitterInterface` | `EventSubscriber<ComponentEvents<Props, Exports>>` for `instance.event` and `HostEvents` for the host; the `EVENT` constants are gone (see [Types and inference](#types-and-inference)) | Use the new types and plain event names |
 
@@ -213,7 +212,6 @@ The schema is now the only source of a prop's presence, default and value; the o
 | Updates from `render` listeners, `url` functions and `validate` during render | Rejected | Queued like any other update | Do not `await` such an update inside code the render waits on, such as a callback the host calls before INIT: it waits behind the render and stalls until `initTimeout`. Start it without awaiting, or await it after `render()` resolves |
 | `undefined` in an update | Reset to the fallback (undocumented; the React docs said `undefined` stays data) | The documented rule: the schema default, no value, or a validation error for a required prop | To leave a prop unchanged, leave its key out |
 | React: removing a prop vs passing `undefined` | Same host result through an internal reset marker | Same result, documented; switching between the two sends no update | None |
-| `null` in an update | A value | A value | None |
 
 ```typescript
 const instance = Checkout({ amount: 10, theme: 'dark' });
@@ -302,7 +300,6 @@ ForgeFrame 2 sends every prop as JSON through the function bridge. The `serializ
 | `toJSON()` with DOTIFY | Not applied to the root object or to nested plain objects, so fields a class hid were sent, and a plain object's own `toJSON` arrived as a callable field | Applied, as `JSON.stringify` does | Check what the host receives; stop reading hidden fields or calling a delivered `toJSON` |
 | An array's `toJSON()` | Called by BASE64 at any depth, and by DOTIFY for arrays inside objects | Not called; the entries are sent | Convert such arrays before passing them |
 | `JSON.rawJSON()` values | Delivered as the value their text represents in BASE64 | Delivered as the value their text represents, as native JSON does | None |
-| A prop whose `toJSON()` returns `undefined` | Omitted | Omitted | None |
 
 ## Removed zoid-era APIs
 

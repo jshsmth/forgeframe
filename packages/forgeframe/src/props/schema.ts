@@ -14,10 +14,6 @@
 import { ForgeFrameError } from "../errors";
 import { observeAsyncResult } from "../utils/promise";
 
-// ============================================================================
-// Standard Schema V1 Types
-// ============================================================================
-
 /**
  * The Standard Schema V1 interface.
  *
@@ -147,10 +143,6 @@ export interface StandardSchemaV1PathSegment {
 	readonly index?: number | undefined;
 }
 
-// ============================================================================
-// Type Inference Helpers
-// ============================================================================
-
 /**
  * Type helpers that read a Standard Schema's input and output types, copied
  * from `@standard-schema/spec`.
@@ -178,10 +170,6 @@ export declare namespace StandardSchemaV1 {
 	>["output"];
 }
 
-// ============================================================================
-// Validation Utilities
-// ============================================================================
-
 /**
  * Type guard to check if a value is a Standard Schema.
  *
@@ -190,16 +178,6 @@ export declare namespace StandardSchemaV1 {
  *
  * @remarks
  * Callable schemas, such as ArkType types, are recognized alongside objects.
- *
- * @example
- * ```typescript
- * import { z } from 'zod';
- *
- * const schema = z.string();
- * if (isStandardSchema(schema)) {
- *   // schema is StandardSchemaV1
- * }
- * ```
  *
  * @internal
  */
@@ -229,15 +207,6 @@ export function isStandardSchema(value: unknown): value is StandardSchemaV1 {
  * @param propName - The prop name (for error messages)
  * @returns The validated and potentially transformed value
  * @throws Error if validation fails or schema is async
- *
- * @example
- * ```typescript
- * import { z } from 'zod';
- *
- * const schema = z.string().email();
- * const email = validateWithSchema(schema, 'user@example.com', 'email');
- * // email is typed as string
- * ```
  *
  * @internal
  */
@@ -304,15 +273,7 @@ export function isAsyncSchemaResult<T>(
 	return observeAsyncResult(result);
 }
 
-/**
- * Formats an issue path for error messages.
- *
- * @param path - The issue path from the schema
- * @param propName - The root prop name
- * @returns Formatted path string
- *
- * @internal
- */
+/** Joins an issue path to its prop name, such as `user.email`. */
 function formatIssuePath(
 	path: ReadonlyArray<PropertyKey | StandardSchemaV1PathSegment> | undefined,
 	propName: string,

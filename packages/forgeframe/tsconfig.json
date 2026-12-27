@@ -1,27 +1,25 @@
 {
 	"compilerOptions": {
 		"target": "ES2022",
-		"useDefineForClassFields": true,
 		"module": "ESNext",
 		"lib": ["ES2022", "DOM", "DOM.Iterable"],
 
 		/* Bundler mode */
 		"moduleResolution": "bundler",
-		"allowImportingTsExtensions": true,
 		"verbatimModuleSyntax": true,
 		"moduleDetection": "force",
 
-		/* Path aliases */
+		/* Resolve the public specifiers to the live source, matching the Vite aliases. */
 		"paths": {
-			"@/*": ["./src/*"]
+			"@/*": ["./src/*"],
+			"forgeframe": ["./src/index.ts"],
+			"forgeframe/react": ["./src/react.ts"]
 		},
 
 		/* Declaration files for library */
 		"declaration": true,
-		"declarationMap": false,
 		"outDir": "./dist",
 		"rootDir": "./src",
-		"emitDeclarationOnly": true,
 		"isolatedDeclarations": true,
 
 		/* Linting */

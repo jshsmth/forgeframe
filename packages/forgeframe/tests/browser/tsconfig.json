@@ -4,14 +4,7 @@
 		"noEmit": true,
 		"rootDir": "../..",
 		"declaration": false,
-		"isolatedDeclarations": false,
-		"emitDeclarationOnly": false,
-		/* Typecheck the fixtures' public specifiers against the source. */
-		"paths": {
-			"@/*": ["../../src/*"],
-			"forgeframe": ["../../src/index.ts"],
-			"forgeframe/react": ["../../src/react.ts"]
-		}
+		"isolatedDeclarations": false
 	},
 	"include": ["./*.ts", "../../playwright.config.ts"]
 }

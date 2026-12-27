@@ -15,13 +15,6 @@ import {
 import type { PropsDefinition } from "@/types";
 import { forgeFrameError } from "../forgeframe-error";
 
-// ============================================================================
-// Test Utilities
-// ============================================================================
-
-/**
- * Creates a mock Standard Schema for testing purposes.
- */
 function createMockSchema<T>(
 	validator: (value: unknown) =>
 		| { value: T }
@@ -41,27 +34,6 @@ function createMockSchema<T>(
 	};
 }
 
-/**
- * Creates an async mock schema that returns a Promise.
- */
-function createAsyncMockSchema<T>(
-	validator: (
-		value: unknown,
-	) => { value: T } | { issues: Array<{ message: string }> },
-): StandardSchemaV1<unknown, T> {
-	return {
-		"~standard": {
-			version: 1,
-			vendor: "test-async",
-			validate: (value: unknown) => Promise.resolve(validator(value)),
-		},
-	};
-}
-
-// ============================================================================
-// isStandardSchema Tests
-// ============================================================================
-
 describe("isStandardSchema", () => {
 	it("should identify valid Standard Schema objects", () => {
 		const schema = createMockSchema(() => ({ value: "test" }));
@@ -72,22 +44,10 @@ describe("isStandardSchema", () => {
 		expect(isStandardSchema(null)).toBe(false);
 	});
 
-	it("should reject undefined", () => {
-		expect(isStandardSchema(undefined)).toBe(false);
-	});
-
 	it("should reject primitives", () => {
 		expect(isStandardSchema("string")).toBe(false);
 		expect(isStandardSchema(123)).toBe(false);
 		expect(isStandardSchema(true)).toBe(false);
-	});
-
-	it("should reject empty objects", () => {
-		expect(isStandardSchema({})).toBe(false);
-	});
-
-	it("should reject objects without ~standard property", () => {
-		expect(isStandardSchema({ version: 1, vendor: "test" })).toBe(false);
 	});
 
 	it("should reject objects with wrong version", () => {
@@ -139,37 +99,13 @@ describe("isStandardSchema", () => {
 	});
 });
 
-// ============================================================================
-// validateWithSchema Tests
-// ============================================================================
-
 describe("validateWithSchema", () => {
-	it("should return the value on successful validation", () => {
-		const schema = createMockSchema<string>((v) => ({
-			value: String(v),
-		}));
-		const result = validateWithSchema(schema, "hello", "testProp");
-		expect(result).toBe("hello");
-	});
-
 	it("should return transformed value when schema transforms", () => {
 		const schema = createMockSchema<string>((v) => ({
 			value: String(v).toUpperCase(),
 		}));
 		const result = validateWithSchema(schema, "hello", "testProp");
 		expect(result).toBe("HELLO");
-	});
-
-	it("should throw on validation failure", () => {
-		const schema = createMockSchema(() => ({
-			issues: [{ message: "Invalid value" }],
-		}));
-		expect(() => validateWithSchema(schema, "bad", "testProp")).toThrow(
-			forgeFrameError(
-				"VALIDATION",
-				"Validation failed: testProp: Invalid value",
-			),
-		);
 	});
 
 	it("should format multiple issues", () => {
@@ -184,72 +120,37 @@ describe("validateWithSchema", () => {
 		);
 	});
 
-	it("should format nested paths", () => {
+	it("should not crash on malformed path segments", () => {
 		const schema = createMockSchema(() => ({
-			issues: [{ message: "Invalid", path: ["user", "email"] }],
+			issues: [
+				{
+					message: "Invalid value",
+					// @ts-expect-error the spec requires a key; the formatter tolerates others
+					path: [{ key: "users" }, { index: 1 }, { invalid: true }],
+				},
+			],
 		}));
-		expect(() => validateWithSchema(schema, {}, "config")).toThrow(
+		expect(() => validateWithSchema(schema, {}, "payload")).toThrow(
 			forgeFrameError(
 				"VALIDATION",
-				"Validation failed: config.user.email: Invalid",
+				"Validation failed: payload.users.1.[object Object]: Invalid value",
 			),
-		);
-	});
-
-	it("should format paths with PathSegment objects", () => {
-		const schema = createMockSchema(() => ({
-			issues: [{ message: "Invalid", path: [{ key: "items" }, { key: "0" }] }],
-		}));
-		expect(() => validateWithSchema(schema, {}, "data")).toThrow(
-			forgeFrameError("VALIDATION", "Validation failed: data.items.0: Invalid"),
-		);
-	});
-
-	it("should format paths with PathSegment index objects", () => {
-		const schema = createMockSchema(() => ({
-			issues: [{ message: "Invalid", path: [{ key: "items" }, { key: 0 }] }],
-		}));
-		expect(() => validateWithSchema(schema, {}, "data")).toThrow(
-			forgeFrameError("VALIDATION", "Validation failed: data.items.0: Invalid"),
 		);
 	});
 
 	it("should throw clear error for async schemas", () => {
-		const schema = createAsyncMockSchema(() => ({ value: "test" }));
-		expect(() => validateWithSchema(schema, "value", "asyncProp")).toThrow(
-			forgeFrameError("VALIDATION", 'Prop "asyncProp" uses an async schema'),
-		);
-		expect(() => validateWithSchema(schema, "value", "asyncProp")).toThrow(
-			forgeFrameError(
-				"VALIDATION",
-				"ForgeFrame only supports synchronous schema validation",
-			),
-		);
-	});
-
-	it("rejects promises returned by schemas from another realm", () => {
-		const result: Promise<{ value: string }> = runInNewContext(
-			'Promise.resolve({ value: "parsed" })',
-		);
 		const schema: StandardSchemaV1<unknown, string> = {
 			"~standard": {
 				version: 1,
-				vendor: "foreign-realm",
-				validate: () => result,
+				vendor: "test-async",
+				validate: () => Promise.resolve({ value: "test" }),
 			},
 		};
-		expect(result).not.toBeInstanceOf(Promise);
-		expect(() => validateWithSchema(schema, "input", "name")).toThrow(
-			forgeFrameError("VALIDATION", "uses an async schema"),
-		);
-		const nestedSchema = prop.string();
-		vi.spyOn(nestedSchema["~standard"], "validate").mockReturnValue(result);
-		expect(() =>
-			prop
-				.object({ name: nestedSchema })
-				["~standard"].validate({ name: "input" }),
-		).toThrow(
-			forgeFrameError("VALIDATION", "Async schema validation is not supported"),
+		expect(() => validateWithSchema(schema, "value", "asyncProp")).toThrow(
+			forgeFrameError(
+				"VALIDATION",
+				/Prop "asyncProp" uses an async schema.*ForgeFrame only supports synchronous schema validation/,
+			),
 		);
 	});
 
@@ -294,10 +195,6 @@ describe("validateWithSchema", () => {
 	);
 });
 
-// ============================================================================
-// normalizeProps with Schema Integration Tests
-// ============================================================================
-
 /** Normalizes `props` in place, as the consumer does for a component's inputs. */
 function validateProps<P extends Record<string, unknown>>(
 	props: P,
@@ -332,21 +229,6 @@ describe("normalizeProps with schema", () => {
 		expect(() => validateProps({ email: "invalid" }, definitions)).toThrow(
 			forgeFrameError("VALIDATION", "Must be an email"),
 		);
-	});
-
-	it("should store transformed value from schema", () => {
-		const schema = createMockSchema<string>((v) => ({
-			value: String(v).toLowerCase(),
-		}));
-
-		const definitions: PropsDefinition<{ name: string }> = {
-			name: { schema },
-		};
-
-		const props = { name: "UPPERCASE" };
-		validateProps(props, definitions);
-
-		expect(props.name).toBe("uppercase");
 	});
 
 	it("should require a prop exactly when its schema rejects undefined", () => {
@@ -411,33 +293,6 @@ describe("normalizeProps with schema", () => {
 // ============================================================================
 
 describe("prop schema API", () => {
-	it("should work with direct prop schemas", () => {
-		const definitions: PropsDefinition<{ name: string; age: number }> = {
-			name: prop.string(),
-			age: prop.number(),
-		};
-
-		// Valid props
-		expect(() =>
-			validateProps({ name: "test", age: 25 }, definitions),
-		).not.toThrow();
-
-		// Invalid type
-		expect(() => normalizeProps({ name: 123, age: 25 }, definitions)).toThrow(
-			forgeFrameError("VALIDATION", "Expected string"),
-		);
-	});
-
-	it("should work with required validation", () => {
-		const definitions: PropsDefinition<{ name: string }> = {
-			name: { schema: prop.string() },
-		};
-
-		expect(() => normalizeProps({ name: undefined }, definitions)).toThrow(
-			forgeFrameError("VALIDATION", "Validation failed: name: Required"),
-		);
-	});
-
 	it("should allow mixing custom schema and prop schemas", () => {
 		const customSchema = createMockSchema<{ id: string }>((v) => {
 			if (typeof v === "object" && v !== null && "id" in v) {

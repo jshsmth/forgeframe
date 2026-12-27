@@ -14,16 +14,6 @@ interface ListenerRegistration {
  * receive an {@link EventSubscriber} facade from {@link createEventSubscriber},
  * so only the owning runtime can emit.
  *
- * @example
- * ```typescript
- * const emitter = new EventEmitter<{ message: string }>();
- * const unsubscribe = emitter.on('message', (data) => {
- *   console.log('Received:', data);
- * });
- * emitter.emit('message', 'Hello, World!');
- * unsubscribe();
- * ```
- *
  * @internal
  */
 export class EventEmitter<Events extends object> {
@@ -40,15 +30,7 @@ export class EventEmitter<Events extends object> {
 	/** Set by {@link EventEmitter.dispose}; later registrations are inert. */
 	private disposed = false;
 
-	/**
-	 * Subscribes a handler to a specific event.
-	 *
-	 * @param event - The name of the event to subscribe to
-	 * @param handler - The callback function to invoke when the event is emitted
-	 * @returns A function that, when called, unsubscribes the handler from the event
-	 *
-	 * @internal
-	 */
+	/** Subscribes until the returned function is called. @internal */
 	on<K extends keyof Events>(
 		event: K,
 		handler: EventHandler<Events[K]>,
@@ -56,15 +38,7 @@ export class EventEmitter<Events extends object> {
 		return this.register(event, handler as EventHandler, false);
 	}
 
-	/**
-	 * Subscribes a handler to an event that will automatically unsubscribe after the first invocation.
-	 *
-	 * @param event - The name of the event to subscribe to
-	 * @param handler - The callback function to invoke once when the event is emitted
-	 * @returns A function that, when called, unsubscribes the handler before it fires
-	 *
-	 * @internal
-	 */
+	/** Subscribes for the next event only, unless unsubscribed first. @internal */
 	once<K extends keyof Events>(
 		event: K,
 		handler: EventHandler<Events[K]>,

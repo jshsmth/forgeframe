@@ -14,7 +14,6 @@ import {
 	renderComponent,
 } from "../../../playground/consumer/renderer";
 import {
-	componentCache,
 	currentConfig,
 	currentPropValues,
 	propInputDrafts,
@@ -39,12 +38,44 @@ beforeEach(() => {
 afterEach(async () => {
 	await closeAll();
 	clearComponents();
-	componentCache.clear();
 	setInstance(null);
-	vi.restoreAllMocks();
 	resetPropValues();
 	document.body.replaceChildren();
 });
+
+/**
+ * Submits `count` = 1 through the editor of a running instance whose
+ * `updateProps()` returns `result`.
+ */
+function submitCountUpdate(result: Promise<void>) {
+	const config = {
+		tag: "pending-editor",
+		url: "https://example.com",
+		props: { count: { type: "number", default: 0 } },
+	};
+	setCurrentConfig(config);
+	const target = create({
+		tag: config.tag,
+		url: config.url,
+	})({ count: 0, onGreet: () => {} });
+	setInstance(target);
+	recordRunningConfiguration("iframe", "embedded", { count: 0 });
+	const status = document.createElement("p");
+	status.id = "configuration-summary";
+	document.body.append(status);
+	const update = vi.spyOn(target, "updateProps").mockReturnValue(result);
+	renderPropsBar(config);
+	const input = elements.propsBar.querySelector("input[data-prop]");
+	const button = elements.propsBar.querySelector<HTMLButtonElement>(
+		"button[data-update-prop]",
+	);
+	if (!(input instanceof HTMLInputElement) || !button)
+		throw new Error("Missing prop controls");
+	input.value = "1";
+	input.dispatchEvent(new Event("input"));
+	button.click();
+	return { input, button, status, update };
+}
 
 describe("playground prop editor", () => {
 	it.each([...RESERVED_PROP_NAMES])(
@@ -167,35 +198,10 @@ describe("playground prop editor", () => {
 	])(
 		"associates a rejected update with its submitted text, preserving $label",
 		async ({ nextText, expectedValue, valid, fieldError, summary }) => {
-			const config = {
-				tag: "pending-editor",
-				url: "https://example.com",
-				props: { count: { type: "number", default: 0 } },
-			};
-			setCurrentConfig(config);
-			const target = create({
-				tag: config.tag,
-				url: config.url,
-			})({ count: 0, onGreet: () => {} });
-			setInstance(target);
-			recordRunningConfiguration("iframe", "embedded", { count: 0 });
-			const status = document.createElement("p");
-			status.id = "configuration-summary";
-			document.body.append(status);
 			const pending = createDeferred<void>();
-			const update = vi
-				.spyOn(target, "updateProps")
-				.mockReturnValue(pending.promise);
-			renderPropsBar(config);
-			const input = elements.propsBar.querySelector("input[data-prop]");
-			const button = elements.propsBar.querySelector<HTMLButtonElement>(
-				"button[data-update-prop]",
+			const { input, button, status, update } = submitCountUpdate(
+				pending.promise,
 			);
-			if (!(input instanceof HTMLInputElement) || !button)
-				throw new Error("Missing prop controls");
-			input.value = "1";
-			input.dispatchEvent(new Event("input"));
-			button.click();
 			expect(update).toHaveBeenCalledWith({ count: 1 });
 			expect(button.disabled).toBe(true);
 			input.value = nextText;
@@ -219,34 +225,9 @@ describe("playground prop editor", () => {
 		},
 	);
 	it("clears a rejected Apply error while typing an invalid draft and validates the new draft on change", async () => {
-		const config = {
-			tag: "rejected-editor",
-			url: "https://example.com",
-			props: { count: { type: "number", default: 0 } },
-		};
-		setCurrentConfig(config);
-		const target = create({
-			tag: config.tag,
-			url: config.url,
-		})({ count: 0, onGreet: () => {} });
-		setInstance(target);
-		recordRunningConfiguration("iframe", "embedded", { count: 0 });
-		const status = document.createElement("p");
-		status.id = "configuration-summary";
-		document.body.append(status);
-		const update = vi
-			.spyOn(target, "updateProps")
-			.mockRejectedValue(new Error("Submitted update rejected"));
-		renderPropsBar(config);
-		const input = elements.propsBar.querySelector("input[data-prop]");
-		const button = elements.propsBar.querySelector<HTMLButtonElement>(
-			"button[data-update-prop]",
+		const { input, button, status, update } = submitCountUpdate(
+			Promise.reject(new Error("Submitted update rejected")),
 		);
-		if (!(input instanceof HTMLInputElement) || !button)
-			throw new Error("Missing prop controls");
-		input.value = "1";
-		input.dispatchEvent(new Event("input"));
-		button.click();
 		await vi.waitFor(() => expect(button.disabled).toBe(false));
 		const error = elements.propsBar.querySelector(".field-error");
 		expect(error?.textContent).toContain("Submitted update rejected");
@@ -270,35 +251,10 @@ describe("playground prop editor", () => {
 		expect(update).toHaveBeenCalledTimes(1);
 	});
 	it("logs the submitted value after an update succeeds while preserving a newer draft", async () => {
-		const config = {
-			tag: "pending-editor",
-			url: "https://example.com",
-			props: { count: { type: "number", default: 0 } },
-		};
-		setCurrentConfig(config);
-		const target = create({
-			tag: config.tag,
-			url: config.url,
-		})({ count: 0, onGreet: () => {} });
-		setInstance(target);
-		recordRunningConfiguration("iframe", "embedded", { count: 0 });
-		const status = document.createElement("p");
-		status.id = "configuration-summary";
-		document.body.append(status);
 		const pending = createDeferred<void>();
-		const update = vi
-			.spyOn(target, "updateProps")
-			.mockReturnValue(pending.promise);
-		renderPropsBar(config);
-		const input = elements.propsBar.querySelector("input[data-prop]");
-		const button = elements.propsBar.querySelector<HTMLButtonElement>(
-			"button[data-update-prop]",
+		const { input, button, status, update } = submitCountUpdate(
+			pending.promise,
 		);
-		if (!(input instanceof HTMLInputElement) || !button)
-			throw new Error("Missing prop controls");
-		input.value = "1";
-		input.dispatchEvent(new Event("input"));
-		button.click();
 		expect(update).toHaveBeenCalledWith({ count: 1 });
 		expect(button.disabled).toBe(true);
 		input.value = "2";
@@ -343,25 +299,14 @@ describe("playground prop editor", () => {
 		expect(currentPropValues.record).toEqual({ count: 2 });
 		expect(currentPropValues.onRun).toBeTypeOf("function");
 	});
-	it("refreshes cached modal definitions when the prop configuration changes", () => {
-		const config = {
+
+	it("builds a modal from the current prop configuration", () => {
+		const Modal = createModalTemplate({
 			tag: "modal-editor",
 			url: "https://example.com",
-			props: { first: { type: "string" } },
-		};
-		const first = createModalTemplate(config);
-		expect(createModalTemplate(config)).toBe(first);
-		const changed = createModalTemplate({
-			...config,
 			props: { second: { type: "number" } },
 		});
-		expect(changed).not.toBe(first);
-		const instance = changed({
-			second: 2,
-			onGreet: () => {},
-			onClose: () => {},
-			onError: () => {},
-		});
+		const instance = Modal({ second: 2, onGreet: () => {} });
 		expect(() => checkRenderValidation(instance)).not.toThrow();
 	});
 });

@@ -31,10 +31,13 @@
 			display: flex;
 			justify-content: space-between;
 			align-items: center;
+			flex-wrap: wrap;
+			gap: 16px;
 			flex-shrink: 0;
 		}
 		.header h1 {
 			margin: 0;
+			flex-shrink: 0;
 			font-size: 1.35rem;
 			font-weight: 600;
 			color: #333;
@@ -44,7 +47,9 @@
 		}
 		.header-controls {
 			display: flex;
-			gap: 1.25rem;
+			flex-wrap: wrap;
+			gap: 12px;
+			justify-content: flex-end;
 			align-items: center;
 		}
 		.header-info {
@@ -66,10 +71,6 @@
 			display: flex;
 			align-items: center;
 			gap: 0.5rem;
-		}
-		.mode-group.disabled {
-			opacity: 0.4;
-			pointer-events: none;
 		}
 		.mode-label {
 			font-size: 0.7rem;
@@ -118,11 +119,12 @@
 		.main {
 			display: grid;
 			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-			grid-template-rows: 1fr 1fr;
+			grid-template-areas: "code preview" "code events";
+			grid-template-rows: minmax(430px, 2fr) minmax(180px, 1fr);
 			gap: 1px;
 			background: #e0e0e0;
 			flex: 1;
-			min-height: 0;
+			min-height: 610px;
 		}
 
 		/* Panel Base */
@@ -131,9 +133,6 @@
 			display: flex;
 			flex-direction: column;
 			overflow: hidden;
-		}
-		.main > .panel:first-child {
-			grid-row: 1 / -1;
 		}
 		.panel-header {
 			display: flex;
@@ -173,6 +172,7 @@
 		/* Component Panel */
 		.component-controls {
 			display: flex;
+			flex-wrap: wrap;
 			gap: 0.4rem;
 			align-items: center;
 			padding: 0.5rem 0.75rem;
@@ -190,19 +190,15 @@
 				background-color 0.15s,
 				color 0.15s;
 		}
-		.btn-render {
+		.btn-render,
+		#btn-confirm-add {
 			background: #217b38;
 			border-color: #217b38;
 			color: #fff;
 		}
-		.btn-render:hover {
+		.btn-render:hover,
+		#btn-confirm-add:hover {
 			background: #218838;
-		}
-		.btn-render:disabled {
-			background: #ccc;
-			border-color: #ccc;
-			color: #555;
-			cursor: not-allowed;
 		}
 		.btn-close {
 			background: #dc3545;
@@ -212,17 +208,20 @@
 		.btn-close:hover {
 			background: #c82333;
 		}
+		.btn-render:disabled,
 		.btn-close:disabled {
 			background: #ccc;
 			border-color: #ccc;
 			color: #555;
 			cursor: not-allowed;
 		}
-		.btn-secondary {
+		.btn-secondary,
+		#btn-cancel-add {
 			background: #fff;
 			color: #666;
 		}
-		.btn-secondary:hover {
+		.btn-secondary:hover,
+		#btn-cancel-add:hover {
 			background: #f5f5f5;
 		}
 		.btn-secondary:disabled {
@@ -256,20 +255,25 @@
 		/* Props Bar */
 		.props-bar {
 			display: flex;
+			flex-wrap: wrap;
+			align-items: flex-start;
 			gap: 0.75rem;
 			padding: 0.5rem 0.75rem;
 			background: #fafafa;
 			border-bottom: 1px solid #eee;
 		}
 		.prop-item {
-			display: flex;
+			display: grid;
+			grid-template-columns: minmax(70px, 1fr) auto auto;
 			align-items: center;
-			gap: 0.4rem;
+			gap: 5px;
+			max-width: 100%;
+			min-width: 0;
 		}
 		.prop-item label {
+			grid-column: 1 / -1;
 			font-size: 0.7rem;
 			color: #666;
-			text-transform: uppercase;
 		}
 		.prop-item input {
 			background: #fff;
@@ -279,9 +283,13 @@
 			padding: 0.25rem 0.4rem;
 			font-size: 0.75rem;
 			font-family: inherit;
-			width: 80px;
+			width: 100%;
+			min-width: 80px;
+			max-width: 220px;
+			min-height: 32px;
 		}
 		.prop-item button {
+			min-width: 32px;
 			padding: 0.25rem 0.5rem;
 			background: #fff;
 			border: 1px solid #ddd;
@@ -291,7 +299,6 @@
 			font-size: 0.7rem;
 		}
 		.prop-item .btn-remove-prop {
-			color: #666;
 			padding: 0.15rem 0.35rem;
 			font-size: 0.8rem;
 			line-height: 1;
@@ -306,7 +313,7 @@
 		.add-prop-container {
 			display: flex;
 			align-items: center;
-			margin-left: auto;
+			padding-top: 18px;
 		}
 		.btn-add-prop {
 			padding: 0.25rem 0.5rem;
@@ -326,6 +333,8 @@
 		}
 		.add-prop-form {
 			display: flex;
+			flex-wrap: wrap;
+			max-width: 100%;
 			align-items: center;
 			gap: 0.4rem;
 		}
@@ -353,21 +362,6 @@
 			cursor: pointer;
 			font-size: 0.7rem;
 		}
-		#btn-confirm-add {
-			background: #217b38;
-			border-color: #217b38;
-			color: #fff;
-		}
-		#btn-confirm-add:hover {
-			background: #218838;
-		}
-		#btn-cancel-add {
-			background: #fff;
-			color: #666;
-		}
-		#btn-cancel-add:hover {
-			background: #f5f5f5;
-		}
 
 		/* Component Container */
 		#component-container {
@@ -377,7 +371,6 @@
 			border-radius: 6px;
 			background: #fafafa;
 			position: relative;
-			min-height: 0;
 		}
 		#component-container.has-component {
 			border-style: solid;
@@ -403,7 +396,6 @@
 
 		/* Event Log Panel */
 		#event-log {
-			padding: 0;
 			font-family: "SF Mono", "Consolas", monospace;
 			font-size: 0.7rem;
 			line-height: 1.6;
@@ -417,9 +409,6 @@
 		}
 		.log-entry:nth-child(odd) {
 			background: #fafafa;
-		}
-		.log-entry:nth-child(even) {
-			background: #fff;
 		}
 		.log-entry:last-child {
 			border-bottom: none;
@@ -461,18 +450,6 @@
 			--diagnostic-line: #ddd;
 			--diagnostic-error: #a82030;
 		}
-		.header {
-			gap: 16px;
-			flex-wrap: wrap;
-		}
-		.header-controls {
-			justify-content: flex-end;
-			flex-wrap: wrap;
-			gap: 12px;
-		}
-		.header h1 {
-			flex-shrink: 0;
-		}
 		.header :is(button, a),
 		.main :is(button, summary) {
 			min-height: 32px;
@@ -490,34 +467,19 @@
 			opacity: 0.45;
 			cursor: not-allowed;
 		}
-		.header .mode-group.disabled {
-			opacity: 1;
-			pointer-events: auto;
-		}
-		.main {
-			grid-template-areas: "code preview" "code events";
-			grid-template-rows: minmax(430px, 2fr) minmax(180px, 1fr);
-			min-height: 610px;
-		}
 		.main > .code-panel {
 			grid-area: code;
 			display: block;
-			min-width: 0;
 		}
 		.preview-panel {
 			grid-area: preview;
-			min-width: 0;
 		}
 		.events-panel {
 			grid-area: events;
-			min-width: 0;
 		}
 		.code-panel > summary {
 			cursor: pointer;
 			min-height: 40px;
-		}
-		.code-panel h2 {
-			display: inline;
 		}
 		.code-panel:not([open]) {
 			align-self: start;
@@ -550,11 +512,7 @@
 			font-size: 12px;
 			color: var(--diagnostic-muted);
 		}
-		.component-controls {
-			flex-wrap: wrap;
-		}
 		.runtime-actions {
-			position: relative;
 			font-size: 12px;
 		}
 		.runtime-actions > summary {
@@ -606,30 +564,6 @@
 			white-space: pre-wrap;
 			overflow-wrap: anywhere;
 		}
-		.props-bar {
-			flex-wrap: wrap;
-			align-items: flex-start;
-		}
-		.prop-item {
-			display: grid;
-			grid-template-columns: minmax(70px, 1fr) auto auto;
-			gap: 5px;
-			max-width: 100%;
-			min-width: 0;
-		}
-		.prop-item label {
-			grid-column: 1 / -1;
-			text-transform: none;
-		}
-		.prop-item input {
-			width: 100%;
-			min-width: 80px;
-			max-width: 220px;
-			min-height: 32px;
-		}
-		.prop-item button {
-			min-width: 32px;
-		}
 		.prop-item button:hover {
 			background: #f5f5f5;
 		}
@@ -657,14 +591,6 @@
 		.prop-item.pending .prop-applied {
 			color: #795015;
 		}
-		.add-prop-container {
-			margin-left: 0;
-			padding-top: 18px;
-		}
-		.add-prop-form {
-			flex-wrap: wrap;
-			max-width: 100%;
-		}
 		.add-prop-form label {
 			font-size: 12px;
 		}
@@ -691,11 +617,7 @@
 		.main input {
 			caret-color: var(--diagnostic-accent);
 		}
-		.prop-item input:focus {
-			outline: 2px solid var(--diagnostic-accent);
-			outline-offset: 2px;
-			border-color: #c52d49;
-		}
+		.prop-item input:focus,
 		.add-prop-form input:focus {
 			outline: 2px solid var(--diagnostic-accent);
 			outline-offset: 2px;
@@ -753,7 +675,6 @@
 				border-radius: 6px;
 			}
 			.preview-panel {
-				order: 0;
 				min-height: 560px;
 			}
 			.events-panel {
@@ -839,7 +760,7 @@
 						</button>
 					</fieldset>
 				</div>
-				<div class="mode-group" id="iframe-style-group">
+				<div class="mode-group">
 					<span class="mode-label">Style</span>
 					<fieldset class="mode-toggle" aria-label="Iframe presentation">
 						<button

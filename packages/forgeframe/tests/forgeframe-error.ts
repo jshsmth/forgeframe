@@ -16,12 +16,7 @@ expect.extend({
 				(typeof message === "string"
 					? received.message.includes(message)
 					: received.message.search(message) !== -1));
-		const expected = `ForgeFrameError ${code}${message === undefined ? "" : ` with message ${this.utils.printExpected(message)}`}`;
-		return {
-			pass,
-			message: () =>
-				`expected ${this.utils.printReceived(received)} ${pass ? "not " : ""}to be a ${expected}`,
-		};
+		return { pass, message: () => "unexpected ForgeFrameError match" };
 	},
 });
 

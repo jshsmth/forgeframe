@@ -25,6 +25,8 @@
 			display: flex;
 			justify-content: space-between;
 			align-items: center;
+			flex-wrap: wrap;
+			gap: 8px;
 			margin-bottom: 1rem;
 			padding-bottom: 0.75rem;
 			border-bottom: 1px solid #eee;
@@ -46,6 +48,8 @@
 			font-size: 0.65rem;
 			color: #666;
 			font-family: "SF Mono", "Consolas", monospace;
+			overflow-wrap: anywhere;
+			max-width: 100%;
 		}
 
 		/* Grid Layout */
@@ -106,6 +110,8 @@
 			font-family: "SF Mono", "Consolas", monospace;
 			color: #c52d49;
 			background: #fff;
+			overflow-wrap: anywhere;
+			min-width: 0;
 		}
 
 		/* Button Groups */
@@ -165,15 +171,6 @@
 			width: 14px;
 			height: 14px;
 			flex-shrink: 0;
-		}
-		button.primary {
-			background: #c52d49;
-			border-color: #c52d49;
-			color: #fff;
-		}
-		button.primary:hover {
-			background: #b32642;
-			border-color: #c82333;
 		}
 		button.success {
 			background: #217b38;
@@ -253,21 +250,9 @@
 			font-size: 0.8rem;
 			color: #555;
 		}
-		.props-grid dd {
-			overflow-wrap: anywhere;
-			min-width: 0;
-		}
 		.props-grid dt:last-of-type,
 		.props-grid dd:last-of-type {
 			border-bottom: none;
-		}
-		.header {
-			flex-wrap: wrap;
-			gap: 8px;
-		}
-		.badge {
-			overflow-wrap: anywhere;
-			max-width: 100%;
 		}
 		@media (max-width: 480px) {
 			body {

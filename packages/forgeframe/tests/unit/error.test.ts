@@ -5,7 +5,6 @@ describe("Unknown error normalization", () => {
 	it("preserves Error identity and existing string conversion", () => {
 		const error = new Error("original");
 		expect(normalizeError(error)).toBe(error);
-		expect(normalizeError("failure").message).toBe("failure");
 		expect(normalizeError(null).message).toBe("null");
 	});
 

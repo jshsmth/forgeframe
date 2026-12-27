@@ -21,7 +21,6 @@ vi.mock("../../../playground/consumer/elements", () => ({
 }));
 
 beforeEach(() => {
-	vi.resetModules();
 	document.body.innerHTML = '<div id="app"></div><div id="event-log"></div>';
 });
 afterEach(() => {

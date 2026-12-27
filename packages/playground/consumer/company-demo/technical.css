@@ -1,5 +1,4 @@
 .technical-panel {
-	min-width: 0;
 	padding: 24px;
 	background: var(--demo-white);
 	border-left: 1px solid var(--demo-line);
@@ -207,9 +206,6 @@
 	max-width: 1680px;
 	margin: 0 auto;
 }
-.is-technical #clinic-workspace {
-	min-width: 0;
-}
 .is-technical .clinic-header {
 	padding: 18px 24px;
 }
@@ -284,9 +280,6 @@
 	}
 	.is-technical .clinic-main {
 		padding: 16px;
-	}
-	.is-technical .invoice-workspace {
-		grid-template-columns: minmax(0, 1fr);
 	}
 	.is-technical .invoice-detail {
 		padding: 18px;

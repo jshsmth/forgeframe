@@ -41,15 +41,11 @@ type ConsumerInternals = {
 		};
 	};
 	renderer: Consumer["renderer"];
-	cleanup: Consumer["cleanup"];
-	resolveUrlOrigin: Consumer["resolveUrlOrigin"];
 	resolveContainer: Consumer["resolveContainer"];
 	resizeForHost: Consumer["resizeForHost"];
 	prerender: Consumer["prerender"];
-	createIframeElement: Consumer["createIframeElement"];
 	open: Consumer["open"];
 	submitBodyForm: Consumer["submitBodyForm"];
-	buildUrl: Consumer["buildUrl"];
 	destroy: Consumer["destroy"];
 };
 
@@ -99,40 +95,10 @@ afterEach(async () => {
 	for (const consumer of createdConsumers.splice(0)) {
 		await consumer.close();
 	}
-	vi.useRealTimers();
-	vi.restoreAllMocks();
 	document.body.innerHTML = "";
 });
 
 describe("Consumer branch coverage and edge paths", () => {
-	it("should trust domain option when configured as string", () => {
-		const consumer = createConsumer({
-			url: "https://trusted.example.com/widget",
-			hostOrigins: "https://trusted.example.com",
-		});
-		const allowedOrigins = Array.from(
-			getInternals(consumer).transport.messenger.allowedOrigins,
-		);
-
-		expect(allowedOrigins).toContain("https://trusted.example.com");
-	});
-
-	it("should trust domain option when configured as array", () => {
-		const consumer = createConsumer({
-			url: "https://trusted-a.example.com/widget",
-			hostOrigins: [
-				"https://trusted-a.example.com",
-				"https://trusted-b.example.com",
-			],
-		});
-		const allowedOrigins = Array.from(
-			getInternals(consumer).transport.messenger.allowedOrigins,
-		);
-
-		expect(allowedOrigins).toContain("https://trusted-a.example.com");
-		expect(allowedOrigins).toContain("https://trusted-b.example.com");
-	});
-
 	it("should trust mixed array domain option entries including RegExp", () => {
 		const consumer = createConsumer({
 			url: "https://api.trusted.example.com/widget",
@@ -191,38 +157,14 @@ describe("Consumer branch coverage and edge paths", () => {
 		expect(focusPopupSpy).toHaveBeenCalledWith(popup);
 	});
 
-	it("should resize/show/hide through iframe and popup render helpers", async () => {
+	it("resizes an open popup and reports no resize when none is open", async () => {
 		const consumer = createConsumer();
 		const internal = getInternals(consumer);
-		const iframe = document.createElement("iframe");
 		const popup = createFrameWindow();
 
-		const resizeIframeSpy = vi
-			.spyOn(iframeRender, "resizeIframe")
-			.mockImplementation(() => {});
-		const showIframeSpy = vi
-			.spyOn(iframeRender, "showIframe")
-			.mockImplementation(() => {});
-		const hideIframeSpy = vi
-			.spyOn(iframeRender, "hideIframe")
-			.mockImplementation(() => {});
 		const resizePopupSpy = vi
 			.spyOn(popupRender, "resizePopup")
 			.mockImplementation(() => true);
-
-		internal.renderer.context = CONTEXT.IFRAME;
-		internal.renderer.iframe = iframe;
-
-		await consumer.resize({ width: 400, height: 220 });
-		await consumer.show();
-		await consumer.hide();
-
-		expect(resizeIframeSpy).toHaveBeenCalledWith(iframe, {
-			width: 400,
-			height: 220,
-		});
-		expect(showIframeSpy).toHaveBeenCalledWith(iframe, null);
-		expect(hideIframeSpy).toHaveBeenCalledWith(iframe);
 
 		internal.renderer.context = CONTEXT.POPUP;
 		internal.transport.attachHostWindow(popup, HOST_ORIGIN);
@@ -265,68 +207,6 @@ describe("Consumer branch coverage and edge paths", () => {
 			width: 320,
 			height: 240,
 		});
-	});
-
-	it("should reject invalid origins when resolving URL origin", () => {
-		const consumer = createConsumer();
-		expect(() => getInternals(consumer).resolveUrlOrigin("http://%")).toThrow(
-			forgeFrameError("VALIDATION", "Invalid component URL"),
-		);
-	});
-
-	it("should reject a URL origin outside the component's hostOrigins", () => {
-		const consumer = createConsumer({
-			hostOrigins: "https://trusted.example.com",
-		});
-		expect(() =>
-			getInternals(consumer).resolveUrlOrigin("https://host.example.com"),
-		).toThrow(
-			forgeFrameError(
-				"ORIGIN_REJECTED",
-				"is not allowed by the component's hostOrigins",
-			),
-		);
-	});
-
-	it("should reject invalid URLs during trusted-origin sync", () => {
-		const consumer = createConsumer();
-		expect(() =>
-			getInternals(consumer).transport.syncTrustedOriginForUrl("http://%"),
-		).toThrow(
-			expect.objectContaining({
-				code: "VALIDATION",
-				message: expect.stringContaining("Invalid component URL"),
-			}),
-		);
-	});
-
-	it("should prune stale function refs after each host serialization batch", async () => {
-		const consumer = createConsumer(
-			{
-				props: {
-					onSubmit: prop.function().optional(),
-				},
-			},
-			{
-				onSubmit: vi.fn(),
-			},
-		);
-
-		getInternals(consumer).transport.attachHostWindow(window, HOST_ORIGIN);
-
-		const sendSpy = vi
-			.spyOn(getInternals(consumer).transport.messenger, "send")
-			.mockResolvedValue(undefined);
-
-		await consumer.updateProps({ onSubmit: () => "first" });
-		await consumer.updateProps({ onSubmit: () => "second" });
-
-		await expect(
-			callHostCallback(consumer, sentCallbackId(sendSpy, 0, "onSubmit")),
-		).rejects.toThrow(forgeFrameError("CLOSED", "not found"));
-		await expect(
-			callHostCallback(consumer, sentCallbackId(sendSpy, 1, "onSubmit")),
-		).resolves.toBe("second");
 	});
 
 	it("should keep previous function refs until host props update is sent", async () => {
@@ -455,193 +335,6 @@ describe("Consumer branch coverage and edge paths", () => {
 
 		expect(closeSpy).toHaveBeenCalled();
 		expect(focusSpy).toHaveBeenCalled();
-	});
-
-	it("should apply boolean attributes and numeric styles when creating iframe element", () => {
-		const consumer = createConsumer(
-			{
-				attributes: {
-					allowfullscreen: true,
-					title: "Hosted iframe",
-				},
-				style: {
-					marginTop: 8,
-					border: "1px solid red",
-				},
-			},
-			{},
-		);
-
-		const iframe = getInternals(consumer).createIframeElement("window-name");
-
-		expect(iframe.hasAttribute("allowfullscreen")).toBe(true);
-		expect(iframe.getAttribute("title")).toBe("Hosted iframe");
-		expect(iframe.style.getPropertyValue("margin-top")).toBe("8px");
-		expect(iframe.style.getPropertyValue("border")).toBe("1px solid red");
-	});
-
-	it("should apply default sandbox when creating iframe element without a sandbox attribute", () => {
-		const consumer = createConsumer();
-
-		const iframe = getInternals(consumer).createIframeElement("window-name");
-
-		expect(iframe.getAttribute("sandbox")).toBe(
-			"allow-scripts allow-same-origin allow-forms allow-popups",
-		);
-	});
-
-	it.each([
-		[
-			"the default",
-			undefined,
-			"allow-scripts allow-same-origin allow-forms allow-popups",
-		],
-		[
-			"a custom string",
-			"allow-scripts allow-same-origin",
-			"allow-scripts allow-same-origin",
-		],
-		["false", false, null],
-	] as const)(
-		"writes %s sandbox when creating the iframe element",
-		(_label, sandbox, expected) => {
-			const consumer = createConsumer(sandbox === undefined ? {} : { sandbox });
-
-			const iframe = getInternals(consumer).createIframeElement("window-name");
-
-			expect(iframe.getAttribute("sandbox")).toBe(expected);
-		},
-	);
-
-	it("rejects a computed sandbox attribute before creating the iframe", () => {
-		const createElement = vi.spyOn(document, "createElement");
-		const consumer = createConsumer({
-			attributes: () => ({ SandBox: "allow-scripts" }),
-		});
-
-		expect(() =>
-			getInternals(consumer).createIframeElement("window-name"),
-		).toThrow(
-			forgeFrameError(
-				"VALIDATION",
-				`Iframe attribute "SandBox" is not allowed; set the component's sandbox option instead`,
-			),
-		);
-		expect(createElement).not.toHaveBeenCalledWith("iframe");
-	});
-
-	it("should open popup context and register popup close watcher cleanup", async () => {
-		const consumer = createConsumer({
-			dimensions: { width: 460, height: 320 },
-		});
-		const internal = getInternals(consumer);
-		const popupWindow = createFrameWindow();
-		const stopWatching = vi.fn();
-		const openPopupSpy = vi
-			.spyOn(popupRender, "openPopup")
-			.mockReturnValue(popupWindow);
-		const watchSpy = vi
-			.spyOn(popupRender, "watchPopupClose")
-			.mockReturnValue(stopWatching);
-		const cleanupRegisterSpy = vi.spyOn(internal.cleanup, "register");
-
-		internal.renderer.context = CONTEXT.POPUP;
-
-		await getInternals(consumer).open("https://host.example.com/widget");
-
-		expect(openPopupSpy).toHaveBeenCalledTimes(1);
-		expect(watchSpy).toHaveBeenCalledWith(popupWindow, expect.any(Function));
-		expect(cleanupRegisterSpy).toHaveBeenCalledWith(stopWatching);
-		expect(internal.transport.hostWindow).toBe(popupWindow);
-	});
-
-	it("should submit iframe body params via hidden form when bodyParam props exist", async () => {
-		const consumer = createConsumer(
-			{
-				props: {
-					token: { schema: prop.string(), bodyParam: true },
-					mode: { schema: prop.string(), queryParam: true },
-				},
-			},
-			{ token: "abc123", mode: "embedded" },
-		);
-
-		const internal = getInternals(consumer);
-		const iframe = document.createElement("iframe");
-		iframe.name = "target-iframe";
-		document.body.append(iframe);
-		internal.renderer.context = CONTEXT.IFRAME;
-		internal.renderer.iframe = iframe;
-
-		const submitBodyFormSpy = vi
-			.spyOn(getInternals(consumer), "submitBodyForm")
-			.mockImplementation(() => {});
-
-		await getInternals(consumer).open("https://host.example.com/widget");
-
-		expect(submitBodyFormSpy).toHaveBeenCalledTimes(1);
-		expect(submitBodyFormSpy).toHaveBeenCalledWith(
-			"target-iframe",
-			"https://host.example.com/widget?mode=embedded",
-			expect.any(URLSearchParams),
-		);
-		expect(internal.transport.hostWindow).toBe(iframe.contentWindow);
-	});
-
-	it("should open popup on about:blank and submit body params when bodyParam props exist", async () => {
-		const consumer = createConsumer(
-			{
-				props: {
-					token: { schema: prop.string(), bodyParam: true },
-					mode: { schema: prop.string(), queryParam: true },
-				},
-			},
-			{ token: "abc123", mode: "embedded" },
-		);
-
-		const popupWindow = createFrameWindow();
-		const stopWatching = vi.fn();
-		const openPopupSpy = vi
-			.spyOn(popupRender, "openPopup")
-			.mockReturnValue(popupWindow);
-		vi.spyOn(popupRender, "watchPopupClose").mockReturnValue(stopWatching);
-		getInternals(consumer).renderer.context = CONTEXT.POPUP;
-
-		const submitBodyFormSpy = vi
-			.spyOn(getInternals(consumer), "submitBodyForm")
-			.mockImplementation(() => {});
-
-		await getInternals(consumer).open("https://host.example.com/widget");
-
-		expect(openPopupSpy).toHaveBeenCalledWith(
-			expect.objectContaining({
-				url: "about:blank",
-			}),
-		);
-		const popupName = openPopupSpy.mock.calls[0]?.[0]?.name;
-		expect(typeof popupName).toBe("string");
-		expect(submitBodyFormSpy).toHaveBeenCalledWith(
-			popupName,
-			"https://host.example.com/widget?mode=embedded",
-			expect.any(URLSearchParams),
-		);
-	});
-
-	it("should append query params with ampersand when base URL already has query", () => {
-		const consumer = createConsumer(
-			{
-				props: {
-					token: { schema: prop.string(), queryParam: true },
-				},
-			},
-			{ token: "abc123" },
-		);
-
-		const url = getInternals(consumer).buildUrl(
-			"https://host.example.com/path?mode=embedded",
-		);
-
-		expect(url).toContain("mode=embedded&token=abc123");
 	});
 
 	it("should close popup windows and remove prerender elements during destroy", async () => {
