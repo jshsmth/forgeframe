@@ -48,6 +48,8 @@ export interface ConsumerOpenParams {
 	buildBodyParams: () => URLSearchParams;
 	buildWindowName: () => string;
 	onPopupClose: () => void;
+	/** The page moved an iframe whose POST navigation the browser cannot repeat. */
+	onPostFrameLost: () => void;
 	registerCleanup: (cleanupFn: () => void) => void;
 }
 
@@ -315,11 +317,12 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		const hasBodyParams = bodyParams.toString().length > 0;
 
 		return this.context === CONTEXT.IFRAME
-			? this.openIframe(url, bodyParams, hasBodyParams)
+			? this.openIframe(params, url, bodyParams, hasBodyParams)
 			: this.openPopup(params, url, bodyParams, hasBodyParams);
 	}
 
 	private openIframe(
+		params: ConsumerOpenParams,
 		url: string,
 		bodyParams: URLSearchParams,
 		hasBodyParams: boolean,
@@ -330,6 +333,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		}
 		if (hasBodyParams) {
 			this.submitBodyForm(this.iframe.name, url, bodyParams);
+			watchPostFrame(this.iframe, params.onPostFrameLost);
 		} else {
 			this.iframe.src = url;
 		}
@@ -516,4 +520,22 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		this.loadingFrameStyles = null;
 		this.configuredDisplay = null;
 	}
+}
+
+/**
+ * Reports once when an iframe loads in another window than it was opened in.
+ *
+ * @remarks
+ * Moving an iframe to another parent gives it a new window that loads its
+ * `src`. A POST navigation leaves no `src`, so that window stays blank.
+ * @internal
+ */
+function watchPostFrame(frame: HTMLIFrameElement, onLost: () => void): void {
+	const openedWindow = frame.contentWindow;
+	const onLoad = () => {
+		if (frame.contentWindow === openedWindow) return;
+		frame.removeEventListener("load", onLoad);
+		onLost();
+	};
+	frame.addEventListener("load", onLoad);
 }

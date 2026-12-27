@@ -5,7 +5,7 @@ desc: Message admission, request handling, and the function bridge's identity, c
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-27T03:32:45Z
+updated: 2026-12-27T05:14:04Z
 ---
 
 # Messages and remote callbacks
@@ -26,7 +26,8 @@ A messenger drops self-sent and untrusted messages before decoding them, then ch
 - Requests time out, and teardown rejects the ones still pending.
 - A request to a window that already reports itself closed is still posted, but waits at most 1 s, including a callback call. `closed` turns true at `window.close()`, while a Chromium or WebKit window can still answer, so the messenger shortens the wait instead of refusing the request.
 - Remote callback calls (CALL and PEER_CALL) to an open window have no timeout, because the callback may still be running in the other window. They settle with its result, or reject on teardown.
-- A BOOTSTRAP from a new host session rejects the consumer's calls to the replaced session. It resolves a props update that is still waiting (`resolvePending`), because the snapshot that BOOTSTRAP reads already carries the update. Bootstrap therefore never waits behind it for the acknowledgement timeout.
+- A BOOTSTRAP from a new host session rejects the consumer's calls to the replaced session. It resolves a props update that is still waiting (`resolvePending`), because the snapshot that BOOTSTRAP reads already carries the update. Bootstrap therefore never waits behind it for the acknowledgement timeout. The update may have gone to the iframe's previous window, so it is resolved whichever window it was sent to.
+- Moving an iframe gives it a new window. The consumer then rejects its calls to the old window at once, as after a TEARDOWN. See [Moved iframes](render-bootstrap.md#moved-iframes).
 - Host teardown posts a one-way TEARDOWN notice. The consumer then rejects its calls to that window, including calls the host never dispatched, and rejects later calls until the host starts a new session with BOOTSTRAP or INIT. Until then, props updates commit without being posted. The notice does not settle a PROPS request that is already pending: the host may already have rejected it, and resolving it would hide that error. A BOOTSTRAP resolves it, or its timeout rejects it.
 - While calls to a window are pending, the bridge checks every 10 s, on a separate liveness channel, that the window still answers. An unanswered check rejects the calls. This covers documents that go away without teardown, such as a navigated iframe or an unloaded consumer page. The check is itself a request, so a window that closed during a call is found within about 11 s, and a page that navigated away within about 20 s.
 

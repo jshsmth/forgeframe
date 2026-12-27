@@ -5,7 +5,7 @@ desc: The render sequence, verified host bootstrap, loading, and visibility.
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-27T05:12:07Z
+updated: 2026-12-27T05:14:04Z
 ---
 
 # Render and verified bootstrap
@@ -48,6 +48,14 @@ ForgeFrame never calls props by name. Instances have no built-in props, and only
 - **POST.** A hidden form performs the navigation. Its methods are called through the mount document's form prototype, so a named field cannot shadow submission, append, or cleanup.
 - **Attached container.** An iframe render rejects a detached container before creating resources, and checks again before navigation. Otherwise a `bodyParam` POST could open an untracked top-level window.
 - **Popups** open synchronously within the opening workflow.
+
+## Moved iframes
+
+A browser discards an iframe's window when the iframe leaves the document, and gives it a new one when it is inserted again. The new window loads the iframe's `src`, and its host sends BOOTSTRAP. An ordinary reload keeps the window, so only a move changes the identity that host messages are checked against.
+
+- **Following.** Before it refuses a message or chooses where an update goes, the consumer transport reads `contentWindow` from the iframe element this instance created. If that window changed, it becomes the host window. The message's own source is never adopted, so the source and origin checks stay the same. The new window's origin is unverified, and its session unknown, until its BOOTSTRAP is accepted.
+- **POST.** An iframe opened by POST has no `src`, so its new window stays blank, and repeating the POST could repeat its effects. The renderer sees such an iframe load in another window. The transport then rejects a pending handshake with `CLOSED`, or reports it on `error`, and later updates reject with the same error.
+- **`moveBefore()`** keeps the window, so nothing changes.
 
 ## Host start
 

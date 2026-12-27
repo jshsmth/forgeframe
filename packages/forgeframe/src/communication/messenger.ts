@@ -490,24 +490,25 @@ export class Messenger {
 	}
 
 	/**
-	 * Resolves pending requests of one message type sent to a window whose
-	 * new document already has what they carried, such as props updates the
-	 * reconnected host reads in its bootstrap snapshot.
+	 * Resolves pending requests of one message type, to any window, once a new
+	 * document already has what they carried, such as props updates the
+	 * reconnected host reads in its bootstrap snapshot. That document can be in
+	 * another window than the requests went to, after an iframe was moved.
 	 *
 	 * @param name - The message name/type of the requests to resolve
-	 * @param targetWin - The window the requests were sent to
 	 * @param value - The response the requests resolve with
 	 */
-	resolvePending(name: string, targetWin: Window, value: unknown): void {
-		for (const pending of this.takePending(name, targetWin))
+	resolvePending(name: string, value: unknown): void {
+		for (const pending of this.takePending(name))
 			pending.deferred.resolve(value);
 	}
 
-	/** Removes and returns one message type's pending requests to a window. */
-	private takePending(name: string, targetWin: Window): PendingRequest[] {
+	/** Removes and returns one message type's pending requests, to one window if given. */
+	private takePending(name: string, targetWin?: Window): PendingRequest[] {
 		const taken: PendingRequest[] = [];
 		for (const [id, pending] of this.pending) {
-			if (pending.name !== name || pending.targetWin !== targetWin) continue;
+			if (pending.name !== name) continue;
+			if (targetWin && pending.targetWin !== targetWin) continue;
 			this.pending.delete(id);
 			clearTimeout(pending.timeout);
 			taken.push(pending);

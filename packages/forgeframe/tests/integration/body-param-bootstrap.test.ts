@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { create, prop } from "@/index";
 import type { PropsDefinition } from "@/types";
 import { forgeFrameError } from "../forgeframe-error";
+import { createFrameWindow } from "../frame-window";
 import {
 	createIframeIntegrationHarness,
 	createPopupIntegrationHarness,
@@ -194,5 +195,35 @@ describe("Body param bootstrap integration", () => {
 		});
 		await Promise.all([rendering, held]);
 		expect(hostProps).toEqual({ token: "t1", mode: "m1" });
+	});
+
+	it("reports a moved iframe once, because its POST cannot be repeated, and rejects later updates", async () => {
+		const harness = createIframeIntegrationHarness();
+		const instance = create({
+			tag: "integration-body-param-moved-frame",
+			url: "https://host.example.com/widget",
+			props: BODY_PARAM_PROP_DEFINITIONS,
+		})({ token: "abc123", mode: "embedded" });
+		const { iframe } = await harness.renderHost(
+			instance,
+			BODY_PARAM_PROP_DEFINITIONS,
+		);
+		const errors: Error[] = [];
+		instance.event.on("error", (error) => {
+			errors.push(error);
+		});
+
+		iframe.dispatchEvent(new Event("load"));
+		expect(errors).toEqual([]);
+
+		// jsdom does not reload a moved iframe, so give it the browser's new window.
+		const movedWindow = createFrameWindow();
+		Object.defineProperty(iframe, "contentWindow", { value: movedWindow });
+		iframe.dispatchEvent(new Event("load"));
+		iframe.dispatchEvent(new Event("load"));
+
+		const moved = forgeFrameError("CLOSED", "POST cannot be repeated");
+		expect(errors).toEqual([moved]);
+		await expect(instance.updateProps({ mode: "next" })).rejects.toThrow(moved);
 	});
 });

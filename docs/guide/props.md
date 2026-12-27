@@ -5,7 +5,7 @@ desc: Prop schemas, Standard Schema libraries, defaults, URL and body props, upd
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-27T03:32:45Z
+updated: 2026-12-27T05:14:04Z
 ---
 
 # Props System
@@ -280,6 +280,7 @@ Updates run in call order across the whole lifecycle, including updates requeste
   - If the render fails in any other way, or `close()` cancels it, they reject with a `CLOSED` [`ForgeFrameError`](../../README.md#errors) whose `cause` is the render's own failure, so you can tell them apart from a later close.
 - **After `close()` starts:** new and queued updates reject with `CLOSED`, without running validation or prop callbacks.
 - **After the host calls `destroy()`:** they are saved without being sent, then resolve and fire `props`. If a host initializes again in that window, it starts with the latest props. Resolving therefore does not prove that a host received the update. A value that cannot be encoded, such as a `BigInt`, is not reported by the update either; it makes the next host's `ready` reject. An update already sent when the host is destroyed still waits for an answer: if no host starts again, it rejects with `CLOSED` after up to 10 seconds, and the updates queued behind it then resolve.
+- **After the page moves the iframe:** updates wait for the reloaded host, as they do when the host reloads. If it does not connect, they reject with `CLOSED` after up to 10 seconds. While the iframe is out of the document, they are saved without being sent. See [Moving the iframe](api-reference.md#instance-lifecycle).
 
 Do not `await` an update inside code the render waits on, such as a consumer callback the host calls before it sends INIT. The update waits behind the render, so the render stalls until `initTimeout` rejects it with `INIT_TIMEOUT`. Start the update without awaiting it, or await it after `render()` resolves.
 

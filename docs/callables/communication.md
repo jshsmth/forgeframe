@@ -5,7 +5,7 @@ desc: Bridge, messenger, and wire protocol callables with their IOSP classificat
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-27T03:32:45Z
+updated: 2026-12-27T05:14:04Z
 ---
 
 # Communication callables
@@ -52,7 +52,7 @@ Admission precedes decoding, and channel, usable source, expected origin, and pe
 
 **Listening.** Consumers construct their messenger without a listener and attach it once with `listen()` when host content opens.
 
-**Pending requests.** A `null` send timeout waits for the response or for rejection. When the target reports itself closed, `resolveRequestTimeout` caps the timeout, `null` included, at `CLOSED_WINDOW_TIMEOUT_MS` (1 s) and keeps a shorter one; the message is still posted, because a closing window can still answer. `rejectPending` rejects, and `resolvePending` resolves, one message type's requests to a window whose document changed (both share `takePending`), and teardown rejects the rest.
+**Pending requests.** A `null` send timeout waits for the response or for rejection. When the target reports itself closed, `resolveRequestTimeout` caps the timeout, `null` included, at `CLOSED_WINDOW_TIMEOUT_MS` (1 s) and keeps a shorter one; the message is still posted, because a closing window can still answer. `rejectPending` rejects one message type's requests to a window whose document changed. `resolvePending` resolves one message type's requests to every window, because a moved iframe's new document is in another window (both share `takePending`), and teardown rejects the rest.
 
 **Requests and responses.** Request execution and response encoding are cohesive boundary operations; a request with no registered handler is answered with the `VERSION_MISMATCH` error `unsupportedRequest` (**O**) builds, so a peer on another version fails fast instead of at its timeout; `settlePendingResponse` (**M**) rebuilds an error response with `errorFromWire`, so a known code arrives as a `ForgeFrameError` and anything else as a plain `Error`.
 
