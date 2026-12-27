@@ -260,6 +260,23 @@ describe("watchPopupClose", () => {
 
 		expect(callback).toHaveBeenCalledTimes(1);
 	});
+
+	it("notices a close within 500ms however long the popup was open", () => {
+		const callback = vi.fn();
+		let isClosed = false;
+		const mockWin = popupWindow(() => isClosed);
+
+		watchPopupClose(mockWin, callback);
+
+		vi.advanceTimersByTime(60_000);
+		expect(vi.getTimerCount()).toBe(1);
+
+		isClosed = true;
+		vi.advanceTimersByTime(500);
+
+		expect(callback).toHaveBeenCalledTimes(1);
+		expect(vi.getTimerCount()).toBe(0);
+	});
 });
 
 describe("resizePopup", () => {
