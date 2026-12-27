@@ -52,9 +52,10 @@ const ERROR_CODES: Readonly<Record<ForgeFrameErrorCode, true>> = {
  * The `message` is for people and may change in any release; branch on
  * `code`. Minor releases may add codes, so keep a `default` branch. A code
  * this version does not know, received from a newer peer, arrives as a plain
- * `Error` with the peer's message. The standard `cause` holds the underlying failure, when there is
- * one. Errors thrown by your own callbacks, templates and URL functions reach
- * you unchanged, not wrapped in a `ForgeFrameError`.
+ * `Error` with the peer's message. The standard `cause` holds the underlying
+ * failure, when there is one. Errors thrown by your own templates and URL
+ * functions reach you unchanged. A remote callback that throws arrives as a
+ * plain `Error` with its message.
  *
  * @example
  * ```typescript

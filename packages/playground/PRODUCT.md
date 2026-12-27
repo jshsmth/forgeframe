@@ -16,7 +16,7 @@ Make cross-origin iframe and popup integration tangible through working examples
 
 ## Operating Context
 
-The existing playground is a configuration editor and browser test lab. The additional company demo is a compact, immersive invoice portal. Experience and Technical are presentation modes of the same running app; switching preserves invoices, active integrations and callback history.
+The diagnostic playground is a configuration editor and browser test lab. The company demo is a compact, immersive invoice portal. Experience and Technical are presentation modes of the same running app; switching preserves invoices, active integrations and callback history.
 
 ## Capabilities and Constraints
 

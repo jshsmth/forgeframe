@@ -5,7 +5,7 @@ desc: Reference guides for using ForgeFrame, covering props, the host API, templ
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-11-16T03:15:22Z
+updated: 2026-12-27T01:27:45Z
 ---
 
 # ForgeFrame user guide
@@ -31,5 +31,3 @@ updated: 2026-11-16T03:15:22Z
 ***
 
 These pages are for people building a consumer or a host with ForgeFrame. Start with the [root README](../../README.md) for installation, the quick start and the step-by-step guide, then open the page for the topic you need. Error codes and the versioning policy stay in the README.
-
-Every TypeScript example on these pages except the [v1 migration guide](migrating-v1-to-v2.md) is compiled against the packed package by `npm run test:package`; put `<!-- readme-check: skip -->` on the line before a block that is not meant to compile.

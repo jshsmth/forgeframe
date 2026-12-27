@@ -23,7 +23,8 @@ export type EventHandler<T = unknown> = (data: T) => void | Promise<void>;
  * An unsubscribe function removes only the registration it created, and
  * also cancels a pending `once`.
  *
- * Subscribing to a name outside the event map throws a `TypeError`.
+ * Subscribing to a name outside the event map throws a `ForgeFrameError`
+ * with code `VALIDATION`.
  *
  * @public
  */
@@ -89,8 +90,9 @@ export interface ComponentEvents<
 	 */
 	render: undefined;
 	/**
-	 * The host initialized and the component is visible. Fires before the
-	 * `render()` promise resolves.
+	 * The host initialized and the component is visible. The render has already
+	 * succeeded, so a listener may call `close()`. Code awaiting `render()`
+	 * continues just after.
 	 */
 	rendered: undefined;
 	/**
@@ -105,8 +107,9 @@ export interface ComponentEvents<
 	 */
 	closed: undefined;
 	/**
-	 * The handshake timed out, or the host reported an error with
-	 * `host.reportError()`.
+	 * The handshake failed, a reloaded host rejected the props, an export failed
+	 * the `exports` schema, or the host called `host.reportError()`. Other render
+	 * failures only reject `render()`.
 	 */
 	error: Error;
 	/**

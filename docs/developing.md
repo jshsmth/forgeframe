@@ -5,7 +5,7 @@ desc: Local setup, the playground, wiki maintenance, checks, and the release wor
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-26T23:11:39Z
+updated: 2026-12-27T01:27:45Z
 ---
 
 # Developing ForgeFrame
@@ -27,11 +27,21 @@ FORGEFRAME_SKIP_MKCERT=1 VITE_HOST_URL=http://localhost:5174/ FORGEFRAME_PLAYGRO
 
 Then open `http://localhost:5173`. The `/tests` page runs browser scenarios for iframe and popup handshakes, prop updates, callbacks, and lifecycle behavior. `npm run dev:consumer` and `npm run dev:host` start the two servers separately; set `VITE_HOST_URL` when the host runs at another address.
 
-The **Company demo** button opens `/company`, a fictional Pip Veterinary invoice portal that takes payment through the fictional Harbor Pay provider on the host's `/payment.html`. Pick one of three AUD invoices and pay in a modal iframe or a popup with the prepared demo card details. The outcome selector approves immediately or declines the first attempt and approves the retry. Closing the payment window leaves the invoice unpaid; a successful payment returns a receipt and marks only that invoice paid. **Reset demo** or a page refresh restores the sample invoices. All payment processing and company and customer data are simulated; there is no backend. The [playground architecture page](architecture/playground.md) describes how the demo is built.
+### Company demo
 
-**Experience** shows the clinic's payment journey. **Technical** keeps the same app running and adds its origins, live props, lifecycle events, and callback arguments and acknowledgements. Its source tabs show the consumer, host, shared contract, merchant acceptance rules, and provider simulation, with TSDoc on ownership, initialization, cancellation, and callback return values. The host waits for the consumer's `onResult` acknowledgement before closing.
+The **Company demo** button opens `/company`, a fictional invoice portal (Pip Veterinary) that takes payment through a fictional provider (Harbor Pay) on the host's `/payment.html`. Everything is simulated, and there is no backend.
 
-For a custom deployment, set `VITE_HOST_URL` in the consumer build and `VITE_CONSUMER_URL` in the host build; the payment host allowlists that consumer origin. By default it allows the local consumer on port 5173 with the host page's protocol. Consumer builds generate a static `/company/index.html`; host builds include `/payment.html`.
+1. Pick one of the three AUD invoices.
+2. Choose an outcome: approve at once, or decline the first attempt and approve the retry.
+3. Pay in a modal iframe or a popup with the prepared demo card details. Closing the payment window leaves the invoice unpaid.
+4. Select **Technical** to see the origins, live props, lifecycle events, callbacks and source of the running app. **Experience** returns to the payment journey.
+5. Select **Reset demo**, or refresh the page, to restore the sample invoices.
+
+The [playground architecture page](architecture/playground.md) describes how the demo is built.
+
+### Custom deployment
+
+Set `VITE_HOST_URL` in the consumer build and `VITE_CONSUMER_URL` in the host build. The payment host allows only that consumer origin; by default it allows port 5173 on localhost with the host page's protocol. Consumer builds generate a static `/company/index.html`; host builds include `/payment.html`.
 
 ## Architecture and Ownership
 
@@ -39,21 +49,44 @@ The [architecture guide](architecture/_index.md) covers state ownership and the 
 
 ## Project Wiki
 
-Project documentation lives in the [wiki](_index.md): user guides under [guide](guide/_index.md), contributor knowledge under [architecture](architecture/_index.md) and [callables](callables/_index.md). It is managed with [Plasma Wiki](https://docs.plasma.ai/wiki/guide/index.html). The CLI generates page metadata and index navigation, and a GitHub Actions check fails on stale indexes or wiki lint issues.
+Project documentation lives in the [wiki](_index.md): user guides under [guide](guide/_index.md), contributor knowledge under [architecture](architecture/_index.md) and [callables](callables/_index.md). [Plasma Wiki](https://docs.plasma.ai/wiki/guide/index.html) generates the page metadata and index navigation. The pages are plain Markdown, so you can read them without the CLI.
 
-Install Python 3.11 or newer and the pinned CLI with `uv tool install plasma-wiki==1.11.0` (or `pipx install plasma-wiki==1.11.0`). Browse with `wiki map --path docs`, search with `wiki search --path docs "callback"`, and read a page with `wiki read architecture --path docs`. The pages are plain Markdown and can also be read directly.
+### Set up
 
-Edit page bodies and authored metadata such as `title` and `desc`. The CLI owns `name`, timestamps, headings, and the index link blocks above `***`; put index prose below that line. After adding, moving, or editing pages, run `npm run docs:update`, then `npm run docs:check` before committing. Image assets are excluded from indexing. No Obsidian vault, plugins, or wiki hooks are needed. Run `npm run docs:setup` once after cloning to register the merge driver that `.gitattributes` names for `_index.md` files, so the generated index blocks merge without conflicts; run `npm run docs:update` after each merge. Without the wiki CLI on `PATH`, the driver falls back to git's text merge. It registers only the driver, unlike `wiki config`, which also installs Obsidian files this repo does not use.
+Install Python 3.11 or newer, then the pinned CLI:
 
-The wiki CLI is a contributor tool, separate from the npm package and its release checks. The Documentation workflow installs the same pinned version and runs the checks without modifying files.
+```bash
+uv tool install plasma-wiki==1.11.0
+```
+
+`pipx install plasma-wiki==1.11.0` works too. Then register the merge driver, once per clone:
+
+```bash
+npm run docs:setup
+```
+
+The driver merges the generated index links and `updated:` timestamps, so branches that edit different parts of a page do not conflict. Without the CLI on `PATH` it falls back to git's text merge. Use this script instead of `wiki config`, which also installs Obsidian files this repo does not use.
+
+### Read
+
+| Command | Use |
+|---------|-----|
+| `wiki map --path docs` | List every page with its description |
+| `wiki search --path docs "callback"` | Rank the pages about a topic |
+| `wiki match --path docs "initHost\("` | Find lines by regular expression |
+| `wiki read architecture/messages --path docs` | Print one page |
+
+### Edit
+
+1. Edit the page body, or its `title` and `desc`. A `desc` is one sentence ending in a period. The CLI owns `name`, the timestamps, the top heading, and the index links above `***`; index prose goes below that line.
+2. Link pages with relative Markdown links, which also work on GitHub. `wiki lint` does not check those links, so check them yourself after renaming a page or heading.
+3. Run `npm run docs:update`, then `npm run docs:check`, before committing. Run `npm run docs:update` after a merge too.
+
+The Documentation workflow runs `docs:check` with the same pinned version and fails on stale indexes or lint issues. To upgrade, change the version in `scripts/check-wiki.mjs`, `.github/workflows/docs.yml` and this page together. Images in `docs/assets` are excluded from indexing.
 
 ## Checks
 
-Development uses TypeScript 7 and Biome with default formatting and recommended lint rules. `npm ci` installs the pinned tools, and npm scripts run the local `tsc` and `biome`. TypeScript runs in strict mode with `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`, and `noImplicitReturns`, and checks library declarations. The library also sets `isolatedDeclarations`, so every exported type is written out rather than inferred, and its published declarations cannot change by accident. The compile-time API contracts also run without the two optional-property flags, so the public types work under both settings. Biome fails on warnings, skips generated builds, coverage, and the npm lockfile, and leaves Markdown unformatted so it cannot rewrite the wiki's `***` and `[[` syntax.
-
-In VS Code, use the Biome extension (`biomejs.biome`) and the TypeScript 7 language service (`TypeScriptTeam.native-preview`); in other editors, use their Biome and TypeScript 7 LSP integrations. Consumers of the package do not need TypeScript 7.
-
-Tests and playground bindings use explicit value guards, so a missing fixture or element fails instead of silently skipping an assertion or action. `@ts-expect-error` appears only where a test asserts that the types reject an input: in the compile-time contracts, and in runtime tests that pass a JavaScript caller's invalid input. A local Biome suppression, with its reason, remains only where the code must break a rule: the variadic `any` bound callback types need, the type test that proves `IsEqual` rejects `any`, and fixtures that define a `then` prop to check that the name is reserved.
+[CONTRIBUTING.md](../CONTRIBUTING.md#checks) lists the checks to run before a pull request. These are all the commands:
 
 | Command | What it checks |
 |---------|----------------|
@@ -63,33 +96,94 @@ Tests and playground bindings use explicit value guards, so a missing fixture or
 | `npm run check:ci` | Non-writing Biome checks for CI |
 | `npm run docs:check` | Pinned Plasma Wiki version, generated-index freshness, and wiki lint |
 | `npm run docs:update` | Regenerate wiki metadata and indexes after documentation edits |
-| `npm run typecheck` | Library source, compile-time API contracts, playground types, and the Vite, Vitest, and Playwright configs |
+| `npm run typecheck` | Library source, compile-time API contracts, test and playground types, and the Vite, Vitest, and Playwright configs |
 | `npm run test:run` | Unit and integration tests in jsdom, plus Node-specific suites |
 | `npm run test:coverage` | The same tests with coverage thresholds enforced |
 | `npm run test:browser` | Cross-origin iframe and popup regressions in Chromium, Firefox, and WebKit |
 | `npm run build && npm run typecheck:package` | ESM output and both entries' emitted declarations under NodeNext resolution |
-| `npm run size` | Minified and gzipped size of each published entry (`forgeframe` and `forgeframe/react`, each with the shared chunks it imports) against its budgets in `packages/forgeframe/scripts/check-bundle-size.mjs`; run after `npm run build` |
+| `npm run size` | Raw and gzipped size of each published entry against its budgets; run after `npm run build` |
 | `npm run build:playground` | Consumer and host production builds |
-| `npm run test:package` | Pack and install the built library in an isolated project; verify both entries' ESM imports, `require()` through the `default` condition, and NodeNext consumer types (root types checked before React is installed, and again with TypeScript 5.0, which it downloads); compile every TypeScript example in the README and the wiki pages, except the v1 migration guide. Mark a block that is not meant to compile with `<!-- readme-check: skip -->` on the line before it |
+| `npm run test:package` | The packed library installed in an isolated project, and the documentation examples; run after `npm run build` |
 | `npm run release:check` | Lint, types, tests once with coverage, builds, bundle size, dependency audit, and installed-package checks; does not publish |
 
-See the [test index](../packages/forgeframe/tests/README.md) for suite selection and single-file commands. jsdom tests do not replace browser testing of cross-origin navigation, popup blockers, or visual behavior. `npm audit` needs registry access; if the audit service fails, the release check is incomplete even when the local checks pass.
+`npm audit` needs registry access. If the audit service fails, the release check is incomplete even when the local checks pass.
 
-Install browser engines with `npx playwright install chromium firefox webkit` before running `npm run test:browser`. CI runs all three engines on Node 24 in the Playwright container image, which ships the browsers and their system libraries; keep the image tag in `.github/workflows/test.yml` in step with `@playwright/test`. Browser tests get one retry: a test that passes only on retry still fails the run, and the traces, screenshots and videos of failed tests are uploaded as the `playwright-report` artifact. A release needs both the local checks and hosted CI to pass. WebKit covers the Safari engine, not physical Safari or devices.
+See the [test index](../packages/forgeframe/tests/README.md) for suite selection and single-file commands.
 
-The root `README.md` is the front page, and the reference guides are the wiki pages under `docs/guide/`; each topic has one home. Link from the README into `docs/` with absolute GitHub URLs, because the README is also the npm page. The library build copies the README to `packages/forgeframe/README.md` for npm; commit the refreshed copy and do not edit it directly. TypeScript generates the declarations under `dist/`, and `scripts/fix-dts-imports.mjs` adjusts them for NodeNext consumers; do not edit them by hand.
+### Browser tests
+
+Install the engines once, and again after `@playwright/test` changes:
+
+```bash
+npx playwright install chromium firefox webkit
+npm run test:browser
+```
+
+jsdom tests do not replace browser testing of cross-origin navigation, popup blockers, or visual behavior. WebKit covers the Safari engine, not physical Safari or devices.
+
+CI runs all three engines on Node 24 in the Playwright container image, which ships the browsers and their system libraries. When you update `@playwright/test`, change the image tag in `.github/workflows/test.yml` to the same version.
+
+In CI, a failed browser test gets one retry. A test that passes only on retry still fails the run. The traces, screenshots and videos of failed tests are uploaded as the `playwright-report` artifact.
+
+### Package check
+
+`npm run test:package` packs the built library, installs it in an isolated project, and checks:
+
+- ESM imports of both entries, and `require()` through the `default` condition.
+- NodeNext consumer types. The root types are checked before React is installed, and again with TypeScript 5.0, which the check downloads.
+- Every TypeScript example in the README and the wiki pages, except the v1 migration guide. Put `<!-- readme-check: skip -->` on the line before a block that is not meant to compile.
+
+### Bundle size
+
+Each entry (`forgeframe` and `forgeframe/react`) is measured with the shared chunks it imports. The budgets are in `packages/forgeframe/scripts/check-bundle-size.mjs`; raise one only in the change that needs the extra bytes, and say why in its description.
+
+### TypeScript and Biome
+
+`npm ci` installs the pinned TypeScript 7 and Biome, and the npm scripts run those local copies. In VS Code, use the Biome extension (`biomejs.biome`) and the TypeScript 7 language service (`TypeScriptTeam.native-preview`); in other editors, use their Biome and TypeScript 7 LSP integrations. Consumers of the package do not need TypeScript 7.
+
+- **Strictness:** TypeScript runs in strict mode with `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`, and `noImplicitReturns`, and checks library declarations.
+- **Public types:** the library sets `isolatedDeclarations`, so write out every exported type. Its published declarations then cannot change by accident. The compile-time API contracts also run without `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`, so the public types work under both settings.
+- **Biome:** it uses the default formatting and recommended lint rules, and fails on warnings. It skips generated builds, coverage, and the npm lockfile. It leaves Markdown unformatted so it cannot rewrite the wiki's `***` and `[[` syntax.
+- **Suppressions:** add a `biome-ignore`, with its reason, only where the code must break a rule. Use `@ts-expect-error` only where a test asserts that the types reject an input.
+- **Guards:** tests and playground bindings use explicit value guards, so a missing fixture or element fails instead of silently skipping an assertion or action.
+
+### Generated files
+
+- **Package README:** the library build copies the root `README.md` to `packages/forgeframe/README.md` for npm. Edit the root file, run `npm run build`, and commit the refreshed copy.
+- **Declarations:** TypeScript generates the files under `dist/`, and `scripts/fix-dts-imports.mjs` adjusts them for NodeNext consumers. Do not edit them by hand.
+
+The root README is the front page, and the reference guides are the wiki pages under `docs/guide/`; each topic has one home. Link from the README into `docs/` with absolute GitHub URLs, because the README is also the npm page.
 
 ## Release Workflow
 
 Version preparation and publication are separate. The Release workflow publishes from CI through [npm trusted publishing](https://docs.npmjs.com/trusted-publishers), so no npm token is stored and the package gets a provenance attestation.
 
-1. Run `npm run version:patch`, `version:minor`, or `version:major` to update workspace metadata and the lockfile only. For an explicit version, use `npm version 2.0.1 -w forgeframe --no-git-tag-version`. These commands do not commit, tag, publish, or push. npm 11 re-indents `package-lock.json` with tabs; re-serialize it with 2-space indentation before committing.
-2. Run `npm run release:check` and `npm run test:browser`, review the changes, and commit the intended release source and metadata. Verify hosted CI for that commit before releasing.
-3. Create the matching annotated Git tag, such as `v2.0.1`, on that commit. Keep the working tree clean so the published files match the tagged source.
-4. Push the release commit and its specific tag explicitly. The Release workflow runs in three jobs, each with only the permissions it needs. The verify job checks that the tag matches the package version, runs `npm run release:check` and the browser suite in all three engines, and packs the package; it has no npm or write access. The publish job, the only one that can authenticate to npm, publishes that tarball with `npm publish <tarball> --provenance --tag <dist-tag>`. The last job creates the GitHub release notes. Manual workflow runs must select the matching tag.
+1. Run `npm run version:patch`, `version:minor`, or `version:major` to update workspace metadata and the lockfile only. For an explicit version, use `npm version 2.0.1 -w forgeframe --no-git-tag-version`. These commands do not commit, tag, publish, or push.
+2. Run `npm run release:check` and `npm run test:browser`, and review the changes.
+3. Commit the intended release source and metadata, and verify hosted CI for that commit. A release needs both the local checks and hosted CI to pass.
+4. Create the matching annotated Git tag, such as `v2.0.1`, on that commit. Keep the working tree clean so the published files match the tagged source.
+5. Push the release commit and its specific tag explicitly. The tag starts the Release workflow. To run the workflow manually instead, select the matching tag.
 
-A version with a pre-release component, such as `2.1.0-beta.1`, publishes under the `next` dist-tag and its GitHub release is marked as a pre-release, so `npm install forgeframe` keeps resolving to the latest final version; install a pre-release with `npm install forgeframe@next`. Any other version publishes under `latest`. `packages/forgeframe/scripts/release-dist-tag.mjs` makes that choice. Moving `next` after a final release (`npm dist-tag add forgeframe@<version> next`) needs the owner's npm login, because trusted publishing authenticates only the workflow's publish.
+The Release workflow runs three jobs, each with only the permissions it needs:
 
-If the workflow fails before anything reaches npm, fix the problem through a normal pull request, then recreate the tag on the fixed commit or use the next pre-release number. If npm published but a later step failed, do not publish again: create the GitHub release by hand from the tag. A published version number can never be reused; fix a bad release with a new patch version and deprecate the bad one if necessary.
+| Job | What it does |
+|-----|--------------|
+| `verify` | Checks that the tag matches the package version, runs `npm run release:check` and the browser suite in all three engines, and packs the package. It has no npm or write access |
+| `publish` | Publishes that tarball with `npm publish <tarball> --provenance --tag <dist-tag>`. It is the only job that can authenticate to npm |
+| `github-release` | Creates the GitHub release notes |
 
-Trusted publishing needs a one-time setup on npmjs.com: in the `forgeframe` package settings, add a trusted publisher for this GitHub repository with the workflow file `release.yml`. There is no local publish script: every release goes through the workflow, so each published version has provenance and passed the browser suite.
+### Pre-releases
+
+A version with a pre-release component, such as `2.1.0-beta.1`, publishes under the `next` dist-tag, and its GitHub release is marked as a pre-release. `npm install forgeframe` keeps resolving to the latest final version; install a pre-release with `npm install forgeframe@next`. Any other version publishes under `latest`. `packages/forgeframe/scripts/release-dist-tag.mjs` makes that choice.
+
+Moving `next` after a final release (`npm dist-tag add forgeframe@<version> next`) needs the owner's npm login, because trusted publishing authenticates only the workflow's publish.
+
+### Failed releases
+
+- **Nothing reached npm:** fix the problem through a normal pull request, then recreate the tag on the fixed commit or use the next pre-release number.
+- **npm published but a later step failed:** do not publish again. Create the GitHub release by hand from the tag.
+- **The published version is bad:** a version number can never be reused. Publish a fix as a new patch version, and deprecate the bad one if necessary.
+
+### Trusted publishing setup
+
+The workflow can publish only after a one-time setup on npmjs.com: in the `forgeframe` package settings, add a trusted publisher for this GitHub repository with the workflow file `release.yml`. There is no local publish script: every release goes through the workflow, so each published version has provenance and passed the browser suite.
