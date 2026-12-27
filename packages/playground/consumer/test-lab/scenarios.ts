@@ -1,12 +1,12 @@
 import { create, prop } from "forgeframe";
 import { requireValue } from "../../require-value";
 import { waitFor } from "../../wait-for";
+import { HOST_URL } from "../host-url";
 import {
 	assertResult,
 	createContainer,
 	expectFailure,
 	failure,
-	HOST_URL,
 	runCheckoutE2EScenario,
 	runCommonActionsScenario,
 	runConfigurationScenario,

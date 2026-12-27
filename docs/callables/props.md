@@ -5,7 +5,7 @@ desc: Prop definition, schema, normalization, and serialization callables with t
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-27T01:27:45Z
+updated: 2026-12-27T02:44:44Z
 ---
 
 # Prop schema callables
@@ -18,11 +18,11 @@ Prop-definition admission is pure declaration policy over a supplied definitions
 
 `assertWrappedPropDefinition` rejects removed options (including `outputSchema`) with an error naming the replacement, then any other own field outside the delivery fields, so a misspelled option fails; a missing `schema`; a `deliverTo` that is neither `'same-origin'` nor a valid origin matcher (or mixes `'same-origin'` into an array); a non-boolean `sendToHost`; and a `queryParam` or `bodyParam` that is not a boolean or a non-empty name, or that is combined with `deliverTo: 'same-origin'`.
 
-`assertPropDefinitions` then records each prop's parameter names, which `readParameterName` (**O**) resolves (`true` is the prop key), and rejects two props sharing a query or body name. Fields are read through the shared own-field rule in `utils/own-field.ts`, which the reserved-name policy, `create()`'s removed component options and the React wrapper's reserved names use too. `component.test.ts`, `prop-definition-checks.test.ts`, and the handshake integration suite cover both entry points.
+`assertPropDefinitions` rejects the name `__proto__`, which assignment would lose, then records each prop's parameter names, which `readParameterName` (**O**) resolves (`true` is the prop key), and rejects two props sharing a query or body name. Fields are read through the shared own-field rule in `utils/own-field.ts`, which the reserved-name policy, `create()`'s removed component options and the React wrapper's reserved names use too. `component.test.ts`, `prop-definition-checks.test.ts`, and the handshake integration suite cover both entry points.
 
 - **O:** `isDataField`, `readDeclaredField`, `assertWrappedPropDefinition`, `readParameterName`.
 - **M:** `assertPropDefinitions`.
-- **O callbacks:** `assertWrappedPropDefinition.callback@153`.
+- **O callbacks:** `assertWrappedPropDefinition.callback@161`.
 - **Retained rationale —** `assertPropDefinitions`: It walks the entries once, applying `assertWrappedPropDefinition` and recording each parameter name in the same pass; the clash rule needs every earlier entry, so a separate pass would read the definitions twice.
 
 Evidence: [props](_index.md#evidence-props); typecheck.
@@ -83,7 +83,7 @@ Evidence: [props](_index.md#evidence-props); typecheck.
 
 Outer shape and length constraints and strict-key selection are separate from nested schema traversal. Array length refinements accumulate as checks. `checkFlattenableObject` refuses objects that a field-by-field copy would change (an inherited `toJSON()`, and built-ins such as `Map`). Child validation reads own field values and passes omitted fields to presence and default handling as `undefined`. Issue-path accumulation and result assembly are cohesive algorithms. Exported classes keep their members and inference.
 
-`ArraySchema.constructor`, `ObjectSchema.constructor`, `RecordSchema.constructor` and `TupleSchema.constructor` require their nested schemas (and the object its shape) and throw a `TypeError` that points to `prop.any()` otherwise, through the shared `assertNestedSchema` in `base.ts`. `ObjectSchema.constructor` copies own shape entries, and `prop.tuple()` collects its arguments into a new array, so caller mutations cannot change these definitions or their presence clones.
+`ArraySchema.constructor`, `ObjectSchema.constructor`, `RecordSchema.constructor` and `TupleSchema.constructor` require their nested schemas (and the object its shape) and throw a `VALIDATION` `ForgeFrameError` that points to `prop.any()` otherwise, through the shared `assertNestedSchema` in `base.ts`. `ObjectSchema.constructor` copies own shape entries, and `prop.tuple()` collects its arguments into a new array, so caller mutations cannot change these definitions or their presence clones.
 
 - **O:** `ArraySchema.constructor`, `TupleSchema.constructor`, `ObjectSchema.constructor`, `RecordSchema.constructor`, `validateItems`, `findUnknownObjectKey`, `validateObjectFields`, `validateRecordEntries`, `checkArrayConstraints`, `checkTupleConstraints`, `checkRecordInput`, `checkFlattenableObject`.
 - **I:** `ArraySchema._validate`, `TupleSchema._validate`, `ObjectSchema._validate`, `RecordSchema._validate`.
@@ -106,11 +106,10 @@ Literal and enum constraint checks and ordered union probing are cohesive valida
 
 `EnumSchema.constructor` copies indexed positions from the supplied array without calling its iterator, and `UnionSchema.constructor` rejects a missing branch schema in the array `prop.union()` collected from its arguments. Clones and diagnostics are therefore unaffected by later caller mutation. Each constructor is one construction operation.
 
-`formatRejectedValue` formats primitives, or a type label for other values, without JSON serialization, so rejected cyclic objects, `BigInt`s, and custom encoders cannot abort later union branches.
+`formatValue` formats primitives as they were given (`NaN` stays `NaN`), or a type label for other values, without serializing objects, so rejected cyclic objects, `BigInt`s, and custom encoders cannot abort later union branches.
 
-- **O:** `formatRejectedValue`, `LiteralSchema.constructor`, `LiteralSchema._validate`, `EnumSchema.constructor`, `EnumSchema._validate`, `UnionSchema.constructor`, `UnionSchema._validate`.
+- **O:** `formatValue`, `LiteralSchema.constructor`, `LiteralSchema._validate`, `EnumSchema.constructor`, `EnumSchema._validate`, `UnionSchema.constructor`, `UnionSchema._validate`.
 - **M:** `LiteralSchema._clone`, `EnumSchema._clone`, `UnionSchema._clone`.
-- **O callbacks:** `EnumSchema._validate.callback@87`.
 
 Evidence: [props](_index.md#evidence-props); typecheck.
 

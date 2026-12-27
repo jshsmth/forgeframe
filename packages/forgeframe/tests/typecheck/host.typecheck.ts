@@ -15,6 +15,7 @@ import ForgeFrame, {
 	type Host,
 	type HostOf,
 	type HostPropsOf,
+	type InferHostProps,
 	type InitHostOptions,
 	type InputOf,
 	initHost,
@@ -365,3 +366,52 @@ if (annotatedAgnostic) {
 	> = true;
 	void annotatedAgnosticProps;
 }
+
+// An entry that only sometimes withholds its prop makes that prop optional,
+// whether the options differ by union member or are typed as `any`.
+declare const isPartner: boolean;
+// biome-ignore lint/suspicious/noExplicitAny: Untyped configuration is the case under test.
+declare const untypedConfig: any;
+const VariableForm = create({
+	tag: "typed-variable-form",
+	url: "https://pay.example.com/variable",
+	props: {
+		sent: isPartner
+			? { schema: prop.string() }
+			: { schema: prop.string(), sendToHost: true as const },
+		withheld: isPartner
+			? { schema: prop.string() }
+			: { schema: prop.string(), sendToHost: false as const },
+		scoped: isPartner
+			? { schema: prop.string() }
+			: { schema: prop.string(), deliverTo: "same-origin" },
+		untyped: { schema: prop.string(), sendToHost: untypedConfig },
+	},
+});
+const variableHostProps: IsEqual<
+	Simplify<HostPropsOf<typeof VariableForm>>,
+	{
+		sent: string;
+		withheld?: string;
+		scoped?: string;
+		untyped?: string;
+	}
+> = true;
+void variableHostProps;
+
+// Without exactOptionalPropertyTypes, `sendToHost` can also be undefined.
+type UndefinedOptionProps = InferHostProps<{
+	maybeWithheld: {
+		schema: ReturnType<typeof prop.string>;
+		sendToHost: false | undefined;
+	};
+	sent: {
+		schema: ReturnType<typeof prop.string>;
+		sendToHost: true | undefined;
+	};
+}>;
+const undefinedOptionProps: IsEqual<
+	Simplify<UndefinedOptionProps>,
+	{ maybeWithheld?: string; sent: string }
+> = true;
+void undefinedOptionProps;

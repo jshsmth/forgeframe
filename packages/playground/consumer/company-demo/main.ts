@@ -19,6 +19,7 @@ import {
 	paymentProps,
 } from "../../payment/contract";
 import { requireValue } from "../../require-value";
+import { HOST_URL } from "../host-url";
 import {
 	commitPaymentResult,
 	type PaymentControls,
@@ -43,10 +44,7 @@ import "./technical.css";
 renderShell();
 initTechnicalView();
 
-const providerUrl = new URL(
-	"/payment.html",
-	import.meta.env.VITE_HOST_URL || `${location.protocol}//localhost:5174`,
-).href;
+const providerUrl = new URL("/payment.html", HOST_URL).href;
 /** Defines the provider origin and schema once for each render context. */
 const createPayment = (context: "iframe" | "popup") =>
 	create({
@@ -271,9 +269,13 @@ async function openPayment(): Promise<void> {
 		phase = session.failed ? "failed" : "closed";
 		workspace.inert = false;
 		dialog.close();
-		logEvent(`Payment window closed · ${invoice.id}`);
+		// A window that failed to open also ends here, without a cancellation; the
+		// catch below reports it.
+		const cancelled = session.cancelled && !session.failed;
+		if (cancelled || invoice.receipt)
+			logEvent(`Payment window closed · ${invoice.id}`);
 		recordWindowStep("closed");
-		if (!invoice.receipt && !session.failed)
+		if (cancelled)
 			showNotice("Payment cancelled. The invoice is still awaiting payment.");
 		render();
 		(
@@ -305,7 +307,7 @@ async function openPayment(): Promise<void> {
 		);
 		showNotice(
 			context === "popup"
-				? "Harbor Pay could not open. Allow popups or choose Modal iframe, then try again."
+				? "Harbor Pay could not open. Allow popups or choose “In this page (iframe)” under Demo options, then try again."
 				: "Harbor Pay could not connect. Check the playground host is running, then try again.",
 		);
 	}

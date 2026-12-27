@@ -164,7 +164,8 @@ export function retargetHandle(
 	const handle = mount.published;
 	unpublishHandle(mount);
 	mount.target = target;
-	if (handle) publishHandle(mount, handle);
+	// Clearing the old ref can close the instance; the new ref then gets nothing.
+	if (handle && mount.syncState?.active) publishHandle(mount, handle);
 }
 
 /**

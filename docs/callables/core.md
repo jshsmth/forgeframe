@@ -5,7 +5,7 @@ desc: Component factory, registry, instance index, and render-context callables 
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-27T01:27:45Z
+updated: 2026-12-27T02:44:44Z
 ---
 
 # Core component callables
@@ -38,18 +38,18 @@ Defining a component never starts or configures a host: the module does not impo
 
 **Instances.** The `instances` getter (`create.get`) is an **O** state snapshot that returns a new frozen copy of the factory set on each read. `closeAll` is an integration over the global instance index: it snapshots every live instance, closes them concurrently, and collects failures into one `AggregateError` after every close settles.
 
-`validateComponentOptions` composes the declaration checks before registration, each an **O** over supplied options without browser or registry access: `assertNoRemovedComponentOptions` (first, so a renamed option is reported by its new name), `assertComponentFields` (tag and URL shape, `hostOrigins` required when `url` is a function, `initTimeout`, and the optional non-empty `cspNonce`), `assertComponentMatchers` (the `hostOrigins` and `peers` matchers, empty arrays rejected; `peers` is `"same-origin"` or a matcher; `true` throws a rename error and `false` names how to keep discovery off), the `context` check through the shared `resolveRenderContext` (so `create()` and `render()` apply one rule), `assertSandboxOption`, `assertIframeAttributeNames` for static `attributes`, the shared `assertPropDefinitionsObject`, `assertExportsSchema` (the optional `exports` option is a Standard Schema), then `validateStaticComponentUrl` and the duplicate-tag rule. Every declaration error is a `VALIDATION` `ForgeFrameError`, except a static URL outside `hostOrigins`, which is `ORIGIN_REJECTED`.
+`create` first rejects an argument that is not an object (`assertComponentOptionsObject`), before copying it. `validateComponentOptions` composes the declaration checks before registration, each an **O** over supplied options without browser or registry access: `assertNoRemovedComponentOptions` (first, so a renamed option is reported by its new name), `assertComponentFields` (tag and URL shape, `hostOrigins` required when `url` is a function, `initTimeout`, and the optional non-empty `cspNonce`), `assertComponentMatchers` (the `hostOrigins` and `peers` matchers, empty arrays rejected; `peers` is `"same-origin"` or a matcher; `true` throws a rename error and `false` names how to keep discovery off), the `context` check through the shared `resolveRenderContext` (so `create()` and `render()` apply one rule), `assertSandboxOption`, `assertIframeAttributeNames` for static `attributes`, the shared `assertPropDefinitionsObject`, `assertExportsSchema` (the optional `exports` option is a Standard Schema), then `validateStaticComponentUrl` and the duplicate-tag rule. Every declaration error is a `VALIDATION` `ForgeFrameError`, except a static URL outside `hostOrigins`, which is `ORIGIN_REJECTED`.
 
 `assertPropDefinitionsObject` (in `core/host/reserved-props.ts`, shared with `initHost()`) treats `undefined` entries as omitted, matching normalization, rejects `then` and `children`, and applies the shared prop-definition checks (getter entries, removed and unknown options including `outputSchema`, a missing `schema`, `deliverTo`, `sendToHost`, and parameter names and their clashes); `component.test.ts` covers both cases.
 
 `assertNoRemovedComponentOptions` reads one name-to-replacement table and throws a migration error naming the replacement for the removed `allowedConsumerDomains`, `eligible`, `children` and `peerDomains` options and the renamed `domain`, `timeout` and `defaultContext`.
 
-- **O:** `assertComponentFields`, `assertNoRemovedComponentOptions`, `staticUrlValidationContext`, `copyOriginLists`, `copyListField`, `copyPropDefinitions`, `create.get`.
+- **O:** `assertComponentOptionsObject`, `assertComponentFields`, `assertNoRemovedComponentOptions`, `staticUrlValidationContext`, `copyOriginLists`, `copyListField`, `copyPropDefinitions`, `create.get`.
 - **I:** `validateStaticComponentUrl`, `create`, `closeAll`, `clearComponents`.
 - **M:** `create.untrackInstance`, `validateComponentOptions`, `assertExportsSchema`, `assertComponentMatchers`.
-- **O callbacks:** `closeAll.callback@349`.
+- **O callbacks:** `closeAll.callback@365`.
 - **M callbacks:** `create.component`.
-- **I callbacks:** `closeAll.callback@347`.
+- **I callbacks:** `closeAll.callback@363`.
 - **Retained rationale —** `create.component`, `create.untrackInstance`: Adding an instance to the factory-local set and to the global index is one ownership step next to construction, and removal is its mirror; each is one set write beside one index call.
 - **Retained rationale —** `assertExportsSchema`: It is the shared `isStandardSchema` predicate and the one throw it guards; a wrapper around the predicate would add nothing.
 - **Retained rationale —** `assertComponentMatchers`: It applies the shared `assertOriginMatcher` to `hostOrigins` and `peers`, plus the one boolean `peers` rule that only this option has (`true` was renamed `"same-origin"`, `false` is never valid); naming that rule would wrap a single type check.

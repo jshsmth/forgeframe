@@ -5,7 +5,7 @@ desc: Host runtime callables for bootstrap, origin policy, props, and transport 
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-27T01:27:45Z
+updated: 2026-12-27T02:44:44Z
 ---
 
 # Host runtime callables
@@ -112,7 +112,7 @@ Evidence: [host](_index.md#evidence-host); typecheck.
 
 ### [core/host/peer-instances-options.ts](../../packages/forgeframe/src/core/host/peer-instances-options.ts)
 
-`getPeerInstances()` argument policy, kept apart from the transport like `init-host-arguments.ts`: `assertPeerInstancesOptions` rejects a non-object, the renamed `anyConsumer` and a non-boolean `allTags` with `VALIDATION` before anything is sent.
+`getPeerInstances()` argument policy, kept apart from the transport like `init-host-arguments.ts`: `assertPeerInstancesOptions` rejects a non-object or an array, the renamed `anyConsumer`, any other unknown option and a non-boolean `allTags` with `VALIDATION` before anything is sent.
 
 - **O:** `assertPeerInstancesOptions`.
 

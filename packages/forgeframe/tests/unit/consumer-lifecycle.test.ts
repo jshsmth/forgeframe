@@ -777,6 +777,23 @@ describe("Consumer lifecycle behavior", () => {
 		expect(closeSpy).toHaveBeenCalledTimes(1);
 	});
 
+	it("rejects a render started by a close listener as CLOSED", async () => {
+		const container = document.createElement("div");
+		document.body.appendChild(container);
+		const consumer = createConsumer();
+		let late: Promise<void> | undefined;
+		consumer.event.on(EVENT.CLOSE, () => {
+			late = consumer.render(container);
+			late.catch(() => {});
+		});
+
+		await consumer.close();
+
+		await expect(late).rejects.toThrow(
+			forgeFrameError("CLOSED", "Component has been destroyed"),
+		);
+	});
+
 	it("should enforce render guards before opening", async () => {
 		const container = document.createElement("div");
 		document.body.appendChild(container);

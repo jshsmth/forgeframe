@@ -625,7 +625,8 @@ declare const hostPropsType: unique symbol;
 export type AnyComponent = Component<any, any, any, any>;
 
 /**
- * The normalized props a component's host receives.
+ * The normalized props of a component, as its consumer sees them. For the
+ * props its host receives, use {@link HostPropsOf}.
  *
  * @example
  * ```typescript

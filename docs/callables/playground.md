@@ -5,7 +5,7 @@ desc: Diagnostic playground and company payment demo responsibilities with their
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-27T01:27:45Z
+updated: 2026-12-27T02:48:16Z
 ---
 
 # Playground callables
@@ -18,9 +18,11 @@ The playground applications live in `packages/playground` and are outside the li
 
 The local `renderPropsGrid` is a cohesive DOM construction operation that sets labels, values, and IDs through `textContent` and properties; identity text is filled in after the static layout. `consumer/logger.ts` keeps `log` as one append-and-scroll DOM operation with timestamp and message spans. There is no shared escaping abstraction or public API.
 
+`renderComponent` tracks one attempt. A render that ends because the component closed keeps the **Closed** status, and a render that fails closes its instance, which a blocked popup would otherwise leave open.
+
 `generateCode` and its custom-prop filter are **O** code-construction operations. The playground-owned `onGreet` entry has a generated optional function schema and a callback value, and replaces a conflicting custom entry in both generated object literals. Close handling is a generated `event.on('close')` listener, not a prop. Unit tests execute iframe, modal, and popup examples with editor-supported string, number, and boolean definitions through real prop normalization and validation.
 
-The prop editor's admission guard is an **O** name policy inside its DOM event integration. It checks the library's `RESERVED_PROP_NAMES` and unsafe object keys, rejecting invalid names before any config or value changes. Valid additions notify and refresh the editor.
+The prop editor's admission guard is an **O** name policy inside its DOM event integration. It checks the library's `RESERVED_PROP_NAMES`, unsafe object keys, and the playground's own `onGreet`, rejecting invalid names before any config or value changes. Valid additions notify and refresh the editor.
 
 Evidence: [playground-code-generator.test](../../packages/forgeframe/tests/unit/playground-code-generator.test.ts), [playground-props-bar.test](../../packages/forgeframe/tests/unit/playground-props-bar.test.ts), [playground-text-rendering.test](../../packages/forgeframe/tests/unit/playground-text-rendering.test.ts), [playground-text.spec](../../packages/forgeframe/tests/browser/playground-text.spec.ts); playground typecheck and build.
 

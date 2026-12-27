@@ -198,24 +198,41 @@ export type InferProps<D extends Record<string, unknown>> = {
 	[K in OptionalPropDefinitionKeys<D>]?: InferPropDefinitionValue<D[K]>;
 };
 
-/** Keys declared `sendToHost: false`, which no host receives. @internal */
-type WithheldPropDefinitionKeys<D extends Record<string, unknown>> = {
-	[K in keyof D]-?: D[K] extends { sendToHost: false } ? K : never;
-}[keyof D];
-
 /**
- * Keys a host may not receive: `deliverTo` decides by the host's origin, and a
- * `sendToHost` that is not literally `true` may withhold them.
+ * Whether a host receives one entry's prop: `"always"`, `"never"` or
+ * `"maybe"`. `deliverTo` decides by the host's origin, and a `sendToHost` that
+ * is not a literal may withhold the prop. Each member of a union entry is read
+ * on its own, so a union can hold several answers.
  * @internal
  */
+type EntryDelivery<E> = 0 extends 1 & E
+	? "maybe"
+	: E extends { sendToHost: infer S }
+		? 0 extends 1 & S
+			? "maybe"
+			: [S] extends [false]
+				? "never"
+				: E extends { deliverTo: unknown }
+					? "maybe"
+					: [S] extends [true | undefined]
+						? "always"
+						: "maybe"
+		: E extends { deliverTo: unknown }
+			? "maybe"
+			: "always";
+
+/** Keys no host receives. @internal */
+type WithheldPropDefinitionKeys<D extends Record<string, unknown>> = {
+	[K in keyof D]-?: [EntryDelivery<D[K]>] extends ["never"] ? K : never;
+}[keyof D];
+
+/** Keys a host may not receive. @internal */
 type ConditionalPropDefinitionKeys<D extends Record<string, unknown>> = {
-	[K in keyof D]-?: D[K] extends { deliverTo: unknown }
-		? K
-		: D[K] extends { sendToHost: true }
+	[K in keyof D]-?: [EntryDelivery<D[K]>] extends ["always"]
+		? never
+		: [EntryDelivery<D[K]>] extends ["never"]
 			? never
-			: D[K] extends { sendToHost: boolean }
-				? K
-				: never;
+			: K;
 }[keyof D];
 
 /** Keys a host always receives with a value. @internal */
@@ -237,12 +254,13 @@ type OptionalHostPropDefinitionKeys<D extends Record<string, unknown>> =
  * Schemas.
  *
  * @remarks
- * Unlike {@link InferProps}, which is the consumer's view, this type leaves
- * out props declared `sendToHost: false`, and makes props with a `deliverTo`
- * option optional, because whether a host receives them depends on its
- * origin. It reads the literal options of each entry, so an entry annotated
- * as `PropDefinition<T>`, whose options are optional, counts as delivered;
- * check such definitions with `satisfies` instead.
+ * Unlike {@link InferProps}, which is the consumer's view, this type leaves out
+ * props declared `sendToHost: false`, and makes props with a `deliverTo` option
+ * optional, because whether a host receives them depends on its origin. Props
+ * whose `sendToHost` is not a literal are optional too. It reads the literal
+ * options of each entry, so an entry annotated as `PropDefinition<T>`, whose
+ * options are optional, counts as delivered; check such definitions with
+ * `satisfies` instead.
  *
  * @typeParam D - A map of prop names to schema-backed definitions.
  * @public

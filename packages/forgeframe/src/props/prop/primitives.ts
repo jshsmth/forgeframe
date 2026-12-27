@@ -1,4 +1,3 @@
-import { testRegExpStateless } from "../../utils/origin-pattern";
 import { isDate } from "../../utils/realm-values";
 import type { StandardSchemaV1Result } from "../schema";
 import {
@@ -122,7 +121,9 @@ export class StringSchema extends PropSchema<string> {
 		return this._withCheck({
 			rank: STRING_PATTERN_RANK,
 			message: message || `String must match pattern ${regex}`,
-			test: (value) => testRegExpStateless(regex, value),
+			// A fresh copy keeps the flags, so a sticky pattern stays anchored to the
+			// start, without reading or moving the caller's lastIndex.
+			test: (value) => new RegExp(regex.source, regex.flags).test(value),
 		});
 	}
 

@@ -5,7 +5,7 @@ desc: Every v1 to v2 change, with the v1 form, the v2 form, and what to do.
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-27T01:27:45Z
+updated: 2026-12-27T02:44:44Z
 ---
 
 # Migrating from v1 to v2
@@ -127,7 +127,7 @@ Allowlists are required, peers are opt-in, and the sandbox is a first-class opti
 | Exact origins | Entries such as `https://Shop.example.com`, `https://example.com:443` or `https://user@example.com` were accepted and never matched | `hostOrigins`, `consumerOrigins`, `peers` and `deliverTo` throw `VALIDATION`, naming the origin browsers report | Write origins as browsers report them: lowercase host, no default port, no userinfo |
 | Origin wildcards | `*` matched any characters anywhere, so `https://*example.com` matched `https://evilexample.com`, and `*.example.com` without a scheme also matched `http://` | `*` stands only for leading host labels, as in `https://*.example.com`, and every pattern except `'*'` needs a scheme and no path; other wildcards throw | Rewrite patterns as `https://*.example.com`, or use a `RegExp` anchored with `^` and `$` |
 | Changing an origin list after `create()` | Entries pushed to a `domain` array later were trusted | `create()` copies `hostOrigins`, `peers` and `deliverTo` lists, so later changes have no effect | Build the full list before calling `create()` |
-| Cross-tag discovery | `getPeerInstances({ anyConsumer: true })` | `getPeerInstances({ allTags: true })`; `anyConsumer` rejects | Rename the option |
+| Cross-tag discovery | `getPeerInstances({ anyConsumer: true })` | `getPeerInstances({ allTags: true })`; `anyConsumer` and unknown options reject | Rename the option |
 | Peer type | `SiblingInfo` | `PeerInfo` | Rename the import |
 | Sandbox | `attributes.sandbox`; `false` kept the default | Top-level `sandbox: string \| false`; a string must include `allow-scripts` and `allow-same-origin`; `false` writes no sandbox attribute; `attributes.sandbox` throws | Move a string value from `attributes.sandbox` to `sandbox`. Delete `attributes.sandbox: false`, which kept the default in 1.1; `sandbox: false` now removes the sandbox, so use it only to opt out |
 | Opaque origins | A `'*'` or match-all `domain` matched a sandboxed host's `"null"` origin before the handshake failed | No matcher admits an opaque origin | Keep `allow-same-origin` in any custom sandbox |
