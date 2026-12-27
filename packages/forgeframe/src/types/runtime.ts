@@ -519,8 +519,12 @@ export interface ComponentInstance<
 	 * its default, so required props reject `undefined` here as they do in
 	 * the factory input.
 	 *
+	 * After the host is destroyed, an update is saved without being sent. A
+	 * host that initializes again in that window starts with the latest props.
+	 *
 	 * @param props - Partial props to merge with existing
-	 * @returns Promise that resolves when props are updated
+	 * @returns Promise that resolves once the props are saved and, when a live
+	 * host is connected, acknowledged
 	 */
 	updateProps<
 		const Patch extends { [K in keyof Input]?: Input[K] | undefined },

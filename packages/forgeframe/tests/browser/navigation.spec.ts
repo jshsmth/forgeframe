@@ -38,6 +38,7 @@ type FixtureExports = {
 	createdAt: Date;
 	record: Record<string, string>;
 	destroy(): Promise<void>;
+	restart(): Promise<void>;
 	value(): Promise<number>;
 };
 
@@ -281,6 +282,21 @@ test.beforeAll(async () => {
 					value: () => ++window.calls,
 				});
 				window.ready = true;
+				</script>`,
+				);
+			}
+			if (req.url === "/restart-host") {
+				return respond(
+					res,
+					`<!doctype html><script type="module">
+				import {initHost,prop} from '/library.js';
+				const start = async () => {
+					const host = initHost({props:{count:prop.number(),secret:prop.string(),onComplete:prop.function()}, consumerOrigins:['${consumerOrigin}']});
+					window.received = await host.ready;
+					await host.export({ restart: () => { host.destroy(); window.ready = false; void start(); } });
+					window.ready = true;
+				};
+				await start();
 				</script>`,
 				);
 			}
@@ -1699,6 +1715,28 @@ test("a cross-origin popup host resizes itself and consumer resizing reports the
 		{ width: 640, height: 480 },
 	]);
 });
+
+for (const context of ["iframe", "popup"] as const) {
+	test(`${context} host that restarts before reading a posted update ends with the latest props`, async ({
+		page,
+	}) => {
+		const popup = context === "popup" ? page.waitForEvent("popup") : null;
+		await mount(page, "/restart-host", context);
+		const host = popup ? await popup : await hostFrame(page, hostOrigin);
+		await host.waitForFunction(() => window.ready === true);
+		await page.evaluate(async () => {
+			const { exports } = window.instance;
+			if (!exports) throw new Error("Missing exports");
+			// Posted in one task: the host restarts itself before it dispatches the first update.
+			void Promise.resolve(exports.restart()).catch(() => undefined);
+			await Promise.all(
+				[1, 2, 3].map((count) => window.instance.updateProps({ count })),
+			);
+		});
+		await host.waitForFunction(() => window.ready === true);
+		expect(await host.evaluate(() => window.received.count)).toBe(3);
+	});
+}
 
 test("calls queued behind host teardown reject instead of waiting forever", async ({
 	page,

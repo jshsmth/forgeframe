@@ -5,7 +5,7 @@ desc: The serialized props update sequence, from patch merge to host delivery an
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-27T01:27:45Z
+updated: 2026-12-27T03:32:45Z
 ---
 
 # Props update pipeline
@@ -20,7 +20,7 @@ updated: 2026-12-27T01:27:45Z
 4. Run the component `validate`.
 5. Check the resolved URL and its origin, then the arrays the host may receive.
 6. Commit the new snapshot.
-7. Send the props to the host, when one is connected.
+7. Send the props to the host, when its window is open and its session has not ended. After a host TEARDOWN this step is skipped, because the next session's bootstrap snapshot carries the commit.
 8. Emit `props`.
 
 A failure in steps 1 to 5 leaves the previous snapshot intact. A transport failure in step 7 does not roll back the committed consumer state.
