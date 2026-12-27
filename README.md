@@ -38,11 +38,10 @@ For example, a payment provider lets merchants embed its checkout form:
 │      ┌──────────────────────────────────────────────┐           │
 │      │  Host (payment form, pay.example.com)        │           │
 │      │                                              │           │
-│      │  const { amount, onSuccess }                 │           │
-│      │    = await host.ready;                       │           │
+│      │  const props = await host.ready;             │           │
 │      │                                              │           │
 │      │  // The user enters card details and pays    │           │
-│      │  onSuccess({ paymentId: 'xyz', amount });    │           │
+│      │  props.onSuccess({ paymentId: 'xyz' });      │           │
 │      │  host.close();                               │           │
 │      └──────────────────────────────────────────────┘           │
 └─────────────────────────────────────────────────────────────────┘
@@ -107,11 +106,11 @@ const host = initHost(PaymentForm, {
 });
 
 if (host) {
-  const { amount, onSuccess } = await host.ready;
+  const props = await host.ready;
 
-  document.getElementById('total')!.textContent = `$${amount}`;
+  document.getElementById('total')!.textContent = `$${props.amount}`;
   document.getElementById('pay-btn')!.onclick = async () => {
-    await onSuccess({ transactionId: 'TXN_123' });
+    await props.onSuccess({ transactionId: 'TXN_123' });
     await host.close();
   };
 }
@@ -177,13 +176,13 @@ const host = initHost(LoginForm, {
 });
 
 if (host) {
-  const { email, onLogin, onCancel } = await host.ready;
+  const props = await host.ready;
 
-  if (email) (document.getElementById('email') as HTMLInputElement).value = email;
+  if (props.email) (document.getElementById('email') as HTMLInputElement).value = props.email;
 
   document.getElementById('login-form')!.onsubmit = async (e) => {
     e.preventDefault();
-    await onLogin({
+    await props.onLogin({
       id: 1,
       name: 'John Doe',
     });
@@ -191,7 +190,7 @@ if (host) {
   };
 
   document.getElementById('cancel')!.onclick = async () => {
-    await onCancel?.();
+    await props.onCancel?.();
     await host.close();
   };
 }
@@ -201,7 +200,7 @@ if (host) {
 <summary>Explanation</summary>
 
 - **`initHost(LoginForm, { consumerOrigins })`**: starts the host runtime. It validates the incoming props with the component's schemas and infers their types, so the host needs no separate props interface. `consumerOrigins` lists the consumer origins that may embed this page; `'*'` allows any. It returns `null` when the page is not opened by ForgeFrame.
-- **`await host.ready`**: resolves to the consumer's props, and only those. Read props only after it resolves.
+- **`await host.ready`**: resolves to the consumer's props, and only those. Read props only after it resolves. Call callbacks as `props.onLogin()` instead of saving them in variables: updates change this object in place, and a callback that an update replaces stops working.
 - **`host.close()`**: closes the iframe or popup. Every host control lives on the `host` handle, so a prop may use any name except `then` and `children`.
 - Defining a component with `create()` never starts a host, so importing the shared definition has no side effects.
 

@@ -5,7 +5,7 @@ desc: Every v1 to v2 change, with the v1 form, the v2 form, and what to do.
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-27T03:32:45Z
+updated: 2026-12-27T03:50:35Z
 ---
 
 # Migrating from v1 to v2
@@ -73,7 +73,7 @@ const host = initHost(PaymentForm, { consumerOrigins: ['https://shop.example.com
 if (!host) {
   renderStandalone(); // not opened by ForgeFrame
 } else {
-  const { amount, onSuccess } = await host.ready;
+  const props = await host.ready; // props.amount, props.onSuccess(...)
   // later: await host.close();
 }
 // or, without a shared component:

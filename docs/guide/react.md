@@ -5,7 +5,7 @@ desc: React wrapper props, the instanceRef handle, prop syncing, server renderin
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-27T01:27:45Z
+updated: 2026-12-27T03:50:35Z
 ---
 
 # React Integration
@@ -34,6 +34,7 @@ These names are reserved: `createReactComponent` throws a `VALIDATION` error for
 ### Prop changes
 
 - **Removing a prop** from your JSX resets it exactly as `updateProps({ key: undefined })` does. Passing `undefined` counts as leaving the prop out, so `theme={dark ? 'dark' : undefined}` sends no update when it switches between the two.
+- **Props are compared by identity.** An inline function, object or array is a new value on every render, so each parent re-render validates all the component props and sends them to the host. This is cheap for small props. With large props or many frames, keep the values stable with `useCallback`, `useMemo` or a constant outside the component. Wrapper props such as `onRendered` and `style` are never sent.
 - **While the frame is loading,** committed changes are held and reach the host in order once it has started.
 - **If an update fails,** `onError` receives the error. The wrapper retries the same props once, on a later commit; if that fails too, it sends nothing more until a prop changes.
 - **After the instance closes,** prop changes are not sent until a new instance renders (change `context` or the React `key`).
