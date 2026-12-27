@@ -5,7 +5,7 @@ desc: Prop schemas, Standard Schema libraries, defaults, URL and body props, upd
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-27T02:44:44Z
+updated: 2026-12-27T02:55:39Z
 ---
 
 # Props System
@@ -335,14 +335,22 @@ Callback arguments and results are JSON-serialized. Pass plain objects, arrays, 
 
 ### How long remote calls wait
 
-Remote calls have no timeout. A call waits until the callback in the other window settles, so a slow asynchronous step such as a payment confirmation is never reported as failed while it is still running. The call rejects only:
+Remote calls have no timeout while the other window is open. A call waits until the callback in the other window settles, so a slow asynchronous step such as a payment confirmation is never reported as failed while it is still running. The call rejects only:
 
 - with the callback's own error (an error whose `message` is not a string arrives with it converted to one), or
 - when the connection ends: the instance closes, the host is destroyed, or the host document reconnects. After the host is destroyed, calls to its exports reject until a host initializes again in that window.
 
-While a call is pending, ForgeFrame checks every 10 seconds that the other window still answers. A call into a page that navigated away or closed without teardown therefore rejects within about 20 seconds.
+A call can also lose its answer because the other window went away without teardown. It then rejects with `CLOSED`, after a wait that depends on what happened:
 
-A callback that blocks its window that long, for example with `confirm()` or a long synchronous loop, cannot answer the check either. The call then rejects with `CLOSED` although the callback may still finish. Use an asynchronous dialog instead, and treat `CLOSED` as an unknown outcome.
+| Other window | The call rejects within about |
+|--------------|-------------------------------|
+| Already closed, or its iframe already removed, when the call started | 1 second |
+| Closed, or its iframe removed, while the call was running | 11 seconds |
+| Navigated to another page | 20 seconds |
+
+The longer waits come from a check that runs every 10 seconds while a call is pending and asks whether the other window still answers. The 1-second wait exists because a window that called `window.close()` can still answer for a moment. If it stays alive longer and its callback is slow, the call rejects although the callback may still finish.
+
+A callback that blocks its window long enough to miss that check, for example with `confirm()` or a long synchronous loop, cannot answer the check either. The call then rejects with `CLOSED` although the callback may still finish. Use an asynchronous dialog instead, and treat `CLOSED` as an unknown outcome.
 
 To bound a wait, race the call with your own timer, and remember that the callback may still finish in the other window.
 

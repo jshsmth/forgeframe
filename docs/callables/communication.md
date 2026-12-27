@@ -5,7 +5,7 @@ desc: Bridge, messenger, and wire protocol callables with their IOSP classificat
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-27T01:27:45Z
+updated: 2026-12-27T02:55:39Z
 ---
 
 # Communication callables
@@ -26,7 +26,7 @@ Encoding converts objects other than arrays, dates, and native raw JSON through 
 
 The source object stays on the cycle stack while its `toJSON()` result is encoded, so a result that contains its source is reported as circular. A `toJSON()` that returns `undefined` for an array entry is rejected like an `undefined` entry.
 
-**Pending calls.** Remote wrappers send calls without a timeout, because the callback may still be running in the other window; teardown rejects them, and `rejectRemoteCalls` rejects this bridge's in-flight calls to a host whose document was replaced. `endRemoteSession` rejects calls to a window whose host session ended, including calls not yet dispatched, and makes later wrapper calls to it reject until `resumeRemoteSession`.
+**Pending calls.** Remote wrappers send calls without a timeout, because the callback may still be running in the other window (the messenger caps a call to a window that is already closed at 1 s); teardown rejects them, and `rejectRemoteCalls` rejects this bridge's in-flight calls to a host whose document was replaced. `endRemoteSession` rejects calls to a window whose host session ended, including calls not yet dispatched, and makes later wrapper calls to it reject until `resumeRemoteSession`.
 
 While calls to a window are pending, `watchRemoteCall` counts them and `scheduleLivenessCheck` asks that window every 10 s, on a `<call channel>_liveness` request answered by the same source guard, whether it still listens; an unanswered check rejects the window's pending calls unless they belong to a newer watch, so a document that went away without teardown cannot leave them waiting forever. The constructor requires a source guard; there is no permissive default.
 
@@ -52,7 +52,7 @@ Admission precedes decoding, and channel, usable source, expected origin, and pe
 
 **Listening.** Consumers construct their messenger without a listener and attach it once with `listen()` when host content opens.
 
-**Pending requests.** A `null` send timeout waits for the response or for rejection; `rejectPending` rejects, and `resolvePending` resolves, one message type's requests to a window whose document changed (both share `takePending`), and teardown rejects the rest.
+**Pending requests.** A `null` send timeout waits for the response or for rejection. When the target reports itself closed, `resolveRequestTimeout` caps the timeout, `null` included, at `CLOSED_WINDOW_TIMEOUT_MS` (1 s) and keeps a shorter one; the message is still posted, because a closing window can still answer. `rejectPending` rejects, and `resolvePending` resolves, one message type's requests to a window whose document changed (both share `takePending`), and teardown rejects the rest.
 
 **Requests and responses.** Request execution and response encoding are cohesive boundary operations; a request with no registered handler is answered with the `VERSION_MISMATCH` error `unsupportedRequest` (**O**) builds, so a peer on another version fails fast instead of at its timeout; `settlePendingResponse` (**M**) rebuilds an error response with `errorFromWire`, so a known code arrives as a `ForgeFrameError` and anything else as a plain `Error`.
 
@@ -60,14 +60,14 @@ Timeouts and teardown reject with `CLOSED`; `createAcknowledgementTimeout` marks
 
 **Targets.** `send` and `post` resolve the target before encoding: only an absolute URL with a non-opaque origin is accepted, normalized to that origin as `postMessage` does, and responses must come from exactly that origin. `"*"`, `"/"`, other strings, and URLs with an opaque origin such as `data:` or `about:blank` throw before anything is posted. Adding a trusted origin recurses over matcher lists; only an exact origin is ever removed, when a static URL's origin moves.
 
-- **O:** `isPendingResponseSourceMatch`, `unsupportedRequest`, `createAcknowledgementTimeout`, `isAcknowledgementTimeout`, `Messenger.addTrustedOrigin`, `Messenger.removeTrustedOrigin`, `Messenger.isOriginTrusted`, `Messenger.on`, `Messenger.serializeResponse`, `Messenger.postResponse`, `Messenger.takePending`.
+- **O:** `isPendingResponseSourceMatch`, `unsupportedRequest`, `createAcknowledgementTimeout`, `isAcknowledgementTimeout`, `resolveRequestTimeout`, `Messenger.addTrustedOrigin`, `Messenger.removeTrustedOrigin`, `Messenger.isOriginTrusted`, `Messenger.on`, `Messenger.serializeResponse`, `Messenger.postResponse`, `Messenger.takePending`.
 - **M:** `Messenger.handleRequest`, `resolveTargetOrigin`, `Messenger.settlePendingResponse`, `Messenger.send`, `Messenger.readTrustedMessage`.
 - **Retained rationale —** `Messenger.handleRequest`: It calls the supplied handler with browser-verified metadata inside the one `try` that turns a missing handler, a throw or a rejection into the error response it then posts.
 - **Retained rationale —** `resolveTargetOrigin`: It parses the target and applies the shared `isOpaqueOrigin` predicate, each with the one throw it guards; a wrapper around the predicate would add nothing.
 - **Retained rationale —** `Messenger.settlePendingResponse`: It removes the pending entry and clears its timer, then settles it through two shared rules (the source match and `errorFromWire`); splitting the settle step would only move one `resolve`/`reject` choice into a wrapper.
 - **I:** `Messenger.rejectPending`, `Messenger.resolvePending`, `Messenger.constructor`, `Messenger.listen`, `Messenger.listen.this.listener`, `Messenger.post`, `Messenger.handleMessage`, `Messenger.destroy`.
-- **I callbacks:** `Messenger.send.callback@266`.
-- **Retained rationale —** `Messenger.send`: It resolves the target, builds and encodes the envelope, then installs the pending entry with its timer before posting; the timer and the pending entry are one transition that must exist before the post.
+- **I callbacks:** `Messenger.send.callback@293`.
+- **Retained rationale —** `Messenger.send`: It resolves the target, builds and encodes the envelope, reads whether the target is closed for `resolveRequestTimeout`, then installs the pending entry with its timer before posting; the timer and the pending entry are one transition that must exist before the post.
 - **Retained rationale —** `Messenger.readTrustedMessage`: Each admission rule (own window, trusted origin, decoded envelope, channel, usable source) is one guard in the order that keeps untrusted traffic from being parsed; naming them would only move the guards.
 
 Evidence: [messaging](_index.md#evidence-messaging); typecheck.

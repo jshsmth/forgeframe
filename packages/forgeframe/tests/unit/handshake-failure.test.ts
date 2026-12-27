@@ -26,6 +26,27 @@ describe("toHandshakeFailure", () => {
 		expect(failure).toMatchObject({ code: "INIT_TIMEOUT", cause: timeout });
 	});
 
+	it("turns the shortened timeout of a closed consumer into INIT_TIMEOUT", async () => {
+		vi.useFakeTimers();
+		const messenger = new Messenger("handshake-failure", window);
+		const request = messenger
+			.send(
+				createFrameWindow({ closed: true }),
+				"https://consumer.example.com",
+				"forgeframe_init",
+			)
+			.catch((error: unknown) => error);
+		await vi.advanceTimersByTimeAsync(1000);
+		// Settles the request if it is still pending, so a regression fails here.
+		messenger.destroy();
+		const timeout = await request;
+
+		expect(toHandshakeFailure(timeout)).toMatchObject({
+			code: "INIT_TIMEOUT",
+			cause: timeout,
+		});
+	});
+
 	it("keeps the code of a ForgeFrameError, including a CLOSED the consumer sent", () => {
 		const closed = new ForgeFrameError(
 			"CLOSED",

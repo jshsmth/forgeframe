@@ -7,7 +7,8 @@ import { closeServers, listen } from "./servers";
 /**
  * Real-browser checks for v2 guarantees the other specs do not reach:
  * sandbox tokens enforced inside the host, a forged message from another
- * origin ignored, a popup closed by the user, and a blocked popup.
+ * origin ignored, a popup closed by the user, a blocked popup, and calls to a
+ * window that has closed.
  */
 
 let consumerOrigin: string;
@@ -22,9 +23,18 @@ interface GuaranteeState {
 	forgerDone: boolean;
 }
 
+/** What the `/calls-host` page puts on `window`. */
+interface CallsHostState {
+	host: { close(): Promise<void> };
+	props: { onRun(): Promise<string> };
+}
+
 /** The consumer page's state, declared for this module only. */
 declare const window: Window &
-	typeof globalThis & { v2Guarantees: GuaranteeState };
+	typeof globalThis & {
+		v2Guarantees: GuaranteeState;
+		callsHost: CallsHostState;
+	};
 
 function serve(
 	routes: (url: string) => string | undefined,
@@ -79,7 +89,15 @@ test.beforeAll(async () => {
 				</script>`
 				: url === "/form-target"
 					? "<!doctype html><p>submitted</p>"
-					: `<!doctype html><script type="module">
+					: url === "/calls-host"
+						? `<!doctype html><script type="module">
+				import {initHost,prop} from "/library.js";
+				const host = initHost({props:{label:prop.string(),onRun:prop.function()}, consumerOrigins:"*"});
+				const props = await host.ready;
+				await host.export({ ping: () => "pong" });
+				window.callsHost = { host, props };
+				</script>`
+						: `<!doctype html><script type="module">
 				import {initHost,prop} from "/library.js";
 				const host = initHost({props:{label:prop.string()}, consumerOrigins:"*"});
 				await host.ready;
@@ -109,10 +127,13 @@ async function renderHost(
 				instance: create({
 					tag: "browser-v2-guarantees",
 					url: `${hostOrigin}${path}`,
-					props: { label: prop.string() },
+					props: {
+						label: prop.string(),
+						onRun: prop.function().optional(),
+					},
 					initTimeout: 5000,
 					...(sandbox === undefined ? {} : { sandbox }),
-				})({ label: "guarded" }),
+				})({ label: "guarded", onRun: () => "ran" }),
 				events: [],
 				probes: [],
 				forgerDone: false,
@@ -238,4 +259,65 @@ test("a blocked popup rejects with POPUP_BLOCKED and leaves the instance usable"
 		),
 	).toBe("rendered");
 	await expect(page.locator("#mount iframe")).toHaveCount(1);
+});
+
+/** Far above the one-second wait for a closed window, far below the usual ten. */
+const CLOSED_CALL_LIMIT_MS = 5000;
+
+test("host calls reject soon after the opener has closed", async ({ page }) => {
+	const popupOpened = page.waitForEvent("popup");
+	const rendering = renderHost(page, { path: "/calls-host", context: "popup" });
+	const popup = await popupOpened;
+	expect(await rendering).toBe("rendered");
+	await popup.waitForFunction(() => window.callsHost !== undefined);
+	expect(await popup.evaluate(() => window.callsHost.props.onRun())).toBe(
+		"ran",
+	);
+
+	await page.close();
+	// `opener` becomes null once the closed window is gone.
+	await popup.waitForFunction(() => window.opener?.closed ?? true);
+
+	const outcomes = await popup.evaluate(() => {
+		const { host, props } = window.callsHost;
+		const start = performance.now();
+		return Promise.all(
+			[props.onRun(), host.close()].map((call) =>
+				call.then(
+					() => ({ code: "resolved", elapsed: 0 }),
+					(error: Error & { code?: string }) => ({
+						code: error.code,
+						elapsed: performance.now() - start,
+					}),
+				),
+			),
+		);
+	});
+	expect(outcomes.map(({ code }) => code)).toEqual(["CLOSED", "CLOSED"]);
+	for (const { elapsed } of outcomes)
+		expect(elapsed).toBeLessThan(CLOSED_CALL_LIMIT_MS);
+});
+
+test("an export call rejects soon after the page removed the iframe", async ({
+	page,
+}) => {
+	expect(await renderHost(page, { path: "/calls-host" })).toBe("rendered");
+	await expect
+		.poll(() => page.evaluate(() => window.v2Guarantees.events))
+		.toEqual(["exports"]);
+
+	const outcome = await page.evaluate(async () => {
+		const { ping } = window.v2Guarantees.instance.exports as {
+			ping(): Promise<string>;
+		};
+		const before = await ping();
+		document.querySelector("#mount iframe")?.remove();
+		const start = performance.now();
+		const code = await ping().catch(
+			(error: Error & { code?: string }) => error.code,
+		);
+		return { before, code, elapsed: performance.now() - start };
+	});
+	expect(outcome).toMatchObject({ before: "pong", code: "CLOSED" });
+	expect(outcome.elapsed).toBeLessThan(CLOSED_CALL_LIMIT_MS);
 });
