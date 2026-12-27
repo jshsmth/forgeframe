@@ -193,6 +193,10 @@ if (host) {
     await props.onCancel?.();
     await host.close();
   };
+
+  await host.export({
+    reset: () => (document.getElementById('login-form') as HTMLFormElement).reset(),
+  });
 }
 ```
 
@@ -201,6 +205,7 @@ if (host) {
 
 - **`initHost(LoginForm, { consumerOrigins })`**: starts the host runtime. It validates the incoming props with the component's schemas and infers their types, so the host needs no separate props interface. `consumerOrigins` lists the consumer origins that may embed this page; `'*'` allows any. It returns `null` when the page is not opened by ForgeFrame.
 - **`await host.ready`**: resolves to the consumer's props, and only those. Read props only after it resolves. Call callbacks as `props.onLogin()` instead of saving them in variables: updates change this object in place, and a callback that an update replaces stops working.
+- **`host.export()`**: sends the consumer the methods that the component's `exports` schema describes. The React example below calls `reset`.
 - **`host.close()`**: closes the iframe or popup. Every host control lives on the `host` handle, so a prop may use any name except `then` and `children`.
 - Defining a component with `create()` never starts a host, so importing the shared definition has no side effects.
 
@@ -254,7 +259,7 @@ A render emits `render`, then `rendered`. A close emits `close`, then `closed`.
 | `rendered` | none | The host initialized and the component is visible. The render has already succeeded, so a listener may call `close()`; code awaiting `render()` continues just after |
 | `close` | none | Closing starts, from `close()`, the host's `close()`, or the user closing the popup |
 | `closed` | none | Teardown finished. Always the last event; it also follows a failed render, without `close`. It does not fire after a render that failed before the `render` event or with `POPUP_BLOCKED`, because the instance stays open |
-| `error` | `Error` | The handshake failed (such as `INIT_TIMEOUT`, or `VALIDATION` for props that cannot be sent), a reloaded host rejected the props, an export failed the `exports` schema (`VALIDATION`), or the host called `host.reportError()` (a plain `Error` with the host's message). Failures ForgeFrame detects are [`ForgeFrameError`](#errors)s. Other render failures only reject `render()` |
+| `error` | `Error` | The handshake failed (such as `INIT_TIMEOUT`, or `VALIDATION` for props that cannot be sent), a reloaded host rejected the props, an export failed the `exports` schema (`VALIDATION`), the page moved an iframe that was opened with a `bodyParam` POST (`CLOSED`), or the host called `host.reportError()` (a plain `Error` with the host's message). Failures ForgeFrame detects are [`ForgeFrameError`](#errors)s. Other render failures only reject `render()` |
 | `props` | props | A props update was committed and, when a live host is connected, acknowledged |
 | `resize` | `Dimensions` | A resize from the consumer or the host was applied |
 | `focus` | none | A focus request was applied to a mounted iframe or an open popup |
@@ -280,13 +285,16 @@ React support lives in its own entry point, `forgeframe/react`. It needs `react`
 
 ### Basic Usage
 
+This wraps the component from [step 1](#1-define-a-component), so the host page from step 2 serves it unchanged.
+
 ```tsx
 import { useRef, useState } from 'react';
 import { create, prop } from 'forgeframe';
 import { createReactComponent, type ReactInstance } from 'forgeframe/react';
 
-const LoginComponent = create({
-  tag: 'login',
+// The component from step 1. An app imports it from './login-form' instead.
+const LoginForm = create({
+  tag: 'login-form',
   url: 'https://auth.example.com/login',
   dimensions: { width: 400, height: 350 },
   props: {
@@ -296,7 +304,7 @@ const LoginComponent = create({
   exports: prop.object({ reset: prop.function<() => void>() }),
 });
 
-const Login = createReactComponent(LoginComponent);
+const Login = createReactComponent(LoginForm);
 
 function App() {
   const [user, setUser] = useState<{ id: number; name: string } | null>(null);
@@ -321,7 +329,7 @@ function App() {
 }
 ```
 
-`createReactComponent(Component)` takes only the component. React DevTools shows the wrapper as `ForgeFrame(<tag>)`, here `ForgeFrame(login)`. Annotate a wrapper with `ReactComponentOf<typeof LoginComponent>`.
+`createReactComponent(Component)` takes only the component. React DevTools shows the wrapper as `ForgeFrame(<tag>)`, here `ForgeFrame(login-form)`. Annotate a wrapper with `ReactComponentOf<typeof LoginForm>`.
 
 The [React guide](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/react.md) covers the wrapper props, the `instanceRef` handle, how prop changes reach the host, error recovery, server rendering, React Server Components and Preact.
 
@@ -379,7 +387,7 @@ try {
 | `VERSION_MISMATCH` | The other window runs a ForgeFrame version that cannot talk to this one: a consumer from another major version, or a request this version has no handler for | `initHost()`, any request to the other window |
 | `ORIGIN_REJECTED` | A trust policy refused an origin or a window: a URL outside `hostOrigins`, a consumer outside `consumerOrigins`, a host origin change after render, a call from an unexpected window | `create()`, `render()`, `updateProps()`, `initHost()`, remote calls |
 | `CANCELLED` | Your own `close()`, or an unmount by the React wrapper, interrupted `render()` | `render()` |
-| `CLOSED` | The instance, the host or the other window is gone or no longer answering, including the host's `close()` or the user closing the popup during `render()`, a retired callback reference, and an acknowledgement that timed out after initialization. An update rejected because its render failed has that failure as `cause` | `render()` and `updateProps()` after close, remote calls, host controls, `host.ready` |
+| `CLOSED` | The instance, the host or the other window is gone or no longer answering, including the host's `close()` or the user closing the popup during `render()`, an iframe that was moved and cannot reload, a retired callback reference, and an acknowledgement that timed out after initialization. An update rejected because its render failed has that failure as `cause` | `render()`, `updateProps()`, the consumer `error` event, remote calls, host controls, `host.ready` |
 | `CAPACITY` | A size limit was reached: 500 distinct callbacks per snapshot, the 1,000-reference recovery pool, the 500-reference peer relay, or the `window.name` payload size | `render()`, `updateProps()`, the host's `export()`, `getPeerInstances()` |
 
 Codes cross windows: a prop update the host rejects arrives as `VALIDATION`, as a local rejection does. A remote callback that throws reaches the caller as a plain `Error` with its message and no code, because the failure is the application's. An error the host reports with `host.reportError()` is also a plain `Error`.

@@ -485,7 +485,7 @@ describe("Messenger", () => {
 	});
 
 	describe("resolvePending", () => {
-		it("resolves only pending requests of the named type sent to that window", async () => {
+		it("resolves only pending requests of the named type, sent to any window", async () => {
 			const replaced = createSourceWindow();
 			const props = messenger.send(
 				replaced,
@@ -497,8 +497,16 @@ describe("Messenger", () => {
 			const call = messenger
 				.send(replaced, "https://host.com", "call", {}, null)
 				.catch((error: Error) => error.message);
-			messenger.resolvePending("props", replaced, { success: true });
+			const moved = messenger.send(
+				createSourceWindow(),
+				"https://host.com",
+				"props",
+				{},
+				null,
+			);
+			messenger.resolvePending("props", { success: true });
 			await expect(props).resolves.toEqual({ success: true });
+			await expect(moved).resolves.toEqual({ success: true });
 			messenger.destroy();
 			await expect(call).resolves.toBe("Messenger destroyed");
 		});

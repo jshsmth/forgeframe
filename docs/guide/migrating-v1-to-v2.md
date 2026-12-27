@@ -5,7 +5,7 @@ desc: Every v1 to v2 change, with the v1 form, the v2 form, and what to do.
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-27T03:50:35Z
+updated: 2026-12-27T05:12:55Z
 ---
 
 # Migrating from v1 to v2
@@ -319,6 +319,6 @@ Each of these duplicated another API. TypeScript reports every removed member an
 | `destroyAll()` | `await destroyAll()` | `await closeAll()`: closes every live instance, resolves once all have closed, and rejects with an `AggregateError` after the others finish if any close fails | Rename the call |
 | `eligible` and `isEligible()` | `create({ ..., eligible: ({ props }) => ({ eligible: !!props.userId, reason: 'Log in' }) })` | Removed | Throw from `validate: ({ props }) => { if (!props.userId) throw new Error('Log in'); }`, and check the same condition before calling `render()` |
 | `instance.state` and `ctx.state` | `instance.state.step = 2` | Removed | Keep per-instance state in your own code, such as a `WeakMap` keyed by the instance or a closure |
-| `hostProps.consumer.export()` | `await hostProps.consumer.export({ token })`, read on the consumer through a cast | Removed with `hostProps.consumer` | `await host.export({ token })` and read `instance.exports`, or call a consumer callback prop |
+| `hostProps.consumer.export()` | `await hostProps.consumer.export({ token })`, read on the consumer through a cast | Removed with `hostProps.consumer` | `await host.export({ token })` and read `instance.exports` after the `exports` event, or call a consumer callback prop |
 | Nested `children` | `create({ ..., children: () => ({ CardField }) })`, then `hostProps.children.CardField({...}).render('#card')` in the host | Removed; `children` stays a reserved prop name | Import the child component in the parent host and render it there; the child host page calls `initHost(CardField, { consumerOrigins: ['https://parent-host.example'] })` |
 | Mutating `Component.instances` | `Component.instances.splice(0)` | `instances` returns a new frozen snapshot on each read | Close instances with `close()` or `closeAll()`, then read `instances` again |

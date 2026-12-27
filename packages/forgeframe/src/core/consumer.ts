@@ -625,11 +625,25 @@ export class ConsumerComponent<
 				onPopupClose: () => {
 					void this.closeFromOutside();
 				},
+				onPostFrameLost: () => this.reportPostFrameLost(),
 				registerCleanup: (cleanupFn) => {
 					this.cleanup.register(cleanupFn);
 				},
 			}),
 			openedHostOrigin,
+			() => this.renderer.iframe?.contentWindow ?? null,
+		);
+	}
+
+	/** Reports a moved POST iframe, which cannot reload its host, unless closing. @internal */
+	private reportPostFrameLost(): void {
+		if (this.isRenderCancelled()) return;
+		this.transport.failHost(
+			new ForgeFrameError(
+				"CLOSED",
+				`The iframe of component "${this.options.tag}" was moved in the document, which reloads it, and its bodyParam POST cannot be repeated. Close the instance and render a new one.`,
+			),
+			(error) => this.#emitter.emit(EVENT.ERROR, error),
 		);
 	}
 

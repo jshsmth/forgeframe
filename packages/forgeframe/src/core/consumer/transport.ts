@@ -100,6 +100,12 @@ export class ConsumerTransport<
 	/** Whether host initialization handshake has completed. */
 	public hostInitialized = false;
 
+	/** Reads the window our own iframe holds now; `null` for a popup or a detached iframe. */
+	private readFrameWindow: (() => Window | null) | undefined;
+
+	/** Why the host can never answer again, until a new session proves otherwise. */
+	private hostLoss: ForgeFrameError | null = null;
+
 	/** Latest initialization failure the host reported during this handshake. */
 	private hostInitFailure: Error | null = null;
 
@@ -177,6 +183,7 @@ export class ConsumerTransport<
 	 * TEARDOWN only a new session's bootstrap snapshot can deliver it.
 	 */
 	canDeliverProps(): boolean {
+		this.followMovedFrame();
 		return Boolean(
 			this.hostWindow &&
 				!isWindowClosed(this.hostWindow) &&
@@ -239,6 +246,7 @@ export class ConsumerTransport<
 	): Promise<void> {
 		// attachHostWindow() records the opened origin with the window, so a
 		// connected window always has one.
+		if (this.hostLoss) throw this.hostLoss;
 		const hostOrigin = this.getHostOrigin();
 		if (!this.hostWindow || isWindowClosed(this.hostWindow) || !hostOrigin) {
 			return;
@@ -350,6 +358,7 @@ export class ConsumerTransport<
 					this.localReferenceSessionId !== null &&
 					this.localReferenceSessionId !== data.sessionId;
 				this.hostInitialized = false;
+				this.hostLoss = null;
 				this.bootstrapSessionId = null;
 				this.bridge.resumeRemoteSession(source.window);
 				if (resetLocalReferences) {
@@ -364,9 +373,7 @@ export class ConsumerTransport<
 					// A props update still waiting may never be answered either, but the
 					// bootstrap snapshot this request reads already carries it, so it
 					// counts as delivered and the snapshot no longer waits behind it.
-					this.messenger.resolvePending(MESSAGE_NAME.PROPS, source.window, {
-						success: true,
-					});
+					this.messenger.resolvePending(MESSAGE_NAME.PROPS, { success: true });
 				}
 				const snapshot = await this.readBootstrapSnapshot(
 					handlers,
@@ -524,6 +531,7 @@ export class ConsumerTransport<
 	 * Returns true when a lifecycle/control message came from the opened host window.
 	 */
 	private isHostControlSource(source: VerifiedMessageSource): boolean {
+		if (source.window !== this.hostWindow) this.followMovedFrame();
 		// attachHostWindow() records the opened origin with the window, and
 		// resetHostWindow() clears both.
 		return Boolean(
@@ -538,12 +546,60 @@ export class ConsumerTransport<
 	}
 
 	/**
+	 * Follows our own iframe into the new window the browser gives it when the
+	 * page moves it to another parent. The new document then reconnects as it
+	 * does after a reload.
+	 *
+	 * @remarks
+	 * The window comes from the iframe element this instance created, never from
+	 * a message, so a message is still accepted only from that iframe's window.
+	 * The new document's origin is unverified until its BOOTSTRAP.
+	 */
+	private followMovedFrame(): void {
+		const frameWindow = this.readFrameWindow?.();
+		if (!this.hostWindow || !frameWindow || frameWindow === this.hostWindow)
+			return;
+		this.bridge.endRemoteSession(
+			this.hostWindow,
+			"The host's iframe was moved before the call completed",
+		);
+		this.hostWindow = frameWindow;
+		this.activeHostOrigin = null;
+		this.hostInitialized = false;
+		this.bootstrapSessionId = null;
+	}
+
+	/**
+	 * Records that the host is gone for good. A pending handshake rejects now;
+	 * otherwise the failure is reported. A props update still waiting for an
+	 * answer, and later ones, reject with it.
+	 */
+	failHost(error: ForgeFrameError, onError: (error: Error) => void): void {
+		const previousWindow = this.hostWindow;
+		this.followMovedFrame();
+		this.hostLoss = error;
+		for (const target of [previousWindow, this.hostWindow])
+			if (target)
+				this.messenger.rejectPending(MESSAGE_NAME.PROPS, target, error);
+		if (this.initPromise) this.initPromise.reject(error);
+		else onError(error);
+	}
+
+	/**
 	 * Records opened host content and the origin it was opened at, then starts
 	 * listening for its messages. Unrendered instances never listen.
+	 *
+	 * @param readFrameWindow - Reads the current window of the instance's iframe
 	 */
-	attachHostWindow(hostWindow: Window | null, openedHostOrigin: string): void {
+	attachHostWindow(
+		hostWindow: Window | null,
+		openedHostOrigin: string,
+		readFrameWindow?: () => Window | null,
+	): void {
 		this.openedHostOrigin = openedHostOrigin;
 		this.hostWindow = hostWindow;
+		this.readFrameWindow = readFrameWindow;
+		this.hostLoss = null;
 		if (hostWindow) this.messenger.listen();
 	}
 

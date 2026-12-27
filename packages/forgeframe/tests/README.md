@@ -132,7 +132,7 @@ Most of these suites run a consumer and a host in separate jsdom windows, throug
 |-------|--------|
 | `consumer-host-handshake.test.ts` | The iframe handshake, host restart and retry, and updates requested while `render()` is running. |
 | `popup-host-handshake.test.ts` | The popup handshake, a blocked popup, loading cleanup, and cross-origin resizing. |
-| `body-param-bootstrap.test.ts` | `bodyParam` POST navigation, and which updates the initial request includes. |
+| `body-param-bootstrap.test.ts` | `bodyParam` POST navigation, which updates the initial request includes, and the failure reported when the iframe moves. |
 | `host-startup.test.ts` | `initHost()`: arguments, the allowlist, the component form, one active host, `autoInit: false`, and the `Host` handle. |
 | `protocol-version.test.ts` | `window.name` metadata, `isHost()`, and errors between different ForgeFrame versions. |
 | `naming-and-errors.test.ts` | Option names end to end, and the error code and `cause` of each kind of failure. |
@@ -151,6 +151,7 @@ Most of these suites run a consumer and a host in separate jsdom windows, throug
 | `function-prop-bridge.test.ts` | Remote callbacks: results, errors, long calls, capacity, reconnection, and a host that stops answering. |
 | `host-controls-routing.test.ts` | Host controls, export and peer capacity, peer discovery, and spoofed messages. |
 | `exports-schema.test.ts` | The component `exports` schema in both host forms. |
+| `prop-rechecks.test.ts` | Prop values that a callback, validator or transform changes in the middle of a render or an update, and callbacks that close the instance. |
 | `array-prop-transport.test.ts` | Missing array entries: where they are rejected, and which props are exempt. |
 | `object-prop-roundtrip.test.ts` | Records that look like wire markers, `toJSON()` output, boxed values, and values JSON cannot encode. |
 | `cross-realm-props.test.ts` | `Date`s, records, arrays, and raw JSON from other windows. |
@@ -179,6 +180,9 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 |-------|--------|
 | `navigation.spec.ts` | The production library across origins: GET and POST navigation, redirects, reconnection, teardown, loading layout, and prop and export transport. |
 | `reveal.spec.ts` | The iframe's opacity on each animation frame after the loader is removed: eager and lazy fades, and a `show()` during loading. |
+| `self-sizing.spec.ts` | The documented `ResizeObserver` pattern for a host that sizes its iframe to its content, with default and custom loading content, for hosts on the same and on another site. |
+| `late-props.spec.ts` | When a host must call `onProps()`: before `ready`, directly after it, late with the live props object, and from a React effect. |
+| `moved-frame.spec.ts` | An iframe the page moves to another parent: reconnection, updates in flight, moves while loading, `moveBefore()`, and the reported failure of a POST iframe. |
 | `v2-guarantees.spec.ts` | Sandbox enforcement, a forged message from another origin, a popup the user closes, a blocked popup, and calls to a window that has closed. |
 | `peer-exports.spec.ts` | Peer discovery and callable peer exports, for same-origin hosts and across host origins. |
 | `react-journey.spec.ts` | React and the production `forgeframe/react` entry, in normal and StrictMode. It uses development React on purpose, because only that build replays effects. |

@@ -144,6 +144,54 @@ describe("ConsumerTransport", () => {
 		});
 	});
 
+	it("follows only its own iframe into a new window, never the window a message came from", async () => {
+		const transport = createTransport();
+		const opened = createFrameWindow();
+		const moved = createFrameWindow();
+		const stranger = createFrameWindow();
+		let frameWindow: Window | null = opened;
+		transport.attachHostWindow(opened, HOST_ORIGIN, () => frameWindow);
+		const bootstrap = requireValue(
+			setupHandlers(transport, createHandlers()).get(MESSAGE_NAME.BOOTSTRAP),
+		);
+		await bootstrap({ sessionId: "first" }, hostSource(opened));
+		expect(transport.activeHostOrigin).toBe(HOST_ORIGIN);
+
+		// Not moved: another window at the host's origin is refused.
+		expect(
+			await bootstrap({ sessionId: "stranger" }, hostSource(stranger)),
+		).toEqual({ success: false });
+		expect(transport.hostWindow).toBe(opened);
+
+		// Detached: there is no window to follow, and none to deliver to.
+		frameWindow = null;
+		expect(
+			await bootstrap({ sessionId: "stranger" }, hostSource(stranger)),
+		).toEqual({ success: false });
+		expect(transport.hostWindow).toBe(opened);
+
+		// Moved: only the iframe's current window is admitted, at the host origin.
+		frameWindow = moved;
+		expect(
+			await bootstrap({ sessionId: "stranger" }, hostSource(stranger)),
+		).toEqual({ success: false });
+		expect(transport.hostWindow).toBe(moved);
+		expect(transport.activeHostOrigin).toBeNull();
+		expect(
+			await bootstrap(
+				{ sessionId: "second" },
+				{ ...hostSource(moved), domain: "https://attacker.example.com" },
+			),
+		).toEqual({ success: false });
+		expect(await bootstrap({ sessionId: "stale" }, hostSource(opened))).toEqual(
+			{ success: false },
+		);
+		expect(await bootstrap({ sessionId: "second" }, hostSource(moved))).toEqual(
+			{ props: {} },
+		);
+		expect(transport.activeHostOrigin).toBe(HOST_ORIGIN);
+	});
+
 	it("releases a full recovery pool only for a verified new bootstrap session", async () => {
 		const transport = createTransport();
 		const hostWindow = createFrameWindow();
