@@ -7,7 +7,6 @@ import {
 	createContainer,
 	expectFailure,
 	failure,
-	runCheckoutE2EScenario,
 	runCommonActionsScenario,
 	runConfigurationScenario,
 	runHostControlsScenario,
@@ -38,8 +37,6 @@ export async function runScenario(
 			return runBridgeScenario(sandbox);
 		case "props":
 			return runPropsScenario(sandbox);
-		case "controls":
-			return runControlsScenario(sandbox);
 		case "nested":
 			return runNestedScenario(sandbox);
 		case "errors":
@@ -64,8 +61,6 @@ export async function runScenario(
 			return runStressScenario(sandbox);
 		case "popup":
 			return runPopupScenario(sandbox);
-		case "checkout-e2e":
-			return runCheckoutE2EScenario(sandbox);
 	}
 }
 
@@ -377,78 +372,6 @@ async function runPropsScenario(sandbox: HTMLElement): Promise<TestResult[]> {
 	} catch (error) {
 		results.push(failure("Props browser scenario completed", error));
 	} finally {
-		await instance.close().catch(() => undefined);
-	}
-
-	return results;
-}
-
-async function runControlsScenario(
-	sandbox: HTMLElement,
-): Promise<TestResult[]> {
-	const results: TestResult[] = [];
-	const container = createContainer(sandbox);
-	const Component = create({
-		tag: uniqueTag("controls"),
-		url: HOST_URL,
-		dimensions: { width: "100%", height: 420 },
-	});
-	const instance = Component();
-	let focusEvents = 0;
-	instance.event.on("focus", () => {
-		focusEvents += 1;
-	});
-
-	try {
-		await instance.render(container);
-		const iframe = requireValue(
-			container.querySelector<HTMLIFrameElement>("iframe"),
-		);
-
-		instance.resize({ width: "90%", height: 360 });
-		results.push(
-			assertResult(
-				"Resize updates the rendered iframe dimensions",
-				iframe.style.width === "90%" && iframe.style.height === "360px",
-				`width: ${iframe.style.width}; height: ${iframe.style.height}`,
-			),
-		);
-
-		instance.hide();
-		const hidden =
-			iframe.style.display === "none" && iframe.style.visibility === "hidden";
-		instance.show();
-		results.push(
-			assertResult(
-				"Hide and show restore iframe visibility",
-				hidden &&
-					iframe.style.display === "" &&
-					iframe.style.visibility === "visible",
-				`hidden state observed: ${hidden}; final display: ${iframe.style.display || "(default)"}`,
-			),
-		);
-
-		instance.focus();
-		results.push(
-			assertResult(
-				"Focus emits one lifecycle event",
-				focusEvents === 1,
-				`focus events: ${focusEvents}`,
-			),
-		);
-
-		await instance.close();
-		results.push(
-			assertResult(
-				"Close cleans up the controlled iframe",
-				container.querySelectorAll("iframe").length === 0,
-				`iframes after close: ${container.querySelectorAll("iframe").length}`,
-			),
-		);
-	} catch (error) {
-		results.push(
-			failure("Consumer controls browser scenario completed", error),
-		);
 		await instance.close().catch(() => undefined);
 	}
 

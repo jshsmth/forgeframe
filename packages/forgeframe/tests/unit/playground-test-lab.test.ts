@@ -23,10 +23,10 @@ describe("test lab failure investigation", () => {
 				scenarioId: "errors",
 			},
 			{
-				name: "Consumer controls: cleanup",
+				name: "Common actions: cleanup",
 				detail: "No remaining frames",
 				status: "pass",
-				scenarioId: "controls",
+				scenarioId: "common-actions",
 			},
 		]);
 		expect(document.body.dataset.testStatus).toBe("running");

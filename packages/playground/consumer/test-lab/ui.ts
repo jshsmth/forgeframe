@@ -27,12 +27,6 @@ export const SCENARIOS: ScenarioDefinition[] = [
 			"Query confidentiality rules and live postMessage prop synchronization.",
 	},
 	{
-		id: "controls",
-		title: "Consumer controls",
-		description:
-			"Resize, hide, show, focus, lifecycle events, and deterministic cleanup.",
-	},
-	{
 		id: "nested",
 		title: "Nested components",
 		description:
@@ -105,18 +99,12 @@ export const SCENARIOS: ScenarioDefinition[] = [
 			"A user-initiated popup opens, handshakes, exports data, focuses, resizes itself from the host, and closes.",
 		autoRun: false,
 	},
-	{
-		id: "checkout-e2e",
-		title: "Customer checkout journey",
-		description:
-			"A realistic render, ready, prop update, remote submit, callback, receipt, and teardown journey.",
-	},
 ];
 
 const SCENARIO_GROUPS = [
 	{
 		title: "Everyday journeys",
-		ids: ["common-actions", "checkout-e2e", "redirect", "popup"],
+		ids: ["common-actions", "redirect", "popup"],
 	},
 	{
 		title: "Configuration and security",
@@ -127,7 +115,6 @@ const SCENARIO_GROUPS = [
 		title: "Lifecycle and reliability",
 		ids: [
 			"lifecycle",
-			"controls",
 			"host-controls",
 			"reliability",
 			"timeout-recovery",
