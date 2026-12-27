@@ -5,7 +5,7 @@ desc: Every v1 to v2 change, with the v1 form, the v2 form, and what to do.
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-26T23:11:39Z
+updated: 2026-12-27T01:27:45Z
 ---
 
 # Migrating from v1 to v2
@@ -86,7 +86,7 @@ if (!host) {
 | Allowlist on the component | `create({ ..., allowedConsumerDomains })` | `create()` throws for it | Move the origins to `initHost(Component, { consumerOrigins })` |
 | Open widgets | `initHost(definitions)` with no allowlist | `consumerOrigins` is required | Pass `consumerOrigins: '*'` |
 | Reading props | `window.hostProps.amount`, `getHostProps()`, `Component.hostProps`, `host.getProps()`, `host.hostProps` | `(await host.ready).amount`; the object keeps its identity and receives later updates | Await `host.ready` before reading props |
-| Host controls | `hostProps.close()`, `focus()`, `resize()`, `show()`, `hide()`, `export()`, `onProps()`, `reportError()`, `getPeerInstances()`, `uid`, `tag`, `consumerOrigin` on the props object | The same members on the `host` handle that `initHost()` returns; `await host.ready` holds only the consumer's props | Call `host.close()` and so on; pass `host` to helpers that need controls |
+| Host controls | `hostProps.close()`, `focus()`, `resize()`, `show()`, `hide()`, `export()`, `onProps()`, `onError()`, `getPeerInstances()`, `getConsumerDomain()`, `uid`, `tag` on the props object | The same members on the `host` handle that `initHost()` returns, except that `onError()` is now `reportError()` and `getConsumerDomain()` is the `consumerOrigin` property; `await host.ready` holds only the consumer's props | Call `host.close()` and so on; pass `host` to helpers that need controls |
 | Consumer window and snapshot | `hostProps.getConsumer()`, `hostProps.consumer.props` | Removed. The props a host receives are `await host.ready`; a host never gets the consumer's `Window` | Read props from `ready`, and talk to the consumer through callback props |
 | Reserved prop names | 15 built-in names (`close`, `resize`, `consumer`, ...) could not be props | Only `then` and `children` are reserved, at compile time and at runtime; a prop may be called `close` | None, unless a prop was named `then` |
 | `Window` augmentation | `declare global { interface Window { hostProps: HostProps<P> } }` | Not needed | Delete it; types come from `initHost(Component, ...)`. Use `HostPropsOf<typeof C>` and `HostOf<typeof C>` for helper parameters |
@@ -126,6 +126,7 @@ Allowlists are required, peers are opt-in, and the sandbox is a first-class opti
 | Peer discovery | On for every component at the same verified origin; `peerDomains` admitted other origins | Off unless the component sets `peers: 'same-origin'` or `peers: <matcher>`; `peerDomains` and `peers: true` throw; a host whose component lacks `peers` gets a rejection from `getPeerInstances()` | Add `peers` to every component whose hosts call `getPeerInstances()` and to every component they should find; move `peerDomains` values into `peers` |
 | Exact origins | Entries such as `https://Shop.example.com`, `https://example.com:443` or `https://user@example.com` were accepted and never matched | `hostOrigins`, `consumerOrigins`, `peers` and `deliverTo` throw `VALIDATION`, naming the origin browsers report | Write origins as browsers report them: lowercase host, no default port, no userinfo |
 | Origin wildcards | `*` matched any characters anywhere, so `https://*example.com` matched `https://evilexample.com`, and `*.example.com` without a scheme also matched `http://` | `*` stands only for leading host labels, as in `https://*.example.com`, and every pattern except `'*'` needs a scheme and no path; other wildcards throw | Rewrite patterns as `https://*.example.com`, or use a `RegExp` anchored with `^` and `$` |
+| Changing an origin list after `create()` | Entries pushed to a `domain` array later were trusted | `create()` copies `hostOrigins`, `peers` and `deliverTo` lists, so later changes have no effect | Build the full list before calling `create()` |
 | Cross-tag discovery | `getPeerInstances({ anyConsumer: true })` | `getPeerInstances({ allTags: true })`; `anyConsumer` rejects | Rename the option |
 | Peer type | `SiblingInfo` | `PeerInfo` | Rename the import |
 | Sandbox | `attributes.sandbox`; `false` kept the default | Top-level `sandbox: string \| false`; a string must include `allow-scripts` and `allow-same-origin`; `false` writes no sandbox attribute; `attributes.sandbox` throws | Move a string value from `attributes.sandbox` to `sandbox`. Delete `attributes.sandbox: false`, which kept the default in 1.1; `sandbox: false` now removes the sandbox, so use it only to opt out |
@@ -165,7 +166,7 @@ instance.event.on('error', onError);
 | `timeout` and `dimensions` as props | `Checkout({ timeout, dimensions })`, which was ignored | Component options only | Set them on `create()` |
 | Host prop subscription | `const { cancel } = hostProps.onProps(fn); cancel();` | `const stop = host.onProps(fn); stop();`; `fn` gets the same props shape as `ready` | Call the returned function |
 | Reporting a host error | `await hostProps.onError(err)` | `await host.reportError(err)`; `onError` is now an ordinary prop name | Rename the call |
-| `rendered` timing | Before `render()` resolved; a listener that closed the instance made `render()` reject | After `render()` resolves, so a listener may close the instance | None |
+| `rendered` timing | Before `render()` resolved; a listener that closed the instance made `render()` reject | Once the render has succeeded, just before code awaiting `render()` continues; a listener may close the instance | None |
 | Event types | `EventEmitterInterface` | `EventSubscriber<ComponentEvents<Props, Exports>>` for `instance.event` and `HostEvents` for the host; the `EVENT` constants are gone (see [Types and inference](#types-and-inference)) | Use the new types and plain event names |
 
 ## Prop definitions
@@ -191,6 +192,7 @@ The schema is now the only source of a prop's presence, default and value; the o
 | Encoded query or body value | `queryParam: ({ value }) => encode(value)` | `queryParam` and `bodyParam` take `true` or a parameter name | Pass the encoded string as its own prop with `queryParam: 'name'`, or build the URL in a `url(props)` function |
 | Shapeless object | `prop.object()` or `prop.object<Config>()` | `prop.object({ ... })` | Give the shape, use `prop.record(...)` for dictionaries, or `prop.any<Config>()` when deliberately unchecked |
 | Shaped object | `prop.object().shape({ ... })` | `prop.object({ ... })` | Pass the shape directly |
+| Non-plain objects in a shaped object | Read field by field, so a `Map` or `Date` lost its content, and a class's `toJSON()` was bypassed and the fields it hides were sent | `prop.object({ ... })` rejects a `Map`, `Set`, `WeakMap`, `WeakSet`, `Promise` or `RegExp`, and any object that inherits `toJSON()`, such as a `Date`, a `URL` or an instance of a class that defines it | Pass the object's `toJSON()` result, use `prop.date()` for a `Date`, or use `prop.any()` |
 | Array items | `prop.array().of(prop.string())` | `prop.array(prop.string())` | Pass the item schema directly |
 | Itemless array | `prop.array()` or `prop.array<T>()` | `prop.array(itemSchema)` | Give the item schema, or use `prop.any<T[]>()` |
 | Prop context | `PropContext` (`props`, `close`, `focus`, `onError`, `container`, `uid`, `tag`) | Removed | Compute values outside the definition |
@@ -240,8 +242,10 @@ Origins are called origins everywhere, and every error ForgeFrame raises is a `F
 | Matching messages | `err.message.includes('timed out')`, `'not allowed'`, `'closed before rendering completed'`, `'callback limit'` | `err.code === 'INIT_TIMEOUT'`, `'ORIGIN_REJECTED'`, `'CANCELLED'`, `'CAPACITY'` | Switch on `code`; message text is not a contract and now says "origin" where it said "domain" |
 | Host `error` event | An `Error`, or sometimes `{ type: 'init_failed', message, error }` | Always an `Error`; start-up failures are `ForgeFrameError`s with the underlying failure in `cause`, and that underlying failure rejects `host.ready` with the same code | Read `err.code` and `err.cause` |
 | Component `validate` | Its error reached `render()` unchanged | `VALIDATION`, with your error as `cause` | Read `err.cause` for your own error |
+| Async component `validate` | The returned promise was ignored, so the props were accepted whatever it decided | Rejects with `VALIDATION`; TypeScript does not report an `async` function here | Make `validate` synchronous, and do asynchronous checks before calling `render()` or `updateProps()` |
 | DOM methods | `await instance.show()`, and the same for `hide`, `focus` and `resize`, returned promises | They return `void` and finish before they return | `await` still works; replace `.then()` and `.catch()` chains, and catch `resize()` errors with `try`/`catch` |
 | `resize` with nothing mounted | Emitted `resize` | Emits nothing, as `focus` does | Listen for `resize` only once rendered |
+| Popup size on resize | Set the outer window, including the title and location bars | Sets the content area, as opening a popup does | Remove any allowance you added for the bars |
 | Invalid URL at render | Closed the instance | Rejects `render()` and leaves the instance open | Fix the props with `updateProps()` and render again |
 
 ## React: `forgeframe/react`

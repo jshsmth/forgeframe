@@ -31,7 +31,7 @@ export interface PaymentAcknowledgement {
  * Both applications use {@link paymentProps} to validate props and callback
  * callability. Function schemas do not validate invocation arguments; the
  * merchant validates the complete result before committing a receipt. Local
- * callbacks use their ordinary return types here; `HostProps<PaymentProps>`
+ * callbacks use their ordinary return types here; `RemoteValue<PaymentProps>`
  * presents them as asynchronous remote functions. The host validates the returned
  * acknowledgement status and invoice before confirming a decline or approving
  * and closing.

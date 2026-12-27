@@ -457,10 +457,10 @@ export interface ComponentInstance<
 	 * @remarks
 	 * Opens an iframe or popup, waits for the host's handshake and resolves
 	 * once the host is ready. The `render` event fires before anything opens
-	 * and `rendered` after this promise has settled, so a `rendered` listener
+	 * and `rendered` once the render has succeeded, so a `rendered` listener
 	 * can close the instance without failing the render. Calling again while
-	 * a render is in progress joins it when the arguments
-	 * match, and rejects with `VALIDATION` when they differ.
+	 * a render is in progress joins it when the arguments match, and rejects
+	 * with `VALIDATION` when they differ.
 	 *
 	 * A `POPUP_BLOCKED` or URL failure rejects without closing the instance,
 	 * so it can render again, for example in an iframe. Any other failure

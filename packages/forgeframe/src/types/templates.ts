@@ -44,7 +44,8 @@ export interface TemplateContext<P = Record<string, unknown>> {
  * @typeParam P - The props type for the component
  *
  * @param ctx - Template context with component info
- * @returns The container element or null to use default
+ * @returns The container element, or null to add no wrapper and mount directly
+ * in the element passed to `render()`
  *
  * @public
  */

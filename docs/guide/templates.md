@@ -5,7 +5,7 @@ desc: Container and prerender templates for custom chrome and loading states.
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-11-16T03:15:22Z
+updated: 2026-12-27T01:27:45Z
 ---
 
 # Templates
@@ -14,7 +14,7 @@ Templates are optional component options that replace the default wrapper around
 
 ## Container Template
 
-`containerTemplate` builds the element that wraps the iframe, such as a modal overlay.
+`containerTemplate` builds the element that wraps the iframe, such as a modal overlay. In a popup render, `frame` is `null` and the element stays on the consumer page.
 
 ```typescript
 const ModalComponent = create({

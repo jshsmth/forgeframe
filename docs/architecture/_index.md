@@ -5,7 +5,7 @@ desc: Consumer and host state ownership, transport contracts, and lifecycle flow
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-10-28T00:03:58Z
+updated: 2026-12-27T01:27:45Z
 ---
 
 # ForgeFrame architecture
@@ -32,6 +32,15 @@ updated: 2026-10-28T00:03:58Z
 
 ***
 
-ForgeFrame has two runtimes: the **consumer** is the outer embedding app, and the **host** is the embedded iframe or popup. The package has two public entrypoints with named exports only: `packages/forgeframe/src/index.ts` (`forgeframe`) and `src/react.ts` (`forgeframe/react`, the React adapter). One library build emits both, so modules they share, such as the component registry and `ForgeFrameError`, are emitted once in a shared chunk and exist once per page; the root entry contains no React code. Importing either entrypoint does not start a browser runtime: a host starts only through `initHost()`. Without browser globals, `isHost()` returns false and a well-formed `initHost()` call returns null; malformed `initHost()` arguments still throw.
+ForgeFrame has two runtimes. The **consumer** is the outer embedding app, and the **host** is the embedded iframe or popup.
+
+The package has two public entrypoints, with named exports only:
+
+- `packages/forgeframe/src/index.ts` (`forgeframe`), which contains no React code;
+- `packages/forgeframe/src/react.ts` (`forgeframe/react`), the React adapter.
+
+One library build emits both. Modules they share, such as the component registry and `ForgeFrameError`, are emitted once in a shared chunk and exist once per page.
+
+Importing either entrypoint starts nothing: a host starts only through `initHost()`. Without browser globals, `isHost()` returns false and a well-formed `initHost()` call returns null; malformed `initHost()` arguments still throw.
 
 Open only the page for the flow you are changing.

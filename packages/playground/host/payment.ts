@@ -61,7 +61,7 @@ function collectReceiptEvidence(digits: string): ReceiptEvidence {
  * Mounts the provider-owned form and binds its simulated payment lifecycle.
  *
  * @remarks
- * `HostProps` turns callback signatures into remote promise-returning functions.
+ * `RemoteValue` turns callback signatures into remote promise-returning functions.
  * Awaiting `onResult` ensures the merchant has recorded the attempt before this
  * host closes. The first valid attempt can decline; retry then approves. Card
  * fields never enter that callback, apart from the receipt's last four digits.

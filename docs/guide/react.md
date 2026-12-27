@@ -5,7 +5,7 @@ desc: React wrapper props, the instanceRef handle, prop syncing, server renderin
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-11-16T03:15:22Z
+updated: 2026-12-27T01:27:45Z
 ---
 
 # React Integration
@@ -31,9 +31,16 @@ The handle `instanceRef` receives (`ReactInstance<Exports>`) has the instance's 
 
 These names are reserved: `createReactComponent` throws a `VALIDATION` error for a component that declares a prop named `onRendered`, `onError`, `onClose`, `context`, `instanceRef`, `className`, `style`, `ref` or `key` (React keeps `ref` and `key` for itself). Give such a prop another name, such as `onHostClose`.
 
-Removing a prop from your JSX resets it exactly as `updateProps({ key: undefined })` does, and passing `undefined` counts as leaving the prop out, so `theme={dark ? 'dark' : undefined}` sends no update when it switches between the two. Commits made while the frame is still loading reach the host in order once it has started. After the instance closes, prop changes are not sent until a new instance renders (change `context` or the React `key`).
+### Prop changes
 
-Construction and render failures go to `onError` and are shown inside the wrapper; sibling React content is unaffected, and the container ref stays attached. To recover, change `context` (which creates a fresh instance) or change the wrapper's React `key` to remount it.
+- **Removing a prop** from your JSX resets it exactly as `updateProps({ key: undefined })` does. Passing `undefined` counts as leaving the prop out, so `theme={dark ? 'dark' : undefined}` sends no update when it switches between the two.
+- **While the frame is loading,** committed changes are held and reach the host in order once it has started.
+- **If an update fails,** `onError` receives the error. The wrapper retries the same props once, on a later commit; if that fails too, it sends nothing more until a prop changes.
+- **After the instance closes,** prop changes are not sent until a new instance renders (change `context` or the React `key`).
+
+### Failures and recovery
+
+Construction and render failures go to `onError` and are shown inside the wrapper. Sibling React content is unaffected, and the container ref stays attached. To recover, change `context`, which creates a fresh instance, or change the wrapper's React `key` to remount it.
 
 ## Server rendering, React Server Components and Preact
 

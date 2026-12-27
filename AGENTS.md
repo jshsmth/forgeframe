@@ -59,9 +59,9 @@ handled until the loop returns.
 For documentation changes, validate links and run `npm run docs:check`.
 Edit the root README and run `npm run build` to refresh the package README
 mirror. Reference topics live on their `docs/guide/` page, not in the README;
-README links into `docs/` are absolute GitHub URLs. `npm run test:package`
-compiles the README and wiki examples. Build outputs, declarations, coverage,
-and generated wiki surfaces belong to their generators.
+README links into `docs/` are absolute GitHub URLs. After a build,
+`npm run test:package` compiles the README and wiki examples. Build outputs,
+declarations, coverage, and generated wiki surfaces belong to their generators.
 
 ## Maintain the wiki
 
