@@ -5,7 +5,7 @@ desc: initHost(), the host handle and its controls, deferred init, and exporting
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-27T05:12:07Z
+updated: 2026-12-27T05:18:39Z
 ---
 
 # Host Window API
@@ -49,7 +49,7 @@ const host = initHost({ props: amountProps, consumerOrigins });
 | `consumerOrigin` | The consumer origin, checked against `consumerOrigins` before any props are requested and verified by the bootstrap once `ready` resolves |
 | `close()`, `focus()`, `resize()`, `show()`, `hide()` | Host controls; see [Available Methods](#available-methods). They work before `ready` resolves |
 | `export()`, `reportError()`, `getPeerInstances()` | Talk back to the consumer, which emits a reported error on its `error` event |
-| `onProps(handler)` | Observes prop updates; returns an unsubscribe function |
+| `onProps(handler)` | Observes prop updates; returns an unsubscribe function. It does not replay missed updates: see [When to subscribe](props.md#when-to-subscribe) |
 | `init()` | Sends INIT when `autoInit` is `false`; see [Deferring INIT](#deferring-init) |
 | `destroy()` | Tears down the host and tells the consumer the session ended |
 | `on('error', handler)`, `once('error', handler)` | Observes host errors; returns an unsubscribe function |
@@ -122,6 +122,8 @@ import { LoginForm } from './login-form';
 
 const host = initHost(LoginForm, { consumerOrigins: ['https://app.example.com'] });
 if (host) {
+  // Subscribe before the first await, so that no update is missed.
+  const stop = host.onProps((newProps) => { /* the first props, then each update */ });
   const props = await host.ready;
 
   props.email;
@@ -137,7 +139,6 @@ if (host) {
   await host.show();
   await host.hide();
 
-  const stop = host.onProps((newProps) => { /* handle updates */ });
   await host.reportError(new Error('Something failed'));
   await host.export({ reset: () => undefined });
 
@@ -145,6 +146,8 @@ if (host) {
   stop();
 }
 ```
+
+`onProps()` does not replay. An update that arrives before you subscribe never reaches the handler. Subscribe before you await `ready`, or right after it with no other `await` between. If you must subscribe later, read the object that `ready` resolved to when you subscribe: it is updated in place, so it is always current. See [When to subscribe](props.md#when-to-subscribe).
 
 ### Focus
 

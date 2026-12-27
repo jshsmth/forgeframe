@@ -5,7 +5,7 @@ desc: Prop schemas, Standard Schema libraries, defaults, URL and body props, upd
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-27T05:14:04Z
+updated: 2026-12-27T05:18:39Z
 ---
 
 # Props System
@@ -302,6 +302,38 @@ stop();
 ```
 
 `newProps` has the same shape as `await host.ready`: the consumer's props, without controls. The object `ready` resolved to is updated in place as well.
+
+### When to subscribe
+
+`onProps()` does not replay: an update that arrives before you subscribe never reaches the handler. Such an update can arrive soon after `ready`, for example when a callback that the host calls at startup changes a prop. Use one of these:
+
+- Call `onProps()` before you await `ready`. The handler receives the first props, then every update.
+- Call `onProps()` right after `await host.ready`, with no other `await` between. The handler receives every update.
+- If you must subscribe later, read the object that `ready` resolved to at the moment you subscribe. It already has the updates you missed.
+
+A React host subscribes late, because its effects run after the first render. Read the live object in the effect:
+
+```tsx
+import { useEffect, useState } from 'react';
+import type { HostOf, HostPropsOf } from 'forgeframe';
+import { LoginForm } from './login-form';
+
+// `live` is the object that `await host.ready` resolved to.
+function useHostProps(host: HostOf<typeof LoginForm>, live: HostPropsOf<typeof LoginForm>) {
+  const [props, setProps] = useState(() => ({ ...live }));
+  useEffect(() => {
+    setProps({ ...live }); // an update may have arrived before this effect ran
+    return host.onProps((newProps) => setProps(newProps));
+  }, [host, live]);
+  return props;
+}
+```
+
+Copy the object as shown. ForgeFrame changes it in place, so React would see the same object and skip the render.
+
+If the host asks for a value at startup, the consumer's callback can return it instead of updating a prop: `const theme = await props.onStart()`.
+
+### How subscribers run
 
 Subscribers run in registration order after props are committed. A subscriber added or re-registered during a notification waits for the next update, and a subscription cancelled before its turn is skipped. A stale cancellation handle cannot cancel a later registration of the same callback. Thrown errors and rejected promises are caught and logged. Async subscribers are not awaited, so they do not delay other subscribers or the update acknowledgement.
 

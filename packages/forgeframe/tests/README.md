@@ -180,6 +180,7 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | `navigation.spec.ts` | The production library across origins: GET and POST navigation, redirects, reconnection, teardown, loading layout, and prop and export transport. |
 | `reveal.spec.ts` | The iframe's opacity on each animation frame after the loader is removed: eager and lazy fades, and a `show()` during loading. |
 | `self-sizing.spec.ts` | The documented `ResizeObserver` pattern for a host that sizes its iframe to its content, with default and custom loading content, for hosts on the same and on another site. |
+| `late-props.spec.ts` | When a host must call `onProps()`: before `ready`, directly after it, late with the live props object, and from a React effect. |
 | `moved-frame.spec.ts` | An iframe the page moves to another parent: reconnection, updates in flight, moves while loading, `moveBefore()`, and the reported failure of a POST iframe. |
 | `v2-guarantees.spec.ts` | Sandbox enforcement, a forged message from another origin, a popup the user closes, a blocked popup, and calls to a window that has closed. |
 | `peer-exports.spec.ts` | Peer discovery and callable peer exports, for same-origin hosts and across host origins. |
