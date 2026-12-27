@@ -40,7 +40,10 @@ test.beforeAll(async () => {
 			createServer((req, res) => {
 				const path = new URL(req.url ?? "/", "http://fixture.invalid").pathname;
 				const consumerFile = consumerFiles.get(
-					path === "/editor" || path === "/tests" || path.startsWith("/tests/")
+					path === "/company" ||
+						path === "/editor" ||
+						path === "/tests" ||
+						path.startsWith("/tests/")
 						? "index.html"
 						: path.slice(1),
 				);
@@ -222,7 +225,6 @@ test("playground rejects reserved prop names and renders after a valid addition"
 	page.on("pageerror", (error) => {
 		errors.push(error.message);
 	});
-	await page.route("https://**/*", (route) => route.abort());
 	await page.goto(`${consumerOrigin}/editor`);
 	await page.locator("#btn-add-prop").click();
 	for (const name of ["then", "children"]) {
@@ -249,7 +251,6 @@ test("playground rejects reserved prop names and renders after a valid addition"
 test("playground Set applies an edit when blur refreshes the code preview", async ({
 	page,
 }) => {
-	await page.route("https://**/*", (route) => route.abort());
 	await page.goto(`${consumerOrigin}/editor`);
 	await page.locator('input[data-prop="name"]').fill("initial");
 	await page.locator("#btn-render").click();
@@ -292,11 +293,46 @@ test("playground Set applies an edit when blur refreshes the code preview", asyn
 	await expect(page.locator("[data-remove-prop]")).toHaveCount(2);
 });
 
+test("editor highlights its code with no external request", async ({
+	page,
+}) => {
+	await page.route("https://**/*", (route) => route.abort());
+	await page.goto(`${consumerOrigin}/editor`);
+	const code = page.locator("#code-output");
+	const keyword = code.locator(".token.keyword").first();
+	await expect(keyword).toHaveText("import");
+	// The theme colors keywords; unstyled tokens inherit the code color.
+	await expect(keyword).toHaveCSS("color", "rgb(0, 119, 170)");
+	// The theme sets its own spacing and size, which the panel must override.
+	const pre = page.locator(".code-preview pre");
+	await expect(pre).toHaveCSS("padding", "12px");
+	await expect(pre).toHaveCSS("font-size", "12px");
+	await page.getByRole("button", { name: "Popup", exact: true }).click();
+	await expect(code).toContainText("'popup'");
+	await expect(keyword).toHaveText("import");
+});
+
+for (const { path, content } of [
+	{ path: "/company", content: "body.company-demo" },
+	{ path: "/tests", content: ".scenario-card" },
+	{ path: "/editor", content: "#code-output .token" },
+]) {
+	test(`${path} loads nothing from a CDN`, async ({ page }) => {
+		const external: string[] = [];
+		await page.route("https://**/*", (route) => {
+			external.push(route.request().url());
+			return route.abort();
+		});
+		await page.goto(`${consumerOrigin}${path}`);
+		await expect(page.locator(content).first()).toBeAttached();
+		expect(external).toEqual([]);
+	});
+}
+
 test("playground labels controls, disables unavailable styles and reflows at mobile width", async ({
 	page,
 	browserName,
 }) => {
-	await page.route("https://**/*", (route) => route.abort());
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto(`${consumerOrigin}/editor`);
 	await expect(page.getByLabel("name", { exact: true })).toHaveValue("");
@@ -342,7 +378,6 @@ test("playground labels controls, disables unavailable styles and reflows at mob
 test("playground shows field errors without changing applied values and permits recovery", async ({
 	page,
 }) => {
-	await page.route("https://**/*", (route) => route.abort());
 	await page.goto(`${consumerOrigin}/editor`);
 	await page.locator("#btn-render").click();
 	await expect(page.locator("#status-text")).toHaveText("Rendered");
@@ -378,7 +413,6 @@ test("playground shows field errors without changing applied values and permits 
 test("long applied values leave the desktop host visible and its controls reachable", async ({
 	page,
 }) => {
-	await page.route("https://**/*", (route) => route.abort());
 	await page.setViewportSize({ width: 1024, height: 768 });
 	await page.goto(`${consumerOrigin}/editor`);
 	await page.getByLabel("name", { exact: true }).fill("x".repeat(1000));
@@ -503,9 +537,6 @@ test("playground popup scenario runs from a user click and cleans up", async ({
 }) => {
 	const pageErrors: string[] = [];
 	page.on("pageerror", (error) => pageErrors.push(error.message));
-	// Like the other playground tests, keep the CDN syntax highlighter out: a
-	// slow or failed prism.min.js makes its TypeScript component throw.
-	await page.route("https://**/*", (route) => route.abort());
 	await page.goto(`${consumerOrigin}/tests/popup`);
 	await expect(page.locator("#scenario-summary")).toHaveText(
 		"Click Run scenario to allow the popup",

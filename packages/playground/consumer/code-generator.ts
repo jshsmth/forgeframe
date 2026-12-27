@@ -1,3 +1,6 @@
+import Prism from "prismjs";
+import "prismjs/components/prism-typescript.js";
+import "prismjs/themes/prism.css";
 import { getComponentDimensions } from "./config";
 import { elements } from "./elements";
 import { getDefaultValue } from "./props-bar";
@@ -8,11 +11,6 @@ import type {
 	PropDefinition,
 	RenderContext,
 } from "./types";
-
-// Prism.js type declaration (loaded via CDN)
-declare const Prism: {
-	highlightElement: (element: Element) => void;
-};
 
 function generatePropSchemaCode(definition: PropDefinition): string {
 	const { type, required, default: defaultValue } = definition;
@@ -191,7 +189,5 @@ export function updateCodePreview(
 ) {
 	const code = generateCode(config, context, iframeStyle);
 	elements.codeOutput.textContent = code;
-	if (typeof Prism !== "undefined") {
-		Prism.highlightElement(elements.codeOutput);
-	}
+	Prism.highlightElement(elements.codeOutput);
 }
