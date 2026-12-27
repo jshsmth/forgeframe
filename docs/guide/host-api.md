@@ -5,7 +5,7 @@ desc: initHost(), the host handle and its controls, deferred init, and exporting
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-27T01:27:45Z
+updated: 2026-12-27T03:32:45Z
 ---
 
 # Host Window API
@@ -72,6 +72,8 @@ In a window opened by a consumer on another ForgeFrame major version, `initHost(
 Only one host can be active in a window. A second `initHost()` call throws while a host is starting or running. Call `host.destroy()` before starting again; a later `initHost()` creates a fresh runtime from the retained channel metadata. A start whose `ready` rejects releases the host before your rejection handler runs, so the handler can call `initHost()` again.
 
 `host.destroy()` can be called more than once. The old handle's controls reject afterwards, and destroying a stale host never affects a newer one.
+
+While no host is running after `destroy()`, the consumer's `updateProps()` calls resolve without sending anything. The next `initHost()` in that window starts with the latest props. See [Updating Props](props.md#updating-props).
 
 Only channel metadata stays in `window.name`, so reloads and later host documents can reconnect and receive the latest props. Browser policies that clear window names across sites can prevent reconnection.
 

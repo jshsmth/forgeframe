@@ -5,7 +5,7 @@ desc: Bridge, messenger, and wire protocol callables with their IOSP classificat
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-27T02:55:39Z
+updated: 2026-12-27T03:32:45Z
 ---
 
 # Communication callables
@@ -26,7 +26,7 @@ Encoding converts objects other than arrays, dates, and native raw JSON through 
 
 The source object stays on the cycle stack while its `toJSON()` result is encoded, so a result that contains its source is reported as circular. A `toJSON()` that returns `undefined` for an array entry is rejected like an `undefined` entry.
 
-**Pending calls.** Remote wrappers send calls without a timeout, because the callback may still be running in the other window (the messenger caps a call to a window that is already closed at 1 s); teardown rejects them, and `rejectRemoteCalls` rejects this bridge's in-flight calls to a host whose document was replaced. `endRemoteSession` rejects calls to a window whose host session ended, including calls not yet dispatched, and makes later wrapper calls to it reject until `resumeRemoteSession`.
+**Pending calls.** Remote wrappers send calls without a timeout, because the callback may still be running in the other window (the messenger caps a call to a window that is already closed at 1 s); teardown rejects them, and `rejectRemoteCalls` rejects this bridge's in-flight calls to a host whose document was replaced. `endRemoteSession` rejects calls to a window whose host session ended, including calls not yet dispatched, and makes later wrapper calls to it reject until `resumeRemoteSession`. `isRemoteSessionEnded` reads that state, so the consumer transport can skip a props update no session would answer.
 
 While calls to a window are pending, `watchRemoteCall` counts them and `scheduleLivenessCheck` asks that window every 10 s, on a `<call channel>_liveness` request answered by the same source guard, whether it still listens; an unanswered check rejects the window's pending calls unless they belong to a newer watch, so a document that went away without teardown cannot leave them waiting forever. The constructor requires a source guard; there is no permissive default.
 
@@ -34,11 +34,11 @@ Local callback admission rejects snapshots over 500 functions without evicting. 
 
 Batch ownership records new IDs for rollback before delivery; an uncertain delivery keeps references within a 1,000-entry pool. Append-mode peer relays have a cumulative 500-reference bound. Verified reconnect cleanup runs inside the consumer props queue before bootstrap serialization: it releases strong registrations and keeps the weak IDs of props the new document already acknowledged.
 
-- **O:** `isSafeObjectKey`, `FunctionBridge.retainLocalFunction`, `FunctionBridge.findRemoteWrapper`, `FunctionBridge.storeRemote`, `FunctionBridge.assertLocalCapacity`, `FunctionBridge.clearBatch`, `FunctionBridge.createRemoteWrapper`, `FunctionBridge.isFunctionRef`, `FunctionBridge.removeLocal`, `FunctionBridge.startBatch`, `FunctionBridge.resumeRemoteSession`, `FunctionBridge.livenessMessageName`, `FunctionBridge.clearRemote`, `serializeFunctions`, `enterStack`, `serializeConvertedValue`, `serializeArray`, `serializeRecord`, `deserializeFunctions`.
+- **O:** `isSafeObjectKey`, `FunctionBridge.retainLocalFunction`, `FunctionBridge.findRemoteWrapper`, `FunctionBridge.storeRemote`, `FunctionBridge.assertLocalCapacity`, `FunctionBridge.clearBatch`, `FunctionBridge.createRemoteWrapper`, `FunctionBridge.isFunctionRef`, `FunctionBridge.removeLocal`, `FunctionBridge.startBatch`, `FunctionBridge.isRemoteSessionEnded`, `FunctionBridge.resumeRemoteSession`, `FunctionBridge.livenessMessageName`, `FunctionBridge.clearRemote`, `serializeFunctions`, `enterStack`, `serializeConvertedValue`, `serializeArray`, `serializeRecord`, `deserializeFunctions`.
 - **I:** `FunctionBridge.constructor`, `FunctionBridge.serialize`, `FunctionBridge.rejectRemoteCalls`, `FunctionBridge.endRemoteSession`, `FunctionBridge.scheduleLivenessCheck`, `FunctionBridge.deserialize`, `FunctionBridge.createRemoteWrapper.wrapper`, `FunctionBridge.setupCallHandler`, `FunctionBridge.abortBatch`, `FunctionBridge.clearLocal`, `FunctionBridge.destroy`.
 - **M:** `FunctionBridge.watchRemoteCall`, `FunctionBridge.finishBatch`.
-- **O callbacks:** `FunctionBridge.setupCallHandler.callback@367`, `FunctionBridge.setupCallHandler.callback@393`, `FunctionBridge.watchRemoteCall.callback@295`, `serializeArray.callback@629`.
-- **I callbacks:** `deserializeFunctions.callback@693`, `FunctionBridge.scheduleLivenessCheck.callback@309`.
+- **O callbacks:** `FunctionBridge.setupCallHandler.callback@367`, `FunctionBridge.setupCallHandler.callback@393`, `FunctionBridge.watchRemoteCall.callback@295`, `serializeArray.callback@634`.
+- **I callbacks:** `deserializeFunctions.callback@698`, `FunctionBridge.scheduleLivenessCheck.callback@309`.
 - **M callbacks:** `FunctionBridge.scheduleLivenessCheck.callback@309.callback@319`, `FunctionBridge.scheduleLivenessCheck.callback@309.callback@323`.
 - **Retained rationale —** `FunctionBridge.scheduleLivenessCheck.callback@309.callback@319`, `FunctionBridge.scheduleLivenessCheck.callback@309.callback@323`: Each settles one check with one guard that its watch is still current and one call, rescheduling or rejecting, so a check from a finished watch neither continues the loop nor rejects calls a newer watch tracks.
 - **Retained rationale —** `FunctionBridge.finishBatch`: Retiring every function the batch did not send is one membership test inside the loop that removes them.

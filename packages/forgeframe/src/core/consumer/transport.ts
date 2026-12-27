@@ -173,6 +173,18 @@ export class ConsumerTransport<
 	}
 
 	/**
+	 * Whether an update has a live host session to reach. After the host's
+	 * TEARDOWN only a new session's bootstrap snapshot can deliver it.
+	 */
+	canDeliverProps(): boolean {
+		return Boolean(
+			this.hostWindow &&
+				!isWindowClosed(this.hostWindow) &&
+				!this.bridge.isRemoteSessionEnded(this.hostWindow),
+		);
+	}
+
+	/**
 	 * Serializes host props while keeping function bridge references in sync.
 	 */
 	serializePropsForHost(

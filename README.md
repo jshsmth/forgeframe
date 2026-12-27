@@ -256,7 +256,7 @@ A render emits `render`, then `rendered`. A close emits `close`, then `closed`.
 | `close` | none | Closing starts, from `close()`, the host's `close()`, or the user closing the popup |
 | `closed` | none | Teardown finished. Always the last event; it also follows a failed render, without `close`. It does not fire after a render that failed before the `render` event or with `POPUP_BLOCKED`, because the instance stays open |
 | `error` | `Error` | The handshake failed (such as `INIT_TIMEOUT`, or `VALIDATION` for props that cannot be sent), a reloaded host rejected the props, an export failed the `exports` schema (`VALIDATION`), or the host called `host.reportError()` (a plain `Error` with the host's message). Failures ForgeFrame detects are [`ForgeFrameError`](#errors)s. Other render failures only reject `render()` |
-| `props` | props | A props update was committed and, when a host is connected, acknowledged |
+| `props` | props | A props update was committed and, when a live host is connected, acknowledged |
 | `resize` | `Dimensions` | A resize from the consumer or the host was applied |
 | `focus` | none | A focus request was applied to a mounted iframe or an open popup |
 | `exports` | exports | The host called `host.export()`; `instance.exports` already holds the value |

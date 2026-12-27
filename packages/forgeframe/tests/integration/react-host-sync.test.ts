@@ -711,6 +711,34 @@ describe("React commits across the host boundary", () => {
 		expect(onRendered).toHaveBeenCalledOnce();
 	});
 
+	it("reports no error for prop changes after the host is destroyed", async () => {
+		const { Wrapped } = createTitleComponent("react-destroyed-host");
+		const instanceRef = React.createRef<ReactInstance>();
+		const onError = vi.fn();
+		const render = (title: string) =>
+			commit(React.createElement(Wrapped, { title, instanceRef, onError }));
+		await render("hello");
+		const { host } = await harness.bootstrapIframeHost(container, definitions);
+		await vi.waitFor(() => expect(instanceRef.current).not.toBeNull());
+		const saved: unknown[] = [];
+		instanceRef.current?.event.on("props", (props) => {
+			saved.push(props);
+		});
+
+		harness.withHostGlobals(() => host.destroy());
+		await harness.flushMessages();
+		await render("first");
+		await render("second");
+
+		await vi.waitFor(() =>
+			expect(saved).toEqual([{ title: "first" }, { title: "second" }]),
+		);
+		expect(onError).not.toHaveBeenCalled();
+		expect(container.textContent).not.toContain("Error:");
+		const next = harness.bootstrapHost(definitions);
+		await expect(next?.ready).resolves.toEqual({ title: "second" });
+	});
+
 	it("closes through the handle, which clears instanceRef and calls onClose", async () => {
 		const { Component, Wrapped } = createTitleComponent(
 			"react-instance-ref-close",

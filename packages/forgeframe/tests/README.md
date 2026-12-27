@@ -146,6 +146,7 @@ Most of these suites run a consumer and a host in separate jsdom windows, throug
 | Suite | Covers |
 |-------|--------|
 | `props-sync.test.ts` | Updates after connection: host snapshots, rejection and recovery, withheld or undeclared fields, `undefined`, and `onProps` subscriptions. |
+| `destroyed-host-updates.test.ts` | Updates after `host.destroy()`: nothing is sent, the next host session gets the latest props, and restarts with updates in flight. |
 | `schema-self-acceptance.test.ts` | The rule that a schema accepts its own output, through `create()`, rendering, updates, and the host. |
 | `function-prop-bridge.test.ts` | Remote callbacks: results, errors, long calls, capacity, reconnection, and a host that stops answering. |
 | `host-controls-routing.test.ts` | Host controls, export and peer capacity, peer discovery, and spoofed messages. |
@@ -159,7 +160,7 @@ Most of these suites run a consumer and a host in separate jsdom windows, throug
 
 | Suite | Covers |
 |-------|--------|
-| `react-host-sync.test.ts` | Real React DOM with a real host: commits, refs, `instanceRef`, callbacks, StrictMode, and recovery. |
+| `react-host-sync.test.ts` | Real React DOM with a real host: commits, refs, `instanceRef`, callbacks, StrictMode, prop changes after the host is destroyed, and recovery. |
 | `react-driver-faults.test.ts` | Real React DOM with a stand-in component whose promises settle on demand. Use it for stale results, failed updates, and throwing callbacks. |
 
 `helpers.ts` is the harness. It connects the two windows through real `postMessage` dispatch and `window.name` payloads. Its bootstrap helpers:

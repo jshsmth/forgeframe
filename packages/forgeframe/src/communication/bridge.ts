@@ -502,6 +502,11 @@ export class FunctionBridge {
 		this.rejectRemoteCalls(targetWin, new ForgeFrameError("CLOSED", message));
 	}
 
+	/** Whether a window's session ended and no new one has started. */
+	isRemoteSessionEnded(targetWin: Window): boolean {
+		return this.endedSessions.has(targetWin);
+	}
+
 	/**
 	 * Accepts calls to a window again once it starts a new session.
 	 *

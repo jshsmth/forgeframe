@@ -5,7 +5,7 @@ desc: Every v1 to v2 change, with the v1 form, the v2 form, and what to do.
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-27T02:44:44Z
+updated: 2026-12-27T03:32:45Z
 ---
 
 # Migrating from v1 to v2
@@ -211,6 +211,7 @@ The schema is now the only source of a prop's presence, default and value; the o
 |---|---|---|---|
 | `updateProps()` while `render()` is pending | Rejects with "Cannot update props while the component is rendering" | Queued; applied in call order after the render settles; resolves when the host acknowledges; rejects with `CLOSED`, whose `cause` is the render's failure, if the render fails and closes the instance | Remove `await render()` sequencing or catch-and-retry code written for that error |
 | An update in flight when the host reloads | Waited for the 10-second acknowledgement timeout, then rejected, although the new host had read its props | Resolves as soon as the new host document connects, because the new host's bootstrap snapshot carries it | None |
+| `updateProps()` after `host.destroy()` | Waited for the 10-second acknowledgement timeout, then rejected; queued updates each waited in turn | Resolves at once: the props are saved but not sent, and a host that initializes again in that window starts with them | Do not use a rejected update to detect a destroyed host; have the host call a callback prop before it calls `destroy()` |
 | Updates from `render` listeners, `url` functions and `validate` during render | Rejected | Queued like any other update | Do not `await` such an update inside code the render waits on, such as a callback the host calls before INIT: it waits behind the render and stalls until `initTimeout`. Start it without awaiting, or await it after `render()` resolves |
 | `undefined` in an update | Reset to the fallback (undocumented; the React docs said `undefined` stays data) | The documented rule: the schema default, no value, or a validation error for a required prop | To leave a prop unchanged, leave its key out |
 | React: removing a prop vs passing `undefined` | Same host result through an internal reset marker | Same result, documented; switching between the two sends no update | None |

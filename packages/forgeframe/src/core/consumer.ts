@@ -448,8 +448,11 @@ export class ConsumerComponent<
 	 * waits for the render to settle, so the host starts with the snapshot the
 	 * render began with and then receives each update in turn.
 	 *
+	 * After the host is destroyed, an update is committed without being sent;
+	 * a host that initializes again in that window starts with the latest props.
+	 *
 	 * @param newProps - Partial props object to merge with existing props
-	 * @returns Resolves once the update is committed and, when a host is
+	 * @returns Resolves once the update is committed and, when a live host is
 	 * connected, acknowledged
 	 * @throws Error with the closed message once the instance closes, or
 	 * with the schema's "Validation failed" message, an origin error or a
@@ -488,7 +491,7 @@ export class ConsumerComponent<
 					),
 				);
 			},
-			shouldSendPropsToHost: () => this.transport.isHostConnected(),
+			shouldSendPropsToHost: () => this.transport.canDeliverProps(),
 			sendPropsUpdateToHost: (nextProps) =>
 				this.transport.sendPropsUpdateToHost(nextProps, this.options.props),
 			emitPropsUpdated: (nextProps) => {
