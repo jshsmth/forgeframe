@@ -30,6 +30,62 @@ describe("Realm-independent value admission", () => {
 		).toHaveProperty("issues");
 	});
 
+	it("rejects proxies that forge the Date tag", () => {
+		const forged = new Proxy({}, { get: () => "Date" });
+		const hidden = new Proxy({}, { has: () => false, get: () => "Date" });
+		for (const value of [forged, hidden, Object.create(hidden)]) {
+			expect(isDate(value)).toBe(false);
+			expect(prop.date()["~standard"].validate(value)).toHaveProperty("issues");
+		}
+	});
+
+	it("accepts genuine Dates whatever their prototype or tag", () => {
+		class TaggedDate extends Date {
+			get [Symbol.toStringTag]() {
+				return "Custom";
+			}
+		}
+		for (const value of [
+			Object.setPrototypeOf(new Date(timestamp), null),
+			Object.assign(new Date(timestamp), { [Symbol.toStringTag]: "Custom" }),
+			new TaggedDate(timestamp),
+		]) {
+			expect(isDate(value)).toBe(true);
+		}
+	});
+
+	it("rejects revoked and throwing proxies without throwing", () => {
+		const { proxy: revoked, revoke } = Proxy.revocable({}, {});
+		revoke();
+		const fail = () => {
+			throw new Error("trap");
+		};
+		for (const value of [
+			revoked,
+			new Proxy({}, { has: fail }),
+			new Proxy({}, { get: fail }),
+		]) {
+			expect(isDate(value)).toBe(false);
+		}
+	});
+
+	it("keeps the brand check when Object.prototype carries a Date tag", () => {
+		Object.defineProperty(Object.prototype, Symbol.toStringTag, {
+			value: "Date",
+			configurable: true,
+		});
+		let plain: boolean;
+		let date: boolean;
+		try {
+			plain = isDate({});
+			date = isDate(new Date(timestamp));
+		} finally {
+			Reflect.deleteProperty(Object.prototype, Symbol.toStringTag);
+		}
+		expect(plain).toBe(false);
+		expect(date).toBe(true);
+	});
+
 	it("accepts ordinary foreign dictionaries but rejects classes and spoofed brands", () => {
 		const dictionary: Record<string, string> = runInNewContext(
 			'({ name: "accepted" })',
