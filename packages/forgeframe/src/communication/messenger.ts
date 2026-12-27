@@ -9,6 +9,7 @@ import {
 } from "../utils/origin-pattern";
 import { createDeferred, type Deferred } from "../utils/promise";
 import { generateShortUID } from "../utils/uid";
+import { isWindowClosed } from "../window/helpers";
 import {
 	createRequestMessage,
 	createResponseMessage,
@@ -74,6 +75,27 @@ function createAcknowledgementTimeout(name: string, timeout: number): Error {
  */
 export function isAcknowledgementTimeout(error: unknown): error is Error {
 	return error instanceof Error && acknowledgementTimeouts.has(error);
+}
+
+/**
+ * Longest wait for an answer from a window that reports itself closed.
+ *
+ * @remarks
+ * `closed` turns true at `window.close()`, while a Chromium or WebKit window
+ * can still answer, so such a request is shortened rather than refused.
+ */
+const CLOSED_WINDOW_TIMEOUT_MS = 1000;
+
+/** Caps a request's timeout when its target reports itself closed. */
+function resolveRequestTimeout(
+	timeout: number | null,
+	targetClosed: boolean,
+): number | null {
+	if (!targetClosed) return timeout;
+	return Math.min(
+		timeout ?? CLOSED_WINDOW_TIMEOUT_MS,
+		CLOSED_WINDOW_TIMEOUT_MS,
+	);
 }
 
 /**
@@ -231,7 +253,8 @@ export class Messenger {
 	 * @param name - The message name/type
 	 * @param data - Optional data payload
 	 * @param timeout - Timeout in milliseconds (default: 10000); `null` waits
-	 * until the response arrives or the request is rejected
+	 * until the response arrives or the request is rejected. A window that
+	 * reports itself closed gets at most one second
 	 * @param onDeliveryAttempt - Internal notification after encoding, immediately before posting
 	 * @returns Promise resolving to the response data
 	 * @throws Error if messenger is destroyed, the target is not an absolute
@@ -260,13 +283,17 @@ export class Messenger {
 			throw new ForgeFrameError("CLOSED", "Messenger destroyed");
 
 		const deferred = createDeferred<R>();
+		const requestTimeout = resolveRequestTimeout(
+			timeout,
+			isWindowClosed(targetWin),
+		);
 		const timeoutId =
-			timeout === null
+			requestTimeout === null
 				? undefined
 				: setTimeout(() => {
 						this.pending.delete(id);
-						deferred.reject(createAcknowledgementTimeout(name, timeout));
-					}, timeout);
+						deferred.reject(createAcknowledgementTimeout(name, requestTimeout));
+					}, requestTimeout);
 
 		this.pending.set(id, {
 			name,

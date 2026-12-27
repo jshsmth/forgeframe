@@ -4,6 +4,7 @@
  * Covers request/response flows, timeout and teardown behavior, message filtering, and trusted-domain enforcement semantics.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FunctionBridge } from "@/communication/bridge";
 import { Messenger } from "@/communication/messenger";
 import {
 	createRequestMessage,
@@ -366,6 +367,86 @@ describe("Messenger", () => {
 
 			// The acknowledgement timeout armed for the send was cleared.
 			expect(vi.getTimerCount()).toBe(0);
+		});
+	});
+
+	describe("requests to a window that reports itself closed", () => {
+		const TARGET_ORIGIN = "https://target.com";
+		let closedWindow: SourceWindow;
+
+		beforeEach(() => {
+			vi.useFakeTimers();
+			closedWindow = Object.assign(createFrameWindow({ closed: true }), {
+				postMessage: vi.fn(),
+			});
+		});
+
+		/** Records when a request rejects, on the fake clock, and with what. */
+		function trackRejection(request: Promise<unknown>) {
+			const start = Date.now();
+			const onRejected = vi.fn();
+			request.catch((error: unknown) => onRejected(Date.now() - start, error));
+			return onRejected;
+		}
+
+		it.each([
+			["the default timeout", undefined, 1000],
+			["no timeout", null, 1000],
+			["a shorter timeout", 5, 5],
+		])(
+			"rejects a send with %s as CLOSED within one second",
+			async (_label, timeout, expected) => {
+				const onRejected = trackRejection(
+					messenger.send(closedWindow, TARGET_ORIGIN, "test", {}, timeout),
+				);
+
+				await vi.advanceTimersByTimeAsync(20_000);
+
+				expect(onRejected).toHaveBeenCalledExactlyOnceWith(
+					expected,
+					forgeFrameError("CLOSED", `timed out after ${expected}ms`),
+				);
+			},
+		);
+
+		it("still posts to a closing window and resolves with its answer", async () => {
+			const request = messenger.send(closedWindow, TARGET_ORIGIN, "test");
+			await vi.advanceTimersByTimeAsync(900);
+			respondTo(closedWindow, "answered");
+
+			await expect(request).resolves.toBe("answered");
+			expect(vi.getTimerCount()).toBe(0);
+		});
+
+		it("rejects a remote call after one second and leaves no timers", async () => {
+			const bridge = new FunctionBridge(messenger, () => true);
+			const remote = bridge.deserialize(
+				{ __type__: "function", __id__: "remote", __name__: "remote" },
+				closedWindow,
+				TARGET_ORIGIN,
+			);
+			const onRejected = trackRejection(Promise.resolve(remote()));
+
+			await vi.advanceTimersByTimeAsync(1000);
+
+			expect(onRejected).toHaveBeenCalledExactlyOnceWith(
+				1000,
+				forgeFrameError("CLOSED"),
+			);
+			expect(vi.getTimerCount()).toBe(0);
+		});
+
+		it("keeps the ten-second timeout for an open window", async () => {
+			const onRejected = trackRejection(
+				messenger.send(createSourceWindow(), TARGET_ORIGIN, "test"),
+			);
+
+			await vi.advanceTimersByTimeAsync(20_000);
+
+			expect(onRejected).toHaveBeenCalledExactlyOnceWith(
+				10_000,
+				forgeFrameError("CLOSED"),
+			);
 		});
 	});
 

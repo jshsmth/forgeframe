@@ -57,7 +57,7 @@ Which suite to run or extend, and the fixtures and conventions they share. Paths
 | Suite | Covers |
 |-------|--------|
 | `bridge.test.ts` | The function bridge: callback identity, the 500-callback limit, batches and rollback, liveness checks, and encoding. Callback behavior through real props belongs in `integration/function-prop-bridge.test.ts`. |
-| `messenger.test.ts` | One messenger: requests and responses, origin trust, target normalization, and teardown. |
+| `messenger.test.ts` | One messenger: requests and responses, timeouts for open and closed windows, origin trust, target normalization, and teardown. |
 | `messenger-routing.test.ts` | Several component channels that share a window and origin. |
 | `protocol.test.ts` | Message envelopes, serialization, and malformed input. |
 
@@ -177,7 +177,7 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | Suite | Covers |
 |-------|--------|
 | `navigation.spec.ts` | The production library across origins: GET and POST navigation, redirects, reconnection, teardown, loading layout, and prop and export transport. |
-| `v2-guarantees.spec.ts` | Sandbox enforcement, a forged message from another origin, a popup the user closes, and a blocked popup. |
+| `v2-guarantees.spec.ts` | Sandbox enforcement, a forged message from another origin, a popup the user closes, a blocked popup, and calls to a window that has closed. |
 | `peer-exports.spec.ts` | Peer discovery and callable peer exports, for same-origin hosts and across host origins. |
 | `react-journey.spec.ts` | React and the production `forgeframe/react` entry, in normal and StrictMode. It uses development React on purpose, because only that build replays effects. |
 | `company-demo.spec.ts` | The production company demo: payment journeys, malformed results, view switching, focus, and responsive layout. |
