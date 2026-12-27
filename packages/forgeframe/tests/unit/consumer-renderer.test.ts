@@ -271,6 +271,30 @@ describe("ConsumerRenderer configured iframe loading styles", () => {
 	);
 
 	it.each(["show", "hide"] as const)(
+		"keeps %s() from before a popup default is overridden with an iframe",
+		async (control) => {
+			const mount = document.createElement("div");
+			document.body.appendChild(mount);
+			const renderer = createRenderer({ context: CONTEXT.POPUP });
+			renderer.context = CONTEXT.POPUP;
+			renderer[control]();
+			renderer.context = CONTEXT.IFRAME;
+			renderer.container = mount;
+			await renderer.prerender(
+				() => "renderer-test-frame",
+				() => undefined,
+			);
+
+			const frame = mount.querySelector("iframe");
+			expect(frame?.style.visibility).toBe(
+				control === "hide" ? "hidden" : "visible",
+			);
+			await renderer.completePrerender();
+			expect(frame?.style.display === "none").toBe(control === "hide");
+		},
+	);
+
+	it.each(["show", "hide"] as const)(
 		"retains an eager frame %s requested before creation through loading completion",
 		async (control) => {
 			vi.useFakeTimers();

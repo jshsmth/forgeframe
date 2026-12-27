@@ -5,7 +5,7 @@ desc: Utility and window-name callables with their IOSP classifications and boun
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-27T01:27:45Z
+updated: 2026-12-27T02:44:44Z
 ---
 
 # Utility and window callables
@@ -48,21 +48,22 @@ Evidence: [utilities](_index.md#evidence-utilities), [messaging](_index.md#evide
 
 ### [utils/origin-pattern.ts](../../packages/forgeframe/src/utils/origin-pattern.ts)
 
-Wildcard compilation and stateless regex testing (`testRegExpStateless`, which string prop patterns share) are cohesive algorithms. Keep the compile cache and the `lastIndex` protection. `'*'` compiles to any origin; the only other wildcard is `scheme://*.rest` (`LEADING_LABEL_WILDCARD`), where `*` stands for one or more leading host labels with the scheme and port fixed; any other wildcard compiles to a pattern that matches nothing.
+Wildcard compilation and stateless regex testing (`testRegExpStateless`) are cohesive algorithms. String prop patterns do not share it: they keep the sticky flag, which anchors a pattern, and origin matchers drop it. Keep the compile cache and the `lastIndex` protection. `'*'` compiles to any origin; the only other wildcard is `scheme://*.rest` (`LEADING_LABEL_WILDCARD`), where `*` stands for one or more leading host labels with the scheme and port fixed; any other wildcard compiles to a pattern that matches nothing.
 
 `assertOriginMatcher` rejects configured matchers that would silently disable or widen an origin policy:
 
 - values other than non-empty strings, `RegExp`s, or arrays of them;
 - strings without a scheme (`isBareHostPattern`), such as `example.com`, `*.example.com` or `"true"`;
 - a pattern with a path, query or fragment (`hasPathOrQuery`), such as `https://app.example.com/`, which can never equal an origin;
-- a form browsers never report (`isNonCanonicalOrigin`), such as `https://Shop.example.com`, `https://example.com:443` or `https://*.example.com:443`, or a `file:` origin, which is opaque;
+- a form browsers never report (`isNonCanonicalOrigin`), such as `https://Shop.example.com`, `Capacitor://localhost`, `https://example.com:443` or `https://*.example.com:443`, or a `file:` origin, which is opaque;
 - a misplaced wildcard (`isMisplacedWildcard`), such as `https://*example.com`.
 
-`isNonCanonicalOrigin` compares the entry with `readCanonicalPattern`, the `URL` parser's origin from `readOrigin`. A wildcard is read through a probe label in place of `*`. An entry with a backslash, which the parser reads as a path separator, has no canonical form.
+`isNonCanonicalOrigin` compares the entry with `readCanonicalPattern`, the `URL` parser's origin from `readOrigin`. A wildcard is read through a probe label in place of `*`. The parser reports no origin for a custom scheme, so only an exact origin's scheme is lowercased. An entry with a backslash, which the parser reads as a path separator, has no canonical form.
 
 An empty array matches nothing, so it is rejected unless the caller passes `"allowed"`, which only the `consumerOrigins` allowlist does, to fail closed.
 
 - **O:** `escapeRegExp`, `compileWildcardOriginPattern`, `testRegExpStateless`, `assertOriginMatcher`, `assertOriginMatcher.isPattern`, `isBareHostPattern`, `hasPathOrQuery`, `isNonCanonicalOrigin`, `readCanonicalPattern`, `readOrigin`, `isMisplacedWildcard`.
+- **O callbacks:** `readCanonicalPattern.callback@230`.
 
 Evidence: [utilities](_index.md#evidence-utilities); typecheck.
 

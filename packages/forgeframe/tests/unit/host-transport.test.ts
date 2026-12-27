@@ -382,6 +382,23 @@ describe("HostTransport", () => {
 		);
 	});
 
+	it("rejects an array of peer options before sending", async () => {
+		await expectPeerOptionsRejected(
+			// @ts-expect-error A JavaScript caller can pass an array.
+			(transport) => transport.getPeerInstances([]),
+			"getPeerInstances() options must be an object",
+		);
+	});
+
+	it("names an unknown peer option before sending", async () => {
+		await expectPeerOptionsRejected(
+			(transport) =>
+				// @ts-expect-error A JavaScript caller can mistype an option.
+				transport.getPeerInstances({ allTag: true }),
+			'getPeerInstances() has no option "allTag"',
+		);
+	});
+
 	it("rejects a non-boolean allTags peer option before sending", async () => {
 		await expectPeerOptionsRejected(
 			(transport) =>

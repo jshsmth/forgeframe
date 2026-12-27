@@ -42,6 +42,11 @@ describe("compileWildcardOriginPattern", () => {
 		).toBe(false);
 	});
 
+	it("matches host labels that contain an underscore", () => {
+		const pattern = compileWildcardOriginPattern("https://*.example.com");
+		expect(pattern?.test("https://my_app.example.com")).toBe(true);
+	});
+
 	it("compiles '*' to any origin and a misplaced wildcard to no origin", () => {
 		const any = compileWildcardOriginPattern("*");
 		expect(any && testRegExpStateless(any, "https://x.test")).toBe(true);
@@ -120,6 +125,7 @@ describe("assertOriginMatcher", () => {
 			'browsers report it as "https://*.xn--bcher-kva.example"',
 		],
 		["https://*.exa mple.com", "is not a valid origin"],
+		["Capacitor://localhost", 'browsers report it as "capacitor://localhost"'],
 	])("rejects %s", (pattern, message) => {
 		expect(() => assertOriginMatcher([pattern], "Matcher")).toThrow(message);
 	});
@@ -132,6 +138,8 @@ describe("assertOriginMatcher", () => {
 		"https://*.Example.com",
 		"HTTPS://*.example.com",
 		"capacitor://*.localhost",
+		"Capacitor://*.localhost",
+		"capacitor://LocalHost",
 		"http://localhost:5173",
 		"https://[::1]:8443",
 		"capacitor://localhost",

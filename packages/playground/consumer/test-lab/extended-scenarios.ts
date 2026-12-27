@@ -7,10 +7,9 @@ import {
 } from "forgeframe";
 import { requireValue } from "../../require-value";
 import { waitFor } from "../../wait-for";
+import { HOST_URL } from "../host-url";
 import type { TestResult } from "./types";
 
-export const HOST_URL =
-	import.meta.env.VITE_HOST_URL || "https://localhost:5174/";
 const HOST_ORIGIN = new URL(HOST_URL).origin;
 let tagCounter = 0;
 

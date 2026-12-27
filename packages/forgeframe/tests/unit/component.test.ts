@@ -318,6 +318,16 @@ describe("Component Creation", () => {
 		).toThrow(forgeFrameError("VALIDATION", "Invalid component tag"));
 	});
 
+	it.each([undefined, null, "widget", 7, [], () => {}])(
+		"rejects options that are not an object: %s",
+		(options) => {
+			// @ts-expect-error A JavaScript caller can pass any value.
+			expect(() => create(options)).toThrow(
+				forgeFrameError("VALIDATION", "Component options must be an object"),
+			);
+		},
+	);
+
 	it("should throw error for missing tag", () => {
 		expect(() =>
 			create({

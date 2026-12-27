@@ -68,7 +68,8 @@ function readDeclaredField(target: object, key: string): unknown {
  * `bodyParam` must be a boolean or a non-empty parameter name, are never
  * combined with `deliverTo: 'same-origin'`, and no two props share a query or
  * body parameter name. Only own fields count, a data field set to `undefined`
- * counts as omitted, and accessors are never invoked.
+ * counts as omitted, and accessors are never invoked. No prop may be named
+ * `__proto__`.
  *
  * @param definitions - Prop definitions passed to `create()` or `initHost()`
  * @throws Error naming the first prop that is malformed, and the replacement
@@ -79,6 +80,13 @@ function readDeclaredField(target: object, key: string): unknown {
 export function assertPropDefinitions(definitions: object): void {
 	const parameters = { queryParam: new Map(), bodyParam: new Map() } as const;
 	for (const key of Object.keys(definitions)) {
+		// Assigning this name sets a prototype, so its value would be lost.
+		if (key === "__proto__") {
+			throw new ForgeFrameError(
+				"VALIDATION",
+				'Prop name "__proto__" is not allowed',
+			);
+		}
 		if (!isDataField(definitions, key)) {
 			throw new ForgeFrameError(
 				"VALIDATION",

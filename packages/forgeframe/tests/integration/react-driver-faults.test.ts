@@ -266,6 +266,22 @@ describe("React driver fault injection", () => {
 		]);
 	});
 
+	it("does not give a new instanceRef the handle of an instance its old ref closed", async () => {
+		const oldRef = vi.fn((handle: { close(): void } | null) => {
+			if (handle === null) void instance(0).close();
+		});
+		await commit({ amount: 1, instanceRef: oldRef });
+		await settle(() => instance(0).renderTask.resolve());
+
+		const newRef = vi.fn();
+		await commit({ amount: 1, instanceRef: newRef });
+
+		expect(instance(0).close).toHaveBeenCalledOnce();
+		expect(newRef).not.toHaveBeenCalledWith(
+			expect.objectContaining({ uid: "fake-1" }),
+		);
+	});
+
 	describe("prop synchronization", () => {
 		beforeEach(async () => {
 			await commit({ amount: 1 });

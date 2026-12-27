@@ -5,7 +5,7 @@ desc: Type inference from schemas, typing helpers, and typing the host.
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-27T01:27:45Z
+updated: 2026-12-27T02:44:44Z
 ---
 
 # TypeScript
@@ -125,7 +125,7 @@ An annotation also hides `sendToHost` and `deliverTo` from the host type; see [T
 The host type matches what the host receives:
 
 - A `sendToHost: false` prop is left out, so calling it does not compile.
-- A prop with a `deliverTo` option is optional, because whether this host receives it depends on its origin. Check it before use.
+- A prop with a `deliverTo` option is optional, because whether this host receives it depends on its origin. Check it before use. The same applies to a prop whose `sendToHost` is only known at runtime.
 
 The host type reads these options from the definitions' literal types, which inline definitions and `satisfies` keep. An annotation as `PropDefinition<T>` or `PropsDefinition<P>` widens them to `sendToHost?: boolean` and `deliverTo?`, so every annotated prop is typed as delivered: a `sendToHost: false` prop stays in the host type, although it is `undefined` on the host. For definitions with withheld or `deliverTo` props, use `satisfies PropsDefinition<P>`, or `satisfies PropDefinition<T>` per entry.
 

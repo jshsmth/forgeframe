@@ -18,7 +18,11 @@ import type { GetPeerInstancesOptions } from "../../types/runtime";
  */
 export function assertPeerInstancesOptions(options: unknown): void {
 	if (options === undefined) return;
-	if (typeof options !== "object" || options === null) {
+	if (
+		typeof options !== "object" ||
+		options === null ||
+		Array.isArray(options)
+	) {
 		throw new ForgeFrameError(
 			"VALIDATION",
 			"getPeerInstances() options must be an object",
@@ -28,6 +32,13 @@ export function assertPeerInstancesOptions(options: unknown): void {
 		throw new ForgeFrameError(
 			"VALIDATION",
 			'getPeerInstances() option "anyConsumer" was renamed. Use { allTags: true } to include other component tags.',
+		);
+	}
+	const unknownName = Object.keys(options).find((name) => name !== "allTags");
+	if (unknownName !== undefined) {
+		throw new ForgeFrameError(
+			"VALIDATION",
+			`getPeerInstances() has no option "${unknownName}"`,
 		);
 	}
 	const { allTags } = options as GetPeerInstancesOptions;

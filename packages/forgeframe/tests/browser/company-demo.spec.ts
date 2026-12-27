@@ -653,7 +653,49 @@ test("technical view observes real callback arguments and returns without replac
 	);
 	await page.getByRole("button", { name: "Reset demo", exact: true }).click();
 	await expect(page.locator("#onResult-calls")).toHaveText("0 calls");
+	// The paid invoice had a recorded call, so its count shows the reset.
+	await page.getByRole("button", { name: "Experience", exact: true }).click();
+	await page
+		.locator("#invoice-list")
+		.getByRole("button", { name: /PV-1043/ })
+		.click();
+	await page.getByRole("button", { name: "Technical", exact: true }).click();
+	await expect(page.locator("#onResult-calls")).toHaveText("0 calls");
 });
+
+for (const context of ["iframe", "popup"] as const) {
+	test(`${context} payment that cannot open is reported as failed, not cancelled`, async ({
+		page,
+	}) => {
+		if (context === "popup") {
+			await page.addInitScript(() => {
+				window.open = () => null;
+			});
+		} else {
+			// Skip the 10 second handshake wait.
+			await page.clock.install();
+			await page.route("**/payment.html*", (route) => route.abort());
+		}
+		await page.goto(`${consumerOrigin}/company`);
+		await page.getByText("Demo options", { exact: true }).click();
+		await page.locator("#payment-mode").selectOption(context);
+		const pay = page.getByRole("button", { name: "Take payment", exact: true });
+		await pay.click();
+		if (context === "iframe") {
+			await expect(page.locator("#payment-dialog")).toBeVisible();
+			await page.clock.fastForward(11_000);
+		}
+		await expect(page.locator("#demo-notice")).toContainText(
+			context === "popup"
+				? "Allow popups or choose “In this page (iframe)” under Demo options"
+				: "Harbor Pay could not connect",
+		);
+		await expect(pay).toBeFocused();
+		const events = page.locator("#integration-events");
+		await expect(events).toContainText("Payment could not open");
+		await expect(events).not.toContainText("Payment window closed");
+	});
+}
 
 test("failed technical source gives accurate refresh recovery without blocking payment", async ({
 	page,

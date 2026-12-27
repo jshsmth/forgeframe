@@ -3,14 +3,12 @@ import type { StandardSchemaV1Issue, StandardSchemaV1Result } from "../schema";
 import type { InferSchemaInput, InferSchemaValue } from "./base";
 import { assertNestedSchema, PropSchema, validateSchemaSync } from "./base";
 
-/** Formats rejected input without invoking user serialization code. */
-function formatRejectedValue(value: unknown): string {
-	if (
-		typeof value === "string" ||
-		typeof value === "number" ||
-		typeof value === "boolean"
-	) {
-		return JSON.stringify(value);
+/** Formats a value for a message without invoking user serialization code. */
+function formatValue(value: unknown): string {
+	if (typeof value === "string") return JSON.stringify(value);
+	// Not JSON, which writes NaN and Infinity as null.
+	if (typeof value === "number" || typeof value === "boolean") {
+		return String(value);
 	}
 	if (typeof value === "bigint") return `${value}n`;
 	return typeof value;
@@ -43,7 +41,7 @@ export class LiteralSchema<
 			return {
 				issues: [
 					{
-						message: `Expected ${JSON.stringify(this._value)}, got ${formatRejectedValue(value)}`,
+						message: `Expected ${formatValue(this._value)}, got ${formatValue(value)}`,
 					},
 				],
 			};
@@ -84,7 +82,7 @@ export class EnumSchema<T extends string | number> extends PropSchema<T> {
 			return {
 				issues: [
 					{
-						message: `Expected one of [${this._values.map((v) => JSON.stringify(v)).join(", ")}], got ${formatRejectedValue(value)}`,
+						message: `Expected one of [${this._values.map(formatValue).join(", ")}], got ${formatValue(value)}`,
 					},
 				],
 			};

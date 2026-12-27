@@ -8,8 +8,8 @@ const SPINNER_STYLE_ID = "forgeframe-spinner-style";
 function ensureSpinnerKeyframes(doc: Document, nonce?: string): void {
 	const existing = doc.getElementById(SPINNER_STYLE_ID);
 	if (existing) {
-		const existingNonce = existing.getAttribute("nonce");
-		if (!nonce || existingNonce === nonce) {
+		// The property, because browsers blank the attribute under a header CSP.
+		if (!nonce || existing.nonce === nonce) {
 			return;
 		}
 		existing.remove();

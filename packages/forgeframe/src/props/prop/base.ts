@@ -314,6 +314,9 @@ export abstract class PropSchema<T, I = T> implements StandardSchemaV1<I, T> {
 	 * Array, plain-object and `Date` defaults are copied for each use, so
 	 * instances never share them.
 	 *
+	 * Passing `undefined` sets no default and removes an earlier one, so a
+	 * required prop stays required. Use `.optional()` to accept a missing value.
+	 *
 	 * @param value - Non-callable default value or a factory that returns the default value.
 	 * Function defaults must use a factory, for example `.default(() => callback)`.
 	 * @returns A cloned schema that uses the default when input is `undefined`.

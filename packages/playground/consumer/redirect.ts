@@ -1,5 +1,6 @@
-const hostUrl = import.meta.env.VITE_HOST_URL || "https://localhost:5174/";
-const target = new URL(hostUrl);
+import { HOST_URL } from "./host-url";
+
+const target = new URL(HOST_URL);
 const currentParams = new URLSearchParams(window.location.search);
 
 for (const [key, value] of currentParams) {

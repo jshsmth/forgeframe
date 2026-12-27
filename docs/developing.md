@@ -5,7 +5,7 @@ desc: Local setup, the playground, wiki maintenance, checks, and the release wor
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-27T01:27:45Z
+updated: 2026-12-27T02:44:44Z
 ---
 
 # Developing ForgeFrame
@@ -22,7 +22,7 @@ The playground serves the consumer at `https://localhost:5173` and the host at `
 To run over HTTP without certificates:
 
 ```bash
-FORGEFRAME_SKIP_MKCERT=1 VITE_HOST_URL=http://localhost:5174/ FORGEFRAME_PLAYGROUND_OPEN=0 npm run dev
+FORGEFRAME_SKIP_MKCERT=1 FORGEFRAME_PLAYGROUND_OPEN=0 npm run dev
 ```
 
 Then open `http://localhost:5173`. The `/tests` page runs browser scenarios for iframe and popup handshakes, prop updates, callbacks, and lifecycle behavior. `npm run dev:consumer` and `npm run dev:host` start the two servers separately; set `VITE_HOST_URL` when the host runs at another address.

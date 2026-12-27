@@ -477,22 +477,19 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 	}
 
 	show(): void {
-		if (this.context === CONTEXT.IFRAME) {
-			this.hidden = false;
-			this.visibilityRequested = true;
-			if (this.iframe) showIframe(this.iframe, this.configuredDisplay);
-		}
+		// Recorded in any context: a popup default can still render as an iframe.
+		this.hidden = false;
+		this.visibilityRequested = true;
+		if (this.iframe) showIframe(this.iframe, this.configuredDisplay);
 	}
 
 	hide(): void {
-		if (this.context === CONTEXT.IFRAME) {
-			this.hidden = true;
-			this.visibilityRequested = true;
-			if (this.iframe) {
-				if (this.loadingFrameStyles && this.iframe.loading === "lazy")
-					this.iframe.style.visibility = "hidden";
-				else hideIframe(this.iframe);
-			}
+		this.hidden = true;
+		this.visibilityRequested = true;
+		if (this.iframe) {
+			if (this.loadingFrameStyles && this.iframe.loading === "lazy")
+				this.iframe.style.visibility = "hidden";
+			else hideIframe(this.iframe);
 		}
 	}
 

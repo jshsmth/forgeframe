@@ -1,3 +1,4 @@
+import type { ComponentInstance } from "forgeframe";
 import {
 	create,
 	type PropSchema,
@@ -211,6 +212,10 @@ export async function renderComponent() {
 	log(`Rendering as ${modeLabel}...`, "info");
 	setStatus("Rendering...", "idle");
 
+	const attempt = {
+		instance: null as ComponentInstance<DynamicProps> | null,
+		ended: null as "closed" | "failed" | null,
+	};
 	try {
 		// Validate every editor value before changing the shared snapshot.
 		const inputs = Array.from(
@@ -239,6 +244,7 @@ export async function renderComponent() {
 		};
 
 		const newInstance = Component(props);
+		attempt.instance = newInstance;
 		setInstance(newInstance);
 
 		newInstance.event.on("rendered", () => {
@@ -250,6 +256,8 @@ export async function renderComponent() {
 		// Reset when closing starts, so Render works again without waiting for teardown.
 		newInstance.event.on("close", () => {
 			log("Event: close", "info");
+			if (attempt.ended === "failed") return;
+			attempt.ended = "closed";
 			setInstance(null);
 			renderPropsBar(config);
 			setStatus("Closed", "idle");
@@ -291,6 +299,10 @@ export async function renderComponent() {
 		renderPropsBar(config);
 		log(`Component rendered successfully (${modeLabel})`, "success");
 	} catch (err) {
+		// Closing while loading rejects the render, and the close listener has
+		// already reset the page.
+		if (attempt.ended === "closed") return;
+		attempt.ended = "failed";
 		log(`Render failed: ${err}`, "error");
 		setStatus("Failed", "error");
 		setInstance(null);
@@ -298,5 +310,8 @@ export async function renderComponent() {
 		elements.propsBar
 			.querySelector<HTMLInputElement>("[aria-invalid='true']")
 			?.focus();
+		// A blocked popup leaves its instance open for a retry; this page starts a
+		// new one instead.
+		await attempt.instance?.close();
 	}
 }

@@ -122,6 +122,18 @@ describe("render template helpers", () => {
 			expect(wrapper.querySelector("style")).toBeNull();
 		});
 
+		it("keeps the spinner style when a header CSP hides its nonce attribute", () => {
+			defaultPrerenderTemplate(templateContext({ cspNonce: "page-nonce" }));
+			const style = document.getElementById("forgeframe-spinner-style");
+			// Browsers blank the attribute under a header CSP and keep the property.
+			vi.spyOn(HTMLStyleElement.prototype, "getAttribute").mockReturnValue("");
+
+			defaultPrerenderTemplate(templateContext({ cspNonce: "page-nonce" }));
+
+			expect(document.getElementById("forgeframe-spinner-style")).toBe(style);
+			vi.restoreAllMocks();
+		});
+
 		it("should replace existing spinner style when nonce changes", () => {
 			const staleStyle = document.createElement("style");
 			staleStyle.id = "forgeframe-spinner-style";

@@ -209,7 +209,9 @@ export class ConsumerComponent<
 	}
 
 	private assertRenderAllowed(): void {
-		if (this.destroyed) {
+		// While a cancelled render settles, a second call still joins it.
+		const closing = this.closePromise !== null && !this.activeRenderTask;
+		if (this.destroyed || closing) {
 			throw new ForgeFrameError("CLOSED", "Component has been destroyed");
 		}
 

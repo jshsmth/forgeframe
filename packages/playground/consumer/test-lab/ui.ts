@@ -6,7 +6,7 @@ export const SCENARIOS: ScenarioDefinition[] = [
 		id: "lifecycle",
 		title: "Lifecycle and re-entry",
 		description:
-			"Concurrent render, lifecycle callback re-entry, prop guards, and cleanup.",
+			"Concurrent render, lifecycle callback re-entry, queued prop updates, and cleanup.",
 	},
 	{
 		id: "security",

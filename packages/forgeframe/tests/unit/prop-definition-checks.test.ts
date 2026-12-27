@@ -107,6 +107,14 @@ describe("assertPropDefinitions", () => {
 		},
 	);
 
+	it("rejects a prop named __proto__, which cannot be stored as a field", () => {
+		const definitions = JSON.parse('{"__proto__": true}');
+		definitions.name = prop.string();
+		expect(() => assertPropDefinitions(definitions)).toThrow(
+			forgeFrameError("VALIDATION", 'Prop name "__proto__" is not allowed'),
+		);
+	});
+
 	it("requires a schema on a wrapped definition", () => {
 		expect(() => assertPropDefinitions({ ref: { queryParam: true } })).toThrow(
 			forgeFrameError(

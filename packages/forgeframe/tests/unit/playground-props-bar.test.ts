@@ -4,7 +4,7 @@ import { ConsumerComponent } from "@/core/consumer";
 import { RESERVED_PROP_NAMES } from "@/core/host/reserved-props";
 import { createDeferred } from "@/utils/promise";
 import { elements } from "../../../playground/consumer/elements";
-import { log } from "../../../playground/consumer/logger";
+import { log, setStatus } from "../../../playground/consumer/logger";
 import {
 	renderPropsBar,
 	setOnConfigChange,
@@ -106,6 +106,27 @@ describe("playground prop editor", () => {
 			);
 		},
 	);
+
+	it("refuses an onGreet prop, which the playground replaces with its own", () => {
+		const config = {
+			tag: "greet-editor",
+			url: "https://example.com",
+			props: {},
+		};
+		setCurrentConfig(config);
+		renderPropsBar(config);
+		const input =
+			elements.propsBar.querySelector<HTMLInputElement>("#new-prop-name");
+		if (!input) throw new Error("Missing Add Prop input");
+		input.value = "onGreet";
+		elements.propsBar
+			.querySelector<HTMLButtonElement>("#btn-confirm-add")
+			?.click();
+		expect(currentConfig.props).toEqual({});
+		expect(elements.propsBar.textContent).toContain(
+			"The playground already passes its own onGreet callback. Choose another name.",
+		);
+	});
 
 	it("preserves quoted names and HTML-like values as text", async () => {
 		const key = 'display"name';
@@ -216,7 +237,9 @@ describe("playground prop editor", () => {
 			expect(status.textContent).toContain(summary);
 			const error = elements.propsBar.querySelector(".field-error");
 			if (fieldError)
-				expect(error?.textContent).toContain("Submitted update rejected");
+				expect(error?.textContent).toBe(
+					"Submitted update rejected. Correct this value and try again.",
+				);
 			else expect(error?.textContent).toBe("");
 			expect(log).toHaveBeenLastCalledWith(
 				"Could not update count: Error: Submitted update rejected",
@@ -298,6 +321,43 @@ describe("playground prop editor", () => {
 		expect(currentPropValues.items).toEqual([1]);
 		expect(currentPropValues.record).toEqual({ count: 2 });
 		expect(currentPropValues.onRun).toBeTypeOf("function");
+	});
+
+	describe("when rendering does not finish", () => {
+		beforeEach(() => {
+			setCurrentConfig({
+				tag: "unfinished-render",
+				url: "https://example.com",
+				props: {},
+			});
+			vi.mocked(setStatus).mockClear();
+		});
+
+		it("stays closed when the component is closed while it loads", async () => {
+			const loading = createDeferred<void>();
+			vi.spyOn(ConsumerComponent.prototype, "render").mockReturnValue(
+				loading.promise,
+			);
+			const rendering = renderComponent();
+			await closeAll();
+			loading.reject(new Error("closed before rendering completed"));
+			await rendering;
+			expect(setStatus).toHaveBeenLastCalledWith("Closed", "idle");
+			expect(log).not.toHaveBeenCalledWith(
+				expect.stringContaining("Render failed"),
+				"error",
+			);
+		});
+
+		it("closes an instance that a failed render leaves open, and stays failed", async () => {
+			vi.spyOn(ConsumerComponent.prototype, "render").mockRejectedValue(
+				new Error("popup blocked"),
+			);
+			const close = vi.spyOn(ConsumerComponent.prototype, "close");
+			await renderComponent();
+			expect(close).toHaveBeenCalledOnce();
+			expect(setStatus).toHaveBeenLastCalledWith("Failed", "error");
+		});
 	});
 
 	it("builds a modal from the current prop configuration", () => {

@@ -1,3 +1,4 @@
+import { HOST_URL } from "./host-url";
 import type { PlaygroundConfig, RenderContext } from "./types";
 
 /** Selects the same configured dimensions for live rendering and copied examples. */
@@ -14,7 +15,7 @@ export function getComponentDimensions(
 
 export const DEFAULT_CONFIG: PlaygroundConfig = {
 	tag: "playground-component",
-	url: import.meta.env.VITE_HOST_URL || "https://localhost:5174/",
+	url: HOST_URL,
 	dimensions: {
 		width: "100%",
 		height: "100%",

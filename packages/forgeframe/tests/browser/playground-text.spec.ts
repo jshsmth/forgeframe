@@ -124,6 +124,49 @@ test.beforeAll(async () => {
 });
 test.afterAll(closeServers);
 
+// Keep the CDN syntax highlighter out: these tests need no network.
+test.beforeEach(({ page }) =>
+	page.route("https://**/*", (route) => route.abort()),
+);
+
+test("playground is usable while its syntax highlighter is still loading", async ({
+	page,
+}) => {
+	const cdnRequests: string[] = [];
+	let release = () => {};
+	const released = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	await page.route("https://cdnjs.cloudflare.com/**", async (route) => {
+		const url = route.request().url();
+		cdnRequests.push(url);
+		await released;
+		await route.fulfill(
+			url.endsWith("prism.min.js")
+				? {
+						contentType: "text/javascript",
+						body: "window.Prism = { highlightElement: (code) => { code.dataset.highlighted = 'yes'; } };",
+					}
+				: { contentType: "text/plain", body: "" },
+		);
+	});
+	await page.goto(`${consumerOrigin}/tests`);
+	await expect(page.locator(".scenario-card")).toHaveCount(18);
+	expect(cdnRequests).toEqual([]);
+
+	// The held stylesheet delays the load event, but nothing else.
+	await page.goto(`${consumerOrigin}/editor`, { waitUntil: "commit" });
+	await expect(page.locator("#code-output")).toContainText("prop.string()");
+	await expect(page.locator("#code-output")).not.toHaveAttribute(
+		"data-highlighted",
+	);
+	release();
+	await expect(page.locator("#code-output")).toHaveAttribute(
+		"data-highlighted",
+		"yes",
+	);
+});
+
 for (const context of ["iframe", "popup"] as const) {
 	test(`${context} playground displays cross-window markup literally and preserves controls`, async ({
 		page,
@@ -222,7 +265,6 @@ test("playground rejects reserved prop names and renders after a valid addition"
 	page.on("pageerror", (error) => {
 		errors.push(error.message);
 	});
-	await page.route("https://**/*", (route) => route.abort());
 	await page.goto(`${consumerOrigin}/editor`);
 	await page.locator("#btn-add-prop").click();
 	for (const name of ["then", "children"]) {
@@ -249,7 +291,6 @@ test("playground rejects reserved prop names and renders after a valid addition"
 test("playground Set applies an edit when blur refreshes the code preview", async ({
 	page,
 }) => {
-	await page.route("https://**/*", (route) => route.abort());
 	await page.goto(`${consumerOrigin}/editor`);
 	await page.locator('input[data-prop="name"]').fill("initial");
 	await page.locator("#btn-render").click();
@@ -296,7 +337,6 @@ test("playground labels controls, disables unavailable styles and reflows at mob
 	page,
 	browserName,
 }) => {
-	await page.route("https://**/*", (route) => route.abort());
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto(`${consumerOrigin}/editor`);
 	await expect(page.getByLabel("name", { exact: true })).toHaveValue("");
@@ -342,7 +382,6 @@ test("playground labels controls, disables unavailable styles and reflows at mob
 test("playground shows field errors without changing applied values and permits recovery", async ({
 	page,
 }) => {
-	await page.route("https://**/*", (route) => route.abort());
 	await page.goto(`${consumerOrigin}/editor`);
 	await page.locator("#btn-render").click();
 	await expect(page.locator("#status-text")).toHaveText("Rendered");
@@ -378,7 +417,6 @@ test("playground shows field errors without changing applied values and permits 
 test("long applied values leave the desktop host visible and its controls reachable", async ({
 	page,
 }) => {
-	await page.route("https://**/*", (route) => route.abort());
 	await page.setViewportSize({ width: 1024, height: 768 });
 	await page.goto(`${consumerOrigin}/editor`);
 	await page.getByLabel("name", { exact: true }).fill("x".repeat(1000));
@@ -503,9 +541,6 @@ test("playground popup scenario runs from a user click and cleans up", async ({
 }) => {
 	const pageErrors: string[] = [];
 	page.on("pageerror", (error) => pageErrors.push(error.message));
-	// Like the other playground tests, keep the CDN syntax highlighter out: a
-	// slow or failed prism.min.js makes its TypeScript component throw.
-	await page.route("https://**/*", (route) => route.abort());
 	await page.goto(`${consumerOrigin}/tests/popup`);
 	await expect(page.locator("#scenario-summary")).toHaveText(
 		"Click Run scenario to allow the popup",

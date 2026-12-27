@@ -74,6 +74,20 @@ function validateComponentOptions<P>(options: ComponentOptions<P>): void {
 	}
 }
 
+/** Rejects a `create()` argument that cannot hold component options. */
+function assertComponentOptionsObject(options: unknown): void {
+	if (
+		typeof options !== "object" ||
+		options === null ||
+		Array.isArray(options)
+	) {
+		throw new ForgeFrameError(
+			"VALIDATION",
+			"Component options must be an object",
+		);
+	}
+}
+
 /**
  * Checks the shape of each scalar component option, without browser or
  * registry access. Matchers, the sandbox, attributes and prop definitions
@@ -281,6 +295,8 @@ export function create<
 export function create(
 	options: ComponentOptions<Record<string, unknown>>,
 ): Component<Record<string, unknown>> {
+	// Checked before the copy, which would turn any value into an object.
+	assertComponentOptionsObject(options);
 	// Later changes to the caller's objects must not bypass validation.
 	const runtimeOptions = copyOriginLists(options);
 	validateComponentOptions(runtimeOptions);

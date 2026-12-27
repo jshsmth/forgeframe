@@ -63,7 +63,7 @@ export function compileWildcardOriginPattern(pattern: string): RegExp | null {
 			? ANY_ORIGIN
 			: wildcard
 				? new RegExp(
-						`^${escapeRegExp(wildcard[1] ?? "")}(?:[a-z0-9-]+\\.)+${escapeRegExp(wildcard[2] ?? "")}$`,
+						`^${escapeRegExp(wildcard[1] ?? "")}(?:[a-z0-9_-]+\\.)+${escapeRegExp(wildcard[2] ?? "")}$`,
 						"i",
 					)
 				: NO_ORIGIN;
@@ -115,8 +115,8 @@ export function testRegExpStateless(pattern: RegExp, value: string): boolean {
  * without a scheme, such as `example.com` or `*.example.com`, or puts `*`
  * anywhere but the leading host labels, as in `https://*.example.com`, or
  * lists an exact origin or wildcard in a form browsers never report, such
- * as `https://Shop.example.com`, `https://example.com:443` or
- * `https://*.example.com:443`.
+ * as `https://Shop.example.com`, `Capacitor://localhost`,
+ * `https://example.com:443` or `https://*.example.com:443`.
  *
  * @internal
  */
@@ -196,8 +196,9 @@ function hasPathOrQuery(entry: unknown): entry is string {
  * form browsers report, such as `https://Shop.example.com`,
  * `https://*.example.com:443` or one with userinfo, so it can never match.
  * Wildcards match case-insensitively, so case alone does not count. A custom
- * scheme such as `capacitor://localhost` has no URL origin to compare, so it
- * is kept. Misplaced wildcards are left to `isMisplacedWildcard`.
+ * scheme such as `capacitor://localhost` has no URL origin to compare, so only
+ * an uppercase scheme is refused. Misplaced wildcards are left to
+ * `isMisplacedWildcard`.
  */
 function isNonCanonicalOrigin(entry: unknown): entry is string {
 	if (typeof entry !== "string" || entry === "*") return false;
@@ -213,15 +214,22 @@ function isNonCanonicalOrigin(entry: unknown): entry is string {
 
 /**
  * The form browsers report for an exact origin or a `scheme://*.rest`
- * wildcard: `"null"` for a custom scheme, or `undefined` when it does not
- * parse. A wildcard is read through a probe label in place of `*`.
+ * wildcard: `"null"` for `file:` and for a wildcard with a custom scheme, or
+ * `undefined` when it does not parse. A wildcard is read through a probe label
+ * in place of `*`.
  */
 function readCanonicalPattern(entry: string): string | undefined {
 	// The URL parser reads a backslash as a path separator, which would
 	// silently cut the host short.
 	if (entry.includes("\\")) return undefined;
 	const wildcard = LEADING_LABEL_WILDCARD.exec(entry);
-	if (!wildcard) return readOrigin(entry);
+	if (!wildcard) {
+		const origin = readOrigin(entry);
+		// A custom scheme has no URL origin; only its scheme's case is known.
+		return origin === "null" && !/^file:/i.test(entry)
+			? entry.replace(/^[^:]+/, (scheme) => scheme.toLowerCase())
+			: origin;
+	}
 	const scheme = wildcard[1] ?? "";
 	const origin = readOrigin(`${scheme}x.${wildcard[2] ?? ""}`);
 	if (origin === undefined || origin === "null") return origin;

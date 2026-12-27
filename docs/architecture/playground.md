@@ -5,7 +5,7 @@ desc: The company payment demo and the diagnostic playground.
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-27T01:27:45Z
+updated: 2026-12-27T02:44:44Z
 ---
 
 # Playground
@@ -41,7 +41,7 @@ Source tabs lazily import the authored consumer, host, shared contract, and both
 
 ### Builds
 
-Consumer builds generate static entry pages for `/company` and the test routes. Host builds include the payment entry separately from the diagnostic host. `VITE_HOST_URL` sets the provider address; `VITE_CONSUMER_URL` sets the payment host's consumer allowlist.
+Consumer builds generate static entry pages for `/company` and the test routes. Host builds include the payment entry separately from the diagnostic host. `VITE_HOST_URL` sets the host address, which `consumer/host-url.ts` otherwise takes from the page's scheme and port 5174; `VITE_CONSUMER_URL` sets the payment host's consumer allowlist.
 
 ## Diagnostic playground
 

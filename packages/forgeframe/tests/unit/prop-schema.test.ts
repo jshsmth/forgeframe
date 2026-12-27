@@ -920,6 +920,33 @@ describe("prop.literal()", () => {
 	});
 });
 
+describe("rejected values in literal and enum messages", () => {
+	it.each([
+		[Number.NaN, "NaN"],
+		[Number.POSITIVE_INFINITY, "Infinity"],
+		["NaN", '"NaN"'],
+		[false, "false"],
+	])("names %s as it was given", (value, shown) => {
+		expect(prop.literal(1)["~standard"].validate(value)).toEqual({
+			issues: [{ message: `Expected 1, got ${shown}` }],
+		});
+		expect(prop.enum([1, Number.NaN])["~standard"].validate("x")).toEqual({
+			issues: [{ message: 'Expected one of [1, NaN], got "x"' }],
+		});
+	});
+});
+
+describe("prop.string().pattern() flags", () => {
+	it.each(["y", "gy"])("anchors a pattern with the %s flags", (flags) => {
+		const pattern = new RegExp("ab", flags);
+		pattern.lastIndex = 1;
+		const schema = prop.string().pattern(pattern);
+		expect(schema["~standard"].validate("abc")).toEqual({ value: "abc" });
+		expect(schema["~standard"].validate("xab")).toHaveProperty("issues");
+		expect(pattern.lastIndex).toBe(1);
+	});
+});
+
 describe("prop.enum()", () => {
 	it.each(["null prototype", "shadowed iterator"])(
 		"snapshots indexed allowed values with a %s",

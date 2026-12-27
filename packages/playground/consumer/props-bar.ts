@@ -92,6 +92,12 @@ function parsePropInput(
 	return input.value;
 }
 
+/** The recovery message shown beside a field, without the error's class name. */
+function describeInputError(error: unknown): string {
+	const message = error instanceof Error ? error.message : String(error);
+	return `${message}. Correct this value and try again.`;
+}
+
 function setPropInputError(input: HTMLInputElement, message: string): void {
 	input.setAttribute("aria-invalid", String(Boolean(message)));
 	const error = input
@@ -114,11 +120,7 @@ export function validatePropInput(
 		return value;
 	} catch (error) {
 		if (key) recordPropInputDraft(key, input.value, false);
-		if (showErrors)
-			setPropInputError(
-				input,
-				`${error instanceof Error ? error.message : String(error)}. Correct this value and try again.`,
-			);
+		if (showErrors) setPropInputError(input, describeInputError(error));
 		else setPropInputError(input, "");
 		throw error;
 	}
@@ -223,10 +225,7 @@ export function renderPropsBar(config: PlaygroundConfig) {
 					updateConfigurationStatus();
 				} catch (error) {
 					if (instance === targetInstance && input.value === submittedText)
-						setPropInputError(
-							input,
-							`${String(error)}. Correct this value and try again.`,
-						);
+						setPropInputError(input, describeInputError(error));
 					log(`Could not update ${propName}: ${String(error)}`, "error");
 					updateConfigurationStatus();
 				} finally {
@@ -307,6 +306,15 @@ export function renderPropsBar(config: PlaygroundConfig) {
 					"Enter a name that ForgeFrame does not reserve.",
 				);
 				log("A non-reserved prop name is required", "error");
+				return;
+			}
+
+			if (name === "onGreet") {
+				setPropInputError(
+					newPropName,
+					"The playground already passes its own onGreet callback. Choose another name.",
+				);
+				log("The playground already uses the onGreet prop", "error");
 				return;
 			}
 
