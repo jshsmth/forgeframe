@@ -155,7 +155,7 @@ export function applyDimensions(
  * Fades an element in. Uses `setTimeout` rather than `transitionend`, which
  * behaves less predictably across browsers.
  */
-function fadeIn(element: HTMLElement, duration = 200): Promise<void> {
+function fadeIn(element: HTMLElement, duration: number): Promise<void> {
 	return new Promise((resolve) => {
 		element.style.opacity = "0";
 		element.style.transition = `opacity ${duration}ms ease-in`;
@@ -170,7 +170,7 @@ function fadeIn(element: HTMLElement, duration = 200): Promise<void> {
 }
 
 /** Fades an element out, timed as {@link fadeIn}; the caller removes it. */
-function fadeOut(element: HTMLElement, duration = 200): Promise<void> {
+function fadeOut(element: HTMLElement, duration: number): Promise<void> {
 	return new Promise((resolve) => {
 		element.style.transition = `opacity ${duration}ms ease-out`;
 		element.style.opacity = "0";

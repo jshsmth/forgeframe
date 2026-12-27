@@ -14,31 +14,21 @@
  */
 export function generateUID(): string {
 	const timestamp = Date.now().toString(36);
-	return `${timestamp}_${randomBase36()}`;
+	return `${timestamp}_${generateShortUID()}`;
 }
 
 /**
- * Generates a short unique identifier suitable for function references and internal use.
- *
- * @returns A random 14-character base-36 string (64 bits)
+ * Generates a short unique identifier: 64 bits from the platform CSPRNG as 14
+ * base-36 digits, without the timestamp of {@link generateUID}.
  *
  * @remarks
- * Unlike {@link generateUID}, this function does not include a timestamp component,
- * making it shorter but without temporal ordering guarantees. Use this for cases
- * where a compact identifier is preferred over strict uniqueness.
+ * Session, message and callback ids are not secrets, since origin and source
+ * checks guard every message, but unpredictable ids keep a forged message from
+ * guessing a live one.
  *
  * @internal
  */
 export function generateShortUID(): string {
-	return randomBase36();
-}
-
-/**
- * 64 bits from the platform CSPRNG in base 36. Session, message and callback
- * ids are not secrets, since origin and source checks guard every message,
- * but unpredictable ids keep a forged message from guessing a live one.
- */
-function randomBase36(): string {
 	const [high = 0, low = 0] = crypto.getRandomValues(new Uint32Array(2));
 	// Each 32-bit word fills 7 base-36 digits, so the halves never run together.
 	return high.toString(36).padStart(7, "0") + low.toString(36).padStart(7, "0");

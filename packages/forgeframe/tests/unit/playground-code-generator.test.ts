@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clearComponents, closeAll, getComponent } from "@/core/component";
-import { getComponentOptions } from "@/core/component-registry";
+import { clearComponents, closeAll } from "@/core/component";
+import {
+	getRegisteredComponent as getComponent,
+	getComponentOptions,
+} from "@/core/component-registry";
 import { ConsumerComponent } from "@/core/consumer";
 import { create, prop } from "@/index";
 import { generateCode } from "../../../playground/consumer/code-generator";

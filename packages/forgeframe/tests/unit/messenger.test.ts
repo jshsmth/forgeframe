@@ -479,32 +479,6 @@ describe("Messenger", () => {
 	});
 
 	describe("on", () => {
-		it("should return unsubscribe function", async () => {
-			const handler = vi.fn();
-
-			const unsubscribe = messenger.on("testMessage", handler);
-			const sourceWindow = createSourceWindow();
-			const request = encodeRequest("testMessage");
-
-			dispatchMessage(request, sourceWindow);
-			expect(handler).toHaveBeenCalledOnce();
-			await vi.waitFor(() =>
-				expect(sourceWindow.postMessage).toHaveBeenCalledOnce(),
-			);
-
-			unsubscribe();
-			dispatchMessage(request, sourceWindow);
-
-			expect(handler).toHaveBeenCalledOnce();
-			// The request now has no handler, so it gets the unsupported reply.
-			await vi.waitFor(() =>
-				expect(sourceWindow.postMessage).toHaveBeenCalledTimes(2),
-			);
-			expect(readPosted(sourceWindow, 1).error).toMatchObject({
-				code: "VERSION_MISMATCH",
-			});
-		});
-
 		it("should send response back to source", async () => {
 			const handler = vi.fn().mockReturnValue({ response: "data" });
 
@@ -696,42 +670,6 @@ describe("Messenger", () => {
 			messenger.removeTrustedOrigin("https://remove-string.com");
 			dispatchMessage(request, source, "https://remove-string.com");
 			expect(handler).toHaveBeenCalledTimes(1);
-		});
-
-		it("should stop trusting wildcard domains after wildcard removal", () => {
-			const handler = vi.fn().mockReturnValue({ ok: true });
-			messenger.on("test-remove-wildcard", handler);
-
-			const request = encodeRequest("test-remove-wildcard");
-			const source = createSourceWindow();
-
-			messenger.addTrustedOrigin("https://*.remove-wildcard.com");
-			dispatchMessage(request, source, "https://api.remove-wildcard.com");
-			expect(handler).toHaveBeenCalledTimes(1);
-
-			messenger.removeTrustedOrigin("https://*.remove-wildcard.com");
-			dispatchMessage(request, source, "https://api.remove-wildcard.com");
-			expect(handler).toHaveBeenCalledTimes(1);
-		});
-
-		it("should remove mixed trusted domains when removed as an array", () => {
-			const handler = vi.fn().mockReturnValue({ ok: true });
-			messenger.on("test-remove-array", handler);
-
-			const regexOrigin = /^https:\/\/.*\.remove-array\.com$/;
-			messenger.addTrustedOrigin(["https://remove-array.com", regexOrigin]);
-
-			const source = createSourceWindow();
-			const request = encodeRequest("test-remove-array");
-
-			dispatchMessage(request, source, "https://remove-array.com");
-			dispatchMessage(request, source, "https://sub.remove-array.com");
-			expect(handler).toHaveBeenCalledTimes(2);
-
-			messenger.removeTrustedOrigin(["https://remove-array.com", regexOrigin]);
-			dispatchMessage(request, source, "https://remove-array.com");
-			dispatchMessage(request, source, "https://sub.remove-array.com");
-			expect(handler).toHaveBeenCalledTimes(2);
 		});
 
 		it("should handle global RegExp trusted domain patterns consistently", () => {

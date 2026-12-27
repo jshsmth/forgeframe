@@ -13,7 +13,6 @@ import {
 	readWindowNamePayload,
 } from "@/window/name-payload";
 import type { WindowNamePayload } from "@/window/types";
-import { forgeFrameError } from "../forgeframe-error";
 import { createFrameWindow } from "../frame-window";
 
 function createPayload(
@@ -63,18 +62,6 @@ describe("buildWindowName", () => {
 				message: expect.stringContaining("exceeds maximum allowed size"),
 			}),
 		);
-	});
-
-	it("should wrap encoding failures with a descriptive error", () => {
-		const circular = {} as Record<string, unknown>;
-		circular.self = circular;
-
-		expect(() =>
-			buildWindowName({
-				...createPayload(),
-				circular,
-			} as WindowNamePayload),
-		).toThrow(forgeFrameError("VALIDATION", "Failed to encode payload"));
 	});
 });
 

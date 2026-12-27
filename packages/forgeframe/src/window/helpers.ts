@@ -2,13 +2,13 @@ import type { OriginMatcher } from "../types/utility";
 import { isOpaqueOrigin } from "../utils/origin";
 import {
 	compileWildcardOriginPattern,
-	testOriginRegExpStateless,
+	testRegExpStateless,
 } from "../utils/origin-pattern";
 
 /**
  * Gets the origin of the specified window.
  *
- * @param win - The window to get the origin from. Defaults to the current window.
+ * @param win - The window to get the origin from.
  * @returns The origin string (e.g., "https://example.com") or an empty string if cross-origin access is denied.
  *
  * @remarks
@@ -17,7 +17,7 @@ import {
  *
  * @internal
  */
-export function getOrigin(win: Window = window): string {
+export function getOrigin(win: Window): string {
 	try {
 		return win.location.origin;
 	} catch {
@@ -65,16 +65,15 @@ export function getOrigin(win: Window = window): string {
 export function matchOrigin(pattern: OriginMatcher, origin: string): boolean {
 	if (isOpaqueOrigin(origin)) return false;
 	if (typeof pattern === "string") {
-		if (pattern === "*") return true;
 		const wildcardPattern = compileWildcardOriginPattern(pattern);
 		if (wildcardPattern) {
-			return testOriginRegExpStateless(wildcardPattern, origin);
+			return testRegExpStateless(wildcardPattern, origin);
 		}
 		return pattern === origin;
 	}
 
 	if (pattern instanceof RegExp) {
-		return testOriginRegExpStateless(pattern, origin);
+		return testRegExpStateless(pattern, origin);
 	}
 
 	if (Array.isArray(pattern)) {
@@ -147,46 +146,6 @@ export function getConsumer(win: Window): Window | null {
 		return null;
 	} catch {
 		return null;
-	}
-}
-
-/**
- * Checks if the specified window is running inside an iframe.
- *
- * @param win - The window to check.
- * @returns `true` if the window is in an iframe, `false` if it's the top-level window.
- *
- * @remarks
- * A window is considered to be in an iframe if `parent !== self`.
- * If cross-origin access throws an exception, returns `true` as a conservative assumption.
- *
- * @internal
- */
-export function isIframe(win: Window): boolean {
-	try {
-		return win.parent !== win;
-	} catch {
-		return true;
-	}
-}
-
-/**
- * Checks if the specified window is a popup (opened via `window.open()`).
- *
- * @param win - The window to check.
- * @returns `true` if the window has an opener (is a popup), `false` otherwise.
- *
- * @remarks
- * A popup window is one that was opened using `window.open()` and has an `opener` reference.
- * This function safely handles cross-origin errors by returning `false`.
- *
- * @internal
- */
-export function isPopup(win: Window): boolean {
-	try {
-		return win.opener !== null && win.opener !== undefined;
-	} catch {
-		return false;
 	}
 }
 

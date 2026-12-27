@@ -53,8 +53,6 @@ export class CleanupManager {
 	 */
 	async cleanup(): Promise<void> {
 		const tasks = this.takeCleanupTasks();
-		if (!tasks) return;
-
 		for (const task of tasks) {
 			try {
 				await task();
@@ -63,9 +61,9 @@ export class CleanupManager {
 			}
 		}
 	}
-	/** Claims the pending LIFO batch exactly once before any user task runs. */
-	private takeCleanupTasks(): CleanupTask[] | null {
-		if (this.cleaned) return null;
+
+	/** Claims the pending LIFO batch before any user task runs. */
+	private takeCleanupTasks(): CleanupTask[] {
 		this.cleaned = true;
 		const tasks = this.tasks.reverse();
 		this.tasks = [];

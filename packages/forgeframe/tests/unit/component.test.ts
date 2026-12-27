@@ -1,24 +1,20 @@
 /**
- * Unit tests for `@/core/component` and host context helpers.
+ * Unit tests for `@/core/component`.
  *
- * Covers component registration, instance lifecycle, dynamic option materialization, and host detection behavior.
+ * Covers component registration, instance lifecycle, and dynamic option materialization.
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { CONTEXT, EVENT } from "@/constants";
+import { clearComponents, create } from "@/core/component";
 import {
-	clearComponents,
-	create,
-	getComponent,
-	unregisterComponent,
-} from "@/core/component";
-import { getComponentOptions } from "@/core/component-registry";
-import { getPeerInstances } from "@/core/consumer/peers";
+	getRegisteredComponent as getComponent,
+	getComponentOptions,
+} from "@/core/component-registry";
 import { prop } from "@/props/prop";
 import type { ComponentOptions } from "@/types";
 import { forgeFrameError } from "../forgeframe-error";
-import { PEER_HOST_ORIGIN, setVerifiedHostOrigin } from "../peer-host-origin";
 import { checkRenderValidation } from "../render-validation";
 
 type ConsumerInternals = {
@@ -1341,102 +1337,5 @@ describe("Component Instance", () => {
 
 		await instance.close();
 		container.remove();
-	});
-});
-
-describe("Component Registry", () => {
-	afterEach(() => {
-		clearComponents();
-	});
-
-	describe("unregisterComponent", () => {
-		it("should remove a component from the registry", () => {
-			const ToUnregister = create({
-				tag: "to-unregister",
-				url: "https://example.com",
-			});
-
-			expect(getComponent("to-unregister")).toBe(ToUnregister);
-
-			unregisterComponent("to-unregister");
-
-			expect(getComponent("to-unregister")).toBeUndefined();
-		});
-
-		it("should not throw when unregistering non-existent component", () => {
-			expect(() => unregisterComponent("does-not-exist")).not.toThrow();
-		});
-
-		it("should allow re-registering a component after unregistration", () => {
-			create({
-				tag: "re-register-test",
-				url: "https://example.com/first",
-			});
-
-			unregisterComponent("re-register-test");
-
-			// Should not throw - can register again
-			const NewComponent = create({
-				tag: "re-register-test",
-				url: "https://example.com/second",
-			});
-
-			expect(getComponent("re-register-test")).toBe(NewComponent);
-		});
-	});
-});
-
-describe("Host Context Detection", () => {
-	afterEach(() => {
-		clearComponents();
-	});
-
-	describe("Component peer discovery", () => {
-		it("should exclude unregistered tags from allTags sibling lookup", async () => {
-			const AlphaComponent = create({
-				tag: "peer-index-unregister-alpha",
-				peers: "same-origin",
-				url: "https://example.com/peer-index-unregister-alpha",
-			});
-			const BetaComponent = create({
-				tag: "peer-index-unregister-beta",
-				peers: "same-origin",
-				url: "https://example.com/peer-index-unregister-beta",
-			});
-
-			const alphaPrimary = AlphaComponent({});
-			const betaSibling = BetaComponent({});
-			setVerifiedHostOrigin(PEER_HOST_ORIGIN, alphaPrimary, betaSibling);
-
-			const siblingsBeforeUnregister = getPeerInstances({
-				uid: alphaPrimary.uid,
-				tag: "peer-index-unregister-alpha",
-				peers: "same-origin",
-				hostOrigin: PEER_HOST_ORIGIN,
-				allTags: true,
-			});
-			expect(
-				siblingsBeforeUnregister.some(
-					(sibling) => sibling.uid === betaSibling.uid,
-				),
-			).toBe(true);
-
-			unregisterComponent("peer-index-unregister-beta");
-
-			const siblingsAfterUnregister = getPeerInstances({
-				uid: alphaPrimary.uid,
-				tag: "peer-index-unregister-alpha",
-				peers: "same-origin",
-				hostOrigin: PEER_HOST_ORIGIN,
-				allTags: true,
-			});
-			expect(
-				siblingsAfterUnregister.some(
-					(sibling) => sibling.uid === betaSibling.uid,
-				),
-			).toBe(false);
-
-			await Promise.all([alphaPrimary.close(), betaSibling.close()]);
-		});
 	});
 });

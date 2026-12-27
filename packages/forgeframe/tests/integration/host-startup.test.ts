@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deserializeMessage } from "@/communication/protocol";
 import { MESSAGE_NAME } from "@/constants";
-import { deleteRegisteredComponent } from "@/core/component-registry";
+import { clearRegisteredComponents } from "@/core/component-registry";
 import { create, ForgeFrameError, initHost, isHost, prop } from "@/index";
 import { forgeFrameError } from "../forgeframe-error";
 import {
@@ -90,7 +90,7 @@ describe("Explicit host start-up", () => {
 		const { rendering } = await renderConsumer(tag);
 		const sent = recordMessagesToConsumer();
 		// Model a separate host bundle that defines the same tag.
-		deleteRegisteredComponent(tag);
+		clearRegisteredComponents();
 
 		const HostSide = harness.withHostGlobals(() =>
 			create({ tag, url: HOST_URL, props: { amount: prop.number() } }),
@@ -427,7 +427,7 @@ describe("Explicit host start-up", () => {
 			const consoleError = vi
 				.spyOn(console, "error")
 				.mockImplementation(() => {});
-			deleteRegisteredComponent(tag);
+			clearRegisteredComponents();
 			const StrictHostSide = create({
 				tag,
 				url: HOST_URL,

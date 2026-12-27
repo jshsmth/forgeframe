@@ -76,21 +76,6 @@ export function destroyIframe(iframe: HTMLIFrameElement): void {
 }
 
 /**
- * Resizes an iframe to the specified dimensions.
- *
- * @param iframe - The iframe element to resize
- * @param dimensions - The new width and height to apply
- *
- * @internal
- */
-export function resizeIframe(
-	iframe: HTMLIFrameElement,
-	dimensions: Dimensions,
-): void {
-	applyDimensions(iframe, dimensions);
-}
-
-/**
  * A configured inline `display` declaration.
  *
  * @internal

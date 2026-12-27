@@ -7,13 +7,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type MessageHandler, Messenger } from "@/communication/messenger";
 import { MESSAGE_NAME } from "@/constants";
-import {
-	clearHostInstance,
-	getHost,
-	type HostComponent,
-	initHost,
-	isHost,
-} from "@/core/host";
+import { isHost } from "@/core/host";
+import { getHost, initHost } from "@/core/host/bootstrap";
+import type { HostComponent } from "@/core/host/component";
 import * as hostSecurity from "@/core/host/security";
 import { prop } from "@/props/prop";
 import { createDeferred } from "@/utils/promise";
@@ -94,7 +90,7 @@ function createMessageSource(
 }
 
 afterEach(() => {
-	clearHostInstance();
+	getHost()?.destroy();
 	window.name = originalWindowName;
 });
 

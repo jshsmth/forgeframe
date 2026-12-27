@@ -1,5 +1,10 @@
 import { ForgeFrameError } from "../../errors";
-import type { StandardSchemaV1Issue, StandardSchemaV1Result } from "../schema";
+import { isPlainObject } from "../../utils/realm-values";
+import type {
+	StandardSchemaV1,
+	StandardSchemaV1Issue,
+	StandardSchemaV1Result,
+} from "../schema";
 import type {
 	InferSchemaInput,
 	InferSchemaValue,
@@ -12,7 +17,6 @@ import {
 	defineDataProperty,
 	findFailedSchemaCheck,
 	getValueKind,
-	isPlainObject,
 	PropSchema,
 	prependIssuePath,
 	type SchemaCheck,
@@ -53,7 +57,7 @@ export class ArraySchema<T = unknown, I = T> extends PropSchema<T[], I[]> {
 		const issues = checkArrayConstraints(value, this._checks);
 		if (issues) return { issues };
 
-		return validateArrayItems(value as unknown[], this._itemSchema);
+		return validateItems(value as unknown[], () => this._itemSchema);
 	}
 
 	/** @internal */
@@ -124,16 +128,13 @@ export class TupleSchema<
 
 	constructor(schemas: S) {
 		super();
-		// Copy own positions, so a shadowed iterator or null prototype cannot
-		// change the snapshot, while retaining the caller's inferred tuple shape.
-		const items: S = Object.assign([], schemas);
-		for (let index = 0; index < items.length; index++) {
+		for (let index = 0; index < schemas.length; index++) {
 			assertNestedSchema(
-				items[index],
+				schemas[index],
 				`prop.tuple() requires a schema at position ${index}. Use prop.any() for a value that is deliberately unchecked.`,
 			);
 		}
-		this._itemSchemas = items;
+		this._itemSchemas = schemas;
 	}
 
 	/** @internal */
@@ -143,7 +144,10 @@ export class TupleSchema<
 		const issues = checkTupleConstraints(value, this._itemSchemas.length);
 		if (issues) return { issues };
 
-		return validateTupleItems(value as unknown[], this._itemSchemas);
+		return validateItems(
+			value as unknown[],
+			(index) => this._itemSchemas[index] as S[number],
+		) as StandardSchemaV1Result<InferTupleShape<S>>;
 	}
 
 	/** @internal */
@@ -188,11 +192,6 @@ type OptionalObjectInputKeys<
 	[K in keyof S]-?: undefined extends InferSchemaInput<S[K]> ? K : never;
 }[keyof S];
 
-/** Keys whose field schemas require an input value. @internal */
-type RequiredObjectInputKeys<
-	S extends Record<string, PropSchema<unknown, unknown>>,
-> = Exclude<keyof S, OptionalObjectInputKeys<S>>;
-
 /**
  * Infers the accepted input object from an object shape definition.
  *
@@ -205,7 +204,7 @@ type RequiredObjectInputKeys<
 export type InferObjectInputShape<
 	S extends Record<string, PropSchema<unknown, unknown>>,
 > = {
-	[K in RequiredObjectInputKeys<S>]: InferSchemaInput<S[K]>;
+	[K in Exclude<keyof S, OptionalObjectInputKeys<S>>]: InferSchemaInput<S[K]>;
 } & {
 	[K in OptionalObjectInputKeys<S>]?: InferSchemaInput<S[K]>;
 };
@@ -269,7 +268,7 @@ export class ObjectSchema<
 			return {
 				issues: [{ message: `Unknown key: ${unknownKey}`, path: [unknownKey] }],
 			};
-		return validateObjectFields<T>(obj, {}, this._shape, this._strict);
+		return validateObjectFields<T>(obj, {}, this._shape);
 	}
 
 	/** @internal */
@@ -338,13 +337,13 @@ export class RecordSchema<T = unknown, I = T> extends PropSchema<
 }
 
 /** Composes nested schemas after outer shape constraints pass. */
-function validateArrayItems<T, I>(
+function validateItems<T>(
 	value: unknown[],
-	itemSchema: PropSchema<T, I>,
+	schemaAt: (index: number) => StandardSchemaV1<unknown, T>,
 ): StandardSchemaV1Result<T[]> {
 	const validated: T[] = [];
 	for (let i = 0; i < value.length; i++) {
-		const result = validateSchemaSync(itemSchema, value[i]);
+		const result = validateSchemaSync(schemaAt(i), value[i]);
 		if (result.issues) {
 			return { issues: prependIssuePath(result.issues, i) };
 		}
@@ -352,26 +351,6 @@ function validateArrayItems<T, I>(
 	}
 
 	return { value: validated };
-}
-
-/** Composes nested schemas after outer shape constraints pass. */
-function validateTupleItems<S extends readonly PropSchema<unknown, unknown>[]>(
-	value: unknown[],
-	itemSchemas: S,
-): StandardSchemaV1Result<InferTupleShape<S>> {
-	const validated: unknown[] = [];
-
-	for (const [i, itemSchema] of itemSchemas.entries()) {
-		const result = validateSchemaSync(itemSchema, value[i]);
-		if (result.issues) {
-			return { issues: prependIssuePath(result.issues, i) };
-		}
-
-		validated[i] = result.value;
-	}
-
-	// Each item was validated by its schema, so the array has the tuple's shape.
-	return { value: validated as InferTupleShape<S> };
 }
 
 /** Built-ins whose content is not in their own fields, by `Object.prototype.toString` tag. */
@@ -416,8 +395,7 @@ function findUnknownObjectKey(
 	strict: boolean,
 ): string | undefined {
 	if (!strict) return undefined;
-	const shapeKeys = new Set(Object.keys(shape));
-	return Object.keys(obj).find((key) => !shapeKeys.has(key));
+	return Object.keys(obj).find((key) => !Object.hasOwn(shape, key));
 }
 
 /** Composes field schemas and assembles their output in definition order. */
@@ -425,7 +403,6 @@ function validateObjectFields<T>(
 	obj: Record<string, unknown>,
 	result: Record<string, unknown>,
 	shape: Record<string, PropSchema<unknown, unknown>>,
-	strict: boolean,
 ): StandardSchemaV1Result<T> {
 	for (const [key, schema] of Object.entries(shape)) {
 		const fieldResult = validateSchemaSync(
@@ -440,11 +417,10 @@ function validateObjectFields<T>(
 		}
 	}
 
-	if (!strict) {
-		for (const key of Object.keys(obj)) {
-			if (!Object.hasOwn(shape, key)) {
-				defineDataProperty(result, key, obj[key]);
-			}
+	// A strict schema has already rejected keys outside the shape.
+	for (const key of Object.keys(obj)) {
+		if (!Object.hasOwn(shape, key)) {
+			defineDataProperty(result, key, obj[key]);
 		}
 	}
 

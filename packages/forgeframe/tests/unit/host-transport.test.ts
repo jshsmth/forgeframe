@@ -36,11 +36,8 @@ const createdTransports: HostTransport[] = [];
 let messengerOn: MockInstance<Messenger["on"]>;
 
 function createTransport({
-	getConsumerOrigin = () => "https://consumer.example.com",
 	beforeInit = () => Promise.resolve(),
-}: Partial<
-	Pick<HostTransportOptions, "getConsumerOrigin" | "beforeInit">
-> = {}) {
+}: Partial<Pick<HostTransportOptions, "beforeInit">> = {}) {
 	const event = new EventEmitter<HostEvents>();
 	const consumerWindow = createRecordingWindow();
 	const transport = new HostTransport({
@@ -49,7 +46,6 @@ function createTransport({
 		event,
 		consumerWindow,
 		consumerOrigin: "https://consumer.example.com",
-		getConsumerOrigin,
 		beforeInit,
 	});
 	createdTransports.push(transport);
@@ -97,7 +93,6 @@ describe("HostTransport", () => {
 		});
 		const applySerializedProps = vi.fn(() => ({ success: true as const }));
 		transport.registerPropsHandler({
-			isConsumerWindow: (source) => source.window === consumerWindow,
 			applySerializedProps,
 		});
 		const response = Promise.resolve(
@@ -117,13 +112,9 @@ describe("HostTransport", () => {
 
 	it("should reject untrusted prop sources and apply serialized props for the consumer source", () => {
 		const { transport, consumerWindow } = createTransport();
-		const isConsumerWindow = vi.fn(
-			(source: PropsHandlerSource) => source.window === consumerWindow,
-		);
 		const applySerializedProps = vi.fn(() => ({ success: true as const }));
 
 		transport.registerPropsHandler({
-			isConsumerWindow,
 			applySerializedProps,
 		});
 
@@ -333,10 +324,7 @@ describe("HostTransport", () => {
 	});
 
 	it("should return sibling results from the messenger and fall back to an empty array", async () => {
-		let activeOrigin = "https://consumer.example.com";
-		const { transport, consumerWindow } = createTransport({
-			getConsumerOrigin: () => activeOrigin,
-		});
+		const { transport, consumerWindow } = createTransport();
 		const sendSpy = vi.spyOn(transport.messenger, "send");
 
 		sendSpy.mockResolvedValueOnce([
@@ -354,17 +342,20 @@ describe("HostTransport", () => {
 			"https://consumer.example.com",
 			MESSAGE_NAME.GET_PEERS,
 			{ options: { allTags: true } },
+			undefined,
+			undefined,
 		);
 
-		activeOrigin = "https://updated.example.com";
 		sendSpy.mockResolvedValueOnce(undefined);
 
 		await expect(transport.getPeerInstances()).resolves.toEqual([]);
 		expect(sendSpy).toHaveBeenLastCalledWith(
 			consumerWindow,
-			"https://updated.example.com",
+			"https://consumer.example.com",
 			MESSAGE_NAME.GET_PEERS,
 			{ options: undefined },
+			undefined,
+			undefined,
 		);
 	});
 

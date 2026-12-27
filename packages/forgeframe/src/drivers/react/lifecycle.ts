@@ -47,12 +47,11 @@ export interface ReactMountState {
  */
 export function isHeldUpdateCancellation(
 	state: ReactPropSyncState,
-	error: unknown,
+	error: Error,
 ): boolean {
 	return (
 		!state.rendered &&
 		hasErrorCode(error, "CLOSED") &&
-		error instanceof Error &&
 		error.cause !== undefined
 	);
 }
@@ -67,14 +66,6 @@ export function createMountState(
 		target,
 		targetCleanup: undefined,
 	};
-}
-
-/** Rejects completed work from an obsolete, closed, or unmounted instance. @internal */
-export function isCurrentSyncState(
-	state: ReactPropSyncState,
-	mount: Pick<ReactMountState, "syncState">,
-): boolean {
-	return state.active && mount.syncState === state;
 }
 
 /** Creates isolated state for one mounted instance without performing lifecycle work. */
@@ -151,12 +142,9 @@ function publishHandle(mount: ReactMountState, handle: ReactInstance): void {
 	});
 }
 
-/** Clears the target if it still holds this handle. @internal */
-function unpublishHandle(
-	mount: ReactMountState,
-	handle: ReactInstance | null,
-): void {
-	if (handle === null || mount.published !== handle) return;
+/** Clears the target if it holds a handle. @internal */
+function unpublishHandle(mount: ReactMountState): void {
+	if (!mount.published) return;
 	mount.published = null;
 	const cleanup = mount.targetCleanup;
 	mount.targetCleanup = undefined;
@@ -174,7 +162,7 @@ export function retargetHandle(
 ): void {
 	if (mount.target === target) return;
 	const handle = mount.published;
-	unpublishHandle(mount, handle);
+	unpublishHandle(mount);
 	mount.target = target;
 	if (handle) publishHandle(mount, handle);
 }
@@ -206,11 +194,10 @@ export function callReactCallback(name: string, run: () => unknown): void {
  * Owns one mounted instance's subscriptions, handle and prop synchronization.
  *
  * @remarks
- * Render completion affects state only while the mount state still belongs
- * to this mount: it publishes the handle, then calls `onRendered`. A close
- * clears the handle before `onClose`. Cleanup deactivates queued work before
- * initiating close and clears only state still owned by this mount,
- * protecting a replacement mount.
+ * Render completion affects state only while this mount's sync state is
+ * active: it publishes the handle, then calls `onRendered`. A close clears the
+ * handle before `onClose`. Cleanup deactivates queued work before initiating
+ * close, and React runs it before a replacement mounts.
  *
  * @returns Effect cleanup, or `undefined` after a reported construction failure.
  * @internal
@@ -243,7 +230,7 @@ export function mountReactInstance(
 
 	const unsubscribeClose = instance.event.once("close", () => {
 		deactivatePropSyncState(syncState);
-		unpublishHandle(mount, handle);
+		unpublishHandle(mount);
 		return observers.onClose();
 	});
 	// A failed render can also arrive on the `error` event; report it once.
@@ -255,13 +242,13 @@ export function mountReactInstance(
 
 	instance.render(container, context).then(
 		() => {
-			if (!isCurrentSyncState(syncState, mount)) return;
+			if (!syncState.active) return;
 			syncState.rendered = true;
 			publishHandle(mount, handle);
 			callReactCallback("onRendered", observers.onRendered);
 		},
 		(err: Error) => {
-			if (!isCurrentSyncState(syncState, mount)) return;
+			if (!syncState.active) return;
 			deactivatePropSyncState(syncState);
 			observers.setError(err);
 			if (!reported.has(err)) observers.onError(err);
@@ -273,7 +260,7 @@ export function mountReactInstance(
 		instance.close().catch(() => undefined);
 		unsubscribeClose();
 		unsubscribeError();
-		unpublishHandle(mount, handle);
-		if (mount.syncState === syncState) mount.syncState = null;
+		unpublishHandle(mount);
+		mount.syncState = null;
 	};
 }

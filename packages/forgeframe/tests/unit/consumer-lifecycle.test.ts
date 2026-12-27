@@ -713,17 +713,6 @@ describe("Consumer lifecycle behavior", () => {
 		}
 	});
 
-	it("should throw when open is called in iframe context without prerender iframe", async () => {
-		const consumer = createConsumer();
-		getInternals(consumer).renderer.context = CONTEXT.IFRAME;
-
-		await expect(
-			getInternals(consumer).open("https://host.example.com/widget"),
-		).rejects.toThrow(
-			forgeFrameError("CLOSED", "Iframe not created during prerender"),
-		);
-	});
-
 	it("should destroy instance when render fails during open or init wait", async () => {
 		const container = document.createElement("div");
 		document.body.appendChild(container);

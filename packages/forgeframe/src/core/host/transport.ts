@@ -20,7 +20,7 @@ import type { SerializedProps } from "../../props/types";
 import { resizePopup } from "../../render/popup";
 import type { GetPeerInstancesOptions, PeerInfo } from "../../types/runtime";
 import { generateShortUID } from "../../utils/uid";
-import { getOrigin, waitForWindowFocus } from "../../window/helpers";
+import { waitForWindowFocus } from "../../window/helpers";
 import type { HostBootstrapData } from "../../window/types";
 import { toHandshakeFailure } from "./handshake-failure";
 import { assertPeerInstancesOptions } from "./peer-instances-options";
@@ -51,7 +51,7 @@ export class HostTransport {
 		this.messenger = new Messenger(
 			this.options.uid,
 			window,
-			getOrigin(),
+			window.location.origin,
 			this.options.consumerOrigin,
 		);
 		this.bridge = new FunctionBridge(this.messenger, (source) =>
@@ -68,7 +68,7 @@ export class HostTransport {
 	private isConsumerSource(source: VerifiedMessageSource): boolean {
 		return (
 			source.window === this.options.consumerWindow &&
-			source.domain === this.options.getConsumerOrigin()
+			source.domain === this.options.consumerOrigin
 		);
 	}
 
@@ -76,13 +76,7 @@ export class HostTransport {
 		this.messenger.on<SerializedProps>(
 			MESSAGE_NAME.PROPS,
 			(serializedProps, source) => {
-				if (
-					source.domain !== this.options.getConsumerOrigin() ||
-					!handler.isConsumerWindow(source)
-				) {
-					return { success: false };
-				}
-
+				if (!this.isConsumerSource(source)) return { success: false };
 				return handler.applySerializedProps(serializedProps);
 			},
 		);
@@ -99,12 +93,9 @@ export class HostTransport {
 	}
 
 	async requestBootstrap(): Promise<HostBootstrapData> {
-		return this.messenger.send(
-			this.options.consumerWindow,
-			this.options.getConsumerOrigin(),
-			MESSAGE_NAME.BOOTSTRAP,
-			{ sessionId: this.sessionId },
-		);
+		return this.sendMessage<HostBootstrapData>(MESSAGE_NAME.BOOTSTRAP, {
+			sessionId: this.sessionId,
+		});
 	}
 
 	async close(): Promise<void> {
@@ -113,12 +104,7 @@ export class HostTransport {
 
 	async focus(): Promise<void> {
 		window.focus();
-		const ack = await this.messenger.send<
-			Record<string, never>,
-			{ focused?: boolean } | undefined
-		>(
-			this.options.consumerWindow,
-			this.options.getConsumerOrigin(),
+		const ack = await this.sendMessage<{ focused?: boolean } | undefined>(
 			MESSAGE_NAME.FOCUS,
 			{},
 		);
@@ -187,15 +173,9 @@ export class HostTransport {
 
 	private async sendExportBatch<T>(exports: T): Promise<void> {
 		this.bridge.startBatch();
-		let serialized: unknown;
-		try {
-			serialized = serializeFunctions(exports, this.bridge);
-		} catch (error) {
-			this.bridge.abortBatch();
-			throw error;
-		}
 		let deliveryAttempted = false;
 		try {
+			const serialized = serializeFunctions(exports, this.bridge);
 			await this.sendMessage(MESSAGE_NAME.EXPORT, serialized, () => {
 				deliveryAttempted = true;
 			});
@@ -212,12 +192,7 @@ export class HostTransport {
 		options?: GetPeerInstancesOptions,
 	): Promise<PeerInfo[]> {
 		assertPeerInstancesOptions(options);
-		const response = await this.messenger.send<
-			{ options?: GetPeerInstancesOptions | undefined },
-			PeerInfo[]
-		>(
-			this.options.consumerWindow,
-			this.options.getConsumerOrigin(),
+		const response = await this.sendMessage<PeerInfo[] | undefined>(
 			MESSAGE_NAME.GET_PEERS,
 			{ options },
 		);
@@ -228,7 +203,7 @@ export class HostTransport {
 			response ?? [],
 			this.peerBridge,
 			this.options.consumerWindow,
-			this.options.getConsumerOrigin(),
+			this.options.consumerOrigin,
 		) as PeerInfo[];
 	}
 
@@ -243,7 +218,7 @@ export class HostTransport {
 		try {
 			this.messenger.post(
 				this.options.consumerWindow,
-				this.options.getConsumerOrigin(),
+				this.options.consumerOrigin,
 				MESSAGE_NAME.TEARDOWN,
 				{},
 			);
@@ -263,7 +238,6 @@ export class HostTransport {
 			return;
 		}
 		try {
-			if (this.destroyed) return;
 			await this.sendMessage(MESSAGE_NAME.INIT, { sessionId: this.sessionId });
 		} catch (error) {
 			// Teardown rejects pending work; that is not an initialization failure.
@@ -273,14 +247,15 @@ export class HostTransport {
 		}
 	}
 
-	private async sendMessage<T>(
+	/** Sends to the consumer and resolves with its response. */
+	private async sendMessage<Response>(
 		name: string,
-		data: T,
+		data: unknown,
 		onDeliveryAttempt?: () => void,
-	): Promise<void> {
-		await this.messenger.send(
+	): Promise<Response> {
+		return this.messenger.send(
 			this.options.consumerWindow,
-			this.options.getConsumerOrigin(),
+			this.options.consumerOrigin,
 			name,
 			data,
 			undefined,

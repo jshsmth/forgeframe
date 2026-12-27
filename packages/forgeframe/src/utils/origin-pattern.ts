@@ -79,22 +79,19 @@ export function compileWildcardOriginPattern(pattern: string): RegExp | null {
 }
 
 /**
- * Tests an origin `RegExp` without mutating `lastIndex` on global or sticky patterns.
+ * Tests a `RegExp` without mutating `lastIndex` on global or sticky patterns.
  *
  * @param pattern - Pattern to test.
- * @param value - Origin string to match.
+ * @param value - String to match.
  * @returns `true` when the pattern matches the provided value.
  *
  * @remarks
  * Global and sticky flags are stripped from a cloned `RegExp` before testing so
- * repeated trust checks behave consistently regardless of prior matches.
+ * repeated checks behave consistently regardless of prior matches.
  *
  * @internal
  */
-export function testOriginRegExpStateless(
-	pattern: RegExp,
-	value: string,
-): boolean {
+export function testRegExpStateless(pattern: RegExp, value: string): boolean {
 	if (pattern.global || pattern.sticky) {
 		const stateless = new RegExp(
 			pattern.source,

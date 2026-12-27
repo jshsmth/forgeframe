@@ -1,8 +1,5 @@
-import { isDate, isPlainObject } from "../../utils/realm-values";
-
-export { isPlainObject } from "../../utils/realm-values";
-
 import { ForgeFrameError } from "../../errors";
+import { isDate, isPlainObject } from "../../utils/realm-values";
 import {
 	isAsyncSchemaResult,
 	isStandardSchema,
@@ -11,18 +8,6 @@ import {
 	type StandardSchemaV1Props,
 	type StandardSchemaV1Result,
 } from "../schema";
-
-export function testRegExpStateless(pattern: RegExp, value: string): boolean {
-	if (pattern.global || pattern.sticky) {
-		const stateless = new RegExp(
-			pattern.source,
-			pattern.flags.replace(/[gy]/g, ""),
-		);
-		return stateless.test(value);
-	}
-
-	return pattern.test(value);
-}
 
 export function validateSchemaSync<T>(
 	schema: StandardSchemaV1<unknown, T>,
@@ -55,19 +40,11 @@ export function getValueKind(value: unknown): string {
 		return "array";
 	}
 
-	if (value === null) {
-		return "null";
-	}
-
 	if (isDate(value)) {
 		return "Date";
 	}
 
 	return typeof value;
-}
-
-export function formatDateForMessage(date: Date): string {
-	return Number.isNaN(date.getTime()) ? "Invalid Date" : date.toISOString();
 }
 
 export function defineDataProperty(
@@ -129,20 +106,6 @@ export type InferSchemaValue<S extends PropSchema<unknown, unknown>> =
 
 export type InferSchemaInput<S extends PropSchema<unknown, unknown>> =
 	S extends PropSchema<unknown, infer Input> ? Input : never;
-
-export type InferUnionSchemaOutput<
-	S extends readonly [
-		PropSchema<unknown, unknown>,
-		...PropSchema<unknown, unknown>[],
-	],
-> = InferSchemaValue<S[number]>;
-
-export type InferUnionSchemaInput<
-	S extends readonly [
-		PropSchema<unknown, unknown>,
-		...PropSchema<unknown, unknown>[],
-	],
-> = InferSchemaInput<S[number]>;
 
 export type InferTupleShape<S extends readonly PropSchema<unknown, unknown>[]> =
 	{
@@ -221,15 +184,9 @@ export function validateSchemaPresence<T>(
  * default's shape. Other values, such as class instances, are returned as is.
  * @internal
  */
-export function copyDefaultValue<T>(value: T): T {
-	if (typeof value !== "object" || value === null) return value;
-	return copyDefaultEntry(value, new WeakMap()) as T;
-}
-
-/** Copies one default entry, reusing the copy of an object seen before. */
-function copyDefaultEntry(
+export function copyDefaultValue(
 	value: unknown,
-	copies: WeakMap<object, unknown>,
+	copies: WeakMap<object, unknown> = new WeakMap(),
 ): unknown {
 	if (typeof value !== "object" || value === null) return value;
 	if (copies.has(value)) return copies.get(value);
@@ -242,7 +199,7 @@ function copyDefaultEntry(
 		const copy: unknown[] = new Array(value.length);
 		copies.set(value, copy);
 		for (let index = 0; index < value.length; index += 1) {
-			if (index in value) copy[index] = copyDefaultEntry(value[index], copies);
+			if (index in value) copy[index] = copyDefaultValue(value[index], copies);
 		}
 		return copy;
 	}
@@ -252,12 +209,7 @@ function copyDefaultEntry(
 		for (const [key, entry] of Object.entries(value)) {
 			// Define, not assign: an own `__proto__` key must stay an own key
 			// rather than replace the copy's prototype.
-			Object.defineProperty(copy, key, {
-				value: copyDefaultEntry(entry, copies),
-				enumerable: true,
-				writable: true,
-				configurable: true,
-			});
+			defineDataProperty(copy, key, copyDefaultValue(entry, copies));
 		}
 		return copy;
 	}
@@ -293,6 +245,8 @@ export abstract class PropSchema<T, I = T> implements StandardSchemaV1<I, T> {
 	protected _nullable = false;
 	/** @internal */
 	protected _default?: T | (() => T);
+	/** Whether `_validate` decides unhandled `null` and `undefined`. @internal */
+	protected _delegatesAbsence = false;
 
 	/** @internal */
 	readonly "~standard": StandardSchemaV1Props<I, T> = {
@@ -309,7 +263,7 @@ export abstract class PropSchema<T, I = T> implements StandardSchemaV1<I, T> {
 	protected _getDefaultValue(): T {
 		return typeof this._default === "function"
 			? (this._default as () => T)()
-			: copyDefaultValue(this._default as T);
+			: (copyDefaultValue(this._default) as T);
 	}
 
 	/** @internal */
@@ -320,6 +274,7 @@ export abstract class PropSchema<T, I = T> implements StandardSchemaV1<I, T> {
 				this._optional,
 				this._nullable,
 				this._default !== undefined,
+				this._delegatesAbsence,
 			),
 			value,
 			() => this._getDefaultValue(),

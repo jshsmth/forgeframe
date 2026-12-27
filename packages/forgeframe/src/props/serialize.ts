@@ -28,8 +28,6 @@ export function serializeProps<P extends Record<string, unknown>>(
 	const result: SerializedProps = {};
 
 	for (const [key, value] of Object.entries(props)) {
-		if (value === undefined) continue;
-
 		const serializedValue = serializeFunctions(value, bridge);
 		if (serializedValue !== undefined) result[key] = serializedValue;
 	}

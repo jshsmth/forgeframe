@@ -7,12 +7,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Messenger } from "@/communication/messenger";
 import { CONTEXT, MESSAGE_NAME, PROTOCOL_VERSION } from "@/constants";
-import {
-	clearHostInstance,
-	getHost,
-	type HostComponent,
-	initHost,
-} from "@/core/host";
+import { getHost, initHost } from "@/core/host/bootstrap";
+import type { HostComponent } from "@/core/host/component";
 import * as hostSecurity from "@/core/host/security";
 import { prop } from "@/props/prop";
 import type { OriginMatcher, PropsDefinition } from "@/types";
@@ -106,7 +102,7 @@ function dispatchConsumerMessage(
 }
 
 afterEach(() => {
-	clearHostInstance();
+	getHost()?.destroy();
 	window.name = originalWindowName;
 });
 

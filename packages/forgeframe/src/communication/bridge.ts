@@ -73,14 +73,13 @@ const MAX_FUNCTIONS = 500;
 const remoteWrappers = new WeakSet<CallableFunction>();
 /** Previous and possibly delivered snapshots share this bounded recovery pool. */
 const MAX_RETAINED_FUNCTIONS = MAX_FUNCTIONS * 2;
-const UNSAFE_OBJECT_KEYS = new Set(["__proto__"]);
 
 /**
  * Checks if a key is safe to assign on reconstructed objects.
  * @internal
  */
 export function isSafeObjectKey(key: string): boolean {
-	return !UNSAFE_OBJECT_KEYS.has(key);
+	return key !== "__proto__";
 }
 
 /**
@@ -143,10 +142,11 @@ export class FunctionBridge {
 	 * @returns A function reference that can be sent across domains
 	 */
 	serialize(fn: CallableFunction): FunctionRef {
-		return createFunctionRef(
-			this.retainLocalFunction(fn),
-			fn.name || "anonymous",
-		);
+		return {
+			__type__: "function",
+			__id__: this.retainLocalFunction(fn),
+			__name__: fn.name || "anonymous",
+		};
 	}
 
 	/** Reconciles the retained identity, capacity and current batch as one registry operation. */
@@ -209,11 +209,10 @@ export class FunctionBridge {
 		targetWin: Window,
 		targetOrigin: string,
 	): CallableFunction {
-		const cacheKey = `${ref.__id__}`;
 		const wrapper =
-			this.findRemoteWrapper(cacheKey, targetWin, targetOrigin) ??
+			this.findRemoteWrapper(ref.__id__, targetWin, targetOrigin) ??
 			this.createRemoteWrapper(ref, targetWin, targetOrigin);
-		this.storeRemote(cacheKey, { wrapper, targetWin, targetOrigin });
+		this.storeRemote(ref.__id__, { wrapper, targetWin, targetOrigin });
 		return wrapper;
 	}
 
@@ -410,11 +409,7 @@ export class FunctionBridge {
 	removeLocal(id: string): void {
 		const fn = this.localFunctions.get(id);
 		this.localFunctions.delete(id);
-		this.currentBatchIds.delete(id);
-		this.newBatchIds.delete(id);
-		if (fn && this.localFunctionIds.get(fn) === id) {
-			this.localFunctionIds.delete(fn);
-		}
+		if (fn) this.localFunctionIds.delete(fn);
 	}
 
 	/**
@@ -453,7 +448,8 @@ export class FunctionBridge {
 	 */
 	finishBatch(keepPrevious = false): void {
 		if (!keepPrevious) {
-			for (const id of this.staleLocalIds()) this.removeLocal(id);
+			for (const id of this.localFunctions.keys())
+				if (!this.currentBatchIds.has(id)) this.removeLocal(id);
 		}
 		this.clearBatch();
 	}
@@ -480,13 +476,6 @@ export class FunctionBridge {
 		this.localFunctions.clear();
 		if (!preserveIds) this.localFunctionIds = new WeakMap();
 		this.clearBatch();
-	}
-
-	/** Determines stale references without mutating either registry. */
-	private staleLocalIds(): string[] {
-		return [...this.localFunctions.keys()].filter(
-			(id) => !this.currentBatchIds.has(id),
-		);
 	}
 
 	/**
@@ -637,19 +626,12 @@ function serializeArray(
 			assertDefinedArrayEntry(entry, [String(index)]);
 			entries.push(entry);
 		}
-		const result: unknown[] = [];
-		for (let index = 0; index < entries.length; index++) {
-			const encoded = serializeFunctions(
-				entries[index],
-				bridge,
-				stack,
-				String(index),
-			);
+		return entries.map((entry, index) => {
+			const encoded = serializeFunctions(entry, bridge, stack, String(index));
 			// toJSON() can return undefined, which JSON would turn into null.
 			assertDefinedArrayEntry(encoded, [String(index)]);
-			result.push(encoded);
-		}
-		return result;
+			return encoded;
+		});
 	} finally {
 		stack.delete(value);
 	}
@@ -729,9 +711,4 @@ export function deserializeFunctions(
 	}
 
 	return obj;
-}
-
-/** Frames one retained local identity without accessing the bridge registry. */
-function createFunctionRef(id: string, name: string): FunctionRef {
-	return { __type__: "function", __id__: id, __name__: name };
 }

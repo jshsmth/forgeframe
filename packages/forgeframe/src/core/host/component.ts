@@ -13,12 +13,8 @@ import { EventEmitter } from "../../events/emitter";
 import { validateExports } from "../../props/exports";
 import type { StandardSchemaV1 } from "../../props/schema";
 import type { HostEvents } from "../../types/events";
-import type {
-	GetPeerInstancesOptions,
-	PeerInfo,
-	RemoteValue,
-} from "../../types/runtime";
-import type { Dimensions, OriginMatcher } from "../../types/utility";
+import type { RemoteValue } from "../../types/runtime";
+import type { OriginMatcher } from "../../types/utility";
 import type { HostBootstrapData, WindowNamePayload } from "../../window/types";
 import { assertAllowedConsumerOrigin } from "./consumer-origin-policy";
 import { toHandshakeFailure } from "./handshake-failure";
@@ -53,14 +49,15 @@ export class HostComponent<P extends Record<string, unknown>> {
 
 	public readonly tag: string;
 
-	private consumerWindow!: Window;
+	private readonly consumerWindow: Window;
 
 	/** Selected and checked before BOOTSTRAP is sent; fixed for the session. */
-	public readonly consumerOrigin!: string;
+	public readonly consumerOrigin: string;
 
-	private transport!: HostTransport;
+	/** Consumer controls; exports go through `export()`, which checks them first. */
+	public readonly transport: HostTransport;
 
-	private propsRuntime!: HostPropsRuntime<P>;
+	private readonly propsRuntime: HostPropsRuntime<P>;
 
 	private destroyed = false;
 
@@ -79,58 +76,44 @@ export class HostComponent<P extends Record<string, unknown>> {
 		this.exportsSchema = options.exportsSchema;
 		this.onDestroy = options.onDestroy;
 
-		let transport: HostTransport | null = null;
-		let propsRuntime: HostPropsRuntime<P> | null = null;
+		this.consumerWindow = options.consumerWindow;
 
-		try {
-			this.consumerWindow = options.consumerWindow;
+		// The bootstrap exchange verifies this target before any props arrive.
+		this.consumerOrigin = resolveMessagingConsumerContext({
+			consumerWindow: this.consumerWindow,
+			claimedConsumerOrigin: payload.consumerDomain,
+			consumerOrigins: this.consumerOrigins,
+			tag: this.tag,
+		});
 
-			// The bootstrap exchange verifies this target before any props arrive.
-			this.consumerOrigin = resolveMessagingConsumerContext({
-				consumerWindow: this.consumerWindow,
-				claimedConsumerOrigin: payload.consumerDomain,
-				consumerOrigins: this.consumerOrigins,
-				tag: this.tag,
-			});
+		this.transport = new HostTransport({
+			uid: this.uid,
+			context: payload.context,
+			event: this.event,
+			consumerWindow: this.consumerWindow,
+			consumerOrigin: this.consumerOrigin,
+			beforeInit: () => this.ready,
+		});
 
-			transport = new HostTransport({
-				uid: this.uid,
-				context: payload.context,
-				event: this.event,
-				consumerWindow: this.consumerWindow,
-				consumerOrigin: this.consumerOrigin,
-				getConsumerOrigin: () => this.consumerOrigin,
-				beforeInit: () => this.ready,
-			});
-			this.transport = transport;
+		this.propsRuntime = new HostPropsRuntime(options.props, {
+			event: this.event,
+			getConsumerWindow: () => this.consumerWindow,
+			getConsumerOrigin: () => this.consumerOrigin,
+			getBridge: () => this.transport.bridge,
+		});
 
-			propsRuntime = new HostPropsRuntime(options.props, {
-				event: this.event,
-				getConsumerWindow: () => this.consumerWindow,
-				getConsumerOrigin: () => this.consumerOrigin,
-				getBridge: () => this.transport.bridge,
-			});
-			this.propsRuntime = propsRuntime;
+		this.transport.registerPropsHandler({
+			applySerializedProps: (serializedProps) =>
+				this.propsRuntime.applySerializedProps(serializedProps),
+		});
 
-			this.transport.registerPropsHandler({
-				isConsumerWindow: (source) => source.window === this.consumerWindow,
-				applySerializedProps: (serializedProps) =>
-					this.propsRuntime.applySerializedProps(serializedProps),
-			});
+		this.ready = this.initializeFromConsumer();
+		// Callers can await ready; a failed start must not create an unhandled
+		// rejection when the embedding consumer has already closed.
+		void this.ready.catch(() => undefined);
 
-			this.ready = this.initializeFromConsumer();
-			// Callers can await ready; a failed start must not create an unhandled
-			// rejection when the embedding consumer has already closed.
-			void this.ready.catch(() => undefined);
-
-			if (options.autoInit ?? true) {
-				this.init();
-			}
-		} catch (error) {
-			propsRuntime?.destroy();
-			transport?.destroy();
-			this.event.dispose();
-			throw error;
+		if (options.autoInit ?? true) {
+			this.init();
 		}
 	}
 
@@ -191,34 +174,6 @@ export class HostComponent<P extends Record<string, unknown>> {
 	async export(exports: unknown): Promise<void> {
 		validateExports(this.exportsSchema, exports);
 		return this.transport.exportData(exports);
-	}
-
-	close(): Promise<void> {
-		return this.transport.close();
-	}
-
-	focus(): Promise<void> {
-		return this.transport.focus();
-	}
-
-	resize(dimensions: Dimensions): Promise<void> {
-		return this.transport.resize(dimensions);
-	}
-
-	show(): Promise<void> {
-		return this.transport.show();
-	}
-
-	hide(): Promise<void> {
-		return this.transport.hide();
-	}
-
-	reportError(error: Error): Promise<void> {
-		return this.transport.reportError(error);
-	}
-
-	getPeerInstances(options?: GetPeerInstancesOptions): Promise<PeerInfo[]> {
-		return this.transport.getPeerInstances(options);
 	}
 
 	/** Subscribes to committed prop updates; returns the unsubscribe function. */

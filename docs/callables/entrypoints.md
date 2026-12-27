@@ -5,7 +5,7 @@ desc: Package entry points, constants, errors, events, and type-only modules wit
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-26T23:11:39Z
+updated: 2026-12-27T00:45:28Z
 ---
 
 # Entry point and type modules
@@ -14,15 +14,13 @@ Classifications use the legend and evidence groups in the [callable reference in
 
 ### [constants.ts](../../packages/forgeframe/src/constants.ts)
 
-The `VERSION` initializer validates the injected build value. Other entries are immutable protocol constants.
-
-- **O callbacks:** `callback@120`.
+**Contract only:** immutable protocol constants, and `VERSION`, which the build and test tooling inject; no runtime callables.
 
 Evidence: [contract](_index.md#evidence-contract); typecheck.
 
 ### [errors.ts](../../packages/forgeframe/src/errors.ts)
 
-`ForgeFrameError` and the `ForgeFrameErrorCode` literal union. The constructor sets `name` and the read-only `code` and passes `cause` to `Error`. The wire helpers are the only place codes cross windows: `wireErrorCode` reads the code to send with an error response, `isForgeFrameErrorCode` admits only the eight known codes, and `errorFromWire` rebuilds a received error; a code this version does not know arrives as a plain `Error`, which is the documented 2.x policy for codes added in later minors. `hasErrorCode` is the one code check used by policy, such as the export-rejection and payload-capacity classifications. `errorFromWire` and the consumer transport's `readHostError` are both **O**: each chooses between two constructions of one received error.
+`ForgeFrameError` and the `ForgeFrameErrorCode` literal union. The constructor sets `name` and the read-only `code` and passes `cause` to `Error`. The wire helpers are the only place codes cross windows: `wireErrorCode` reads the code to send with an error response, `isForgeFrameErrorCode` admits only the eight known codes, and `errorFromWire` rebuilds a received error; a code this version does not know arrives as a plain `Error`, which is the documented 2.x policy for codes added in later minors. `hasErrorCode` is the one code check used by policy, such as the export-rejection and payload-capacity classifications.
 
 - **O:** `ForgeFrameError.constructor`, `isForgeFrameErrorCode`, `wireErrorCode`, `hasErrorCode`, `errorFromWire`.
 
@@ -32,9 +30,9 @@ Evidence: [naming-and-errors.test](../../packages/forgeframe/tests/integration/n
 
 Each runtime keeps its emitter private; callers get the frozen `on`/`once` facade from `createEventSubscriber`, which rejects names outside the supplied set and non-function handlers before registering, so nobody outside the owning runtime can emit or remove other listeners. Listener storage keeps one registration token per handler and event, as DOM listeners do: registering a handler again keeps the first registration. Each returned unsubscribe function removes only the registration it created, so a stale handle cannot remove a newer registration of the same handler, and it also cancels a pending `once`. Emission runs each supplied observer in isolation, from a registration snapshot, in subscription order, and skips registrations removed before their turn. A `once` registration is removed immediately before its observer runs. New or replaced registrations wait for the next emission, so a rearmed `once` observer cannot loop within one dispatch. `dispose` clears every listener at the end of teardown and makes later registrations inert.
 
-- **O:** `EventEmitter.register`, `EventEmitter.register.callback@58`, `EventEmitter.register.callback@68`, `EventEmitter.removeRegistration`, `EventEmitter.invokeHandler`, `EventEmitter.dispose`, `createEventSubscriber`, `createEventSubscriber.assertKnown`.
+- **O:** `EventEmitter.register`, `EventEmitter.register.callback@58`, `EventEmitter.register.callback@68`, `EventEmitter.invokeHandler`, `EventEmitter.dispose`, `createEventSubscriber`, `createEventSubscriber.assertKnown`.
 - **I:** `EventEmitter.on`, `EventEmitter.once`, `EventEmitter.emit`, `createEventSubscriber.on`, `createEventSubscriber.once`.
-- **O callbacks:** `EventEmitter.invokeHandler.callback@133`.
+- **O callbacks:** `EventEmitter.invokeHandler.callback@119`.
 
 Evidence: [consumer](_index.md#evidence-consumer), [component-events.test](../../packages/forgeframe/tests/unit/component-events.test.ts), [host](_index.md#evidence-host); typecheck.
 

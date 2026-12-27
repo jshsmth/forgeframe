@@ -26,6 +26,16 @@ export function toHandshakeFailure(error: unknown): ForgeFrameError {
 			{ cause: error },
 		);
 	}
+	return toValidationFailure(error);
+}
+
+/**
+ * Gives a rejected props snapshot or exchange a code: ForgeFrame failures keep
+ * theirs, and anything else, such as a throwing third-party schema, becomes
+ * `VALIDATION` with the original as `cause`.
+ * @internal
+ */
+export function toValidationFailure(error: unknown): ForgeFrameError {
 	if (error instanceof ForgeFrameError) return error;
 	const cause = normalizeError(error);
 	return new ForgeFrameError("VALIDATION", cause.message, { cause });

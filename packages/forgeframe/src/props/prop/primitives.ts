@@ -1,13 +1,12 @@
+import { testRegExpStateless } from "../../utils/origin-pattern";
 import { isDate } from "../../utils/realm-values";
 import type { StandardSchemaV1Result } from "../schema";
 import {
 	addSchemaCheck,
 	findFailedSchemaCheck,
-	formatDateForMessage,
 	getValueKind,
 	PropSchema,
 	type SchemaCheck,
-	testRegExpStateless,
 	validateDateBound,
 } from "./base";
 
@@ -355,7 +354,7 @@ export class DateSchema extends PropSchema<Date> {
 		const minTime = validateDateBound(date, "min");
 		return this._withCheck({
 			rank: DATE_LOWER_BOUND_RANK,
-			message: `Date must be on or after ${formatDateForMessage(new Date(minTime))}`,
+			message: `Date must be on or after ${new Date(minTime).toISOString()}`,
 			test: (time) => time >= minTime,
 		});
 	}
@@ -372,7 +371,7 @@ export class DateSchema extends PropSchema<Date> {
 		const maxTime = validateDateBound(date, "max");
 		return this._withCheck({
 			rank: DATE_UPPER_BOUND_RANK,
-			message: `Date must be on or before ${formatDateForMessage(new Date(maxTime))}`,
+			message: `Date must be on or before ${new Date(maxTime).toISOString()}`,
 			test: (time) => time <= maxTime,
 		});
 	}
@@ -450,10 +449,7 @@ export class FunctionSchema<
  *
  * @public
  */
-export class AnySchema<T = NonNullable<unknown> | null> extends PropSchema<
-	T,
-	T
-> {
+export class AnySchema<T = NonNullable<unknown> | null> extends PropSchema<T> {
 	constructor() {
 		super();
 		this._nullable = true;

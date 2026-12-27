@@ -56,12 +56,10 @@ export interface HostTransportOptions {
 	event: EventEmitter<HostEvents>;
 	consumerWindow: Window;
 	consumerOrigin: string;
-	getConsumerOrigin(): string;
 	/** Settles once the verified bootstrap completes; INIT waits for it. */
 	beforeInit: () => Promise<unknown>;
 }
 
 export interface HostTransportPropsHandler {
-	isConsumerWindow(source: VerifiedMessageSource): boolean;
 	applySerializedProps(serializedProps: SerializedProps): { success: true };
 }

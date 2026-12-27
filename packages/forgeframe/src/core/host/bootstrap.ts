@@ -35,7 +35,7 @@ import {
 	type HostStartOptions,
 	readInitHostArguments,
 } from "./init-host-arguments";
-import { isConsumerWindowUnavailable, resolveConsumerWindow } from "./security";
+import { resolveConsumerWindow } from "./security";
 
 let hostInstance: HostComponent<Record<string, unknown>> | null = null;
 
@@ -51,7 +51,7 @@ function readInitialPayload(): WindowNamePayload | null {
 	if (result.kind === "unsupported") {
 		// A stale name with no parent or opener has no consumer to upgrade, so it
 		// starts nothing, as a current payload without a consumer window does.
-		if (!hasConsumerWindow()) return null;
+		if (!resolveConsumerWindow()) return null;
 		throw new ForgeFrameError(
 			"VERSION_MISMATCH",
 			describeUnsupportedPayload(result),
@@ -62,17 +62,6 @@ function readInitialPayload(): WindowNamePayload | null {
 		return null;
 	}
 	return result.payload;
-}
-
-/** Whether this window has a parent or opener that could be its consumer. */
-function hasConsumerWindow(): boolean {
-	try {
-		resolveConsumerWindow();
-		return true;
-	} catch (error) {
-		if (isConsumerWindowUnavailable(error)) return false;
-		throw error;
-	}
 }
 
 /** Names the consumer's ForgeFrame line and which side must upgrade. */
@@ -199,13 +188,8 @@ function startHostRuntime(
 	payload: WindowNamePayload,
 	start: HostStartOptions,
 ): HostComponent<Record<string, unknown>> | null {
-	let consumerWindow: Window;
-	try {
-		consumerWindow = resolveConsumerWindow();
-	} catch (error) {
-		if (isConsumerWindowUnavailable(error)) return null;
-		throw error;
-	}
+	const consumerWindow = resolveConsumerWindow();
+	if (!consumerWindow) return null;
 	const runtime: HostComponent<Record<string, unknown>> = new HostComponent(
 		payload,
 		{
@@ -222,9 +206,7 @@ function startHostRuntime(
 	hostInstance = runtime;
 	// Registered before the caller can observe ready, so a rejection handler
 	// can retry immediately.
-	void runtime.ready.catch(() => {
-		if (hostInstance === runtime) clearHostInstance();
-	});
+	void runtime.ready.catch(() => runtime.destroy());
 	return runtime;
 }
 
@@ -240,17 +222,17 @@ function createHost(runtime: HostComponent<Record<string, unknown>>): Host {
 		uid: runtime.uid,
 		tag: runtime.tag,
 		consumerOrigin: runtime.consumerOrigin,
-		close: () => runtime.close(),
-		focus: () => runtime.focus(),
-		resize: (dimensions: Dimensions) => runtime.resize(dimensions),
-		show: () => runtime.show(),
-		hide: () => runtime.hide(),
+		close: () => runtime.transport.close(),
+		focus: () => runtime.transport.focus(),
+		resize: (dimensions: Dimensions) => runtime.transport.resize(dimensions),
+		show: () => runtime.transport.show(),
+		hide: () => runtime.transport.hide(),
 		export: (exports: unknown) => runtime.export(exports),
 		onProps: (handler: (props: Record<string, unknown>) => void) =>
 			runtime.onProps(handler),
-		reportError: (error: Error) => runtime.reportError(error),
+		reportError: (error: Error) => runtime.transport.reportError(error),
 		getPeerInstances: (options?: GetPeerInstancesOptions) =>
-			runtime.getPeerInstances(options),
+			runtime.transport.getPeerInstances(options),
 		init: () => runtime.init(),
 		destroy: () => runtime.destroy(),
 		on: events.on,
@@ -258,14 +240,6 @@ function createHost(runtime: HostComponent<Record<string, unknown>>): Host {
 	});
 }
 
-export function getHost<
-	P extends Record<string, unknown>,
->(): HostComponent<P> | null {
-	return hostInstance as HostComponent<P> | null;
-}
-
-export function clearHostInstance(): void {
-	const previousHost = hostInstance;
-	hostInstance = null;
-	previousHost?.destroy();
+export function getHost(): HostComponent<Record<string, unknown>> | null {
+	return hostInstance;
 }

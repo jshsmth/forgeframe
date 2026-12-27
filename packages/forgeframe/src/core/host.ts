@@ -12,12 +12,7 @@ import { hasBrowserWindow } from "../utils/browser";
 import { isForgeFrameWindow } from "../window/name-payload";
 import { getHost as getActiveHost } from "./host/bootstrap";
 
-export {
-	clearHostInstance,
-	getHost,
-	initHost,
-} from "./host/bootstrap";
-export { HostComponent } from "./host/component";
+export { initHost } from "./host/bootstrap";
 
 /**
  * Checks whether this window is, or is meant to be, a ForgeFrame host.

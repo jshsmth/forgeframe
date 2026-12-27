@@ -173,23 +173,21 @@ export function enqueuePropSnapshot(
  * settles, so they need no gate here.
  * Failed entries are reported and removed unless an equivalent commit requested one retry.
  * An existing drain prevents a second drain from starting.
- * @param isCurrentSyncState - Checks both active state and ownership by the current mount.
  * @param onError - Error observer that must isolate its own failures so draining can continue.
  * @internal
  */
 export async function drainPropUpdates(
 	state: ReactPropSyncState,
-	isCurrentSyncState: (state: ReactPropSyncState) => boolean,
 	onError: (error: Error) => void,
 ): Promise<void> {
-	if (state.draining || !isCurrentSyncState(state)) {
+	if (state.draining || !state.active) {
 		return;
 	}
 
 	state.draining = true;
 
 	try {
-		while (state.queue.length > 0 && isCurrentSyncState(state)) {
+		while (state.queue.length > 0 && state.active) {
 			const update = state.queue[0];
 			if (!update) {
 				return;
@@ -198,17 +196,13 @@ export async function drainPropUpdates(
 			try {
 				await state.instance.updateProps(update.payload);
 			} catch (err) {
-				if (!isCurrentSyncState(state)) {
+				if (!state.active) {
 					return;
 				}
 
 				failPropUpdate(state, update);
 				onError(normalizeError(err));
 				continue;
-			}
-
-			if (!isCurrentSyncState(state)) {
-				return;
 			}
 
 			acknowledgePropUpdate(state, update);

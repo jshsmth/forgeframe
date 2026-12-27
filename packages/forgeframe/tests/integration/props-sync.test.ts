@@ -6,7 +6,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { unregisterComponent } from "@/core/component";
+import { clearRegisteredComponents } from "@/core/component-registry";
 import { getHost } from "@/core/host/bootstrap";
 import { create, prop } from "@/index";
 import type { InferPropsInput, PropsDefinition } from "@/types";
@@ -394,7 +394,7 @@ describe("Props sync integration", () => {
 		const rendering = Declared({ title: "unexpected" }).render(container);
 		// The host page defines the same tag without props, as a consumer with
 		// different definitions would see it.
-		unregisterComponent(tag);
+		clearRegisteredComponents();
 		const Bare = create({ tag, url: "https://host.example.com/widget" });
 		const { hostProps } = await harness.bootstrapIframeHost(container, Bare);
 		await rendering;

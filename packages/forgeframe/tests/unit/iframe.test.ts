@@ -10,7 +10,6 @@ import {
 	ensureIframeBox,
 	focusIframe,
 	hideIframe,
-	resizeIframe,
 	showIframe,
 } from "@/render/iframe";
 import { forgeFrameError } from "../forgeframe-error";
@@ -202,39 +201,6 @@ describe("destroyIframe", () => {
 		destroyIframe(iframe);
 
 		expect(iframe.src).toContain("about:blank");
-	});
-});
-
-describe("resizeIframe", () => {
-	it("should update iframe dimensions", () => {
-		const iframe = document.createElement("iframe");
-		iframe.style.width = "100px";
-		iframe.style.height = "100px";
-
-		resizeIframe(iframe, { width: 500, height: 400 });
-
-		expect(iframe.style.width).toBe("500px");
-		expect(iframe.style.height).toBe("400px");
-	});
-
-	it("should handle string dimensions", () => {
-		const iframe = document.createElement("iframe");
-
-		resizeIframe(iframe, { width: "80%", height: "50vh" });
-
-		expect(iframe.style.width).toBe("80%");
-		expect(iframe.style.height).toBe("50vh");
-	});
-
-	it("should handle partial dimensions", () => {
-		const iframe = document.createElement("iframe");
-		iframe.style.width = "100px";
-		iframe.style.height = "100px";
-
-		resizeIframe(iframe, { width: 200 });
-
-		expect(iframe.style.width).toBe("200px");
-		expect(iframe.style.height).toBe("100px");
 	});
 });
 

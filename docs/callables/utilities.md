@@ -5,7 +5,7 @@ desc: Utility and window-name callables with their IOSP classifications and boun
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-26T23:11:39Z
+updated: 2026-12-27T00:45:28Z
 ---
 
 # Utility and window callables
@@ -48,9 +48,9 @@ Evidence: [utilities](_index.md#evidence-utilities), [messaging](_index.md#evide
 
 ### [utils/origin-pattern.ts](../../packages/forgeframe/src/utils/origin-pattern.ts)
 
-Wildcard compilation and stateless regex testing are cohesive algorithms. Keep the compile cache and the `lastIndex` protection. `'*'` compiles to any origin; the only other wildcard is `scheme://*.rest` (`LEADING_LABEL_WILDCARD`), where `*` stands for one or more leading host labels with the scheme and port fixed; any other wildcard compiles to a pattern that matches nothing. `assertOriginMatcher` rejects configured matchers that would silently disable or widen an origin policy: values other than non-empty strings, `RegExp`s, or arrays of them, strings without a scheme (`isBareHostPattern`), such as `example.com`, `*.example.com` or `"true"`, a pattern with a path, query or fragment (`hasPathOrQuery`), such as `https://app.example.com/`, which can never equal an origin, an exact origin or `scheme://*.rest` wildcard in a form browsers never report (`isNonCanonicalOrigin`, which compares it with `readCanonicalPattern`: the `URL` parser's origin from `readOrigin`, read for a wildcard through a probe label in place of `*`; an entry with a backslash, which the parser reads as a path separator, has none), such as `https://Shop.example.com`, `https://example.com:443` or `https://*.example.com:443`, or a `file:` origin, which is opaque, and a misplaced wildcard (`isMisplacedWildcard`), such as `https://*example.com`. An empty array matches nothing, so it is rejected unless the caller passes `"allowed"`, which only the `consumerOrigins` allowlist does, to fail closed.
+Wildcard compilation and stateless regex testing (`testRegExpStateless`, which string prop patterns share) are cohesive algorithms. Keep the compile cache and the `lastIndex` protection. `'*'` compiles to any origin; the only other wildcard is `scheme://*.rest` (`LEADING_LABEL_WILDCARD`), where `*` stands for one or more leading host labels with the scheme and port fixed; any other wildcard compiles to a pattern that matches nothing. `assertOriginMatcher` rejects configured matchers that would silently disable or widen an origin policy: values other than non-empty strings, `RegExp`s, or arrays of them, strings without a scheme (`isBareHostPattern`), such as `example.com`, `*.example.com` or `"true"`, a pattern with a path, query or fragment (`hasPathOrQuery`), such as `https://app.example.com/`, which can never equal an origin, an exact origin or `scheme://*.rest` wildcard in a form browsers never report (`isNonCanonicalOrigin`, which compares it with `readCanonicalPattern`: the `URL` parser's origin from `readOrigin`, read for a wildcard through a probe label in place of `*`; an entry with a backslash, which the parser reads as a path separator, has none), such as `https://Shop.example.com`, `https://example.com:443` or `https://*.example.com:443`, or a `file:` origin, which is opaque, and a misplaced wildcard (`isMisplacedWildcard`), such as `https://*example.com`. An empty array matches nothing, so it is rejected unless the caller passes `"allowed"`, which only the `consumerOrigins` allowlist does, to fail closed.
 
-- **O:** `escapeRegExp`, `compileWildcardOriginPattern`, `testOriginRegExpStateless`, `assertOriginMatcher`, `assertOriginMatcher.isPattern`, `isBareHostPattern`, `hasPathOrQuery`, `isNonCanonicalOrigin`, `readCanonicalPattern`, `readOrigin`, `isMisplacedWildcard`.
+- **O:** `escapeRegExp`, `compileWildcardOriginPattern`, `testRegExpStateless`, `assertOriginMatcher`, `assertOriginMatcher.isPattern`, `isBareHostPattern`, `hasPathOrQuery`, `isNonCanonicalOrigin`, `readCanonicalPattern`, `readOrigin`, `isMisplacedWildcard`.
 
 Evidence: [utilities](_index.md#evidence-utilities); typecheck.
 
@@ -97,10 +97,9 @@ Evidence: [realm-values.test](../../packages/forgeframe/tests/unit/realm-values.
 
 ### [utils/uid.ts](../../packages/forgeframe/src/utils/uid.ts)
 
-Random ID creation is one platform operation. IDs are base-36 strings with 64 bits from `crypto.getRandomValues()` (`randomBase36`, two zero-padded 7-digit words); `generateUID` prefixes a base-36 timestamp. Origin and source checks guard every message, so IDs are not secrets, but they stay unpredictable. Keep the base-36 shape.
+Random ID creation is one platform operation. IDs are base-36 strings with 64 bits from `crypto.getRandomValues()` (`generateShortUID`, two zero-padded 7-digit words); `generateUID` prefixes a base-36 timestamp. Origin and source checks guard every message, so IDs are not secrets, but they stay unpredictable. Keep the base-36 shape.
 
-- **O:** `randomBase36`.
-- **I:** `generateShortUID`.
+- **O:** `generateShortUID`.
 - **M:** `generateUID`.
 - **Retained rationale —** `generateUID`: It formats one timestamp next to the shared random part; a named timestamp operation would wrap a single `toString(36)`.
 
@@ -120,9 +119,9 @@ Evidence: [utilities](_index.md#evidence-utilities), [url.test](../../packages/f
 
 `toJsonValue` applies one native JSON conversion (a callable `toJSON(key)`, then unboxing) for the bridge. `unboxJsonPrimitive` unboxes primitive wrappers with a local dummy encoder and an empty native JSON property list, avoiding exception-driven probes of ordinary records. It reuses the conversion so coercion hooks run once, and reads no ordinary fields, branding getters, or proxy prototype metadata. Arrays returned by `toJSON()` bypass the probe, so their entries are still bridged. `isRawJsonValue` detects native raw JSON with `JSON.isRawJSON`, resolved once at module load when the runtime has it, including values from another realm, so the bridge can pass it through.
 
-`assertDefinedArrayEntries` checks normalized container values with cycle-safe traversal and without calling custom JSON encoders. It mirrors the bridge: arrays are read entry by entry, `convertsThroughJsonEncoder` defers a non-array object with a callable `toJSON` to delivery checks after its encoder runs, and `__proto__` fields are skipped because encoding omits them. `assertDefinedArrayEntry` also guards bridge arrays, including holes, before JSON can turn entries into `null`. `hasJsonEncoder` inspects descriptors without invoking computed properties, and a non-callable `toJSON` field is ordinary data.
+`assertDefinedArrayEntries` checks normalized container values with cycle-safe traversal and without calling custom JSON encoders. It mirrors the bridge: arrays are read entry by entry, a non-array object with a callable `toJSON` (`hasJsonEncoder`) is deferred to delivery checks after its encoder runs, and `__proto__` fields are skipped because encoding omits them. `assertDefinedArrayEntry` also guards bridge arrays, including holes, before JSON can turn entries into `null`. `hasJsonEncoder` inspects descriptors without invoking computed properties, and a non-callable `toJSON` field is ordinary data.
 
-- **O:** `needsRecordEscape`, `toWrittenJsonValue`, `escapeWireRecord`, `isRecordWireValue`, `assertDefinedArrayEntry`, `assertDefinedArrayEntries`, `convertsThroughJsonEncoder`, `hasJsonEncoder`, `isObjectRecord`, `hasOwnKey`, `encodeDateWireValue`, `isDateWireValue`, `decodeDateWireValue`, `isRawJsonValue`, `toJsonValue`.
+- **O:** `needsRecordEscape`, `toWrittenJsonValue`, `escapeWireRecord`, `isRecordWireValue`, `assertDefinedArrayEntry`, `assertDefinedArrayEntries`, `hasJsonEncoder`, `isObjectRecord`, `encodeDateWireValue`, `isDateWireValue`, `decodeDateWireValue`, `isRawJsonValue`, `toJsonValue`.
 - **M:** `unboxJsonPrimitive`.
 - **Retained rationale —** `unboxJsonPrimitive`: It runs the shared `stringifyForWire` once, so an unencodable boxed `BigInt` is a coded `VALIDATION`, and parses its result only when the encoder unboxed something; the array guard and that one comparison stay with the call they qualify.
 - **O callbacks:** `needsRecordEscape.callback@22`, `unboxJsonPrimitive.toJSON`.
@@ -133,8 +132,8 @@ Evidence: [utilities](_index.md#evidence-utilities); typecheck.
 
 Browser observations and defensive window reads are operations. Recursive origin matching is a cohesive algorithm; security exceptions are part of the browser boundary.
 
-- **O:** `getOrigin`, `matchOrigin`, `isWindowClosed`, `getOpener`, `getConsumer`, `isIframe`, `isPopup`, `waitForWindowFocus`.
-- **O callbacks:** `matchOrigin.callback@81`, `waitForWindowFocus.callback@210`, `waitForWindowFocus.callback@210.done`.
+- **O:** `getOrigin`, `matchOrigin`, `isWindowClosed`, `getOpener`, `getConsumer`, `waitForWindowFocus`.
+- **O callbacks:** `matchOrigin.callback@80`, `waitForWindowFocus.callback@169`, `waitForWindowFocus.callback@169.done`.
 
 Evidence: [utilities](_index.md#evidence-utilities); typecheck.
 

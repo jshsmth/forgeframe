@@ -5,7 +5,7 @@ desc: The serialized props update sequence, from patch merge to host delivery an
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-26T23:11:39Z
+updated: 2026-12-27T00:45:28Z
 ---
 
 # Props update pipeline
@@ -13,7 +13,7 @@ updated: 2026-12-26T23:11:39Z
 `updateProps()` → serialized queue → isolated patch merge → schema conversion (which applies schema defaults) → self-acceptance checks (each schema accepts its own output unchanged) → component `validate` → URL/origin checks → snapshot commitment → optional host synchronization → prop notifications.
 
 - **Presence and defaults.** The schema is the only source of a prop's presence, default, and value, in the direct and the wrapped form and on both sides. Normalization runs each defined prop's schema on the supplied value, including `undefined` for an omitted prop, so a schema that rejects `undefined` makes the prop required and the missing value fails with the schema's "Validation failed" message. No user code receives instance controls during construction.
-- **Presence in patches.** `undefined` means "not supplied" in the factory input, update patches and React props. The patch merge deletes a key whose value is `undefined` from the raw input snapshot, so the raw snapshot never holds an own `undefined`. An update normalizes only the patched keys (every key while a construction failure is pending), so a reset key takes its schema default again, an optional one has no value, a required one rejects the update, and unchanged keys keep their normalized values. The normalized snapshot keeps every declared prop as an own key. Rechecks skip the keys the update has just normalized.
+- **Presence in patches.** `undefined` means "not supplied" in the factory input, update patches and React props. The patch merge keeps a key whose value is `undefined` in the raw input snapshot, and every reader of that snapshot treats it as absent. An update normalizes only the patched keys (every key while a construction failure is pending), so a reset key takes its schema default again, an optional one has no value, a required one rejects the update, and unchanged keys keep their normalized values. The normalized snapshot keeps every declared prop as an own key. Rechecks skip the keys the update has just normalized.
 - **Deferred failures.** A schema failure during construction does not throw. The instance keeps a best-effort snapshot that is never delivered and rethrows the failure at render, at each trust boundary, and for updates until one normalizes every prop successfully.
 - **Own properties.** Prop keys are read from own properties. Host validation treats omitted inherited names as missing, and reconciliation removes stale custom keys by own membership in the new snapshot. Shaped object schemas also read only own fields; omitted nested fields reach presence validation as `undefined`, including names inherited from `Object.prototype`.
 - **Built-in schema rules.** String URL schemas accept parseable absolute HTTP(S) URLs, return the input unchanged, and compose with patterns. Number schemas accept only finite numbers, so JSON transport cannot turn them into `null`. Refinements accumulate as ranked checks instead of overwriting each other, so `.email().pattern()` and `.min(10).positive()` enforce both rules.

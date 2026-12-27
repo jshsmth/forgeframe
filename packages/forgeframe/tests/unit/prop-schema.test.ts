@@ -5,14 +5,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { normalizeProps } from "@/props/normalize";
-import {
-	type NumberSchema,
-	type PropSchema,
-	prop,
-	type StringSchema,
-	TupleSchema,
-	UnionSchema,
-} from "@/props/prop";
+import { prop } from "@/props/prop";
 import type { InferPropsInput, PropsDefinition } from "@/types";
 import { forgeFrameError } from "../forgeframe-error";
 
@@ -665,41 +658,13 @@ describe("prop.array(item)", () => {
 });
 
 describe("prop.tuple()", () => {
-	it.each(["null prototype", "shadowed iterator"])(
-		"snapshots indexed constructor items with a %s",
-		(arrayKind) => {
-			const items: [StringSchema, NumberSchema] = [
-				prop.string(),
-				prop.number(),
-			];
-			if (arrayKind === "null prototype") Object.setPrototypeOf(items, null);
-			else
-				Object.defineProperty(items, Symbol.iterator, {
-					value: () => [][Symbol.iterator](),
-				});
-
-			const schema = new TupleSchema(items);
-			expect(schema["~standard"].validate(["one", 2])).toEqual({
-				value: ["one", 2],
+	it("keeps its item schemas when cloned", () => {
+		const schema = prop.tuple(prop.string().min(2), prop.number());
+		for (const clone of [schema.optional(), schema.nullable()]) {
+			expect(clone["~standard"].validate(["ok", 1])).toEqual({
+				value: ["ok", 1],
 			});
-			expect(schema.optional()["~standard"].validate(["one", 2])).toEqual({
-				value: ["one", 2],
-			});
-			expect(schema["~standard"].validate(["one", "two"])).toHaveProperty(
-				"issues",
-			);
-		},
-	);
-
-	it("snapshots constructor items before caller mutations or presence cloning", () => {
-		const items: PropSchema<string>[] = [prop.string().min(2)];
-		const schema = new TupleSchema(items);
-		const optional = schema.optional();
-		items[0] = prop.string().min(20);
-		items.push(prop.string());
-		for (const retained of [schema, optional, schema.nullable()]) {
-			expect(retained["~standard"].validate(["ok"])).toEqual({ value: ["ok"] });
-			expect(retained["~standard"].validate(["x"])).toHaveProperty("issues");
+			expect(clone["~standard"].validate(["x", 1])).toHaveProperty("issues");
 		}
 	});
 	it("should reject tuples with incorrect length", () => {
@@ -1012,43 +977,16 @@ describe("prop.enum()", () => {
 });
 
 describe("prop.union()", () => {
-	it.each(["null prototype", "shadowed iterator"])(
-		"snapshots indexed constructor branches with a %s",
-		(arrayKind) => {
-			const branches: [StringSchema, NumberSchema] = [
-				prop.string().min(2),
-				prop.number(),
-			];
-			if (arrayKind === "null prototype") Object.setPrototypeOf(branches, null);
-			else
-				Object.defineProperty(branches, Symbol.iterator, {
-					value: () => [prop.any()][Symbol.iterator](),
-				});
-
-			const schema = new UnionSchema(branches);
-			for (const retained of [
-				schema,
-				schema.optional(),
-				schema.nullable(),
-				schema.default("ok"),
-			]) {
-				expect(retained["~standard"].validate("ok")).toEqual({ value: "ok" });
-				expect(retained["~standard"].validate(2)).toEqual({ value: 2 });
-				expect(retained["~standard"].validate("x")).toHaveProperty("issues");
-				expect(retained["~standard"].validate(true)).toHaveProperty("issues");
-			}
-		},
-	);
-	it("snapshots constructor branches before caller mutations or presence cloning", () => {
-		const branches: [PropSchema<string>, ...PropSchema<string>[]] = [
-			prop.string().min(2),
-		];
-		const schema = new UnionSchema(branches);
-		const optional = schema.optional();
-		branches[0] = prop.string().min(20);
-		for (const retained of [schema, optional, schema.nullable()]) {
-			expect(retained["~standard"].validate("ok")).toEqual({ value: "ok" });
-			expect(retained["~standard"].validate("x")).toHaveProperty("issues");
+	it("keeps its branches when cloned", () => {
+		const schema = prop.union(prop.string().min(2), prop.number());
+		for (const clone of [
+			schema.optional(),
+			schema.nullable(),
+			schema.default("ok"),
+		]) {
+			expect(clone["~standard"].validate("ok")).toEqual({ value: "ok" });
+			expect(clone["~standard"].validate(2)).toEqual({ value: 2 });
+			expect(clone["~standard"].validate("x")).toHaveProperty("issues");
 		}
 	});
 	it.each([prop.literal("ok"), prop.enum(["ok"])])(

@@ -1,18 +1,11 @@
 import { ForgeFrameError } from "../../errors";
 import type { StandardSchemaV1Issue, StandardSchemaV1Result } from "../schema";
-import type { InferUnionSchemaInput, InferUnionSchemaOutput } from "./base";
-import {
-	assertNestedSchema,
-	PropSchema,
-	selectSchemaPresence,
-	validateSchemaPresence,
-	validateSchemaSync,
-} from "./base";
+import type { InferSchemaInput, InferSchemaValue } from "./base";
+import { assertNestedSchema, PropSchema, validateSchemaSync } from "./base";
 
 /** Formats rejected input without invoking user serialization code. */
 function formatRejectedValue(value: unknown): string {
 	if (
-		value === null ||
 		typeof value === "string" ||
 		typeof value === "number" ||
 		typeof value === "boolean"
@@ -77,19 +70,17 @@ export class LiteralSchema<
  */
 export class EnumSchema<T extends string | number> extends PropSchema<T> {
 	private _values: readonly T[];
-	private _valueSet: ReadonlySet<T>;
 
 	constructor(values: readonly T[]) {
 		super();
 		// Copy own values, so a shadowed iterator or null prototype cannot change
 		// the snapshot.
 		this._values = Object.assign([], values);
-		this._valueSet = new Set(this._values);
 	}
 
 	/** @internal */
 	protected _validate(value: unknown): StandardSchemaV1Result<T> {
-		if (!this._valueSet.has(value as T)) {
+		if (!this._values.includes(value as T)) {
 			return {
 				issues: [
 					{
@@ -125,7 +116,9 @@ export class UnionSchema<
 		PropSchema<unknown, unknown>,
 		...PropSchema<unknown, unknown>[],
 	],
-> extends PropSchema<InferUnionSchemaOutput<S>, InferUnionSchemaInput<S>> {
+> extends PropSchema<InferSchemaValue<S[number]>, InferSchemaInput<S[number]>> {
+	/** @internal */
+	protected override _delegatesAbsence = true;
 	private _schemas: S;
 
 	constructor(schemas: S) {
@@ -138,46 +131,25 @@ export class UnionSchema<
 			);
 		}
 
-		// Copy own branches, so a shadowed iterator or null prototype cannot
-		// change the snapshot.
-		const branches: S = Object.assign([], schemas);
-		for (let index = 0; index < branches.length; index++) {
+		for (let index = 0; index < schemas.length; index++) {
 			assertNestedSchema(
-				branches[index],
+				schemas[index],
 				`prop.union() requires a schema at position ${index}`,
 			);
 		}
-		this._schemas = branches;
-	}
-
-	/** @internal */
-	protected override _validateInput(
-		value: unknown,
-	): StandardSchemaV1Result<InferUnionSchemaOutput<S>> {
-		return validateSchemaPresence(
-			selectSchemaPresence(
-				value,
-				this._optional,
-				this._nullable,
-				this._default !== undefined,
-				true,
-			),
-			value,
-			() => this._getDefaultValue(),
-			(input) => this._validate(input),
-		);
+		this._schemas = schemas;
 	}
 
 	/** @internal */
 	protected _validate(
 		value: unknown,
-	): StandardSchemaV1Result<InferUnionSchemaOutput<S>> {
+	): StandardSchemaV1Result<InferSchemaValue<S[number]>> {
 		const issues: StandardSchemaV1Issue[] = [];
 
 		for (const schema of this._schemas) {
 			const result = validateSchemaSync(schema, value);
 			if (!result.issues) {
-				return { value: result.value as InferUnionSchemaOutput<S> };
+				return { value: result.value as InferSchemaValue<S[number]> };
 			}
 
 			issues.push(...result.issues);

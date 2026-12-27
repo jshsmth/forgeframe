@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import {
 	assertOriginMatcher,
 	compileWildcardOriginPattern,
-	testOriginRegExpStateless,
+	testRegExpStateless,
 } from "@/utils/origin-pattern";
 
 describe("compileWildcardOriginPattern", () => {
@@ -24,8 +24,7 @@ describe("compileWildcardOriginPattern", () => {
 		expect(cached).toBe(compiled);
 		if (!compiled) return;
 
-		const matches = (origin: string) =>
-			testOriginRegExpStateless(compiled, origin);
+		const matches = (origin: string) => testRegExpStateless(compiled, origin);
 		expect(matches("https://app.example.com")).toBe(true);
 		expect(matches("https://a.b.example.com")).toBe(true);
 		expect(matches("https://example.com")).toBe(false);
@@ -36,17 +35,16 @@ describe("compileWildcardOriginPattern", () => {
 
 		const withPort = compileWildcardOriginPattern("https://*.example.com:8443");
 		expect(
-			withPort &&
-				testOriginRegExpStateless(withPort, "https://a.example.com:8443"),
+			withPort && testRegExpStateless(withPort, "https://a.example.com:8443"),
 		).toBe(true);
 		expect(
-			withPort && testOriginRegExpStateless(withPort, "https://a.example.com"),
+			withPort && testRegExpStateless(withPort, "https://a.example.com"),
 		).toBe(false);
 	});
 
 	it("compiles '*' to any origin and a misplaced wildcard to no origin", () => {
 		const any = compileWildcardOriginPattern("*");
-		expect(any && testOriginRegExpStateless(any, "https://x.test")).toBe(true);
+		expect(any && testRegExpStateless(any, "https://x.test")).toBe(true);
 		for (const pattern of [
 			"https://*example.com",
 			"https://app.example.com*",
@@ -61,9 +59,7 @@ describe("compileWildcardOriginPattern", () => {
 				"https://api.us.example.com",
 				"http://app.example.com",
 			])
-				expect(compiled && testOriginRegExpStateless(compiled, origin)).toBe(
-					false,
-				);
+				expect(compiled && testRegExpStateless(compiled, origin)).toBe(false);
 		}
 	});
 
@@ -145,16 +141,16 @@ describe("assertOriginMatcher", () => {
 	});
 });
 
-describe("testOriginRegExpStateless", () => {
+describe("testRegExpStateless", () => {
 	it("should strip the global flag before testing without mutating lastIndex", () => {
 		const pattern = /trusted\.example\.com/gi;
 		pattern.lastIndex = 8;
 
-		expect(
-			testOriginRegExpStateless(pattern, "https://TRUSTED.example.com"),
-		).toBe(true);
+		expect(testRegExpStateless(pattern, "https://TRUSTED.example.com")).toBe(
+			true,
+		);
 		expect(pattern.lastIndex).toBe(8);
-		expect(testOriginRegExpStateless(pattern, "https://evil.example.com")).toBe(
+		expect(testRegExpStateless(pattern, "https://evil.example.com")).toBe(
 			false,
 		);
 		expect(pattern.lastIndex).toBe(8);
@@ -164,11 +160,11 @@ describe("testOriginRegExpStateless", () => {
 		const pattern = /trusted\.example\.com/iy;
 		pattern.lastIndex = 5;
 
-		expect(
-			testOriginRegExpStateless(pattern, "https://TRUSTED.example.com"),
-		).toBe(true);
+		expect(testRegExpStateless(pattern, "https://TRUSTED.example.com")).toBe(
+			true,
+		);
 		expect(pattern.lastIndex).toBe(5);
-		expect(testOriginRegExpStateless(pattern, "https://evil.example.com")).toBe(
+		expect(testRegExpStateless(pattern, "https://evil.example.com")).toBe(
 			false,
 		);
 		expect(pattern.lastIndex).toBe(5);

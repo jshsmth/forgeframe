@@ -1,6 +1,6 @@
 import type { ContextType } from "../constants";
 import { CONTEXT, PROTOCOL_VERSION, WINDOW_NAME_PREFIX } from "../constants";
-import { ForgeFrameError, hasErrorCode } from "../errors";
+import { ForgeFrameError } from "../errors";
 import type { WindowNamePayload } from "./types";
 
 /**
@@ -152,7 +152,7 @@ export function isForgeFrameWindow(win: Window = window): boolean {
  *
  * @param payload - The payload to encode.
  * @returns A base64-encoded string representing the payload.
- * @throws Error if JSON serialization or encoding fails, or if payload exceeds size limit.
+ * @throws ForgeFrameError `CAPACITY` if the encoded payload exceeds the size limit.
  *
  * @remarks
  * The payload is first JSON-serialized, then URI-encoded (to handle Unicode),
@@ -164,30 +164,18 @@ export function isForgeFrameWindow(win: Window = window): boolean {
  * @internal
  */
 function encodePayload(payload: WindowNamePayload): string {
-	try {
-		const json = JSON.stringify(payload);
-		const encoded = btoa(encodeURIComponent(json));
+	const encoded = btoa(encodeURIComponent(JSON.stringify(payload)));
 
-		// Base64 output is ASCII-only, so code-unit length matches byte length.
-		const byteSize = encoded.length;
-		if (byteSize > MAX_PAYLOAD_SIZE) {
-			throw new ForgeFrameError(
-				"CAPACITY",
-				`Payload size (${Math.round(byteSize / 1024)}KB) exceeds maximum allowed size (${MAX_PAYLOAD_SIZE / 1024}KB).`,
-			);
-		}
-
-		return encoded;
-	} catch (err) {
-		if (hasErrorCode(err, "CAPACITY")) throw err;
+	// Base64 output is ASCII-only, so code-unit length matches byte length.
+	const byteSize = encoded.length;
+	if (byteSize > MAX_PAYLOAD_SIZE) {
 		throw new ForgeFrameError(
-			"VALIDATION",
-			`Failed to encode payload: ${err}`,
-			{
-				cause: err,
-			},
+			"CAPACITY",
+			`Payload size (${Math.round(byteSize / 1024)}KB) exceeds maximum allowed size (${MAX_PAYLOAD_SIZE / 1024}KB).`,
 		);
 	}
+
+	return encoded;
 }
 
 /**

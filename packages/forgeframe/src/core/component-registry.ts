@@ -32,10 +32,6 @@ export function getComponentOptions(
 	return (component as InternalForgeFrameComponent)[INTERNAL_COMPONENT_OPTIONS];
 }
 
-export function deleteRegisteredComponent(tag: string): void {
-	componentRegistry.delete(tag);
-}
-
 export function clearRegisteredComponents(): void {
 	componentRegistry.clear();
 }

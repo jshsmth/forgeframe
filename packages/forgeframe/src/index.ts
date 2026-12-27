@@ -32,7 +32,8 @@
 
 export type { ContextType } from "./constants";
 export { VERSION } from "./constants";
-export { closeAll, create, initHost, isHost } from "./core";
+export { closeAll, create } from "./core/component";
+export { initHost, isHost } from "./core/host";
 export { ForgeFrameError, type ForgeFrameErrorCode } from "./errors";
 // Prop schema builders; the schema classes are types, built with prop.*
 export {

@@ -66,22 +66,8 @@ export class EventEmitter<Events extends object> {
 		handlers.set(handler, registration);
 
 		return () => {
-			const current = this.listeners.get(event);
-			if (current?.get(handler) === registration)
-				this.removeRegistration(event, current, handler);
+			if (handlers.get(handler) === registration) handlers.delete(handler);
 		};
-	}
-
-	/** Removes one handler's registration and drops the event when it has none. */
-	private removeRegistration(
-		event: keyof Events,
-		handlers: Map<EventHandler, ListenerRegistration>,
-		handler: EventHandler,
-	): void {
-		handlers.delete(handler);
-		if (handlers.size === 0 && this.listeners.get(event) === handlers) {
-			this.listeners.delete(event);
-		}
 	}
 
 	/**
@@ -110,7 +96,7 @@ export class EventEmitter<Events extends object> {
 				handlers.get(handler) !== registration
 			)
 				continue;
-			if (registration.once) this.removeRegistration(event, handlers, handler);
+			if (registration.once) handlers.delete(handler);
 			this.invokeHandler(String(event), handler, data);
 		}
 	}

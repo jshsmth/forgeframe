@@ -16,7 +16,7 @@ import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-	deleteRegisteredComponent,
+	clearRegisteredComponents,
 	registerComponent,
 } from "@/core/component-registry";
 import { EventEmitter } from "@/events/emitter";
@@ -79,7 +79,7 @@ describe("React driver fault injection", () => {
 	afterEach(async () => {
 		await React.act(async () => root.unmount());
 		container.remove();
-		deleteRegisteredComponent(tag);
+		clearRegisteredComponents();
 	});
 
 	async function commit(props: Record<string, unknown>): Promise<void> {
@@ -237,7 +237,7 @@ describe("React driver fault injection", () => {
 		try {
 			expect(() => createReactComponent(Component)).not.toThrow();
 		} finally {
-			deleteRegisteredComponent(reservedTag);
+			clearRegisteredComponents();
 		}
 	});
 
