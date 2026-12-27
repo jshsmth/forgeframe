@@ -5,7 +5,7 @@ desc: Prop schemas, Standard Schema libraries, defaults, URL and body props, upd
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-26T23:11:39Z
+updated: 2026-12-27T01:27:45Z
 ---
 
 # Props System
@@ -58,7 +58,7 @@ const MyComponent = create({
 | `createdAt` | `prop.date()` validates real `Date` instances |
 | `position` | `prop.tuple(...)` validates fixed positional arrays |
 | `onSubmit` | Functions are bridged so the host can call them across origins |
-| `metadata` | `prop.record(...)` validates dictionary values by key |
+| `metadata` | `prop.record(...)` validates every value of a dictionary |
 | `themeId` | `prop.union(...)` accepts any of several schemas |
 
 A prop is required exactly when its schema rejects `undefined`: `name` is required, `nickname` is optional, and `theme` falls back to `'light'`. The same rule applies to the object form below and on the host, and a missing value always fails with the schema's message, such as `Validation failed: name: Required`.
@@ -83,14 +83,6 @@ A default replaces `undefined` input, so the output type of `.optional().default
 const onCancel = () => console.log('Cancelled');
 const callbackSchema = prop.function<() => void>().default(() => onCancel);
 ```
-
-## Callback Capacity
-
-Each delivered props or exports snapshot can hold up to **500 distinct callbacks** per bridge; a callback used in several fields counts once. A larger snapshot is rejected, and callbacks already delivered stay callable. After the host acknowledges an update, callbacks missing from the new snapshot are retired.
-
-During an update, the previous snapshot stays callable while new references are staged. If serialization fails, only the new registrations are removed. If delivery fails, the host may already have installed the new snapshot, so old and possibly delivered references both stay callable in a **1,000-reference recovery pool**. When that pool is full, new callbacks are rejected until an acknowledged retry that reuses retained callbacks, a new host session, or teardown frees capacity. A transport failure does not roll back the consumer's committed props.
-
-Peer discovery uses a separate relay registry with a cumulative **500-reference** limit per requesting host session. Repeated discovery reuses retained identities and keeps peer snapshots the host already holds; a discovery that would exceed the limit is rejected as a whole. Reconnection clears old relay identities. When a peer replaces its exports, its original exported callbacks are retired.
 
 ## Schema Types
 
@@ -117,7 +109,10 @@ Validation rules:
 - `prop.string().url()` requires a parseable absolute HTTP(S) URL and returns the string unchanged. It composes with `.pattern()`; only `.trim()` changes the returned string.
 - `prop.object(shape)` and `prop.array(item)` require their shape or item schema. For a value you deliberately do not check, use `prop.any<T>()`; the type parameter only types the value, and it accepts any defined value at runtime.
 - Object schemas validate own fields only. An omitted field is `undefined`, so optional fields and defaults work for names such as `constructor` and `toString`, and inherited values are never treated as input.
-- `prop.object(shape)` copies the fields of its input, so it rejects objects that copying would change: an object that inherits a `toJSON()` method, such as a `Date`, a `URL` or a class that uses it to hide fields, and a `Map`, `Set`, `WeakMap`, `WeakSet`, `Promise` or `RegExp`. Pass the object's `toJSON()` result, or use `prop.any()`, which delivers that result unchecked. Other class instances are accepted by their own fields.
+- `prop.object(shape)` copies the fields of its input, so it rejects objects that copying would change:
+  - An object that inherits a `toJSON()` method, such as a `Date`, a `URL` or a class that uses it to hide fields. Pass its `toJSON()` result, or use `prop.any()`, which delivers that result unchecked.
+  - A `Map`, `Set`, `WeakMap`, `WeakSet`, `Promise` or `RegExp`.
+- `prop.object(shape)` accepts other class instances by their own fields.
 - Enum values, object shapes, and the item and branch arrays passed to `prop.tuple()` and `prop.union()` are copied when the schema is created. Changing the original array or object later does not affect the schema or the clones made by `.optional()`, `.nullable()`, and `.default()`.
 - `Date` props and exports accept dates created in another window, and record schemas accept plain objects from another window; class instances are rejected.
 - Literal and enum errors describe the rejected input without calling its `toJSON()`, so a later `prop.union()` branch can still accept it.
@@ -148,7 +143,7 @@ const MyComponent = create({
 });
 ```
 
-Validation is synchronous. If a schema's `~standard.validate` returns a promise, ForgeFrame throws an error naming the prop and handles the promise so its rejection is not reported as unhandled.
+Validation is synchronous. If a schema's `~standard.validate` returns a promise, ForgeFrame throws a `VALIDATION` error naming the prop and handles the promise so its rejection is not reported as unhandled.
 
 ## Advanced Prop Definitions
 
@@ -192,7 +187,12 @@ A wrapped definition accepts only these fields, so a misspelled option such as `
 
 Transforms and refinements belong in the schema, such as `prop.string().trim()` or a Zod `.refine()`, and cross-prop rules belong in the component's `validate({ props })` option. To compute a value from other inputs, compute it before calling the factory or `updateProps()`.
 
-Each prop has one schema, and that schema must accept its own output unchanged. ForgeFrame runs it on the value you pass, then validates the normalized value again with the same schema at the consumer's trust boundaries and on the host, and rejects a value that comes back changed. Idempotent transforms such as `prop.string().trim()`, coercions such as `z.coerce.number()`, refinements and defaults all qualify, in the direct and the wrapped form, and for `sendToHost: false` props too. A transform that changes the type (string to number, string to `Date`), or that changes an already-normalized value again (such as dollars to cents), does not: `create()` reports it at compile time when props are inferred, and `render()` or `updateProps()` rejects it at runtime. To keep a convenient call site:
+Each prop has one schema, and that schema must accept its own output unchanged. ForgeFrame runs it on the value you pass, then validates the normalized value again with the same schema at the consumer's trust boundaries and on the host. It rejects a value that comes back changed. The rule covers the direct and the wrapped form, and `sendToHost: false` props too.
+
+- **Allowed:** idempotent transforms such as `prop.string().trim()`, coercions such as `z.coerce.number()`, refinements and defaults.
+- **Rejected:** a transform that changes the type (string to number, string to `Date`), or that changes an already-normalized value again (such as dollars to cents). `create()` reports a type change at compile time when props are inferred, and `render()` or `updateProps()` rejects both at runtime.
+
+To keep a convenient call site:
 
 - Pass the type the host should receive: `z.number()`, and convert before calling the factory or `updateProps()`.
 - Accept both forms in one schema: `z.coerce.number()`, or `z.union([z.iso.datetime(), z.date()]).transform((value) => new Date(value))`, whose `Date` output is valid input.
@@ -215,13 +215,18 @@ AmountComponent(); // Host receives the default, 1
 
 `prop.*` defaults that are arrays, plain objects or `Date`s are copied for every use, so instances never share them. Other schema libraries may return the same default object to every instance; pass a factory such as `z.array(z.string()).default(() => [])` when a default is mutated.
 
-A host evaluates `sendToHost` and `deliverTo` itself, with its own origin and the verified consumer origin, to decide which props it expects. Props it is not meant to receive are neither required nor accepted: a cross-origin host can share definitions that include a required `'same-origin'` secret, and fields for those props, or for `sendToHost: false` props, are discarded from bootstrap and update snapshots before decoding or validation, even if a stale or misconfigured consumer sends them. Discarded values never reach `await host.ready` or prop notifications. The same applies to fields the host does not declare at all, including entries set to `undefined`, so no unvalidated value enters host state. Only a tag-agnostic `initHost({ consumerOrigins })` host without `props` keeps every field, unvalidated.
+A host evaluates `sendToHost` and `deliverTo` itself, with its own origin and the verified consumer origin, to decide which props it expects:
+
+- Props it is not meant to receive are not required, so a cross-origin host can share definitions that include a required `'same-origin'` secret.
+- Fields for those props, and fields the host does not declare (including entries set to `undefined`), are discarded before decoding or validation, even if a stale or misconfigured consumer sends them. They never reach `await host.ready` or prop notifications.
+- Only a tag-agnostic `initHost({ consumerOrigins })` host without `props` keeps every field, unvalidated.
 
 Component and React-wrapper types are inferred from the schemas. The factory input can be wider than the host props, because defaults make keys optional and coercions accept more types; read it with `InputOf<typeof C>` and the props with `PropsOf<typeof C>` (see [TypeScript](typescript.md)). Definition types such as `PropsDefinition<P>` are typed by the props alone, so a defaulted schema fits without an input type.
 
 Transport notes:
 
-- Props always cross as JSON through the function bridge. Callbacks at any depth arrive as remote functions and `Date` values arrive as `Date`s, at bootstrap, on every update, and in `host.export(...)`. A value JSON cannot encode, such as a `BigInt` or a cycle, rejects with a `VALIDATION` error; for a `BigInt` its `cause` is the encoder's `TypeError`. In the first render's props, `render()` rejects with that error as soon as the host asks for its props, instead of waiting for `initTimeout`. An error your own `toJSON()` throws reaches you unchanged.
+- Props always cross as JSON through the function bridge. Callbacks at any depth arrive as remote functions and `Date` values arrive as `Date`s, at bootstrap, on every update, and in `host.export(...)`.
+- A value JSON cannot encode, such as a `BigInt` or a cycle, rejects with a `VALIDATION` error; for a `BigInt` its `cause` is the encoder's `TypeError`. In the first render's props, `render()` rejects with that error as soon as the host asks for its props, instead of waiting for `initTimeout`. An error your own `toJSON()` throws reaches you unchanged.
 - Ordinary objects that contain transport marker fields stay ordinary data.
 - An object's `toJSON()` result is delivered instead of its fields, as native JSON does, so a class can hide fields such as tokens. A root `toJSON()` that returns `undefined` omits the prop. A `URL` arrives as its `href`, and boxed primitives such as `new String('ab')` arrive unboxed. A boxed primitive whose prototype was set to `null` is not unboxed: it is sent as an ordinary record of its own fields.
 - Arrays are read entry by entry, and an array's `toJSON()` is not called.
@@ -270,7 +275,9 @@ In TypeScript, `updateProps()` takes a `PropsPatch`: it accepts declared props o
 Updates run in call order across the whole lifecycle, including updates requested from a schema transform, the component's `validate`, a `url` function or a lifecycle listener:
 
 - **Before `render()`:** `render()` waits for them, so the initial query/body parameters and bootstrap props use their result.
-- **While `render()` is pending:** they wait for the render to settle. The host starts with the snapshot the render began with, then receives each update as its own `onProps` notification, and each update's `props` event fires after `rendered`. An invalid update rejects on its own; the render and later updates continue. If the render fails before anything opened, the updates apply locally and the next `render()` includes them. That covers invalid props or options, a component `validate` rejection, a URL that is invalid or outside `hostOrigins`, and a missing or detached container. A blocked popup also leaves the instance open, so the updates apply locally and a fallback `render(container, 'iframe')` includes them. If it fails after that, or `close()` cancels it, they reject with a `CLOSED` [`ForgeFrameError`](../../README.md#errors) whose `cause` is the render's own failure, so you can tell them apart from a later close.
+- **While `render()` is pending:** they wait for the render to settle. The host starts with the snapshot the render began with, then receives each update as its own `onProps` notification, and each update's `props` event fires after `rendered`. An invalid update rejects on its own; the render and later updates continue.
+  - If the render fails but leaves the instance open (see [Instance Lifecycle](api-reference.md#instance-lifecycle)), the updates apply locally and the next `render()` includes them, such as a fallback `render(container, 'iframe')` after a blocked popup.
+  - If the render fails in any other way, or `close()` cancels it, they reject with a `CLOSED` [`ForgeFrameError`](../../README.md#errors) whose `cause` is the render's own failure, so you can tell them apart from a later close.
 - **After `close()` starts:** new and queued updates reject with `CLOSED`, without running validation or prop callbacks.
 
 Do not `await` an update inside code the render waits on, such as a consumer callback the host calls before it sends INIT. The update waits behind the render, so the render stalls until `initTimeout` rejects it with `INIT_TIMEOUT`. Start the update without awaiting it, or await it after `render()` resolves.
@@ -326,4 +333,27 @@ Callback arguments and results are JSON-serialized. Pass plain objects, arrays, 
 
 `RemoteValue<T>` types this contract for synchronous signatures: a `Date` result is typed as its ISO string, and a parameter that JSON would change, such as a `Date`, is typed `never`, so the call does not compile. Promise-returning signatures keep their declared types, so declare them with JSON-compatible arguments and results.
 
-Remote calls have no timeout. A call waits until the callback in the other window settles, so a slow asynchronous step such as a payment confirmation is never reported as failed while it is still running. The call rejects only with the callback's own error (an error whose `message` is not a string arrives with it converted to one), or when the connection ends: the instance closes, the host is destroyed, or the host document reconnects. After the host is destroyed, calls to its exports reject until a host initializes again in that window. While a call is pending, ForgeFrame checks every 10 seconds that the other window still answers, so a call into a page that navigated away or closed without teardown rejects within about 20 seconds. A callback that blocks its window that long, for example with `confirm()` or a long synchronous loop, cannot answer the check either: the call then rejects with `CLOSED` although the callback may still finish. Use an asynchronous dialog instead, and treat `CLOSED` as an unknown outcome. To bound a wait, race the call with your own timer, and remember that the callback may still finish in the other window.
+### How long remote calls wait
+
+Remote calls have no timeout. A call waits until the callback in the other window settles, so a slow asynchronous step such as a payment confirmation is never reported as failed while it is still running. The call rejects only:
+
+- with the callback's own error (an error whose `message` is not a string arrives with it converted to one), or
+- when the connection ends: the instance closes, the host is destroyed, or the host document reconnects. After the host is destroyed, calls to its exports reject until a host initializes again in that window.
+
+While a call is pending, ForgeFrame checks every 10 seconds that the other window still answers. A call into a page that navigated away or closed without teardown therefore rejects within about 20 seconds.
+
+A callback that blocks its window that long, for example with `confirm()` or a long synchronous loop, cannot answer the check either. The call then rejects with `CLOSED` although the callback may still finish. Use an asynchronous dialog instead, and treat `CLOSED` as an unknown outcome.
+
+To bound a wait, race the call with your own timer, and remember that the callback may still finish in the other window.
+
+## Callback Capacity
+
+Each delivered props or exports snapshot can hold up to **500 distinct callbacks**; a callback used in several fields counts once. A larger snapshot is rejected with `CAPACITY`, and callbacks already delivered stay callable. After the other window acknowledges a snapshot, callbacks missing from it are retired.
+
+During an update, the previous snapshot stays callable while new references are staged:
+
+- If serialization fails, only the new registrations are removed.
+- If delivery fails, the host may already have installed the new snapshot, so old and possibly delivered references both stay callable in a **1,000-reference recovery pool**. The consumer's committed props are not rolled back.
+- When that pool is full, new callbacks are rejected until an acknowledged retry that reuses retained callbacks, a new host session, or teardown frees capacity.
+
+Peer discovery has a separate cumulative limit of **500 references** per requesting host session. Repeated discovery reuses retained identities and keeps peer snapshots the host already holds. A discovery that would exceed the limit is rejected as a whole. Reconnection clears old relay identities, and a peer that replaces its exports retires its original callbacks.

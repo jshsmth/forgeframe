@@ -1,0 +1,3 @@
+# Pages merge through the wiki driver too, so two branches that edit one page do
+# not conflict on its generated `updated:` line.
+*.md merge=wiki

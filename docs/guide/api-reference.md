@@ -5,7 +5,7 @@ desc: Package exports, component options, instance methods, lifecycle, and ifram
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-26T22:55:51Z
+updated: 2026-12-27T01:27:45Z
 ---
 
 # API Reference
@@ -50,7 +50,7 @@ interface ComponentOptions<P> {
   peers?: 'same-origin' | OriginMatcher; // Opt in to peer discovery; a matcher also admits those host origins
   sandbox?: string | false;    // Iframe sandbox; omitted keeps the default, false writes none
   validate?: (opts: { props: P }) => void; // Synchronous; throw to reject the props
-  attributes?: IframeAttributes | ((props: P) => IframeAttributes); // never sandbox
+  attributes?: IframeAttributes | ((props: P) => IframeAttributes); // never sandbox, name, src or srcdoc
   style?: IframeStyles | ((props: P) => IframeStyles);
   initTimeout?: number;        // Handshake bound in ms (default 10000); remote callbacks have no timeout
   cspNonce?: string;           // Nonce for the default spinner's <style>; never sent to the host
@@ -63,7 +63,7 @@ interface ComponentOptions<P> {
 ```typescript
 const instance = MyComponent(props);
 
-await instance.render(container, context?)   // Render into a container (container is required); POPUP_BLOCKED leaves it open
+await instance.render(container, context?)   // Render into a container (required)
 await instance.close()                       // Close and destroy
 instance.focus()                             // Focus; synchronous
 instance.resize({ width, height })           // Resize; synchronous, throws VALIDATION for a cross-origin popup
@@ -76,15 +76,18 @@ instance.event                               // Subscribe with on() and once()
 instance.exports                             // Host exports (read-only)
 
 MyComponent.instances                        // Frozen snapshot of live instances, in creation order
-await closeAll()                             // Close every live instance of every component
+await closeAll()                             // Close every live instance of every component; AggregateError if any close fails
 ```
 
 ## Instance Lifecycle
 
+- **Failed render.** A render that fails before the `render` event, on invalid props or options, a `validate` rejection, a URL that is invalid or outside `hostOrigins`, or a missing or detached container, leaves the instance open, and so does `POPUP_BLOCKED`. Call `render()` again to retry. Any later failure closes the instance.
 - **URL resolution.** Relative component URLs resolve against `document.baseURI`, including any `<base href>`. `render()` validates and pins the absolute URL before loading callbacks run and uses it for navigation and prop delivery checks, so changing the document base during a callback cannot redirect the initial request.
 - **Closing during render.** Calling `close()` while `render()` is in flight cancels the render, removes its loading and host elements, and stops any iframe or popup that has not opened yet. The render promise rejects with a `CANCELLED` [`ForgeFrameError`](../../README.md#errors); when the host's `close()` or the user closing the popup ends the render instead, it rejects with `CLOSED`.
 - **Repeated close.** Repeated or reentrant `close()` calls wait for the same operation, including deregistration and the `closed` event; `close`, `closed` and cleanup run once. If a failed render already started destruction, `close()` waits for that teardown without emitting `close`.
 
 ## Iframe Styles and Loading
 
-Numeric `style` values become pixels, except for unitless CSS properties, which stay numbers; custom property names are case-sensitive. While the host loads, ForgeFrame conceals the iframe; lazy iframes stay in layout so they can load. After initialization it restores configured `display`, `visibility`, `opacity`, and `transition` styles without its default fade overriding them. `show()` and `hide()` calls take precedence over configured visibility: `show()` restores a configured `display`, but clears one that would keep the iframe hidden, such as `none` or `contents`.
+Numeric `style` values become pixels, except for unitless CSS properties and custom properties, which stay numbers. Custom property names are case-sensitive.
+
+While the host loads, ForgeFrame conceals the iframe; lazy iframes stay in layout so they can load. After initialization it restores configured `display`, `visibility`, `opacity`, and `transition` styles without its default fade overriding them. `show()` and `hide()` calls take precedence over configured visibility: `show()` restores a configured `display`, but clears one that would keep the iframe hidden, such as `none` or `contents`.

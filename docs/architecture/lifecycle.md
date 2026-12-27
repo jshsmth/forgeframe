@@ -5,14 +5,21 @@ desc: Close and teardown order, deregistration, and event subscription and dispa
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-10-28T00:00:00Z
+updated: 2026-12-27T01:27:45Z
 ---
 
 # Lifecycle and teardown
 
-- Consumer teardown owns factory and index deregistration through the callback the factory passes to each instance; no public listener takes part. Deregistration runs before `closed`, the last event, after which the emitter is disposed: later subscriptions are accepted and never called.
-- `close()` installs a shared completion promise before `close` is emitted, and destruction installs its own. Repeated and reentrant close requests wait for that operation, including deregistration and `closed`, without repeating cleanup or events. A close that arrives during failed-render cleanup waits for the destruction already in progress; that path emits `closed` without `close`.
-- Each runtime's emitter is private. `instance.event` and the host's `on`/`once` are frozen facades that subscribe only to known names; removed v1 names throw with their replacement. Nobody outside the runtime can emit or remove another caller's listeners.
-- Each handler has one registration per event, as with DOM listeners: registering it again keeps the first registration, and a returned unsubscribe removes only the registration it created, including a pending `once`.
-- Event dispatch snapshots subscribed handlers and their registration identities before invoking them. Subscriptions added during dispatch wait for the next emission; listeners removed before their turn are skipped, including after cancellation and re-registration. A `once` observer can rearm itself without being invoked twice in one emission.
-- `focus` is emitted only when a focus request reaches a mounted iframe or an open popup. `exports` is emitted after `instance.exports` is replaced by a verified EXPORT that passed the `exports` schema; a reconnection clears `exports` silently. The `cspNonce` component option reaches only templates, never props.
+## Close and teardown
+
+- **Shared completion.** `close()` installs a shared completion promise before it emits `close`, and destruction installs its own. Repeated and reentrant close requests wait for that operation, including deregistration and `closed`, without repeating cleanup or events.
+- **Failed renders.** A failed render that tears the instance down emits `closed` without `close`. A `close()` that arrives during that cleanup waits for it.
+- **Deregistration.** Consumer teardown removes the instance from its factory and the index through a callback the factory supplies, so no public listener takes part. This runs before `closed`, the last event. The emitter is then disposed: later subscriptions are accepted and never called.
+
+## Events
+
+- **Private emitters.** `instance.event` and the host's `on`/`once` are frozen facades that subscribe only to known names. Nobody outside the runtime can emit or remove another caller's listeners. Removed v1 names throw an error that names the replacement.
+- **One registration per handler.** As with DOM listeners, registering a handler again for the same event keeps the first registration. An unsubscribe function removes only the registration it created, including a pending `once`.
+- **Changes during dispatch.** Dispatch takes a snapshot of the registrations before it calls any. Subscriptions added during dispatch wait for the next emission. Listeners removed before their turn are skipped, even when they are registered again. A `once` observer can rearm itself without running twice in one emission.
+- **`focus`** is emitted only when a focus request reaches a mounted iframe or an open popup.
+- **`exports`** is emitted after a verified EXPORT that passes the `exports` schema has replaced `instance.exports`. A reconnection clears `exports` without an event.

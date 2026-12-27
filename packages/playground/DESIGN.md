@@ -271,7 +271,7 @@ The demo pairs deep navy with bright orange, supported by cool light neutrals. T
 ### Primary
 
 - **Demo navy:** clinic masthead, primary text, provider mark and selected view/source tabs. Orange actions use navy lettering.
-- **Demo orange:** clinic paw tile, primary payment actions and selected invoice edge; the deeper action variant is hover-only.
+- **Demo orange:** clinic paw tile, primary payment actions and the selected teaching-step border; the deeper action variant is hover-only.
 
 ### Secondary
 
@@ -301,7 +301,7 @@ Open Sans is self-hosted as a Latin variable WOFF2 with weights 300–800 and `f
 - **Title:** selected invoice heading, with a smaller mobile counterpart. Provider headings use the separate, more compact provider-title roles.
 - **Brand:** clinic wordmark, with a mobile counterpart; the provider mark uses the same size with its own weight.
 - **Section / subheading:** inspector and provider identity headings, receipt heading and explanatory subheads. The frontmatter distinguishes the regular section weight from bold subheads.
-- **Invoice / provider total:** prominently aligned tabular monetary values; the provider total reduces again at its narrow breakpoint. The obsolete larger provider total is not retained.
+- **Invoice / provider total:** prominently aligned tabular monetary values; the provider total reduces again at its narrow breakpoint.
 - **Body / control / input:** compact body copy and primary actions; provider inputs keep the larger input role for legibility.
 - **Supporting / supporting control:** workspace explanation, invoice visit, services and teaching introduction; disclosures, selects and demo-fill controls use this size with their actual weight variants.
 - **Label / small:** field labels, metadata and outcome badges; simulation disclosures, timestamps, filenames and footnotes use the small role. Small text carries context, never the main payment action.
@@ -313,7 +313,7 @@ Amounts use tabular numerals; table amounts align right. Descriptive integration
 
 Experience uses a compact navy masthead with 18px vertical padding, a 42px paw tile and a non-interactive wordmark. Its main container is capped at 1236px including 28px side gutters, leaving an 1180px content area. The invoice workspace pairs a 270px list with a flexible selected invoice and a 24px gap; invoice detail padding is 24px 28px. At 900px and below, the list becomes 240px, the gap becomes 16px, side gutters become 20px and detail padding becomes 20px. The action and helper copy stack.
 
-At 650px and below, Experience uses 16px side gutters and an 8px main top inset. Change invoice and Demo options share a compact disclosure row; opening Demo options expands it across the grid and moves the invoice picker below. The picker is collapsed initially; the selected invoice, owner/pet, total and full-width payment action lead the task. Services are a secondary disclosure, initially collapsed. Billing parties remain two columns. The detail uses 16px padding, a smaller title and compact vertical spacing. The toolbar wraps into two rows and the view switch expands in its row. The masthead has an 8px vertical inset, the wordmark uses its mobile role, and staff text recedes.
+At 650px and below, Experience uses 16px side gutters and an 8px main top inset. Change invoice and Demo options share a compact disclosure row; opening Demo options expands it across the grid and moves the invoice picker below. The picker is collapsed initially; the selected invoice, owner/pet, total and full-width payment action lead the task. Services are a secondary disclosure, initially collapsed. Billing parties remain two columns. The detail uses 16px padding, a smaller title and compact vertical spacing. The toolbar wraps into two rows and the view switch expands in its row. The masthead has an 8px vertical inset, the wordmark uses its mobile role, and the staff name is hidden.
 
 Technical adds a 480px inspector beside the clinic in a maximum 1680px container. The clinic list becomes 220px, its gap 16px, its main padding 24px and its detail padding 20px. At 1250px and below the inspector stacks **first**, above the clinic; selected-invoice context and Try this payment precede the five observation steps. The clinic list returns to 270px until the mobile breakpoint. At 650px and below, inspector padding is 20px 16px, clinic main padding is 16px, detail padding is 18px, and the clinic masthead uses 12px vertical padding. The shared disclosure arrangement still applies.
 
@@ -337,7 +337,7 @@ Controls use gently curved corners, status tags use the tighter tag radius, and 
 
 ### Buttons
 
-Orange merchant/provider actions use navy type and weight 600. Merchant actions use 12px 22px padding and a 46px minimum height; provider actions use 10px 16px and the same minimum height. Quiet buttons are white with a line-colored border and 8px 12px padding. Use demo details is now a full-width, blue-tinted bordered button with 13px type, weight 600 and 8px 12px padding. Provider Cancel remains beside Pay as a quiet bordered action.
+Orange merchant/provider actions use navy type and weight 600. Merchant actions use 12px 22px padding and a 46px minimum height; provider actions use 10px 16px and the same minimum height. Quiet buttons are white with a line-colored border and 8px 12px padding. Use demo details is a full-width, blue-tinted bordered button with 13px type, weight 600 and 8px 12px padding. Provider Cancel remains beside Pay as a quiet bordered action.
 
 Secondary buttons, disclosures, selects, source tabs/jumps and the toolbar links provide at least 44px hit height; teaching steps provide 48px. Compact label type does not shrink the hit area. Merchant disabled controls have opacity 0.6; provider buttons use 0.7. The shared primary hover color deepens orange; quiet controls use quiet-surface hover fill.
 
@@ -365,7 +365,7 @@ Source tabs use surface/navy unselected treatment and navy/white selected treatm
 
 ### Payment dialog and receipt
 
-The native modal makes the clinic workspace inert, retains the merchant Close payment control outside the iframe, and routes Escape through cancellation. Closing restores focus to Take payment or the invoice heading. Card fields stay provider-owned; only receipt metadata returns to the merchant.
+The native modal makes the clinic workspace inert, retains the merchant Close payment control outside the iframe, and routes Escape through cancellation. Closing restores focus to Take payment, or to the invoice heading when that button is gone; in Technical it goes to the Integration workspace heading. Card fields stay provider-owned; only receipt metadata returns to the merchant.
 
 Receipt reveal is the sole authored animation: 220ms with `cubic-bezier(0.16, 1, 0.3, 1)`, from 4px below at opacity 0.6 to rest. `prefers-reduced-motion: reduce` removes it. Other control state changes have no authored animation.
 

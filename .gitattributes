@@ -1,4 +1,5 @@
-# Plasma Wiki merges the generated part of wiki indexes once `npm run docs:setup`
-# has registered its merge driver in the clone. Without that setup, or without
-# the wiki CLI on PATH, git merges them as text.
+# Plasma Wiki merges wiki pages and the generated part of its indexes once
+# `npm run docs:setup` has registered its merge driver in the clone. Without that
+# setup, or without the wiki CLI on PATH, git merges them as text. The pages are
+# mapped in docs/.gitattributes.
 **/_index.md merge=wiki

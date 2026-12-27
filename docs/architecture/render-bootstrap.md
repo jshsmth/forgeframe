@@ -5,43 +5,108 @@ desc: The render sequence, verified host bootstrap, loading, and visibility.
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-24T03:44:59Z
+updated: 2026-12-27T01:27:45Z
 ---
 
 # Render and verified bootstrap
 
-1. `create()` validates the declaration and registers a factory. Calling the factory constructs and tracks a consumer instance. Defining a component never starts a host, even in a window opened for its tag.
-2. `render()` installs its render task before user callbacks can re-enter and places one render hold at the tail of the props queue. `performRender()` waits until earlier prop work has settled, rechecks cancellation, runs schema validation and then the component `validate`, and pins an absolute URL resolved against `document.baseURI` inside the URL-trust guard. It then resolves the container, emits `render`, and sequences the prerender, open, handshake, and completion stages. Updates requested during the attempt wait behind the hold and run in call order once it settles: after success they reach the host as PROPS after its INIT; after teardown they reject as closed, with the render's failure as `cause`; after a retryable failure (a URL or configuration error, or `POPUP_BLOCKED`) they apply locally. A second `render()` during the attempt joins it with the same arguments and rejects `VALIDATION` with different ones.
-3. Cancellation is checked right after `render`, before any placeholder, iframe, or popup exists, so a listener that calls `close()` stops the render with nothing to tear down. Resource creation and user templates also check cancellation before advancing. ForgeFrame never calls props by name: instances have no built-in props, and only declared props are normalized and sent.
-4. The renderer creates an iframe or opens a popup at the pinned URL. A function `url` always has a `hostOrigins` allowlist (`create()` requires it), so its resolved origin is checked against that allowlist before any resource exists; a URL that fails rejects `render()` with `ORIGIN_REJECTED` or `VALIDATION` and leaves the instance open for a retry. A static `url` without `hostOrigins` trusts its own origin, re-resolved against the document base at render. Origin checks and query/POST delivery policy use the same destination even if a template, event listener, or converter changes the document base. Query props are appended before any fragment without rewriting existing query bytes. POST navigation uses a hidden form whose methods are called through the mount document's form prototype, so named fields cannot shadow submission, append, or cleanup. Popup creation is synchronous within the opening workflow.
-5. Protocol 3 `window.name` carries only channel metadata: the consumer uid, tag, protocol, context, and claimed consumer origin. The host reads it without rewriting it, so reloads and navigations keep the reconnect identity. A payload from another protocol makes `initHost()` throw a `VERSION_MISMATCH` upgrade error naming the consumer's ForgeFrame version, before any host state exists or anything is sent to that unverified consumer; in a window with no parent or opener there is no consumer to upgrade, so `initHost()` returns null instead. Each new host document creates a new session and requests current props through messaging; the host targets the directly readable consumer origin, or else the claimed one only when it is an exact HTTP(S) origin that passes the allowlist.
-6. Consumer control handlers verify the opened window and configured origin policy before accepting bootstrap or INIT. During a render, bootstrap reads run inside the render hold, ahead of held updates; otherwise bootstrap waits behind pending prop work. It filters props against the browser-reported host origin, serializes current callbacks, and resets remote exports for reconnection.
-7. The host validates incoming props, finishes readiness, and sends INIT with its session. If its schemas reject the props, it sends the verified consumer an ERROR marked `initFailed`, with the error's code; the host's `error` event and `ready` receive the same `ForgeFrameError`, with a non-ForgeFrame failure such as a throwing schema wrapped as `VALIDATION`. The consumer records it and keeps waiting, because the host can retry on the same page; a successful retry reports nothing, and a handshake timeout reports once as `INIT_TIMEOUT`, including the host's reason in its message and the host's coded error as its `cause`. Readiness rechecks destruction after bootstrap observers, then resolves to the live props object. With `autoInit: false`, INIT waits for `host.init()`; the consumer accepts host controls from the opened window before INIT, so the host can hide or resize itself first. Reading props never sends INIT. The consumer accepts the matching session, completes loading, and resolves `render()` before the single `rendered` event, so a listener may close the instance without failing the render. A blocked popup rejects with `POPUP_BLOCKED` and releases the attempt's resources without closing the instance; a window that only looked blocked is closed. Iframes keep their prerender swap animation. Popups remove transient loading content and the default wrapper and restore the original mount; custom container shells stay until normal teardown.
+## Sequence
 
-## Bootstrap details
+1. **Create.** `create()` validates the declaration and registers a factory. Calling the factory constructs and tracks a consumer instance. Defining a component never starts a host, even in a window opened for its tag.
+2. **Prepare.** `render()` installs its render task before user callbacks can re-enter, and places one render hold at the tail of the props queue. `performRender()` then:
+   - waits for earlier prop work and rechecks cancellation;
+   - runs schema validation, then the component `validate`;
+   - resolves the URL against `document.baseURI`, checks its origin, and pins it;
+   - resolves the container and emits `render`.
+3. **Check cancellation.** This happens right after `render`, before any placeholder, iframe, or popup exists, so a listener that calls `close()` leaves nothing to tear down. Resource creation and user templates also check it before advancing.
+4. **Open.** The renderer creates an iframe or opens a popup at the pinned URL. `window.name` carries the channel metadata.
+5. **Bootstrap.** Each new host document creates a session and requests the current props with BOOTSTRAP. The consumer checks that the request comes from the opened window at an admitted origin, filters the props for that origin, serializes the current callbacks, and clears remote exports from an earlier session.
+6. **Initialize.** The host validates the props, resolves `ready` to the live props object, and sends INIT with its session. With `autoInit: false`, INIT waits for `host.init()`. Reading props never sends INIT.
+7. **Complete.** The consumer accepts the matching session, completes loading, and resolves `render()` before the single `rendered` event, so a listener can close the instance without failing the render.
 
-- **Bootstrap response.** The consumer answers BOOTSTRAP with `{ props }` only; the host requires that object and ignores any other field. Nested rendering needs no wire support: a host imports a child component and renders it as a consumer, and the child page starts its own host with the parent host's origin in `consumerOrigins`. `children` stays a reserved prop name.
-- **Start-up order.** `initHost()` checks its arguments (`init-host-arguments.ts`) before any environment check, then returns null without browser globals, throws while a host is active, reads the channel metadata, throws in the component form when the payload's tag differs, and checks the consumer origin selected for messaging against `consumerOrigins` before BOOTSTRAP. It never consults the registry for another definition, and nothing reconfigures a running host. After the bootstrap response, the coordinator checks the allowlist again as defence in depth. A failed start other than a schema rejection, such as a failed BOOTSTRAP request or an invalid response, is reported on the host `error` event as a `ForgeFrameError` with the failure's code and the failure as `cause`; a schema rejection reports its `VALIDATION` error there instead. `handshake-failure.ts` turns an unanswered BOOTSTRAP or INIT (a `CLOSED` acknowledgement timeout) into `INIT_TIMEOUT`. The host `error` event always carries an `Error`.
-- **Retries.** A host is active from construction until it is destroyed or its start fails. A rejected `ready` releases the singleton before the caller's rejection handlers run, and `destroy()` releases it before destroying resources, so `initHost()` can start again on the same page; each attempt rereads the retained channel metadata from `window.name`. A tag mismatch or a disallowed origin leaves no active host.
-- **Exports.** A host started from the component checks each `export()` against the component's `exports` schema before queueing it, so an invalid export rejects without being sent. The consumer decodes a verified EXPORT and validates it against the same schema before it replaces `instance.exports` and emits `exports`; an invalid export keeps the previous exports, emits a `VALIDATION` error, and answers the EXPORT with it, so the host's `export()` rejects with the same code. The host then releases that export's new callbacks; other delivery failures keep both batches, because the consumer may have stored the export. The schema validates only: exports are kept as received, and a schema that changes the value rejects it. The tag-agnostic host has no exports schema and sends unchecked.
-- **Host teardown.** The bootstrap owner supplies the host's teardown callback. Destruction releases the singleton first, then destroys the transport, events, and props runtime. Teardown is idempotent, the callbacks clear only their own runtime, and destroying a stale host never affects a newer one.
+ForgeFrame never calls props by name. Instances have no built-in props, and only declared props are normalized and sent.
+
+## Updates and calls during a render
+
+- Updates requested during the attempt wait behind the hold and run in call order once it settles. After success, they reach the host as PROPS after its INIT. After teardown, they reject as closed, with the render's failure as `cause`. After a retryable failure, they apply locally.
+- A second `render()` during the attempt joins it when the arguments are the same, and rejects with `VALIDATION` when they differ.
+- Bootstrap reads run inside the hold, ahead of held updates. Outside a render, bootstrap waits behind pending prop work.
+- The consumer accepts host controls from the opened window before INIT, so a host with `autoInit: false` can hide or resize itself first.
+
+## Failures
+
+- **Retryable.** A URL, configuration, or validation error before the `render` event rejects and leaves the instance open. So does a blocked popup (`POPUP_BLOCKED`), after its resources are released; a window that only looked blocked is closed. A later failure closes the instance.
+- **Host schemas reject the props.** The host sends the verified consumer an ERROR marked `initFailed`, with the error's code. The host's `error` event and `ready` receive the same `ForgeFrameError`; a failure that is not one, such as a throwing schema, is wrapped as `VALIDATION`. The consumer records the reason and keeps waiting, because the host can retry on the same page. A successful retry reports nothing. A timeout reports once, as `INIT_TIMEOUT`, with the host's reason in its message and the host's coded error as `cause`.
+- **Other failed starts.** A failed BOOTSTRAP request, an invalid response, or a failed INIT delivery is reported on the host `error` event as a `ForgeFrameError` with the failure's code, and the failure as `cause`.
+- **Unanswered requests.** `handshake-failure.ts` turns an unanswered BOOTSTRAP or INIT into `INIT_TIMEOUT`.
+
+## URL and navigation
+
+- **Origin check.** `create()` requires `hostOrigins` for a function `url`, and the resolved origin is checked against it before any resource exists. A URL that fails rejects with `ORIGIN_REJECTED` or `VALIDATION`. A static `url` without `hostOrigins` trusts its own origin, resolved again against the document base at render.
+- **One destination.** Origin checks and query/POST delivery use the pinned URL, even if a template, event listener, or converter changes the document base.
+- **Query.** Query props are appended before any fragment, without rewriting the existing query.
+- **POST.** A hidden form performs the navigation. Its methods are called through the mount document's form prototype, so a named field cannot shadow submission, append, or cleanup.
+- **Attached container.** An iframe render rejects a detached container before creating resources, and checks again before navigation. Otherwise a `bodyParam` POST could open an untracked top-level window.
+- **Popups** open synchronously within the opening workflow.
+
+## Host start
+
+`initHost()` checks in this order:
+
+1. Its arguments (`init-host-arguments.ts`).
+2. Browser globals: without them, it returns null.
+3. The active host: it throws while there is one.
+4. The channel metadata in `window.name`: it returns null when it is missing or malformed, and throws for another protocol.
+5. The payload's tag, in the component form: it throws when the tag differs.
+6. The consumer window: it returns null without a parent or opener.
+7. The consumer origin, against `consumerOrigins`, before it sends BOOTSTRAP.
+
+It never consults the registry for another definition, and nothing reconfigures a running host. After the bootstrap response, the allowlist is checked again as defence in depth.
+
+- **Channel metadata.** Protocol 3 `window.name` carries the consumer uid, tag, protocol, context, and claimed consumer origin. The host never rewrites it, so reloads and navigations keep the identity needed to reconnect.
+- **Other protocols.** A payload from another protocol throws a `VERSION_MISMATCH` upgrade error before any host state exists and before anything is sent to that unverified consumer. The error names the consumer's ForgeFrame version. In a window without a parent or opener there is no consumer to upgrade, so `initHost()` returns null.
+- **Consumer origin.** The host uses the consumer's origin when it can read it directly. Otherwise it uses the claimed one, which must be an exact HTTP(S) origin that passes the allowlist.
+- **Bootstrap response.** The consumer answers with `{ props }` only. The host requires that object and ignores other fields.
+- **Nested components.** These need no wire support. A host imports a child component and renders it as a consumer, and the child page starts its own host with the parent host's origin in `consumerOrigins`.
+
+## Retry and teardown
+
+- A host is active from construction until it is destroyed or its start fails. A rejected `ready` releases it before the caller's rejection handlers run, so `initHost()` can start again on the same page. Each attempt rereads `window.name`. A tag mismatch or a disallowed origin leaves no active host.
+- Destruction releases the active host first, then destroys the transport, events, and props runtime. It is idempotent, and destroying a stale host never affects a newer one.
+- `ready` rejects when a bootstrap observer destroys the host.
+
+## Exports
+
+- **On the host.** A host started from the component checks each `export()` against the component's `exports` schema before queueing it, so an invalid export rejects without being sent. The tag-agnostic host has no exports schema and sends unchecked.
+- **On the consumer.** The consumer validates a verified EXPORT with the same schema, then replaces `instance.exports` and emits `exports`. An invalid export keeps the previous exports, emits a `VALIDATION` error, and rejects the host's `export()` with the same code.
+- **Validation only.** Exports are kept as received, and a schema that changes the value rejects it.
+- **Callbacks.** After a `VALIDATION` rejection, the host releases that export's new callbacks. After other delivery failures it keeps both batches, because the consumer may have stored the export.
 
 ## Loading and visibility
 
-The renderer stores explicit iframe visibility separately from loading concealment:
+The renderer stores explicit iframe visibility separately from loading concealment.
 
-- Eager frames use `display: none` while loading, so custom templates do not reserve space for both the iframe and the placeholder.
-- Lazy frames use hidden visibility and keep their layout, temporarily clearing an inline `display` that gives no box so GET/POST navigation can begin.
-- Prerender completion checks current visibility before revealing the iframe, so a hide acknowledged during initialization stays in force.
-- After the placeholder fades, the renderer restores configured display, visibility, opacity, and transition values and their CSS priorities.
-- Caller-styled frames skip the default reveal animation, so configured concealment or opacity is never overridden. Explicit show/hide controls take precedence over configured visibility.
-- An explicit show restores the configured `display` and its CSS priority, whether it is requested before, during, or after loading. It clears the inline value when none is configured or the configured value gives the iframe no box: `none`, `contents`, or a `var()` that resolves to either.
-- A show requested before frame creation is applied when the frame is created, including lazy frames initially styled with `display: none`.
+- **Eager frames** use `display: none` while loading, so a custom template does not reserve space for both the iframe and the placeholder.
+- **Lazy frames** use hidden visibility and keep their layout. An inline `display` that gives no box is cleared temporarily, so navigation can begin.
+- **Reveal.** Prerender completion checks the current visibility first, so a hide acknowledged during initialization stays in force. After the placeholder fades, the renderer restores the configured display, visibility, opacity, and transition with their CSS priorities.
+- **Styled frames.** When the caller configures any of those four styles, the default reveal animation is skipped, so it never overrides them.
+- **Show and hide.** Explicit controls take precedence over configured visibility. A show restores the configured `display` and its priority, whether it is requested before, during, or after loading. It clears the inline value when the configured one gives the iframe no box: `none`, `contents`, or a `var()` that resolves to either.
+- **Popups.** Completion removes loading content and the default wrapper, and restores the original mount. Custom container shells stay until teardown.
 
-Iframe renders require a container attached to the document; the renderer rejects a detached one before creating resources and rechecks before navigation, so a `bodyParam` POST cannot open an untracked top-level window.
+## Focus and resizing
 
-Popup resizing: browsers deny one origin access to another origin's window, so `instance.resize()` throws `VALIDATION` synchronously for a cross-origin popup without emitting `resize`. The consumer's `show()`, `hide()`, `focus()` and `resize()` only change this page, so they return `void` after their effects and events; `focus()` and `resize()` emit nothing with nothing mounted. `host.resize()` in a popup host resizes its own window, then sends RESIZE; the consumer resizes only iframes for host requests and notifies when the request took effect: the popup host resized itself while its window is still open, or a mounted iframe was resized (nothing is emitted when nothing is mounted or the popup has closed).
+The consumer's `show()`, `hide()`, `focus()`, and `resize()` change only this page and return `void` after their effects. `focus()` and `resize()` emit nothing when nothing is mounted.
 
-The iframe sandbox comes from the `sandbox` component option, decided by `resolveIframeSandbox` before the element factory runs: omitted gives `allow-scripts allow-same-origin allow-forms allow-popups`, a string is written as given (`create()` requires `allow-scripts` and `allow-same-origin` in it), and `false` writes none. `attributes` may not set `sandbox` in any letter case: `create()` checks static attributes and the element factory checks computed ones before an element exists. Popups are never sandboxed.
+Browsers do not let a page resize another origin's window:
 
-CSS encoding keeps case-sensitive custom property names and unitless numeric values; other numeric styles are pixels. Popup sizing converts numbers, numeric strings, and `px` strings to pixels. Other CSS units fall back to 500 pixels when opening, or to the current window size when resizing; iframe sizing passes CSS units through.
+- `instance.resize()` throws `VALIDATION` synchronously for a cross-origin popup, without emitting `resize`.
+- `host.resize()` in a popup resizes its own window, then sends RESIZE. For host requests, the consumer resizes only iframes.
+- The consumer emits `resize` for a host request that took effect: a mounted iframe was resized, or the popup host is still open.
+
+## Sandbox, attributes, and dimensions
+
+- **Sandbox.** `resolveIframeSandbox` decides it from the `sandbox` option. Omitted gives `allow-scripts allow-same-origin allow-forms allow-popups`; a string is written as given, and `create()` requires `allow-scripts` and `allow-same-origin` in it; `false` writes none. Popups are never sandboxed.
+- **Attributes.** `attributes` cannot set `sandbox`, `name`, `src`, or `srcdoc`, in any letter case. `create()` checks static attributes, and the element factory checks computed ones before an element exists.
+- **CSS.** Encoding keeps case-sensitive custom property names and unitless numeric values. Other numeric styles are pixels.
+- **Popup dimensions** mean the content area. Numbers, numeric strings, and `px` strings are pixels. Other units fall back to 500 pixels when opening, or to the current content size when resizing.
+- **Iframe dimensions** pass CSS units through.

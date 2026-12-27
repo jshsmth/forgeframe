@@ -5,21 +5,53 @@ desc: Message admission, request handling, and the function bridge's identity, c
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-10-28T00:00:00Z
+updated: 2026-12-27T01:27:45Z
 ---
 
 # Messages and remote callbacks
 
-Admission rejects self-sent and untrusted traffic before decoding, then checks channel identity and a usable event source. Responses must also match the pending request's target window and expected origin. Request handlers receive browser-verified source metadata, not the metadata claimed in the envelope.
+## Admission
 
-The request integration runs the handler, builds a response, and posts it. A request with no handler is answered with `VERSION_MISMATCH`, so a peer on another version fails fast instead of at its timeout. Every outgoing message is JSON-encoded through `stringifyForWire`, so an unencodable value such as a `BigInt` rejects as `VALIDATION` with the encoder's error as `cause`. If the result cannot be serialized, an error response is sent instead. An error response carries the `ForgeFrameError` code of an error ForgeFrame raised, and the receiver rebuilds a `ForgeFrameError` for a known code. A remote callback's own failure is sent without a code, even when it is a `ForgeFrameError`, so callers receive a plain `Error`; the exception is a relayed remote wrapper the bridge itself created (a peer's export registered by the consumer's relay), whose own failure, such as `CLOSED`, keeps its code. Timeouts and teardown reject pending requests. Remote callback calls (CALL and PEER_CALL) have no timeout, because the callback may still be running in the other window: they settle with its result, or reject on teardown or, for consumer calls, when the host reconnects with a new session. A props update still waiting when a new host session's BOOTSTRAP arrives resolves at once (`resolvePending`), because the snapshot that BOOTSTRAP reads already carries it; bootstrap therefore never waits behind it for the acknowledgement timeout. Host teardown posts a one-way TEARDOWN notice; the consumer then rejects its calls to that window, including calls the host never dispatched, and rejects later calls until the host starts a new session with BOOTSTRAP or INIT. While calls to a window are pending, the bridge checks every 10 s that the window still answers on a separate liveness channel; an unanswered check rejects them, which covers documents that go away without teardown, such as a navigated iframe or an unloaded consumer page.
+A messenger drops self-sent and untrusted messages before decoding them, then checks the channel identity and that the event has a usable source. A response must also come from the pending request's target window and expected origin. Request handlers receive source metadata verified by the browser, not the metadata claimed in the envelope.
 
-Messenger requests encode the full envelope before allocating a pending request and signal the delivery attempt immediately before posting. Prop and export batches abort newly registered callbacks when encoding fails before that point, and conservatively keep them after a post was attempted. Unknown thrown values are normalized without letting diagnostic coercion throw, so callback errors always reach the response path.
+## Requests and responses
 
-The function bridge:
+- **Encoding.** Every outgoing message is JSON-encoded through `stringifyForWire`, so an unencodable value such as a `BigInt` rejects as `VALIDATION` with the encoder's error as `cause`. A request is encoded before it becomes pending, and it signals the delivery attempt immediately before posting.
+- **Unknown requests.** A request without a handler is answered with `VERSION_MISMATCH`, so a peer on another version fails fast instead of at its timeout.
+- **Failed responses.** When a result cannot be encoded, the requester gets a `VALIDATION` error response. Unknown thrown values are normalized without letting their conversion to text throw, so a callback error always reaches the caller.
+- **Error codes.** An error response carries the code of an error ForgeFrame raised, and the receiver rebuilds a `ForgeFrameError` from a known code. A remote callback's own failure is sent without a code, even when it is a `ForgeFrameError`, so callers receive a plain `Error`. The exception is a remote wrapper that the bridge created and the consumer relays (a peer's export): its own failure, such as `CLOSED`, keeps its code.
 
-- **Identity.** Local functions get stable IDs while retained. Remote wrappers are cached by ID, window, and origin; the remote cache evicts beyond 500 entries. Local callable references are never evicted to admit another callback.
-- **Capacity.** Each prop or export snapshot admits at most 500 distinct functions. New registrations are staged and callable during delivery. An update batch removes stale references once acknowledged; a bootstrap batch completes as soon as serialization finishes. A serialization failure before delivery rolls back only new registrations. A delivery failure conservatively keeps previous and possibly delivered references in a pool capped at 1,000 and rejects further registrations until an acknowledged retry with retained callbacks or a new session frees capacity.
-- **Reconnection.** The verified new-session reset runs inside queued bootstrap serialization after earlier updates settle. It releases callable registrations but keeps weak IDs, so callbacks the new host already acknowledged keep their identity when re-registered. Teardown clears both registrations and weak IDs.
-- **Peer relay.** Peer exports go through a separate `PEER_CALL` relay bridge with the same source checks. Selection is pure policy over peer facts observed from each indexed instance. Discovery takes the requester's uid and tag from the consumer instance rather than the request, and is opt-in on both sides: a requester whose component has no `peers` option is refused with a `VALIDATION` error, and only components that set `peers` are listed. It returns only peers whose verified host origin equals the requesting host's browser-reported origin, including with `allTags`; a peer's `peers` matcher may admit other requesting origins. Opaque (`"null"`) origins are distinct from one another, so an opaque requester receives no peers and a peer whose own host is opaque is never listed, even when its matcher matches; the messenger never admits an opaque sender, even under `'*'`. A peer whose host is still loading is matched by the origin the consumer opened it at and listed without exports; instances that were never opened are omitted. Discovery uses append transactions with a cumulative 500-reference bound; a failed serialization rolls back the additions without retiring held peer snapshots. Held snapshots survive prop batches and repeated discovery; replacement exports retire their original source functions. Reconnection clears old requester relay identities, and teardown clears both bridges.
-- **Codec.** Props and exports share one recursive bridge codec. Codec guards require the complete own-property shape of transport wrappers. Encoding escapes ordinary records shaped like function, `Date`, or escaped-record markers, including the escaped-record marker itself, after their fields are converted, so a custom `toJSON()` that produces a marker shape still arrives as data. Marker fields written as native raw JSON count as the value their text represents. Codec-generated function and `Date` markers keep their identity, and decoding restores escaped fields as data rather than as a function or `Date`. Serialization handles `Date` framing, cycles, and unsafe-key filtering, converts objects other than arrays, dates, and native raw JSON through `toJSON(key)` and primitive unboxing once, and reads arrays entry by entry; decoding reconstructs function references and `Date` wrappers together. These encoding callbacks run inside the transport-owned serialization batch.
+## When pending requests settle
+
+- Requests time out, and teardown rejects the ones still pending.
+- Remote callback calls (CALL and PEER_CALL) have no timeout, because the callback may still be running in the other window. They settle with its result, or reject on teardown.
+- A BOOTSTRAP from a new host session rejects the consumer's calls to the replaced session. It resolves a props update that is still waiting (`resolvePending`), because the snapshot that BOOTSTRAP reads already carries the update. Bootstrap therefore never waits behind it for the acknowledgement timeout.
+- Host teardown posts a one-way TEARDOWN notice. The consumer then rejects its calls to that window, including calls the host never dispatched, and rejects later calls until the host starts a new session with BOOTSTRAP or INIT.
+- While calls to a window are pending, the bridge checks every 10 s, on a separate liveness channel, that the window still answers. An unanswered check rejects the calls. This covers documents that go away without teardown, such as a navigated iframe or an unloaded consumer page.
+
+## Function bridge
+
+- **Identity.** A local function keeps its ID while it is retained. Remote wrappers are cached by ID, window, and origin, and the cache evicts beyond 500 entries. A local function is never evicted to admit another.
+- **Capacity.** Each prop or export snapshot admits at most 500 distinct functions.
+- **Batches.** New registrations are staged, and callable during delivery. An update batch removes stale references once it is acknowledged; a bootstrap batch completes as soon as serialization finishes.
+- **Failed batches.** A failure before the delivery attempt rolls back only the new registrations. After an attempt, the other window may hold the new functions, so the bridge keeps both old and new references. That pool is capped at 1,000. When it is full, registrations are rejected until an acknowledged retry with retained callbacks, or a new session, frees capacity.
+- **Reconnection.** The reset for a verified new session runs inside queued bootstrap serialization, after earlier updates settle. It releases callable registrations but keeps their weak IDs, so callbacks the new host already acknowledged keep their identity. Teardown clears both.
+
+## Peer relay
+
+Peer exports use a separate `PEER_CALL` bridge with the same source checks. Which peers a host sees is pure policy over facts observed from each indexed instance.
+
+- **Opt-in on both sides.** A requester whose component has no `peers` option is refused with `VALIDATION`, and only components that set `peers` are listed.
+- **Requester identity.** The uid and tag come from the consumer instance, never from the request.
+- **Origins.** A peer is listed when its verified host origin equals the requesting host's browser-reported origin, including with `allTags`. A peer's `peers` matcher can admit other requesting origins.
+- **Loading peers.** A peer whose host is still loading is matched by the origin the consumer opened it at, and listed without exports. Instances that were never opened are omitted.
+- **Opaque origins.** Opaque (`"null"`) origins cannot be told apart. The messenger never admits an opaque sender, even under `'*'`, and a peer whose own host is opaque is never listed, even when its matcher matches.
+- **Retention.** Discovery adds to the relay's registrations, up to 500 in total. A failed serialization rolls back the additions and keeps the peers a host already holds. Held peers survive prop batches and repeated discovery, but a peer's replacement exports retire its earlier functions. Reconnection clears the requester's old relay identities.
+
+## Wire codec
+
+Props and exports share one recursive codec, which runs inside the transport's serialization batch. [Serialization](serialization.md) covers how values convert to JSON.
+
+- **Markers.** Functions and `Date`s are framed as marker records. A record counts as a marker only when its own properties match the complete wire shape.
+- **Escaping.** An ordinary record shaped like a function, `Date`, or escaped-record marker is escaped after its fields are converted, so a `toJSON()` result with a marker shape still arrives as data. A marker field written as native raw JSON counts as the value its text represents. Decoding restores the escaped fields as data.
+- **Safety.** Encoding rejects cycles, and both directions drop `__proto__` keys.
