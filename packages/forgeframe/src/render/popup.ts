@@ -82,17 +82,29 @@ export function openPopup(options: PopupOptions): Window {
  * already closed. Any errors during the close operation (e.g., due to
  * cross-origin restrictions) are silently ignored.
  *
+ * WebKit can ignore `close()` while a popup that opened blank starts loading
+ * its first URL, so that navigation is stopped first.
+ *
  * @param win - The popup Window object to close
  *
  * @internal
  */
 export function closePopup(win: Window): void {
 	try {
-		if (!win.closed) {
-			win.close();
-		}
+		if (win.closed) return;
+		stopPopupNavigation(win);
+		win.close();
 	} catch {
 		// Close may fail cross-origin
+	}
+}
+
+/** Stops a popup that has not left its blank page yet. */
+function stopPopupNavigation(win: Window): void {
+	try {
+		win.stop();
+	} catch {
+		// A popup that already shows another origin has nothing to stop
 	}
 }
 

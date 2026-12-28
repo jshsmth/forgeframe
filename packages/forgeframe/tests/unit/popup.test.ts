@@ -178,6 +178,28 @@ describe("closePopup", () => {
 
 		expect(() => closePopup(mockWin)).not.toThrow();
 	});
+
+	it("stops the popup's navigation before closing it", () => {
+		const mockWin = popupWindow();
+		const calls: string[] = [];
+		mockWin.stop = () => calls.push("stop");
+		mockWin.close = () => calls.push("close");
+
+		closePopup(mockWin);
+
+		expect(calls).toEqual(["stop", "close"]);
+	});
+
+	it("still closes a cross-origin popup, which refuses to stop", () => {
+		const mockWin = popupWindow();
+		const close = vi.fn<Window["close"]>();
+		mockWin.stop = throwAccessDenied;
+		mockWin.close = close;
+
+		closePopup(mockWin);
+
+		expect(close).toHaveBeenCalledOnce();
+	});
 });
 
 describe("focusPopup", () => {

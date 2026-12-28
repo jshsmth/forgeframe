@@ -5,7 +5,7 @@ desc: Iframe, popup, and template rendering callables with their IOSP classifica
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-28T09:41:54Z
+updated: 2026-12-28T09:50:21Z
 ---
 
 # Render callables
@@ -43,13 +43,13 @@ Evidence: [render](_index.md#evidence-render), [popup-layout.test](../../package
 
 Opening coordinates geometry with the browser action; a `null` window and the module-private `isPopupBlocked` heuristics both make it throw a `POPUP_BLOCKED` `ForgeFrameError`, and a window that only looked blocked is closed first, so it is never left open and untracked. `resizePopup` adds the window frame to the requested content size and reports `false` when the browser denies access to another origin's window. Polling is one timer resource with a supplied `onClose` callback; its cancellation closure only clears the owned timer.
 
-`readBlankPopupDocument` returns `null` when the browser denies access, and `navigatePopup` assigns `location.href`, because WebKit sends no referrer after `location.replace()`.
+`readBlankPopupDocument` returns `null` when the browser denies access, and `navigatePopup` assigns `location.href`, because WebKit sends no referrer after `location.replace()`. `closePopup` stops a navigation that has just started before it closes the window, because WebKit can otherwise ignore the close.
 
-- **O:** `closePopup`, `focusPopup`, `isPopupBlocked`, `readBlankPopupDocument`, `navigatePopup`, `watchPopupClose`, `resizePopup`.
-- **I:** `openPopup`.
+- **O:** `stopPopupNavigation`, `focusPopup`, `isPopupBlocked`, `readBlankPopupDocument`, `navigatePopup`, `watchPopupClose`, `resizePopup`.
+- **I:** `openPopup`, `closePopup`.
 - **M:** `watchPopupClose.check`.
 - **Retained rationale —** `watchPopupClose.check`: One poll either reports the close (`isWindowClosed`) or schedules the next poll at the interval `nextPopupPollInterval` gives; both act on the one timer.
-- **O callbacks:** `watchPopupClose.callback@219`.
+- **O callbacks:** `watchPopupClose.callback@231`.
 
 Evidence: [render](_index.md#evidence-render); typecheck.
 
