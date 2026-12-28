@@ -5,7 +5,7 @@ desc: Container and prerender templates for custom chrome and loading states.
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-28T09:28:26Z
+updated: 2026-12-28T09:41:54Z
 ---
 
 # Templates
@@ -82,9 +82,30 @@ const MyComponent = create({
 });
 ```
 
+## Popup Loading Content
+
+A popup shows the default spinner until its host page arrives. `popupPrerenderTemplate` replaces it. Return `null` to leave the popup blank.
+
+```typescript
+const PayPopup = create({
+  tag: 'pay-popup',
+  url: 'https://pay.example.com/checkout',
+  context: 'popup',
+
+  popupPrerenderTemplate: ({ doc }) => {
+    const message = doc.createElement('p');
+    message.textContent = 'Connecting to your bank…';
+    message.style.fontFamily = 'system-ui';
+    return message;
+  },
+});
+```
+
+Here `doc` is the popup's own document. The consumer page's stylesheets do not apply in it, so set styles on the elements. `prerenderTemplate` and `containerTemplate` still render on the consumer page, for popups too. A template that throws closes the popup, and `render()` rejects.
+
 ## Template Context
 
-Both templates receive one context object, typed as `TemplateContext`:
+Every template receives one context object, typed as `TemplateContext`:
 
 | Field | Description |
 |---|---|
@@ -92,12 +113,12 @@ Both templates receive one context object, typed as `TemplateContext`:
 | `context` | `'iframe'` or `'popup'` |
 | `dimensions` | The resolved component dimensions |
 | `props` | The consumer's current props |
-| `doc` | The consumer page's document; use it to create elements |
-| `container` | The element passed to `render()` |
+| `doc` | The consumer page's document, or the popup's in `popupPrerenderTemplate`; use it to create elements |
+| `container` | The element passed to `render()`, or the popup's `body` in `popupPrerenderTemplate` |
 | `frame` | The iframe element, or `null` in a popup render |
-| `prerenderFrame` | The element that `prerenderTemplate` returned. It is `null` in `prerenderTemplate` itself |
+| `prerenderFrame` | The element that `prerenderTemplate` returned. It is `null` in the two loading templates |
 | `close()` | Closes the instance; returns a promise |
 | `focus()` | Focuses the iframe or popup |
 | `cspNonce` | The component's `cspNonce` option, for `<style>` or `<script>` elements that a template adds |
 
-A template returns an element or `null`. Without a wrapper from `containerTemplate`, the content mounts directly in `container`. Without an element from `prerenderTemplate`, nothing shows while the host loads.
+A template returns an element or `null`. Without a wrapper from `containerTemplate`, the content mounts directly in `container`. Without an element from `prerenderTemplate`, nothing shows on the consumer page while the host loads.

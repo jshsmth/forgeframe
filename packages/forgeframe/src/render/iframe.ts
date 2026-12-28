@@ -75,6 +75,57 @@ export function destroyIframe(iframe: HTMLIFrameElement): void {
 	}
 }
 
+/** How often a mounted iframe is checked. */
+const MOUNTED_POLL_MS = 1000;
+/**
+ * How often a detached iframe is checked, so a short reinsertion is seen.
+ * Browsers slow this down in a background tab, so elapsed time is measured.
+ */
+const DETACHED_POLL_MS = 100;
+/** How long an iframe may stay detached before it counts as removed. */
+const REMOVAL_GRACE_MS = 1000;
+
+/**
+ * Reports once when an iframe has left the document for good.
+ *
+ * @remarks
+ * Moving an iframe also removes it briefly, so it is reported only after it has
+ * stayed detached for a second: one to about two seconds after its removal.
+ * Polling also covers shadow roots and removed ancestors, which a
+ * `MutationObserver` would have to track one by one.
+ *
+ * @param iframe - The iframe to watch
+ * @param onRemoved - Called once, after watching has stopped
+ * @returns A function that stops watching
+ *
+ * @internal
+ */
+export function watchIframeRemoval(
+	iframe: HTMLIFrameElement,
+	onRemoved: () => void,
+): () => void {
+	let timer: ReturnType<typeof setTimeout>;
+	let detachedSince: number | null = null;
+
+	const check = (): void => {
+		if (iframe.isConnected) {
+			detachedSince = null;
+			timer = setTimeout(check, MOUNTED_POLL_MS);
+		} else if (
+			detachedSince !== null &&
+			performance.now() - detachedSince >= REMOVAL_GRACE_MS
+		) {
+			onRemoved();
+		} else {
+			detachedSince ??= performance.now();
+			timer = setTimeout(check, DETACHED_POLL_MS);
+		}
+	};
+	timer = setTimeout(check, MOUNTED_POLL_MS);
+
+	return () => clearTimeout(timer);
+}
+
 /**
  * A configured inline `display` declaration.
  *

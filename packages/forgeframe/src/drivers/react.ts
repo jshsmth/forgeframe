@@ -64,8 +64,9 @@ export interface ReactComponentProps<Exports = unknown> {
 
 	/**
 	 * Called when the instance closes: the host closes it, the user closes its
-	 * popup, `instanceRef.current.close()` is called, or the wrapper unmounts or
-	 * changes `context`. `instanceRef` is cleared just before it runs.
+	 * popup or leaves the page while it is open, the page removes the iframe,
+	 * `instanceRef.current.close()` is called, or the wrapper unmounts or changes
+	 * `context`. `instanceRef` is cleared just before it runs.
 	 */
 	onClose?: () => void;
 

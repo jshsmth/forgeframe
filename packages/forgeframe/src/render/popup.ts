@@ -82,17 +82,29 @@ export function openPopup(options: PopupOptions): Window {
  * already closed. Any errors during the close operation (e.g., due to
  * cross-origin restrictions) are silently ignored.
  *
+ * WebKit can ignore `close()` while a popup that opened blank starts loading
+ * its first URL, so that navigation is stopped first.
+ *
  * @param win - The popup Window object to close
  *
  * @internal
  */
 export function closePopup(win: Window): void {
 	try {
-		if (!win.closed) {
-			win.close();
-		}
+		if (win.closed) return;
+		stopPopupNavigation(win);
+		win.close();
 	} catch {
 		// Close may fail cross-origin
+	}
+}
+
+/** Stops a popup that has not left its blank page yet. */
+function stopPopupNavigation(win: Window): void {
+	try {
+		win.stop();
+	} catch {
+		// A popup that already shows another origin has nothing to stop
 	}
 }
 
@@ -144,6 +156,51 @@ function isPopupBlocked(win: Window): boolean {
 	} catch {
 		return true;
 	}
+}
+
+/**
+ * Tells whether a popup must open at its URL instead of opening blank first.
+ *
+ * @remarks
+ * When the consumer page sends `Cross-Origin-Opener-Policy:
+ * same-origin-allow-popups`, WebKit disconnects a popup that navigates from a
+ * blank page to another origin: it loses its `opener` and name, and reads as
+ * closed. It also paints content drawn before the first response, which
+ * Chromium does not, so only WebKit opens popups directly.
+ *
+ * @internal
+ */
+export function mustOpenPopupDirectly(): boolean {
+	// Every WebKit browser reports this vendor, including all browsers on iOS.
+	return navigator.vendor.startsWith("Apple");
+}
+
+/**
+ * Returns the document of a popup that is still blank, for loading content.
+ *
+ * @returns `null` when the browser denies access to it
+ *
+ * @internal
+ */
+export function readBlankPopupDocument(win: Window): Document | null {
+	try {
+		return win.document;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Loads a URL in a popup that opened blank.
+ *
+ * @remarks
+ * Browsers replace the blank page's history entry without being asked. WebKit
+ * sends no referrer after `location.replace()`, so the URL is assigned.
+ *
+ * @internal
+ */
+export function navigatePopup(win: Window, url: string): void {
+	win.location.href = url;
 }
 
 /** Popup close polling starts fast to catch quick closes, then backs off. */

@@ -137,6 +137,17 @@ function assertComponentFields<P>(options: ComponentOptions<P>): void {
 	}
 
 	if (
+		options.fadeDuration !== undefined &&
+		(typeof options.fadeDuration !== "number" ||
+			!(options.fadeDuration >= 0 && options.fadeDuration <= 10000))
+	) {
+		throw new ForgeFrameError(
+			"VALIDATION",
+			"Component fadeDuration must be a number between 0 and 10000 milliseconds",
+		);
+	}
+
+	if (
 		options.cspNonce !== undefined &&
 		(typeof options.cspNonce !== "string" || options.cspNonce === "")
 	) {

@@ -6,7 +6,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { create, prop } from "@/index";
-import type { PropsDefinition } from "@/types";
+import type { PrerenderTemplate, PropsDefinition } from "@/types";
 import { forgeFrameError } from "../forgeframe-error";
 import { createPopupIntegrationHarness } from "./helpers";
 
@@ -46,7 +46,10 @@ describe("Popup host handshake integration", () => {
 
 		await expect(renderPromise).resolves.toBeUndefined();
 
-		expect(popupOpen.url).toBe("https://host.example.com/widget");
+		expect(popupOpen.url).toBe("about:blank");
+		expect(harness.getLastPopupNavigation()).toBe(
+			"https://host.example.com/widget",
+		);
 		expect(hostProps).toEqual({
 			amount: 9,
 			message: "Popup ready",
@@ -204,5 +207,76 @@ describe("Popup host handshake integration", () => {
 		await instance.close();
 		await expect(fallback).rejects.toThrow(forgeFrameError("CANCELLED"));
 		expect(closed).toHaveBeenCalledOnce();
+	});
+
+	describe("loading content", () => {
+		const renderWithTemplate = (
+			tag: string,
+			popupPrerenderTemplate?: PrerenderTemplate,
+		) => {
+			const harness = createPopupIntegrationHarness();
+			const container = document.createElement("div");
+			document.body.append(container);
+			const instance = create({
+				tag,
+				url: "https://host.example.com/widget",
+				context: "popup",
+				...(popupPrerenderTemplate ? { popupPrerenderTemplate } : {}),
+			})();
+			return { harness, container, instance };
+		};
+
+		it("passes popupPrerenderTemplate the popup's own document and body", async () => {
+			const template = vi.fn<PrerenderTemplate>(({ doc }) =>
+				doc.createElement("p"),
+			);
+			const { harness, container, instance } = renderWithTemplate(
+				"popup-loading-context",
+				template,
+			);
+			const rendering = instance.render(container);
+			await harness.waitForPopupOpen();
+			const { document: popupDocument } = harness.hostWindow;
+
+			expect(template).toHaveBeenCalledExactlyOnceWith(
+				expect.objectContaining({
+					uid: instance.uid,
+					context: "popup",
+					doc: popupDocument,
+					container: popupDocument.body,
+					frame: null,
+					prerenderFrame: null,
+				}),
+			);
+			expect(popupDocument.querySelector("p")).not.toBeNull();
+			await harness.bootstrapPopupHost();
+			await rendering;
+		});
+
+		it("leaves the popup blank when popupPrerenderTemplate returns null", async () => {
+			const { harness, container, instance } = renderWithTemplate(
+				"popup-loading-blank",
+				() => null,
+			);
+			const rendering = instance.render(container);
+			await harness.waitForPopupOpen();
+			expect(harness.hostWindow.document.body.childElementCount).toBe(0);
+			await harness.bootstrapPopupHost();
+			await rendering;
+		});
+
+		it("closes the popup when popupPrerenderTemplate throws", async () => {
+			const { harness, container, instance } = renderWithTemplate(
+				"popup-loading-throws",
+				() => {
+					throw new Error("template failed");
+				},
+			);
+			const closePopup = vi.spyOn(harness.hostWindow, "close");
+			await expect(instance.render(container)).rejects.toThrow(
+				"template failed",
+			);
+			expect(closePopup).toHaveBeenCalled();
+		});
 	});
 });

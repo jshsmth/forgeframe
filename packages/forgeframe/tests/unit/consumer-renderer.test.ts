@@ -4,9 +4,6 @@ import { ConsumerRenderer } from "@/core/consumer/renderer";
 import type { NormalizedOptions } from "@/core/consumer/types";
 import { forgeFrameError } from "../forgeframe-error";
 
-// These tests sample the fades, so they need the shipped duration.
-vi.unmock("@/render/fade-duration");
-
 function createRenderer(
 	options: Partial<NormalizedOptions<Record<string, unknown>>> = {},
 ): ConsumerRenderer<Record<string, unknown>> {
@@ -18,6 +15,7 @@ function createRenderer(
 		context: CONTEXT.IFRAME,
 		dimensions,
 		initTimeout: 1000,
+		fadeDuration: 150,
 		...options,
 	};
 
@@ -104,7 +102,7 @@ describe("ConsumerRenderer resize", () => {
 		try {
 			const { mount, renderer } = await prerenderInto();
 			const completion = renderer.completePrerender();
-			await vi.runAllTimersAsync();
+			await vi.advanceTimersByTimeAsync(1000);
 			await completion;
 			expect(renderer.prerenderElement).toBeNull();
 
@@ -259,7 +257,7 @@ describe("ConsumerRenderer configured iframe loading styles", () => {
 				expect(frame.style.display).toBe(display);
 				expect(frame.style.visibility).toBe("hidden");
 				const completion = renderer.completePrerender();
-				await vi.runAllTimersAsync();
+				await vi.advanceTimersByTimeAsync(1000);
 				await completion;
 				expect(frame.style.display).toBe("block");
 				expect(frame.style.visibility).toBe("visible");
@@ -315,7 +313,7 @@ describe("ConsumerRenderer configured iframe loading styles", () => {
 					control === "hide" ? "hidden" : "visible",
 				);
 				const completion = renderer.completePrerender();
-				await vi.runAllTimersAsync();
+				await vi.advanceTimersByTimeAsync(1000);
 				await completion;
 				expect(frame.style.display).toBe(control === "hide" ? "none" : "block");
 				expect(frame.style.visibility).toBe(
@@ -350,7 +348,7 @@ describe("ConsumerRenderer configured iframe loading styles", () => {
 				// to override configured concealment, opacity, display and transition.
 				await vi.advanceTimersByTimeAsync(151);
 				expect(frame.style.getPropertyValue(property)).toBe(value);
-				await vi.runAllTimersAsync();
+				await vi.advanceTimersByTimeAsync(1000);
 				await completion;
 				expect(frame.style.getPropertyValue(property)).toBe(value);
 				expect(renderer.prerenderElement).toBeNull();

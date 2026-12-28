@@ -35,6 +35,14 @@ const REMOVED_INIT_HOST_OPTIONS: Readonly<Record<string, string>> = {
 		'initHost() option "deferInit" was replaced. Pass autoInit: false, then call host.init() when the host is ready.',
 };
 
+/** Every option `initHost()` accepts. */
+const INIT_HOST_OPTIONS: readonly string[] = [
+	"consumerOrigins",
+	"autoInit",
+	"autoResize",
+	"props",
+];
+
 /** What a valid `initHost()` call starts the host with. */
 export interface HostStartOptions {
 	/** The tag the component form requires; absent for the tag-agnostic form. */
@@ -48,6 +56,7 @@ export interface HostStartOptions {
 	exportsSchema?: StandardSchemaV1 | undefined;
 	consumerOrigins: OriginMatcher;
 	autoInit: boolean;
+	autoResize: boolean;
 }
 
 /** Builds an argument error that ends with the v2 call shapes. */
@@ -116,11 +125,14 @@ function readInitHostOptions(
 		}
 		if (Object.hasOwn(REMOVED_INIT_HOST_OPTIONS, key))
 			throw callShapeError(REMOVED_INIT_HOST_OPTIONS[key] as string);
-		if (key !== "consumerOrigins" && key !== "autoInit" && key !== "props") {
+		if (!INIT_HOST_OPTIONS.includes(key)) {
 			throw callShapeError(`initHost() does not accept the "${key}" option.`);
 		}
 	}
-	const { consumerOrigins, autoInit, props } = value as Record<string, unknown>;
+	const { consumerOrigins, autoInit, autoResize, props } = value as Record<
+		string,
+		unknown
+	>;
 	if (consumerOrigins === undefined) {
 		throw callShapeError(
 			"initHost() requires consumerOrigins, the consumer origins allowed to embed this host; pass '*' to allow any origin. See https://github.com/jshsmth/forgeframe#origin-security.",
@@ -138,6 +150,9 @@ function readInitHostOptions(
 	if (autoInit !== undefined && typeof autoInit !== "boolean") {
 		throw callShapeError("initHost() autoInit must be a boolean.");
 	}
+	if (autoResize !== undefined && typeof autoResize !== "boolean") {
+		throw callShapeError("initHost() autoResize must be a boolean.");
+	}
 	if (props !== undefined) {
 		if (typeof props !== "object" || props === null || Array.isArray(props)) {
 			throw callShapeError(
@@ -149,6 +164,7 @@ function readInitHostOptions(
 	return {
 		consumerOrigins: consumerOrigins as OriginMatcher,
 		autoInit: autoInit ?? true,
+		autoResize: autoResize ?? false,
 		// A tag-agnostic host without props keeps every field unchecked.
 		props:
 			(props as PropsDefinition<Record<string, unknown>> | undefined) ??

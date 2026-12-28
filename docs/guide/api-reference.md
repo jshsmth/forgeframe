@@ -5,7 +5,7 @@ desc: Package exports, component options, instance methods, lifecycle, and ifram
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-28T09:28:26Z
+updated: 2026-12-28T09:41:54Z
 ---
 
 # API Reference
@@ -46,6 +46,8 @@ interface ComponentOptions<P> {
   context?: 'iframe' | 'popup'; // Default context; render(container, context) overrides it
   containerTemplate?: (ctx: TemplateContext<P>) => HTMLElement | null;
   prerenderTemplate?: (ctx: TemplateContext<P>) => HTMLElement | null;
+  popupPrerenderTemplate?: (ctx: TemplateContext<P>) => HTMLElement | null; // Loading content inside the popup window
+  fadeDuration?: number;       // Length of each reveal fade in ms (default 50); 0 reveals at once
   hostOrigins?: OriginMatcher; // Consumer-side trusted host origins; required when url is a function
   peers?: 'same-origin' | OriginMatcher; // Opt in to peer discovery; a matcher also admits those host origins
   sandbox?: string | false;    // Iframe sandbox; omitted keeps the default, false writes none
@@ -85,8 +87,9 @@ await closeAll()                             // Close every live instance of eve
 - **URL resolution.** Relative component URLs resolve against `document.baseURI`, including any `<base href>`. `render()` validates and pins the absolute URL before loading callbacks run and uses it for navigation and prop delivery checks, so changing the document base during a callback cannot redirect the initial request.
 - **Closing during render.** Calling `close()` while `render()` is in flight cancels the render, removes its loading and host elements, and stops any iframe or popup that has not opened yet. The render promise rejects with a `CANCELLED` [`ForgeFrameError`](../../README.md#errors); when the host's `close()` or the user closing the popup ends the render instead, it rejects with `CLOSED`.
 - **Repeated close.** Repeated or reentrant `close()` calls wait for the same operation, including deregistration and the `closed` event; `close`, `closed` and cleanup run once. If a failed render already started destruction, `close()` waits for that teardown without emitting `close`.
-- **Render time.** With the default styles, `render()` resolves and `rendered` fires after two 150 ms fades: the loading content fades out, then the iframe fades in. The host already has its props by then.
-- **Removing the iframe.** ForgeFrame does not detect that the page removed a rendered iframe or its container. No event fires, and the instance stays in `Component.instances`. Call `close()` when you remove the element. The React wrapper closes its instance on unmount.
+- **Render time.** With the default styles, `render()` resolves and `rendered` fires after two 50 ms fades: the loading content fades out, then the iframe fades in. The host already has its props by then. Change the length with `fadeDuration`; `0` reveals the iframe at once.
+- **Removing the iframe.** When the page removes a rendered iframe or an element around it, the instance closes one to two seconds later, as if you had called `close()`; a render still in progress rejects with `CANCELLED`. An iframe that returns to the document within a second stays connected. Call `close()` yourself to clean up at once. The React wrapper does so on unmount.
+- **Leaving the page.** An open popup closes when the user leaves or reloads the consumer page; see [Popups](advanced.md#popup-windows).
 - **Moving the iframe.** When the page moves a rendered iframe, or an element around it, to another parent, the browser loads the host page again. ForgeFrame reconnects to it as it does after a reload: the new host starts with the latest props, `instance.exports` is empty until it exports again, and state inside the old page is lost. Moving with `moveBefore()`, where the browser supports it, keeps the page and its state. A browser cannot repeat the POST of a component with `bodyParam` props, so moving its iframe ends the connection: the instance emits an `error` with code `CLOSED`, or `render()` rejects with it, and later `updateProps()` calls reject with it. Close that instance and render a new one.
 
 ## Iframe Styles and Loading

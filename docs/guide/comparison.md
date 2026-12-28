@@ -5,12 +5,12 @@ desc: How ForgeFrame differs from zoid 11, zoid 10, and postMessage libraries, a
 tags: []
 sources: []
 created: 2026-12-28T09:26:46Z
-updated: 2026-12-28T09:26:46Z
+updated: 2026-12-28T09:41:54Z
 ---
 
 # Comparing ForgeFrame with zoid and messaging libraries
 
-Use this page to decide whether ForgeFrame fits your integration. It compares ForgeFrame 2.2.0 with the zoid releases available in December 2026.
+Use this page to decide whether ForgeFrame fits your integration. It compares ForgeFrame with the zoid releases available in December 2026.
 
 ## Two zoid release lines
 
@@ -21,7 +21,7 @@ zoid has two maintained packages, and they differ:
 
 ## Feature comparison
 
-| | ForgeFrame 2.2 | zoid 11 | zoid 10 |
+| | ForgeFrame | zoid 11 | zoid 10 |
 |---|---|---|---|
 | Iframes and popups | Yes | Yes | Yes |
 | Embedder allowlist on the host page | Required; `'*'` is an explicit choice | Optional; any origin by default | Optional; any origin by default |
@@ -32,12 +32,12 @@ zoid has two maintained packages, and they differ:
 | Error codes | Yes, `ForgeFrameError.code` | No | No |
 | React | Maintained wrapper, `forgeframe/react` | Write your own | Driver |
 | Vue and Angular | Write your own | Write your own | Drivers |
-| Automatic iframe resizing | [Recipe](host-api.md#sizing-the-iframe-to-its-content) with `ResizeObserver` | `autoResize` option | `autoResize` option |
-| Loading content inside the popup window | No; it shows on the consumer page | Yes | Yes |
+| Automatic iframe resizing | [`autoResize`](host-api.md#sizing-the-iframe-to-its-content) in `initHost()`; height only | `autoResize` option | `autoResize` option |
+| Loading content inside the popup window | Yes | Yes | Yes |
 | Render into a window you already opened | No | `window` prop | `window` prop |
 | Render into another frame | No | `renderTo()` | `renderTo()` |
-| Closes when the page removes the iframe | No; call `close()` | Yes | Yes |
-| Closes its popup when the consumer page navigates away | No | Yes | Yes |
+| Closes when the page removes the iframe | Yes | Yes | Yes |
+| Closes its popup when the consumer page navigates away | Yes | Yes | Yes |
 | Back/forward cache events | No | Yes | Yes |
 | Script-tag bundle | No; ES modules only | Yes | Yes |
 | Runtime dependencies | None | Four, by the same author | Four, by the same organization |
@@ -54,7 +54,7 @@ ForgeFrame fits when other sites embed your page and a mistake at the boundary i
 
 ## When to choose something else
 
-- **Choose zoid** if you need a script-tag bundle, `renderTo()`, a loading page inside the popup, or automatic cleanup when the consumer page changes. Choose `@krakenjs/zoid` 10 for Vue or Angular drivers or Internet Explorer.
+- **Choose zoid** if you need a script-tag bundle, `renderTo()`, or back/forward cache events. Choose `@krakenjs/zoid` 10 for Vue or Angular drivers or Internet Explorer.
 - **Choose a messaging library** such as [Penpal](https://github.com/Aaronius/penpal) if you already create and manage the iframe or popup yourself and only need method calls between the two windows. ForgeFrame also renders, sizes, reveals and closes the window, and delivers and validates its props.
 - **Use neither** if both sides are your own code on one origin. A normal component is faster and simpler than an iframe.
 

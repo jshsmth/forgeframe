@@ -47,6 +47,7 @@ function createOptions(
 		context: CONTEXT.IFRAME,
 		dimensions: { width: 320, height: 240 },
 		initTimeout: 50,
+		fadeDuration: 0,
 		...overrides,
 	};
 }

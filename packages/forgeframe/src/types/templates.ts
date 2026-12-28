@@ -19,9 +19,9 @@ export interface TemplateContext<P = Record<string, unknown>> {
 	dimensions: Dimensions;
 	/** Current props */
 	props: P;
-	/** Document object for creating elements */
+	/** Document for creating elements; the popup's own in `popupPrerenderTemplate` */
 	doc: Document;
-	/** Container element */
+	/** Container element; the popup's body in `popupPrerenderTemplate` */
 	container: HTMLElement;
 	/** The iframe element (null for popup context) */
 	frame: HTMLIFrameElement | null;

@@ -9,12 +9,16 @@ import {
 	focusIframe,
 	hideIframe,
 	showIframe,
+	watchIframeRemoval,
 } from "../../render/iframe";
 import { resolveIframeSandbox } from "../../render/iframe-configuration";
 import {
 	closePopup,
 	focusPopup,
+	mustOpenPopupDirectly,
+	navigatePopup,
 	openPopup,
+	readBlankPopupDocument,
 	resizePopup,
 	watchPopupClose,
 } from "../../render/popup";
@@ -48,6 +52,10 @@ export interface ConsumerOpenParams {
 	buildBodyParams: () => URLSearchParams;
 	buildWindowName: () => string;
 	onPopupClose: () => void;
+	/** The consumer page is being left while its popup is open. */
+	onPageHide: () => void;
+	/** The page removed the iframe and did not put it back. */
+	onIframeRemoved: () => void;
 	/** The page moved an iframe whose POST navigation the browser cannot repeat. */
 	onPostFrameLost: () => void;
 	registerCleanup: (cleanupFn: () => void) => void;
@@ -337,6 +345,9 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		} else {
 			this.iframe.src = url;
 		}
+		params.registerCleanup(
+			watchIframeRemoval(this.iframe, params.onIframeRemoved),
+		);
 
 		return this.iframe.contentWindow;
 	}
@@ -351,17 +362,20 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		params.assertActive();
 		const dimensions = this.resolveDimensions();
 		params.assertActive();
+		const opensDirectly = !hasBodyParams && mustOpenPopupDirectly();
 		const popup = openPopup({
-			url: hasBodyParams ? "about:blank" : url,
+			// Either way the popup is blank at first, so content can be drawn in it.
+			url: opensDirectly ? url : "about:blank",
 			name: windowName,
 			dimensions,
 		});
 
 		try {
 			params.assertActive();
-			if (hasBodyParams) {
-				this.submitBodyForm(windowName, url, bodyParams);
-			}
+			this.showPopupLoading(popup, dimensions);
+			params.assertActive();
+			if (hasBodyParams) this.submitBodyForm(windowName, url, bodyParams);
+			else if (!opensDirectly) navigatePopup(popup, url);
 		} catch (error) {
 			closePopup(popup);
 			throw error;
@@ -369,8 +383,38 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 
 		const stopWatching = watchPopupClose(popup, params.onPopupClose);
 		params.registerCleanup(stopWatching);
+		// `pagehide` also covers a page kept for the Back button: nothing could
+		// receive the popup's calls while the user is on another page.
+		window.addEventListener("pagehide", params.onPageHide);
+		params.registerCleanup(() =>
+			window.removeEventListener("pagehide", params.onPageHide),
+		);
 
 		return popup;
+	}
+
+	/** Draws the loading content that a popup shows until its host page arrives. */
+	private showPopupLoading(popup: Window, dimensions: Dimensions): void {
+		const doc = readBlankPopupDocument(popup);
+		if (!doc?.body) return;
+		const template = this.options.popupPrerenderTemplate;
+		const context = {
+			...this.createTemplateContext(
+				this.getProps(),
+				dimensions,
+				doc.body,
+				null,
+			),
+			doc,
+		};
+		const element = template
+			? template(context)
+			: // The browser may give the popup another size than it was asked for.
+				defaultPrerenderTemplate({
+					...context,
+					dimensions: { width: "100%", height: "100%" },
+				});
+		if (element && !element.parentNode) doc.body.appendChild(element);
 	}
 
 	/**
@@ -388,6 +432,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 					Object.values(this.loadingFrameStyles ?? {}).every(
 						({ value }) => !value,
 					),
+				this.options.fadeDuration,
 			);
 			this.prerenderElement = null;
 			if (this.iframe && this.loadingFrameStyles) {

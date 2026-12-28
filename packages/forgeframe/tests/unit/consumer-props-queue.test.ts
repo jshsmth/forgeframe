@@ -196,6 +196,7 @@ describe("Disconnected consumer prop queue", () => {
 				context: "iframe",
 				dimensions: { width: 1, height: 1 },
 				initTimeout: 1,
+				fadeDuration: 0,
 			},
 			{ amount: 1 },
 		);

@@ -264,7 +264,15 @@ test("a blocked popup rejects with POPUP_BLOCKED and leaves the instance usable"
 /** Far above the one-second wait for a closed window, far below the usual ten. */
 const CLOSED_CALL_LIMIT_MS = 5000;
 
-test("host calls reject soon after the opener has closed", async ({ page }) => {
+test("host calls reject soon after the opener ended without pagehide", async ({
+	page,
+}) => {
+	// As in a crash: otherwise the consumer closes the popup as it leaves.
+	await page.addInitScript(() => {
+		window.addEventListener("pagehide", (event) => {
+			event.stopImmediatePropagation();
+		});
+	});
 	const popupOpened = page.waitForEvent("popup");
 	const rendering = renderHost(page, { path: "/calls-host", context: "popup" });
 	const popup = await popupOpened;

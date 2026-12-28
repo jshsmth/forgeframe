@@ -12,9 +12,6 @@ import {
 } from "@/render/templates";
 import type { Dimensions, TemplateContext } from "@/types";
 
-// These tests sample the fades, so they need the shipped duration.
-vi.unmock("@/render/fade-duration");
-
 type TestContext = TemplateContext<Record<string, unknown>> & {
 	cspNonce?: string;
 };
@@ -214,7 +211,12 @@ describe("render template helpers", () => {
 
 			container.append(prerender, actual);
 
-			const swapPromise = swapPrerenderContent(prerender, actual, () => true);
+			const swapPromise = swapPrerenderContent(
+				prerender,
+				actual,
+				() => true,
+				150,
+			);
 
 			expect(prerender.style.opacity).toBe("0");
 			expect(prerender.style.transition).toBe("opacity 150ms ease-out");
@@ -237,7 +239,7 @@ describe("render template helpers", () => {
 			actual.style.display = "none";
 			actual.style.visibility = "hidden";
 
-			const swapPromise = swapPrerenderContent(null, actual, () => true);
+			const swapPromise = swapPrerenderContent(null, actual, () => true, 150);
 
 			expect(actual.style.display).toBe("");
 			expect(actual.style.visibility).toBe("visible");
@@ -250,7 +252,7 @@ describe("render template helpers", () => {
 			const actual = document.createElement("div");
 			let resolved = false;
 
-			void swapPrerenderContent(null, actual, () => true).then(() => {
+			void swapPrerenderContent(null, actual, () => true, 150).then(() => {
 				resolved = true;
 			});
 
@@ -276,7 +278,7 @@ describe("render template helpers", () => {
 				},
 			});
 
-			const swapPromise = swapPrerenderContent(null, actual, () => true);
+			const swapPromise = swapPrerenderContent(null, actual, () => true, 150);
 
 			expect(atReflow).toEqual(["0", "none"]);
 			expect(actual.style.opacity).toBe("1");
@@ -291,7 +293,7 @@ describe("render template helpers", () => {
 			const actual = document.createElement("div");
 			let resolved = false;
 
-			void swapPrerenderContent(prerender, actual, () => true).then(() => {
+			void swapPrerenderContent(prerender, actual, () => true, 150).then(() => {
 				resolved = true;
 			});
 			// Shown while the loading content fades out.
@@ -311,7 +313,7 @@ describe("render template helpers", () => {
 			actual.style.display = "none";
 			actual.style.visibility = "visible";
 
-			const swapPromise = swapPrerenderContent(null, actual, () => true);
+			const swapPromise = swapPrerenderContent(null, actual, () => true, 150);
 
 			expect(actual.style.display).toBe("");
 			expect(actual.style.transition).toBe("opacity 150ms ease-in");
@@ -326,7 +328,12 @@ describe("render template helpers", () => {
 			actual.style.display = "none";
 			let show = true;
 
-			const swapPromise = swapPrerenderContent(prerender, actual, () => show);
+			const swapPromise = swapPrerenderContent(
+				prerender,
+				actual,
+				() => show,
+				150,
+			);
 			show = false;
 
 			vi.advanceTimersByTime(150);

@@ -15,7 +15,9 @@ import {
 import {
 	closePopup,
 	focusPopup,
+	mustOpenPopupDirectly,
 	openPopup,
+	readBlankPopupDocument,
 	resizePopup,
 	watchPopupClose,
 } from "@/render/popup";
@@ -150,6 +152,20 @@ describe("openPopup", () => {
 	});
 });
 
+describe("mustOpenPopupDirectly", () => {
+	it.each([
+		["Apple Computer, Inc.", true],
+		["Google Inc.", false],
+		["", false],
+	])("for the vendor %j is %s", (vendor, expected) => {
+		const reported = vi
+			.spyOn(navigator, "vendor", "get")
+			.mockReturnValue(vendor);
+		expect(mustOpenPopupDirectly()).toBe(expected);
+		reported.mockRestore();
+	});
+});
+
 describe("closePopup", () => {
 	it("should close open popup", () => {
 		const mockWin = popupWindow();
@@ -176,6 +192,28 @@ describe("closePopup", () => {
 		mockWin.close = throwAccessDenied;
 
 		expect(() => closePopup(mockWin)).not.toThrow();
+	});
+
+	it("stops the popup's navigation before closing it", () => {
+		const mockWin = popupWindow();
+		const calls: string[] = [];
+		mockWin.stop = () => calls.push("stop");
+		mockWin.close = () => calls.push("close");
+
+		closePopup(mockWin);
+
+		expect(calls).toEqual(["stop", "close"]);
+	});
+
+	it("still closes a cross-origin popup, which refuses to stop", () => {
+		const mockWin = popupWindow();
+		const close = vi.fn<Window["close"]>();
+		mockWin.stop = throwAccessDenied;
+		mockWin.close = close;
+
+		closePopup(mockWin);
+
+		expect(close).toHaveBeenCalledOnce();
 	});
 });
 
@@ -351,5 +389,21 @@ describe("resizePopup", () => {
 
 		expect(resizePopup(crossOrigin, { height: 500 })).toBe(false);
 		expect(resizeTo).not.toHaveBeenCalled();
+	});
+});
+
+describe("readBlankPopupDocument", () => {
+	it("returns the popup's document", () => {
+		const win = popupWindow();
+		expect(readBlankPopupDocument(win)).toBe(win.document);
+	});
+
+	it("returns null when the browser denies access", () => {
+		const win: Pick<Window, "document"> = {
+			get document(): Document {
+				throw new DOMException("denied", "SecurityError");
+			},
+		};
+		expect(readBlankPopupDocument(win as Window)).toBeNull();
 	});
 });

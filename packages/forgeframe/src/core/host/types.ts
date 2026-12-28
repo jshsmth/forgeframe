@@ -38,6 +38,8 @@ export interface HostRuntimeOptions<P> {
 	consumerWindow: Window;
 	/** Sends INIT as soon as `ready` resolves; otherwise INIT waits for `init()`. */
 	autoInit?: boolean | undefined;
+	/** Resizes the consumer's iframe to this page's content height once `ready` resolves. */
+	autoResize?: boolean | undefined;
 	/** Runs first in `destroy()`, before resources are released. */
 	onDestroy?: (() => void) | undefined;
 }

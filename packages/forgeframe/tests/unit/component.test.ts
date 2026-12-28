@@ -53,11 +53,20 @@ function rejectedByTypes<T extends object>(
 }
 
 describe("Component Creation", () => {
+	const fadeDurationRange =
+		"Component fadeDuration must be a number between 0 and 10000 milliseconds";
 	const initTimeoutRange =
 		"Component initTimeout must be a finite number between 0 and 2147483647 milliseconds";
 	// Values the types accept, or spread past the excess property check, but
 	// the runtime rejects.
 	it.each([
+		{ patch: { fadeDuration: -1 }, message: fadeDurationRange },
+		{ patch: { fadeDuration: NaN }, message: fadeDurationRange },
+		{ patch: { fadeDuration: 10001 }, message: fadeDurationRange },
+		{
+			patch: rejectedByTypes({ fadeDuration: "50" }),
+			message: fadeDurationRange,
+		},
 		{ patch: { initTimeout: Infinity }, message: initTimeoutRange },
 		{ patch: { initTimeout: NaN }, message: initTimeoutRange },
 		{ patch: { initTimeout: -1 }, message: initTimeoutRange },

@@ -1,7 +1,6 @@
 import type { TemplateContext } from "../types/templates";
 import type { Dimensions } from "../types/utility";
 import { normalizeDimensionToCSS } from "../utils/dimension";
-import { FADE_DURATION_MS } from "./fade-duration";
 
 const SPINNER_STYLE_ID = "forgeframe-spinner-style";
 
@@ -204,11 +203,10 @@ function waitForFade(duration: number): Promise<void> {
  *    that an explicit show already revealed keeps its opacity, because fading it
  *    in would make it blink; the swap still waits for the same duration
  *
- * Both fade animations use {@link FADE_DURATION_MS} for a quick but smooth transition.
- *
  * @param prerenderElement - The prerender placeholder element, or `null` if none exists
  * @param actualElement - The actual content element to display
  * @param shouldShow - Checks the latest explicit visibility request after loading fades
+ * @param fadeDuration - Milliseconds each fade takes
  * @returns A Promise that resolves when the swap animation completes
  *
  * @internal
@@ -217,9 +215,10 @@ export async function swapPrerenderContent(
 	prerenderElement: HTMLElement | null,
 	actualElement: HTMLElement,
 	shouldShow: () => boolean,
+	fadeDuration: number,
 ): Promise<void> {
 	if (prerenderElement) {
-		await fadeOut(prerenderElement, FADE_DURATION_MS);
+		await fadeOut(prerenderElement, fadeDuration);
 		prerenderElement.remove();
 	}
 
@@ -233,8 +232,8 @@ export async function swapPrerenderContent(
 	actualElement.style.visibility = "visible";
 
 	if (alreadyShown) {
-		await waitForFade(FADE_DURATION_MS);
+		await waitForFade(fadeDuration);
 		return;
 	}
-	await fadeIn(actualElement, FADE_DURATION_MS);
+	await fadeIn(actualElement, fadeDuration);
 }
