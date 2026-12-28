@@ -5,7 +5,7 @@ desc: Consumer runtime callables for rendering, props, peers, and transport with
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-28T09:41:54Z
+updated: 2026-12-28T10:15:39Z
 ---
 
 # Consumer runtime callables
@@ -97,7 +97,7 @@ Evidence: [consumer](_index.md#evidence-consumer); typecheck.
 
 ### [core/consumer/renderer.ts](../../packages/forgeframe/src/core/consumer/renderer.ts)
 
-`openPopup` opens the window blank, lets `showPopupLoading` draw the default spinner or the `popupPrerenderTemplate` in its document, and then navigates it. It also closes the instance on `pagehide`, while `openIframe` watches for the iframe's removal; both registrations end with the instance.
+`openPopup` opens the window blank, lets `showPopupLoading` draw the default spinner or the `popupPrerenderTemplate` in its document, and then navigates it. Where `mustOpenPopupDirectly` says so (WebKit, except for POST), the window opens at the URL and is not navigated again. It also closes the instance on `pagehide`, while `openIframe` watches for the iframe's removal; both registrations end with the instance.
 
 Prerender context construction, mounting, iframe/popup opening, POST submission, and teardown have named entrypoints.
 
@@ -112,7 +112,7 @@ After the loader fades, `restoreLoadingFrameStyles` restores the saved styles, a
 - **O:** `ConsumerRenderer.constructor`, `ConsumerRenderer.resolveContainer`, `ConsumerRenderer.createTemplateContext`, `ConsumerRenderer.concealLoadingFrame`, `ConsumerRenderer.restoreLoadingFrameStyles`, `ConsumerRenderer.submitBodyForm`, `watchPostFrame`, `watchPostFrame.onLoad`.
 - **I:** `ConsumerRenderer.prerender`, `ConsumerRenderer.createTemplateContext.close`, `ConsumerRenderer.createTemplateContext.focus`, `ConsumerRenderer.createIframeElement`, `ConsumerRenderer.open`, `ConsumerRenderer.openPopup`, `ConsumerRenderer.showPopupLoading`, `ConsumerRenderer.focus`, `ConsumerRenderer.resize`, `ConsumerRenderer.show`, `ConsumerRenderer.hide`, `ConsumerRenderer.destroy`.
 - **M:** `ConsumerRenderer.mountPrerenderContent`, `ConsumerRenderer.openIframe`, `ConsumerRenderer.completePrerender`.
-- **O callbacks:** `ConsumerRenderer.concealLoadingFrame.capture`, `ConsumerRenderer.openPopup.callback@387`, `ConsumerRenderer.completePrerender.callback@428`, `ConsumerRenderer.completePrerender.callback@428.callback@431`.
+- **O callbacks:** `ConsumerRenderer.concealLoadingFrame.capture`, `ConsumerRenderer.openPopup.callback@389`, `ConsumerRenderer.completePrerender.callback@430`, `ConsumerRenderer.completePrerender.callback@430.callback@433`.
 - **Retained rationale —** `ConsumerRenderer.mountPrerenderContent`: Ownership checks, DOM attachment and cancellation assertions must stay adjacent: cancellation can occur inside DOM/template actions. This short mounting adapter makes those boundaries visible.
 - **Retained rationale —** `ConsumerRenderer.openIframe`: It guards that the prerendered iframe is still attached, then navigates it by POST (`submitBodyForm`, then `watchPostFrame`) or by `src`, and watches it for removal; the guard protects the one navigation it performs.
 - **Retained rationale —** `ConsumerRenderer.completePrerender`: It branches on the context it owns: for an iframe it calls `swapPrerenderContent` and restores the loading styles; for a popup it removes the loading content and its owned container. Each branch is a short cleanup of renderer state.
@@ -162,7 +162,7 @@ A peer append commits only after the response passes native JSON encoding. If fi
 - **Retained rationale —** `ConsumerTransport.isHostControlSource`: The one source guard refreshes the window it compares, so no caller can check a message against a window the iframe no longer has.
 - **Retained rationale —** `ConsumerTransport.followMovedFrame`, `ConsumerTransport.failHost`: Each is one state transition of the host session; the bridge call and the report belong to that transition and must not be skipped.
 - **O callbacks:** `ConsumerTransport.waitForHost.callback@322`, `ConsumerTransport.sendPropsUpdateToHost.callback@273`.
-- **I callbacks:** `ConsumerTransport.constructor.callback@135`, `ConsumerTransport.constructor.callback@140`, `ConsumerTransport.setupMessageHandlers.callback@350`, `ConsumerTransport.setupMessageHandlers.callback@394`, `ConsumerTransport.setupMessageHandlers.callback@423`, `ConsumerTransport.setupMessageHandlers.callback@414`, `ConsumerTransport.setupMessageHandlers.callback@428`, `ConsumerTransport.setupMessageHandlers.callback@433`, `ConsumerTransport.setupMessageHandlers.callback@439`, `ConsumerTransport.setupMessageHandlers.callback@453`, `ConsumerTransport.setupMessageHandlers.callback@444`, `ConsumerTransport.setupMessageHandlers.callback@470`, `ConsumerTransport.setupMessageHandlers.callback@486`, `ConsumerTransport.onHostControl.callback@521`.
+- **I callbacks:** `ConsumerTransport.constructor.callback@135`, `ConsumerTransport.constructor.callback@140`, `ConsumerTransport.setupMessageHandlers.callback@350`, `ConsumerTransport.setupMessageHandlers.callback@394`, `ConsumerTransport.setupMessageHandlers.callback@423`, `ConsumerTransport.setupMessageHandlers.callback@414`, `ConsumerTransport.setupMessageHandlers.callback@430`, `ConsumerTransport.setupMessageHandlers.callback@433`, `ConsumerTransport.setupMessageHandlers.callback@439`, `ConsumerTransport.setupMessageHandlers.callback@453`, `ConsumerTransport.setupMessageHandlers.callback@444`, `ConsumerTransport.setupMessageHandlers.callback@470`, `ConsumerTransport.setupMessageHandlers.callback@486`, `ConsumerTransport.onHostControl.callback@521`.
 
 Evidence: [consumer](_index.md#evidence-consumer); typecheck.
 

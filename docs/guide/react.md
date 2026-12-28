@@ -5,7 +5,7 @@ desc: React wrapper props, the instanceRef handle, prop syncing, server renderin
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-27T03:50:35Z
+updated: 2026-12-28T10:15:39Z
 ---
 
 # React Integration
@@ -20,7 +20,7 @@ The React component accepts your component props alongside these wrapper props:
 |------|------|-------------|
 | `onRendered` | `() => void` | Called once the instance has rendered, right after `instanceRef` receives it |
 | `onError` | `(err: Error) => void` | The instance's `error` event, plus construction, render, and prop-sync failures. Library failures are [`ForgeFrameError`s](../../README.md#errors); branch on `err.code`, such as `POPUP_BLOCKED` |
-| `onClose` | `() => void` | The instance's `close` event: the host or the user closed it, `instanceRef.current.close()` was called, or the wrapper unmounted or changed `context` |
+| `onClose` | `() => void` | The instance's `close` event: the host or the user closed it, the user left the page while its popup was open, the page removed the iframe, `instanceRef.current.close()` was called, or the wrapper unmounted or changed `context` |
 | `context` | `'iframe' \| 'popup'` | Render mode; changing it closes the instance and renders a new one |
 | `instanceRef` | `React.Ref<ReactInstance<Exports>>` | Receives the rendered instance, and `null` when it closes, the wrapper unmounts, `context` changes, or rendering fails. Accepts a ref object or a callback ref |
 | `className` | `string` | Container CSS class |

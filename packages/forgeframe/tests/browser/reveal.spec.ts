@@ -117,6 +117,9 @@ async function sampleReveal(
 
 			await instance.render("#mount");
 			await new Promise((resolve) => setTimeout(resolve, 50));
+			// A busy machine can draw nothing in that time.
+			for (let frame = 0; frame < 2; frame++)
+				await new Promise(requestAnimationFrame);
 			sampling = false;
 			await instance.close();
 			if (showWhileLoading && !shown) throw new Error("show() was not called");

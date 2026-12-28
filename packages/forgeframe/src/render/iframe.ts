@@ -77,7 +77,10 @@ export function destroyIframe(iframe: HTMLIFrameElement): void {
 
 /** How often a mounted iframe is checked. */
 const MOUNTED_POLL_MS = 1000;
-/** How often a detached iframe is checked, so a short reinsertion is seen. */
+/**
+ * How often a detached iframe is checked, so a short reinsertion is seen.
+ * Browsers slow this down in a background tab, so elapsed time is measured.
+ */
 const DETACHED_POLL_MS = 100;
 /** How long an iframe may stay detached before it counts as removed. */
 const REMOVAL_GRACE_MS = 1000;
@@ -102,16 +105,19 @@ export function watchIframeRemoval(
 	onRemoved: () => void,
 ): () => void {
 	let timer: ReturnType<typeof setTimeout>;
-	let detachedFor = 0;
+	let detachedSince: number | null = null;
 
 	const check = (): void => {
 		if (iframe.isConnected) {
-			detachedFor = 0;
+			detachedSince = null;
 			timer = setTimeout(check, MOUNTED_POLL_MS);
-		} else if (detachedFor >= REMOVAL_GRACE_MS) {
+		} else if (
+			detachedSince !== null &&
+			performance.now() - detachedSince >= REMOVAL_GRACE_MS
+		) {
 			onRemoved();
 		} else {
-			detachedFor += DETACHED_POLL_MS;
+			detachedSince ??= performance.now();
 			timer = setTimeout(check, DETACHED_POLL_MS);
 		}
 	};

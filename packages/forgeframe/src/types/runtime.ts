@@ -801,10 +801,11 @@ export interface InitHostOptions<P = Record<string, unknown>> {
 	 *
 	 * @remarks
 	 * Starts once `ready` resolves, and resizes the iframe through the same
-	 * request as `host.resize()` whenever the content height changes. The page
-	 * must not size `html` or `body` from the viewport, for example with
-	 * `height: 100%`, because the height would then follow the iframe. Popups
-	 * ignore it.
+	 * request as `host.resize()` whenever the content height changes. Nothing on
+	 * the page may take its height from the viewport, for example with `100vh`:
+	 * the height would follow the iframe, and `autoResize` stops with a console
+	 * warning when it keeps growing. The iframe itself must have no border or
+	 * padding. Popups ignore it.
 	 *
 	 * @defaultValue false
 	 */

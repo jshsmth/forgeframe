@@ -81,6 +81,75 @@ describe("watchContentHeight", () => {
 		expect(report.mock.calls).toEqual([[120], [120]]);
 	});
 
+	describe("content that grows again as soon as the window does", () => {
+		let windowHeight: number;
+		let report: ReturnType<typeof vi.fn<(height: number) => Promise<void>>>;
+
+		beforeEach(() => {
+			vi.useFakeTimers();
+			windowHeight = 50;
+			vi.spyOn(window, "innerHeight", "get").mockImplementation(
+				() => windowHeight,
+			);
+			vi.spyOn(console, "warn").mockImplementation(() => {});
+			report = vi.fn(async () => {});
+		});
+
+		afterEach(() => {
+			vi.useRealTimers();
+		});
+
+		/** Applies each report to the window and grows the content with it. */
+		const growWithWindow = () => {
+			for (let step = 0; step < 5; step++) {
+				layOut();
+				windowHeight = height;
+				height += 16;
+			}
+			layOut();
+		};
+
+		it("stops with a warning when the content still follows the window", () => {
+			watchContentHeight(report);
+			growWithWindow();
+			const reports = report.mock.calls.length;
+			expect(reports).toBeLessThan(6);
+			vi.advanceTimersByTime(300);
+			expect(report).toHaveBeenCalledTimes(reports + 1);
+
+			windowHeight = height;
+			height += 16;
+			vi.advanceTimersByTime(50);
+			layOut();
+			expect(console.warn).toHaveBeenCalledOnce();
+			expect(report).toHaveBeenCalledTimes(reports + 1);
+		});
+
+		it("keeps following content that has settled", () => {
+			watchContentHeight(report);
+			growWithWindow();
+			vi.advanceTimersByTime(300);
+			expect(report).toHaveBeenLastCalledWith(height);
+
+			windowHeight = height;
+			vi.advanceTimersByTime(50);
+			height = 400;
+			layOut();
+			expect(report).toHaveBeenLastCalledWith(400);
+			expect(console.warn).not.toHaveBeenCalled();
+		});
+
+		it("keeps following when the consumer never resizes the iframe", () => {
+			watchContentHeight(report);
+			growWithWindow();
+			vi.advanceTimersByTime(300);
+			height = 400;
+			vi.advanceTimersByTime(3000);
+			expect(report).toHaveBeenLastCalledWith(400);
+			expect(console.warn).not.toHaveBeenCalled();
+		});
+	});
+
 	it("stops when told to", () => {
 		const report = vi.fn(async () => {});
 		watchContentHeight(report)();

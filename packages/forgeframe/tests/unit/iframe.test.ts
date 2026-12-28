@@ -332,6 +332,21 @@ describe("watchIframeRemoval", () => {
 		expect(removed).toHaveBeenCalledOnce();
 	});
 
+	it("takes no longer in a background tab, where timers run once a second", () => {
+		const iframe = document.createElement("iframe");
+		const removed = vi.fn();
+		// Each timer runs, but a second later than the last one.
+		let now = 0;
+		const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+		watchIframeRemoval(iframe, removed);
+		for (let run = 0; run < 3; run++) {
+			now += 1000;
+			vi.advanceTimersToNextTimer();
+		}
+		clock.mockRestore();
+		expect(removed).toHaveBeenCalledOnce();
+	});
+
 	it("allows any removal shorter than a second", () => {
 		const iframe = document.createElement("iframe");
 		document.body.append(iframe);

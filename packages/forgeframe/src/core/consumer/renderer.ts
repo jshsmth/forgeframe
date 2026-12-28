@@ -15,6 +15,7 @@ import { resolveIframeSandbox } from "../../render/iframe-configuration";
 import {
 	closePopup,
 	focusPopup,
+	mustOpenPopupDirectly,
 	navigatePopup,
 	openPopup,
 	readBlankPopupDocument,
@@ -361,9 +362,10 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		params.assertActive();
 		const dimensions = this.resolveDimensions();
 		params.assertActive();
+		const opensDirectly = !hasBodyParams && mustOpenPopupDirectly();
 		const popup = openPopup({
-			// Blank first, so the loading content can be drawn in it.
-			url: "about:blank",
+			// Either way the popup is blank at first, so content can be drawn in it.
+			url: opensDirectly ? url : "about:blank",
 			name: windowName,
 			dimensions,
 		});
@@ -373,7 +375,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 			this.showPopupLoading(popup, dimensions);
 			params.assertActive();
 			if (hasBodyParams) this.submitBodyForm(windowName, url, bodyParams);
-			else navigatePopup(popup, url);
+			else if (!opensDirectly) navigatePopup(popup, url);
 		} catch (error) {
 			closePopup(popup);
 			throw error;
@@ -412,7 +414,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 					...context,
 					dimensions: { width: "100%", height: "100%" },
 				});
-		if (element) doc.body.appendChild(element);
+		if (element && !element.parentNode) doc.body.appendChild(element);
 	}
 
 	/**

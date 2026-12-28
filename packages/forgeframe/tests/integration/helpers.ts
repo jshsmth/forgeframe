@@ -284,6 +284,8 @@ function createBaseIntegrationHarness(options?: {
 			hostWindow.name = name;
 			return hostWindow;
 		}) as Window["open"];
+		// jsdom reports WebKit's vendor, for which popups open without navigating.
+		vi.spyOn(consumerWindow.navigator, "vendor", "get").mockReturnValue("");
 		// jsdom does not implement navigation.
 		vi.spyOn(popupModule, "navigatePopup").mockImplementation((_popup, url) => {
 			lastPopupNavigation = url;

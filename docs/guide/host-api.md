@@ -5,7 +5,7 @@ desc: initHost(), the host handle and its controls, deferred init, and exporting
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-28T09:41:54Z
+updated: 2026-12-28T10:15:39Z
 ---
 
 # Host Window API
@@ -161,13 +161,20 @@ Pass `autoResize: true` to keep the iframe as tall as the host page's content:
 const host = initHost(LoginForm, { consumerOrigins, autoResize: true });
 ```
 
-It starts once `ready` resolves and follows every change in content height. The consumer emits `resize` each time. The width stays as the consumer set it, and popups ignore the option. The page must not size `html` or `body` from the viewport, for example with `height: 100%`, because the height would then follow the iframe instead of the content.
+It starts once `ready` resolves and follows every change in content height. The consumer emits `resize` each time. The width stays as the consumer set it, and popups ignore the option. A height the consumer sets with `resize()` lasts until the content height next changes.
+
+For the height to match the content:
+
+- **Start the host page with `<!doctype html>`.** Without it, some browsers never let the page get shorter than the iframe.
+- **Do not size anything from the viewport,** for example with `min-height: 100vh` or `height: 100%`. The content's height would follow the iframe's. If it keeps growing, `autoResize` stops and logs a console warning.
+- **Put borders and padding on an element around the iframe,** not in the component's `style`. They take space that the host page cannot see, so the content would be cut off.
+- **Leave room for content outside the normal flow.** Absolutely positioned elements, such as an open dropdown, and margins on `html` are not counted.
 
 #### Measuring the content yourself
 
 Measure it yourself to limit the height, or to follow one element. An iframe has no layout while it loads, unless it uses `loading="lazy"`. If you measure the page just after `ready`, `scrollHeight` is `0` in Chromium and Firefox. In WebKit it is the height of the page at zero width, which is too tall when text wraps. `host.resize()` applies the value it gets, so the iframe collapses or grows too tall.
 
-Resize from a `ResizeObserver`, and skip measurements taken without a width:
+Resize from a `ResizeObserver`, and skip measurements taken without a width. The same rules apply:
 
 ```typescript
 const host = initHost(LoginForm, { consumerOrigins });

@@ -5,12 +5,13 @@ import { buildLibrary } from "./library-build";
 import { closeServers, listen } from "./servers";
 
 /**
- * The loading content a popup shows until its host page arrives. The popup
- * opens blank, so the consumer page can draw in it, and then navigates.
+ * The loading content a popup shows until its host page arrives. The consumer
+ * page draws it in the blank document that the popup shows first.
  */
 
 /** The popup, kept by the consumer page: only its opener can read it while blank. */
-declare const window: Window & typeof globalThis & { popup: Window | null };
+declare const window: Window &
+	typeof globalThis & { popup: Window | null; closePopup: () => void };
 
 let consumerOrigin: string;
 let hostOrigin: string;
@@ -30,6 +31,9 @@ test.beforeAll(async () => {
 					"Content-Security-Policy",
 					`style-src 'nonce-${NONCE}'; script-src 'self' 'unsafe-eval'`,
 				);
+			// Sign-in and payment pages send this to keep their popups connected.
+			if (req.url === "/coop")
+				res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
 			res.end(script ?? '<!doctype html><div id="mount"></div>');
 		}),
 	);
@@ -60,7 +64,9 @@ async function openHeldPopup(
 	await page.goto(`${consumerOrigin}${options.path ?? "/"}`);
 	// The held request belongs to the popup, so hold it for the whole context.
 	const navigation = await holdNavigation(page.context(), `${hostOrigin}/host`);
-	const popupOpened = page.waitForEvent("popup");
+	// WebKit reports the popup only once its host page has arrived.
+	const popup = page.waitForEvent("popup");
+	popup.catch(() => undefined);
 	const rendering = page.evaluate(
 		async ({ url, custom, nonce }) => {
 			const libraryUrl = "/library.js";
@@ -70,7 +76,7 @@ async function openHeldPopup(
 				window.popup = open(...args);
 				return window.popup;
 			};
-			return create({
+			const instance = create({
 				tag: "browser-popup-loading",
 				url,
 				context: "popup",
@@ -87,12 +93,12 @@ async function openHeldPopup(
 							},
 						}
 					: {}),
-			})()
-				.render("#mount")
-				.then(
-					() => "rendered",
-					(error: Error) => error.message,
-				);
+			})();
+			window.closePopup = () => void instance.close();
+			return instance.render("#mount").then(
+				() => "rendered",
+				(error: Error & { code?: string }) => error.code ?? error.message,
+			);
 		},
 		{
 			url: `${hostOrigin}/host`,
@@ -100,12 +106,11 @@ async function openHeldPopup(
 			nonce: NONCE,
 		},
 	);
-	const popup = await popupOpened;
 	await expect.poll(navigation.requested).toBe(true);
 	return { navigation, popup, rendering };
 }
 
-for (const path of ["/", "/csp"]) {
+for (const path of ["/", "/csp", "/coop"]) {
 	test(`a popup shows the default spinner until its host loads, from ${path}`, async ({
 		page,
 	}) => {
@@ -128,7 +133,7 @@ for (const path of ["/", "/csp"]) {
 
 		navigation.release();
 		expect(await rendering).toBe("rendered");
-		expect(await popup.title()).toBe("host");
+		expect(await (await popup).title()).toBe("host");
 		expect(hostReferrers.at(-1)).toBe(`${consumerOrigin}/`);
 	});
 }
@@ -148,5 +153,15 @@ test("popupPrerenderTemplate replaces the popup's loading content", async ({
 	expect(await page.locator("#custom-loading").count()).toBe(0);
 	navigation.release();
 	expect(await rendering).toBe("rendered");
-	expect(await popup.locator("#custom-loading").count()).toBe(0);
+	expect(await (await popup).locator("#custom-loading").count()).toBe(0);
+});
+
+test("closing the instance closes a popup whose host has not answered", async ({
+	page,
+}) => {
+	const { navigation, rendering } = await openHeldPopup(page, {});
+	await page.evaluate(() => window.closePopup());
+	await expect.poll(() => page.evaluate(() => window.popup?.closed)).toBe(true);
+	expect(await rendering).toBe("CANCELLED");
+	navigation.release();
 });

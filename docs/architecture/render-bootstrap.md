@@ -5,7 +5,7 @@ desc: The render sequence, verified host bootstrap, loading, and visibility.
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-28T09:41:54Z
+updated: 2026-12-28T10:15:39Z
 ---
 
 # Render and verified bootstrap
@@ -19,7 +19,7 @@ updated: 2026-12-28T09:41:54Z
    - resolves the URL against `document.baseURI`, checks its origin, and pins it;
    - resolves the container and emits `render`.
 3. **Check cancellation.** This happens right after `render`, before any placeholder, iframe, or popup exists, so a listener that calls `close()` leaves nothing to tear down. Resource creation and user templates also check it before advancing.
-4. **Open.** The renderer creates an iframe or opens a popup. The popup opens blank, shows its loading content, and then loads the pinned URL by assigning `location.href`, which keeps the referrer in WebKit. `window.name` carries the channel metadata.
+4. **Open.** The renderer creates an iframe or opens a popup. The popup opens blank, shows its loading content, and then loads the pinned URL. In WebKit it opens at the URL, and the content is drawn in the blank document shown until the first response: WebKit disconnects a popup that navigates away from a blank page when the consumer sends `Cross-Origin-Opener-Policy: same-origin-allow-popups`. Chromium does not paint content drawn that way, so neither order suits every engine. `window.name` carries the channel metadata.
 5. **Bootstrap.** Each new host document creates a session and requests the current props with BOOTSTRAP. The consumer checks that the request comes from the opened window at an admitted origin, filters the props for that origin, serializes the current callbacks, and clears remote exports from an earlier session.
 6. **Initialize.** The host validates the props, resolves `ready` to the live props object, and sends INIT with its session. With `autoInit: false`, INIT waits for `host.init()`. Reading props never sends INIT.
 7. **Complete.** The consumer accepts the matching session, completes loading, and resolves `render()` before the single `rendered` event, so a listener can close the instance without failing the render.

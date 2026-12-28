@@ -203,7 +203,7 @@ function waitForFade(duration: number): Promise<void> {
  *    that an explicit show already revealed keeps its opacity, because fading it
  *    in would make it blink; the swap still waits for the same duration
  *
- *  * @param prerenderElement - The prerender placeholder element, or `null` if none exists
+ * @param prerenderElement - The prerender placeholder element, or `null` if none exists
  * @param actualElement - The actual content element to display
  * @param shouldShow - Checks the latest explicit visibility request after loading fades
  * @param fadeDuration - Milliseconds each fade takes

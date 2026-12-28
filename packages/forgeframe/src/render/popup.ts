@@ -159,6 +159,23 @@ function isPopupBlocked(win: Window): boolean {
 }
 
 /**
+ * Tells whether a popup must open at its URL instead of opening blank first.
+ *
+ * @remarks
+ * When the consumer page sends `Cross-Origin-Opener-Policy:
+ * same-origin-allow-popups`, WebKit disconnects a popup that navigates from a
+ * blank page to another origin: it loses its `opener` and name, and reads as
+ * closed. It also paints content drawn before the first response, which
+ * Chromium does not, so only WebKit opens popups directly.
+ *
+ * @internal
+ */
+export function mustOpenPopupDirectly(): boolean {
+	// Every WebKit browser reports this vendor, including all browsers on iOS.
+	return navigator.vendor.startsWith("Apple");
+}
+
+/**
  * Returns the document of a popup that is still blank, for loading content.
  *
  * @returns `null` when the browser denies access to it
