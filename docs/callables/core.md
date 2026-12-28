@@ -5,7 +5,7 @@ desc: Component factory, registry, instance index, and render-context callables 
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-28T09:28:26Z
+updated: 2026-12-28T09:41:54Z
 ---
 
 # Core component callables
@@ -48,9 +48,9 @@ Defining a component never starts or configures a host: the module does not impo
 - **O:** `assertComponentOptionsObject`, `assertComponentFields`, `assertNoRemovedComponentOptions`, `staticUrlValidationContext`, `copyOriginLists`, `copyListField`, `copyPropDefinitions`, `create.get`.
 - **I:** `validateStaticComponentUrl`, `create`, `closeAll`, `clearComponents`.
 - **M:** `create.untrackInstance`, `validateComponentOptions`, `assertExportsSchema`, `assertComponentMatchers`.
-- **O callbacks:** `closeAll.callback@365`.
+- **O callbacks:** `closeAll.callback@376`.
 - **M callbacks:** `create.component`.
-- **I callbacks:** `closeAll.callback@363`.
+- **I callbacks:** `closeAll.callback@374`.
 - **Retained rationale —** `create.component`, `create.untrackInstance`: Adding an instance to the factory-local set and to the global index is one ownership step next to construction, and removal is its mirror; each is one set write beside one index call.
 - **Retained rationale —** `assertExportsSchema`: It is the shared `isStandardSchema` predicate and the one throw it guards; a wrapper around the predicate would add nothing.
 - **Retained rationale —** `assertComponentMatchers`: It applies the shared `assertOriginMatcher` to `hostOrigins` and `peers`, plus the one boolean `peers` rule that only this option has (`true` was renamed `"same-origin"`, `false` is never valid); naming that rule would wrap a single type check.

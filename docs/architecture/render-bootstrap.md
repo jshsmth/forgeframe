@@ -5,7 +5,7 @@ desc: The render sequence, verified host bootstrap, loading, and visibility.
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-28T09:28:26Z
+updated: 2026-12-28T09:41:54Z
 ---
 
 # Render and verified bootstrap
@@ -19,7 +19,7 @@ updated: 2026-12-28T09:28:26Z
    - resolves the URL against `document.baseURI`, checks its origin, and pins it;
    - resolves the container and emits `render`.
 3. **Check cancellation.** This happens right after `render`, before any placeholder, iframe, or popup exists, so a listener that calls `close()` leaves nothing to tear down. Resource creation and user templates also check it before advancing.
-4. **Open.** The renderer creates an iframe or opens a popup at the pinned URL. `window.name` carries the channel metadata.
+4. **Open.** The renderer creates an iframe or opens a popup. The popup opens blank, shows its loading content, and then loads the pinned URL by assigning `location.href`, which keeps the referrer in WebKit. `window.name` carries the channel metadata.
 5. **Bootstrap.** Each new host document creates a session and requests the current props with BOOTSTRAP. The consumer checks that the request comes from the opened window at an admitted origin, filters the props for that origin, serializes the current callbacks, and clears remote exports from an earlier session.
 6. **Initialize.** The host validates the props, resolves `ready` to the live props object, and sends INIT with its session. With `autoInit: false`, INIT waits for `host.init()`. Reading props never sends INIT.
 7. **Complete.** The consumer accepts the matching session, completes loading, and resolves `render()` before the single `rendered` event, so a listener can close the instance without failing the render.
@@ -95,7 +95,7 @@ It never consults the registry for another definition, and nothing reconfigures 
 
 The renderer stores explicit iframe visibility separately from loading concealment.
 
-- **Eager frames** use `display: none` while loading, so a custom template does not reserve space for both the iframe and the placeholder. The host therefore has no layout when `ready` resolves, and a height it measures then is wrong; the guide documents a [`ResizeObserver` pattern](../guide/host-api.md#sizing-the-iframe-to-its-content). Giving the frame layout before `ready` was measured and rejected: the host cannot get `ready` until its whole page is laid out, and in Chromium a same-origin host then takes focus from the consumer page, even when the iframe is `inert`.
+- **Eager frames** use `display: none` while loading, so a custom template does not reserve space for both the iframe and the placeholder. The host therefore has no layout when `ready` resolves, and a height it measures then is wrong; so [`autoResize`](../guide/host-api.md#sizing-the-iframe-to-its-content) and the guide's observer skip a window without a width. Giving the frame layout before `ready` was measured and rejected: the host cannot get `ready` until its whole page is laid out, and in Chromium a same-origin host then takes focus from the consumer page, even when the iframe is `inert`.
 - **Lazy frames** use hidden visibility and keep their layout. An inline `display` that gives no box is cleared temporarily, so navigation can begin.
 - **Reveal.** After the placeholder fades out and is removed, prerender completion checks the current visibility, so a hide acknowledged during initialization stays in force. The iframe then fades in, whether it is eager or lazy. An iframe that `show()` revealed during loading stays opaque instead, and `render()` still resolves after the same delay. The renderer then restores the configured display, visibility, opacity, and transition with their CSS priorities.
 - **Styled frames.** When the caller configures any of those four styles, the default reveal animation is skipped, so it never overrides them.

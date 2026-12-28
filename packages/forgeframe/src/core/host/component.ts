@@ -8,6 +8,7 @@
  * reach it only through the `Host` object that `initHost()` returns.
  */
 
+import { CONTEXT } from "../../constants";
 import { ForgeFrameError } from "../../errors";
 import { EventEmitter } from "../../events/emitter";
 import { validateExports } from "../../props/exports";
@@ -16,6 +17,7 @@ import type { HostEvents } from "../../types/events";
 import type { RemoteValue } from "../../types/runtime";
 import type { OriginMatcher } from "../../types/utility";
 import type { HostBootstrapData, WindowNamePayload } from "../../window/types";
+import { watchContentHeight } from "./auto-resize";
 import { assertAllowedConsumerOrigin } from "./consumer-origin-policy";
 import { toHandshakeFailure } from "./handshake-failure";
 import { HostPropsRuntime } from "./props-runtime";
@@ -64,6 +66,8 @@ export class HostComponent<P extends Record<string, unknown>> {
 	private readonly consumerOrigins: OriginMatcher;
 
 	private readonly exportsSchema: StandardSchemaV1 | undefined;
+
+	private stopAutoResize: (() => void) | undefined;
 
 	private readonly onDestroy: (() => void) | undefined;
 
@@ -115,6 +119,20 @@ export class HostComponent<P extends Record<string, unknown>> {
 		if (options.autoInit ?? true) {
 			this.init();
 		}
+		// A popup keeps the size it opened with; only an iframe follows its content.
+		if (options.autoResize && payload.context === CONTEXT.IFRAME) {
+			void this.ready.then(
+				() => this.startAutoResize(),
+				() => undefined,
+			);
+		}
+	}
+
+	private startAutoResize(): void {
+		if (this.destroyed) return;
+		this.stopAutoResize = watchContentHeight((height) =>
+			this.transport.resize({ height }),
+		);
 	}
 
 	private async initializeFromConsumer(): Promise<RemoteValue<P>> {
@@ -194,6 +212,7 @@ export class HostComponent<P extends Record<string, unknown>> {
 		this.destroyed = true;
 		// Release this runtime first, so teardown never clears a replacement.
 		this.onDestroy?.();
+		this.stopAutoResize?.();
 		this.transport.destroy();
 		this.event.dispose();
 		this.propsRuntime.destroy();

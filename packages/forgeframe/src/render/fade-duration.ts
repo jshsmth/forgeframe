@@ -1,5 +1,5 @@
 /**
- * How long each fade of the prerender swap lasts, in milliseconds.
+ * How long each fade of the prerender swap lasts by default, in milliseconds.
  *
  * @remarks
  * It has its own module so the test setup can replace it: the unit and
@@ -8,4 +8,4 @@
  *
  * @internal
  */
-export const FADE_DURATION_MS = 150;
+export const FADE_DURATION_MS = 50;

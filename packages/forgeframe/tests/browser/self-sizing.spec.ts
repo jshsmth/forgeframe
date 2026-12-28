@@ -5,13 +5,16 @@ import { buildLibrary } from "./library-build";
 import { closeServers, listen } from "./servers";
 
 /**
- * The guide's pattern for a host that sizes its iframe to its content. An eager
+ * A host that sizes its iframe to its content, with `autoResize` or with the
+ * guide's pattern for custom measurements. An eager
  * iframe has no layout until it is revealed, so a height measured just after
  * `ready` is wrong. Text that wraps shows that the final width was used.
  */
 
+type Sizing = "autoResize" | "the guide's observer";
+
 let consumerOrigin: string;
-let hostOrigin: string;
+let hostOrigins: Record<Sizing, string>;
 
 test.beforeAll(async () => {
 	const library = await buildLibrary();
@@ -26,27 +29,42 @@ test.beforeAll(async () => {
 	consumerOrigin = await serve(
 		'<!doctype html><input id="name"><div id="mount" style="width: 400px"></div>',
 	);
-	hostOrigin = await serve(`<!doctype html><body><script type="module">
+	const hostPage = (
+		autoResize: boolean,
+	) => `<!doctype html><body><script type="module">
 		import {initHost} from "/library.js";
-		const host = initHost({props:{}, consumerOrigins:"*"});
+		const host = initHost({props:{}, consumerOrigins:"*", ${autoResize ? "autoResize: true" : ""}});
 		await host.ready;
 		const text = document.createElement("p");
 		text.textContent = "words that wrap ".repeat(40);
 		document.body.append(text);
-		new ResizeObserver(() => {
+		${
+			autoResize
+				? ""
+				: `new ResizeObserver(() => {
 			if (window.innerWidth === 0) return;
 			host.resize({ height: document.documentElement.offsetHeight }).catch(() => {});
-		}).observe(document.documentElement);
-		</script>`);
+		}).observe(document.documentElement);`
+		}
+		</script>`;
+	hostOrigins = {
+		"the guide's observer": await serve(hostPage(false)),
+		autoResize: await serve(hostPage(true)),
+	};
 });
 
 test.afterAll(closeServers);
 
-for (const site of ["the same site", "another site"] as const) {
+for (const [site, sizing] of [
+	["the same site", "autoResize"],
+	["another site", "autoResize"],
+	["another site", "the guide's observer"],
+] as const) {
 	for (const loading of ["default", "custom"] as const) {
-		test(`a host on ${site} sizes its iframe to its content after ${loading} loading content`, async ({
+		test(`a host on ${site} sizes its iframe with ${sizing} after ${loading} loading content`, async ({
 			page,
 		}) => {
+			const hostOrigin = hostOrigins[sizing];
 			const origin =
 				site === "another site"
 					? hostOrigin.replace("127.0.0.1", "localhost")
@@ -93,6 +111,9 @@ for (const site of ["the same site", "another site"] as const) {
 			});
 			await expect.poll(iframeHeight).toBeGreaterThan(first);
 			await expect.poll(difference).toBe(0);
+
+			await host.evaluate(() => document.body.lastChild?.remove());
+			await expect.poll(iframeHeight).toBe(first);
 			expect(await page.evaluate(() => document.activeElement?.id)).toBe(
 				"name",
 			);

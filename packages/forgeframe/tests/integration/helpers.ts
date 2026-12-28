@@ -14,6 +14,7 @@ import {
 import { clearComponents, closeAll } from "@/core/component";
 import { getHost } from "@/core/host/bootstrap";
 import { initHost } from "@/index";
+import * as popupModule from "@/render/popup";
 import type {
 	AnyComponent,
 	ComponentInstance,
@@ -184,6 +185,8 @@ export interface IframeIntegrationHarness extends BaseIntegrationHarness {
 export interface PopupIntegrationHarness extends BaseIntegrationHarness {
 	waitForPopupOpen: () => Promise<PopupOpenRecord>;
 	getLastPopupOpen: () => PopupOpenRecord | null;
+	/** The URL the last popup loaded after it opened blank, except by POST. */
+	getLastPopupNavigation: () => string | null;
 	blockNextPopup: () => void;
 	bootstrapPopupHost: <const D extends HarnessHostDefinition = never>(
 		definition?: D,
@@ -199,6 +202,8 @@ function createBaseIntegrationHarness(options?: {
 	waitForIframe: (container?: ParentNode) => Promise<HTMLIFrameElement>;
 	waitForPopupOpen: () => Promise<PopupOpenRecord>;
 	getLastPopupOpen: () => PopupOpenRecord | null;
+	/** The URL the last popup loaded after it opened blank, except by POST. */
+	getLastPopupNavigation: () => string | null;
 	blockNextPopup: () => void;
 	bootstrapIframeHost: IframeIntegrationHarness["bootstrapIframeHost"];
 	renderHost: IframeIntegrationHarness["renderHost"];
@@ -226,6 +231,7 @@ function createBaseIntegrationHarness(options?: {
 	let popupBlocked = false;
 	let lastFormSubmission: FormSubmissionRecord | null = null;
 	let lastPopupOpen: PopupOpenRecord | null = null;
+	let lastPopupNavigation: string | null = null;
 
 	Object.defineProperty(hostWindow, "parent", {
 		configurable: true,
@@ -276,9 +282,13 @@ function createBaseIntegrationHarness(options?: {
 
 			lastPopupOpen = { url, name, features };
 			hostWindow.name = name;
-			hostDom.reconfigure({ url });
 			return hostWindow;
 		}) as Window["open"];
+		// jsdom does not implement navigation.
+		vi.spyOn(popupModule, "navigatePopup").mockImplementation((_popup, url) => {
+			lastPopupNavigation = url;
+			hostDom.reconfigure({ url });
+		});
 	}
 
 	consumerWindow.HTMLFormElement.prototype.submit = function submit(
@@ -437,6 +447,8 @@ function createBaseIntegrationHarness(options?: {
 
 	const getLastPopupOpen = (): PopupOpenRecord | null => lastPopupOpen;
 
+	const getLastPopupNavigation = (): string | null => lastPopupNavigation;
+
 	const blockNextPopup = (): void => {
 		popupBlocked = true;
 	};
@@ -486,6 +498,7 @@ function createBaseIntegrationHarness(options?: {
 		attachHostToIframe,
 		waitForPopupOpen,
 		getLastPopupOpen,
+		getLastPopupNavigation,
 		blockNextPopup,
 		bootstrapHost,
 		bootstrapIframeHost,

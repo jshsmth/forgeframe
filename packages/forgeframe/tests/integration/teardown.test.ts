@@ -4,9 +4,10 @@
  * Covers the consumer's `message` listeners, the popup close watcher, and
  * host requests that arrive after `close()`.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MESSAGE_NAME } from "@/constants";
-import { create } from "@/index";
+import { create, initHost } from "@/index";
+import * as iframeElement from "@/render/iframe";
 import * as popupWindow from "@/render/popup";
 import {
 	createIframeIntegrationHarness,
@@ -95,5 +96,116 @@ describe("Consumer teardown", () => {
 		await instance.close();
 
 		expect(stops[0]).toHaveBeenCalledOnce();
+	});
+
+	it("stops watching a rendered iframe for removal on close()", async () => {
+		const harness = createIframeIntegrationHarness();
+		const watchIframeRemoval = iframeElement.watchIframeRemoval;
+		const stops: Array<ReturnType<typeof vi.fn>> = [];
+		vi.spyOn(iframeElement, "watchIframeRemoval").mockImplementation(
+			(iframe, onRemoved) => {
+				const stop = vi.fn(watchIframeRemoval(iframe, onRemoved));
+				stops.push(stop);
+				return stop;
+			},
+		);
+		const instance = create({ tag: "teardown-iframe-watch", url: HOST_URL })();
+		await harness.renderHost(instance);
+		expect(stops).toHaveLength(1);
+		expect(stops[0]).not.toHaveBeenCalled();
+
+		await instance.close();
+
+		expect(stops[0]).toHaveBeenCalledOnce();
+	});
+
+	it("closes a popup, and reports it, before pagehide returns", async () => {
+		const harness = createPopupIntegrationHarness();
+		const container = document.createElement("div");
+		document.body.append(container);
+		const closePopup = vi.spyOn(harness.hostWindow, "close");
+		const instance = create({ tag: "teardown-pagehide", url: HOST_URL })();
+		const closing = vi.fn();
+		instance.event.on("close", closing);
+		const rendering = instance.render(container, "popup");
+		await harness.bootstrapPopupHost();
+		await rendering;
+
+		// The browser may freeze or discard the page as soon as this returns.
+		harness.consumerWindow.dispatchEvent(new Event("pagehide"));
+
+		expect(closing).toHaveBeenCalledOnce();
+		expect(closePopup).toHaveBeenCalledOnce();
+	});
+
+	it("keeps a rendered iframe through pagehide, as the browser restores both", async () => {
+		const harness = createIframeIntegrationHarness();
+		const Component = create({
+			tag: "teardown-iframe-pagehide",
+			url: HOST_URL,
+		});
+		await harness.renderHost(Component());
+
+		harness.consumerWindow.dispatchEvent(new Event("pagehide"));
+		await harness.flushMessages();
+
+		expect(Component.instances).toHaveLength(1);
+	});
+
+	describe("autoResize", () => {
+		const observer = { observe: vi.fn(), disconnect: vi.fn() };
+
+		beforeEach(() => {
+			observer.observe.mockClear();
+			observer.disconnect.mockClear();
+			vi.stubGlobal(
+				"ResizeObserver",
+				class {
+					observe = observer.observe;
+					disconnect = observer.disconnect;
+				},
+			);
+		});
+
+		afterEach(() => {
+			vi.unstubAllGlobals();
+		});
+
+		it("stops measuring when the host is destroyed", async () => {
+			const harness = createIframeIntegrationHarness();
+			const container = document.createElement("div");
+			document.body.append(container);
+			const rendering = create({
+				tag: "teardown-resize",
+				url: HOST_URL,
+			})().render(container);
+			harness.attachHostToIframe(await harness.waitForIframe(container));
+			const host = harness.withHostGlobals(() =>
+				initHost({ consumerOrigins: "*", autoResize: true }),
+			);
+			await rendering;
+			expect(observer.observe).toHaveBeenCalledOnce();
+			expect(observer.disconnect).not.toHaveBeenCalled();
+
+			harness.withHostGlobals(() => host?.destroy());
+
+			expect(observer.disconnect).toHaveBeenCalledOnce();
+		});
+
+		it("never measures in a popup, which keeps the size it opened with", async () => {
+			const harness = createPopupIntegrationHarness();
+			const container = document.createElement("div");
+			document.body.append(container);
+			const rendering = create({
+				tag: "teardown-resize-popup",
+				url: HOST_URL,
+			})().render(container, "popup");
+			await harness.waitForPopupOpen();
+			harness.withHostGlobals(() =>
+				initHost({ consumerOrigins: "*", autoResize: true }),
+			);
+			await rendering;
+			expect(observer.observe).not.toHaveBeenCalled();
+		});
 	});
 });

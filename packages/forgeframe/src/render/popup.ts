@@ -146,6 +146,34 @@ function isPopupBlocked(win: Window): boolean {
 	}
 }
 
+/**
+ * Returns the document of a popup that is still blank, for loading content.
+ *
+ * @returns `null` when the browser denies access to it
+ *
+ * @internal
+ */
+export function readBlankPopupDocument(win: Window): Document | null {
+	try {
+		return win.document;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Loads a URL in a popup that opened blank.
+ *
+ * @remarks
+ * Browsers replace the blank page's history entry without being asked. WebKit
+ * sends no referrer after `location.replace()`, so the URL is assigned.
+ *
+ * @internal
+ */
+export function navigatePopup(win: Window, url: string): void {
+	win.location.href = url;
+}
+
 /** Popup close polling starts fast to catch quick closes, then backs off. */
 const INITIAL_POLL_MS = 100;
 const MAX_POLL_MS = 500;

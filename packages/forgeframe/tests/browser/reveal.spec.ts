@@ -8,6 +8,7 @@ import { closeServers, listen } from "./servers";
  * computed opacity on each animation frame. jsdom has no transitions or layout.
  */
 
+/** Longer than the default, so the browser draws enough frames to judge. */
 const FADE_MS = 150;
 
 let consumerOrigin: string;
@@ -38,6 +39,8 @@ interface RevealOptions {
 	showWhileLoading?: boolean;
 	/** CSS the consumer page applies. */
 	pageStyle?: string;
+	/** The component's `fadeDuration`. */
+	fadeDuration?: number;
 }
 
 interface Reveal {
@@ -54,7 +57,13 @@ async function sampleReveal(
 ): Promise<Reveal> {
 	await page.goto(consumerOrigin);
 	return page.evaluate(
-		async ({ hostOrigin, loading, showWhileLoading, pageStyle }) => {
+		async ({
+			hostOrigin,
+			loading,
+			showWhileLoading,
+			pageStyle,
+			fadeDuration,
+		}) => {
 			const style = document.createElement("style");
 			style.textContent = pageStyle ?? "";
 			document.head.append(style);
@@ -69,6 +78,7 @@ async function sampleReveal(
 				url: hostOrigin,
 				initTimeout: 10_000,
 				dimensions: { width: 320, height: 180 },
+				fadeDuration,
 				attributes: { loading },
 				prerenderTemplate: ({ doc }: { doc: Document }) => {
 					loader = doc.createElement("p");
@@ -112,7 +122,7 @@ async function sampleReveal(
 			if (showWhileLoading && !shown) throw new Error("show() was not called");
 			return { samples, lowestSinceShow };
 		},
-		{ hostOrigin, ...options },
+		{ hostOrigin, fadeDuration: FADE_MS, ...options },
 	);
 }
 
@@ -170,5 +180,15 @@ for (const loading of ["lazy", "eager"] as const) {
 		});
 		expect(lowestSinceShow).toBe(1);
 		expect(samples.every(({ opacity }) => opacity === 1)).toBe(true);
+	});
+}
+
+for (const loading of ["lazy", "eager"] as const) {
+	test(`fadeDuration: 0 reveals the ${loading} iframe at once`, async ({
+		page,
+	}) => {
+		const { samples } = await sampleReveal(page, { loading, fadeDuration: 0 });
+		expect(samples.length).toBeGreaterThan(0);
+		expect(samples.slice(1).every(({ opacity }) => opacity === 1)).toBe(true);
 	});
 }

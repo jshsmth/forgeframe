@@ -81,6 +81,7 @@ Which suite to run or extend, and the fixtures and conventions they share. Paths
 |-------|--------|
 | `iframe.test.ts` | Creating, sizing, showing, hiding, and destroying the iframe element, and its reserved attributes. |
 | `iframe-configuration.test.ts` | CSS and attribute encoding, and the sandbox decision. |
+| `auto-resize.test.ts` | Which content heights `autoResize` reports, and which it skips. |
 | `render-templates.test.ts` | The default templates and the prerender swap, including its fade timing. |
 | `popup.test.ts` | Popup open, close, focus, resize, close detection, and blocker detection. |
 | `popup-layout.test.ts` | Popup position and polling backoff from supplied numbers. |
@@ -139,7 +140,7 @@ Most of these suites run a consumer and a host in separate jsdom windows, throug
 | `secure-defaults.test.ts` | Default origin and sandbox behavior: a `'*'` host, function URLs, and each `sandbox` value. |
 | `lifecycle-events.test.ts` | Event order across a real host, the `exports` event, and `cspNonce`. |
 | `instance-tracking.test.ts` | `closeAll()`, `Component.instances`, and the removed `eligible` and `children` options. |
-| `teardown.test.ts` | Listeners, frames, and popup watchers that `close()` removes. |
+| `teardown.test.ts` | Listeners, frames, and watchers that `close()` removes, a popup closed by `pagehide`, and when `autoResize` measures. |
 
 ### Props, callbacks, and exports
 
@@ -179,8 +180,10 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | Suite | Covers |
 |-------|--------|
 | `navigation.spec.ts` | The production library across origins: GET and POST navigation, redirects, reconnection, teardown, loading layout, and prop and export transport. |
-| `reveal.spec.ts` | The iframe's opacity on each animation frame after the loader is removed: eager and lazy fades, and a `show()` during loading. |
-| `self-sizing.spec.ts` | The documented `ResizeObserver` pattern for a host that sizes its iframe to its content, with default and custom loading content, for hosts on the same and on another site. |
+| `reveal.spec.ts` | The iframe's opacity on each animation frame after the loader is removed: eager and lazy fades, a `show()` during loading, and `fadeDuration: 0`. |
+| `page-cleanup.spec.ts` | What the page does without `close()`: leaving or reloading it while a popup is open, removing the iframe, and short removals that keep it. |
+| `popup-loading.spec.ts` | The spinner or `popupPrerenderTemplate` a popup shows until its host page arrives, also under a nonce CSP. |
+| `self-sizing.spec.ts` | A host that sizes its iframe to its content, with `autoResize` and with the documented `ResizeObserver` pattern, with default and custom loading content, for hosts on the same and on another site. |
 | `late-props.spec.ts` | When a host must call `onProps()`: before `ready`, directly after it, late with the live props object, and from a React effect. |
 | `moved-frame.spec.ts` | An iframe the page moves to another parent: reconnection, updates in flight, moves while loading, `moveBefore()`, and the reported failure of a POST iframe. |
 | `v2-guarantees.spec.ts` | Sandbox enforcement, a forged message from another origin, a popup the user closes, a blocked popup, and calls to a window that has closed. |
@@ -259,7 +262,7 @@ Rules for documentation examples (`scripts/check-document-examples.mjs`):
 
 `setup.ts` runs before every unit and integration file:
 
-- **Fades.** It sets the prerender fade to zero, so a render does not wait 300 ms. A suite that checks the fades calls `vi.unmock("@/render/fade-duration")`.
+- **Fades.** It sets the prerender fade to zero, so a render does not wait 100 ms. A suite that checks the fades sets `fadeDuration`.
 - **Isolation.** Test files share workers (`isolate: false`), so it gives each file a new jsdom window and fresh source modules, without mocks from earlier files. Packages from `node_modules` and Node's own globals stay shared: restore anything a test changes on them.
 
 ## Naming

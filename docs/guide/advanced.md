@@ -5,7 +5,7 @@ desc: Popup windows, origin security and sandboxing, pre-render checks, and nest
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-28T09:28:26Z
+updated: 2026-12-28T09:41:54Z
 ---
 
 # Advanced Features
@@ -45,13 +45,9 @@ Browsers do not let one origin resize another origin's window, so resize a cross
 - Popup dimensions are those of the content area, on open and on resize. The title and location bars are added to them.
 - Browsers can ignore resize requests, for example for a popup opened as a tab.
 
-A popup stays open when the consumer page navigates away or closes. Its host can no longer reach the consumer, so its callbacks reject with `CLOSED`. To close the popup with the page, close the instance yourself:
+A popup closes with the consumer page. When the user reloads the page, leaves it or closes it, ForgeFrame closes the instance and its popup. It does so even if the browser keeps the page for the Back button, so a restored page shows a closed instance and has already seen its `close` event. If the page ends without running its unload handlers, for example in a crash, the popup stays open and its calls to the consumer reject with `CLOSED`.
 
-```typescript
-window.addEventListener('pagehide', () => {
-  void instance.close();
-});
-```
+The popup shows a spinner until the host page arrives. See [Popup loading content](templates.md#popup-loading-content) to replace it.
 
 ## Origin Security
 

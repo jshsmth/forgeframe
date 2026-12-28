@@ -331,6 +331,30 @@ export interface ComponentBaseOptions<P = Record<string, unknown>> {
 	prerenderTemplate?: PrerenderTemplate<P>;
 
 	/**
+	 * Custom loading content inside a popup window, shown until the host page
+	 * arrives.
+	 *
+	 * @remarks
+	 * `doc` is the popup's own document and `container` its body, so create
+	 * elements with `doc`; the consumer page's stylesheets do not apply there.
+	 * Omitted, the popup shows the default spinner. Return `null` for a blank
+	 * popup. Loading content on the consumer page still comes from
+	 * `prerenderTemplate`. Iframes ignore this option.
+	 */
+	popupPrerenderTemplate?: PrerenderTemplate<P>;
+
+	/**
+	 * Milliseconds each fade of the iframe's reveal takes: the loading content
+	 * fades out, then the iframe fades in.
+	 *
+	 * @remarks
+	 * `render()` resolves after both. `0` reveals the iframe at once. Popups
+	 * ignore it.
+	 * @defaultValue 50
+	 */
+	fadeDuration?: number;
+
+	/**
 	 * Validates props before rendering and before each update. Throw to reject
 	 * them. It must be synchronous: returning a promise is a `VALIDATION` error.
 	 */
@@ -771,6 +795,20 @@ export interface InitHostOptions<P = Record<string, unknown>> {
 	 * @defaultValue true
 	 */
 	autoInit?: boolean;
+
+	/**
+	 * Keeps the consumer's iframe as tall as this page's content.
+	 *
+	 * @remarks
+	 * Starts once `ready` resolves, and resizes the iframe through the same
+	 * request as `host.resize()` whenever the content height changes. The page
+	 * must not size `html` or `body` from the viewport, for example with
+	 * `height: 100%`, because the height would then follow the iframe. Popups
+	 * ignore it.
+	 *
+	 * @defaultValue false
+	 */
+	autoResize?: boolean;
 
 	/**
 	 * Prop definitions that validate the consumer's props.

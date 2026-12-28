@@ -5,7 +5,7 @@ desc: Host runtime callables for bootstrap, origin policy, props, and transport 
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-28T09:28:26Z
+updated: 2026-12-28T09:41:54Z
 ---
 
 # Host runtime callables
@@ -56,17 +56,26 @@ Bootstrap readiness, source verification, and teardown are explicit integrations
 
 `HostComponent.destroy` notifies its bootstrap owner first, then sequences transport, observer, and prop cleanup. The owner callback is local to that owner, so stale or repeated destruction cannot clear a replacement host; `consumer-host-handshake.test.ts` covers this.
 
-The constructor takes one options object (`HostRuntimeOptions`: definitions, the component's `exports` schema, `consumerOrigins`, the resolved `consumerWindow`, `autoInit`, and the owner's destruction callback). `export` checks each export with `validateExports` before queueing it on the transport, so an invalid export rejects at the host's call site without being sent; the tag-agnostic form has no schema and sends unchecked.
+The constructor takes one options object (`HostRuntimeOptions`: definitions, the component's `exports` schema, `consumerOrigins`, the resolved `consumerWindow`, `autoInit`, `autoResize`, and the owner's destruction callback). `export` checks each export with `validateExports` before queueing it on the transport, so an invalid export rejects at the host's call site without being sent; the tag-agnostic form has no schema and sends unchecked.
 
 **Failed starts.** `receiveBootstrap` requests BOOTSTRAP, checks the response's shape, and passes the messaging consumer origin to the shared allowlist policy in `consumer-origin-policy.ts` again, as defence in depth. `assertBootstrapResponse` is the **O** shape check (`VALIDATION`). Any failure there, apart from destruction, goes through `toHandshakeFailure` (an unanswered request becomes `INIT_TIMEOUT`, other codes stay) and is reported on the `error` event, as a `ForgeFrameError` with that code whose `cause` is the failure, before `ready` rejects with the failure itself.
 
 When host schemas reject the bootstrap snapshot, the props runtime reports the `Error` instead, and `initializeFromConsumer` passes it through `toHandshakeFailure` (so `ready` always rejects with a code; a schema that throws becomes `VALIDATION` with the original as `cause`) and asks the transport to tell the verified, allowed consumer why; consumer-origin rejections are not reported to the consumer.
 
 - **O:** `assertBootstrapResponse`, `HostComponent.constructor.getConsumerOrigin`, `HostComponent.constructor.beforeInit`, `HostComponent.constructor.getConsumerWindow`, `HostComponent.constructor.getBridge`.
-- **I:** `HostComponent.constructor`, `HostComponent.constructor.applySerializedProps`, `HostComponent.initializeFromConsumer`, `HostComponent.receiveBootstrap`, `HostComponent.export`, `HostComponent.onProps`, `HostComponent.init`, `HostComponent.destroy`.
-- **O callbacks:** `HostComponent.constructor.callback@113`.
+- **I:** `HostComponent.constructor`, `HostComponent.constructor.applySerializedProps`, `HostComponent.initializeFromConsumer`, `HostComponent.receiveBootstrap`, `HostComponent.export`, `HostComponent.onProps`, `HostComponent.init`, `HostComponent.startAutoResize`, `HostComponent.destroy`.
+- **O callbacks:** `HostComponent.constructor.callback@117`, `HostComponent.constructor.callback@126`.
+- **I callbacks:** `HostComponent.constructor.callback@125`, `HostComponent.startAutoResize.callback@133`.
 
 Evidence: [host](_index.md#evidence-host); typecheck.
+
+### [core/host/auto-resize.ts](../../packages/forgeframe/src/core/host/auto-resize.ts)
+
+`watchContentHeight` observes the root element for `autoResize` and reports each new content height through a supplied callback. It skips a window without a width, an empty page and a repeated height, and forgets a height whose report failed.
+
+- **O:** `watchContentHeight`.
+
+Evidence: [host](_index.md#evidence-host), [auto-resize.test](../../packages/forgeframe/tests/unit/auto-resize.test.ts), [self-sizing.spec](../../packages/forgeframe/tests/browser/self-sizing.spec.ts); typecheck.
 
 ### [core/host/consumer-origin-policy.ts](../../packages/forgeframe/src/core/host/consumer-origin-policy.ts)
 
@@ -98,7 +107,7 @@ Evidence: [host](_index.md#evidence-host); typecheck.
 
 ### [core/host/init-host-arguments.ts](../../packages/forgeframe/src/core/host/init-host-arguments.ts)
 
-`initHost()` call-shape policy, checked before any environment check, so a v1 call shape fails closed everywhere. `readInitHostArguments` resolves the component form's tag, definitions and `exports` schema through the registry: a component must carry registered options and takes one options object, and a tag-agnostic call that adds a second positional argument (the v1 allowlist position) throws. `readInitHostOptions` is **O** declaration policy over the supplied options: it accepts only `consumerOrigins`, `autoInit`, and, in the tag-agnostic form, `props` (naming `consumerOrigins` for the old `allowedConsumerDomains`); validates the required matcher; defaults `autoInit`; and applies the shared `assertPropDefinitionsObject` to supplied definitions.
+`initHost()` call-shape policy, checked before any environment check, so a v1 call shape fails closed everywhere. `readInitHostArguments` resolves the component form's tag, definitions and `exports` schema through the registry: a component must carry registered options and takes one options object, and a tag-agnostic call that adds a second positional argument (the v1 allowlist position) throws. `readInitHostOptions` is **O** declaration policy over the supplied options: it accepts only `consumerOrigins`, `autoInit`, `autoResize`, and, in the tag-agnostic form, `props` (naming `consumerOrigins` for the old `allowedConsumerDomains`); validates the required matcher; defaults `autoInit` and `autoResize`; and applies the shared `assertPropDefinitionsObject` to supplied definitions.
 
 Only the empty array of `consumerOrigins` is accepted (it admits no consumer and so fails closed); `hostOrigins`, `peers` and `deliverTo` reject it.
 

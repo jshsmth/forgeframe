@@ -5,7 +5,7 @@ desc: initHost(), the host handle and its controls, deferred init, and exporting
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-27T05:18:39Z
+updated: 2026-12-28T09:41:54Z
 ---
 
 # Host Window API
@@ -20,8 +20,8 @@ The consumer component's `sandbox` option decides the iframe's sandbox attribute
 
 `initHost()` is the only way to start the host runtime; `create()` never starts one, even in a window opened for its tag. `initHost()` reads channel metadata from `window.name`, checks the consumer origin against `consumerOrigins`, requests the initial props through origin-checked messaging, and validates them. It has two forms:
 
-- `initHost(Component, { consumerOrigins, autoInit? })` takes the component returned by `create()`. It validates props with the component's schemas, infers their types, and throws if the window was opened for another component's tag.
-- `initHost({ props?, consumerOrigins, autoInit? })` accepts a window opened for any tag, for hosts that serve many components. `props` are host prop definitions, and the host receives only the props they declare; without them, every delivered field is kept, unvalidated. With shared prop definitions, this form also keeps `create()` and the consumer runtime out of a size-sensitive host bundle.
+- `initHost(Component, { consumerOrigins, autoInit?, autoResize? })` takes the component returned by `create()`. It validates props with the component's schemas, infers their types, and throws if the window was opened for another component's tag.
+- `initHost({ props?, consumerOrigins, autoInit?, autoResize? })` accepts a window opened for any tag, for hosts that serve many components. `props` are host prop definitions, and the host receives only the props they declare; without them, every delivered field is kept, unvalidated. With shared prop definitions, this form also keeps `create()` and the consumer runtime out of a size-sensitive host bundle.
 
 `consumerOrigins` is required in both forms. It takes a string, a `RegExp`, or an array of them; see [Origin Security](advanced.md#origin-security).
 
@@ -155,9 +155,19 @@ if (host) {
 
 ### Sizing the iframe to its content
 
-An iframe has no layout while it loads, unless it uses `loading="lazy"`. If you measure the page just after `ready`, `scrollHeight` is `0` in Chromium and Firefox. In WebKit it is the height of the page at zero width, which is too tall when text wraps. `host.resize()` applies the value it gets, so the iframe collapses or grows too tall.
+Pass `autoResize: true` to keep the iframe as tall as the host page's content:
 
-Resize from a `ResizeObserver` instead, and skip measurements taken without a width:
+```typescript
+const host = initHost(LoginForm, { consumerOrigins, autoResize: true });
+```
+
+It starts once `ready` resolves and follows every change in content height. The consumer emits `resize` each time. The width stays as the consumer set it, and popups ignore the option. The page must not size `html` or `body` from the viewport, for example with `height: 100%`, because the height would then follow the iframe instead of the content.
+
+#### Measuring the content yourself
+
+Measure it yourself to limit the height, or to follow one element. An iframe has no layout while it loads, unless it uses `loading="lazy"`. If you measure the page just after `ready`, `scrollHeight` is `0` in Chromium and Firefox. In WebKit it is the height of the page at zero width, which is too tall when text wraps. `host.resize()` applies the value it gets, so the iframe collapses or grows too tall.
+
+Resize from a `ResizeObserver`, and skip measurements taken without a width:
 
 ```typescript
 const host = initHost(LoginForm, { consumerOrigins });
@@ -167,14 +177,15 @@ if (host) {
 
   new ResizeObserver(() => {
     if (window.innerWidth === 0) return; // the iframe has no layout yet
-    host.resize({ height: document.documentElement.offsetHeight }).catch(() => {
+    const height = Math.min(document.documentElement.offsetHeight, 600);
+    host.resize({ height }).catch(() => {
       // The instance closed.
     });
   }).observe(document.documentElement);
 }
 ```
 
-The observer runs when the iframe is revealed, and again when the content changes. The page must not size `html` or `body` from the viewport, for example with `height: 100%`, because the height would then follow the iframe instead of the content.
+The observer runs when the iframe is revealed, and again when the content changes.
 
 `await host.show()` before measuring is not enough. In Firefox, a host on another site can receive the answer before its new layout.
 

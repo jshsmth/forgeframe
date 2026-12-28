@@ -130,7 +130,7 @@ describe("Secure defaults integration", () => {
 
 			await harness.bootstrapPopupHost();
 			await expect(rendering).resolves.toBeUndefined();
-			expect(harness.getLastPopupOpen()?.url).toBe(HOST_URL);
+			expect(harness.getLastPopupNavigation()).toBe(HOST_URL);
 		});
 	});
 });

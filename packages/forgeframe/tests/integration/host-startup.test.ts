@@ -185,6 +185,16 @@ describe("Explicit host start-up", () => {
 					"initHost() autoInit must be a boolean. Use initHost(Component, { consumerOrigins })",
 			},
 			{
+				label: "a non-boolean autoResize",
+				call: (component: unknown) =>
+					callInitHost(component, {
+						consumerOrigins: "*",
+						autoResize: "height",
+					}),
+				message:
+					"initHost() autoResize must be a boolean. Use initHost(Component, { consumerOrigins })",
+			},
+			{
 				label: "the removed deferInit option",
 				call: (component: unknown) =>
 					callInitHost(component, {

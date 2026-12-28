@@ -269,7 +269,7 @@ A render emits `render`, then `rendered`. A close emits `close`, then `closed`.
 |-------|---------|--------------|
 | `render` | none | Rendering starts, after props are validated and the container is resolved, before any iframe, popup, or placeholder exists. Calling `close()` here stops the render |
 | `rendered` | none | The host initialized and the component is visible. The render has already succeeded, so a listener may call `close()`; code awaiting `render()` continues just after |
-| `close` | none | Closing starts, from `close()`, the host's `close()`, or the user closing the popup |
+| `close` | none | Closing starts, from `close()`, the host's `close()`, the user closing the popup, the page removing the iframe, or the page being left while its popup is open |
 | `closed` | none | Teardown finished. Always the last event; it also follows a failed render, without `close`. It does not fire after a render that failed before the `render` event or with `POPUP_BLOCKED`, because the instance stays open |
 | `error` | `Error` | The handshake failed (such as `INIT_TIMEOUT`, or `VALIDATION` for props that cannot be sent), a reloaded host rejected the props, an export failed the `exports` schema (`VALIDATION`), the page moved an iframe that was opened with a `bodyParam` POST (`CLOSED`), or the host called `host.reportError()` (a plain `Error` with the host's message). Failures ForgeFrame detects are [`ForgeFrameError`](#errors)s. Other render failures only reject `render()` |
 | `props` | props | A props update was committed and, when a live host is connected, acknowledged |

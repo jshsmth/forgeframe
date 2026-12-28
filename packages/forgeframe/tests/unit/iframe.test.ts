@@ -11,6 +11,7 @@ import {
 	focusIframe,
 	hideIframe,
 	showIframe,
+	watchIframeRemoval,
 } from "@/render/iframe";
 import { forgeFrameError } from "../forgeframe-error";
 
@@ -303,5 +304,54 @@ describe("focusIframe", () => {
 		});
 
 		expect(() => focusIframe(iframe)).not.toThrow();
+	});
+});
+
+describe("watchIframeRemoval", () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+		document.body.replaceChildren();
+	});
+
+	it("reports an iframe that stays out of the document, once", () => {
+		const iframe = document.createElement("iframe");
+		document.body.append(iframe);
+		const removed = vi.fn();
+		watchIframeRemoval(iframe, removed);
+		vi.advanceTimersByTime(5000);
+		expect(removed).not.toHaveBeenCalled();
+
+		iframe.remove();
+		vi.advanceTimersByTime(999);
+		expect(removed).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(10_000);
+		expect(removed).toHaveBeenCalledOnce();
+	});
+
+	it("allows any removal shorter than a second", () => {
+		const iframe = document.createElement("iframe");
+		document.body.append(iframe);
+		const removed = vi.fn();
+		watchIframeRemoval(iframe, removed);
+		for (let move = 0; move < 20; move++) {
+			vi.advanceTimersByTime(130);
+			iframe.remove();
+			vi.advanceTimersByTime(990);
+			document.body.append(iframe);
+		}
+		vi.advanceTimersByTime(5000);
+		expect(removed).not.toHaveBeenCalled();
+	});
+
+	it("stops when told to", () => {
+		const iframe = document.createElement("iframe");
+		const removed = vi.fn();
+		watchIframeRemoval(iframe, removed)();
+		vi.advanceTimersByTime(5000);
+		expect(removed).not.toHaveBeenCalled();
 	});
 });

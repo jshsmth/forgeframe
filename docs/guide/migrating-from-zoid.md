@@ -5,7 +5,7 @@ desc: How zoid 10 and 11 options, props, events, and xprops map to ForgeFrame, a
 tags: []
 sources: []
 created: 2026-12-28T09:26:46Z
-updated: 2026-12-28T09:26:46Z
+updated: 2026-12-28T09:41:54Z
 ---
 
 # Migrating from zoid
@@ -18,8 +18,7 @@ ForgeFrame and zoid cannot talk to each other, so both sides must move together.
 
 Check these differences first, because they can block or silently change an integration:
 
-- **No equivalent:** `renderTo()`, the `window` prop, a loading page inside the popup, and a script-tag bundle. See the [feature comparison](comparison.md#feature-comparison).
-- **Cleanup:** ForgeFrame does not close itself when the page removes the iframe, and does not close a popup when the consumer page navigates away. Call `instance.close()` when your page removes the component. The React wrapper does this on unmount.
+- **No equivalent:** `renderTo()`, the `window` prop, and a script-tag bundle. See the [feature comparison](comparison.md#feature-comparison).
 - **Sandbox:** zoid sets no iframe sandbox. ForgeFrame applies one by default, which blocks top-level navigation, modal dialogs and downloads, among other things. Test redirects and bank verification pages, and set the [`sandbox` option](advanced.md#sandbox) if they need more.
 - **Undeclared props:** zoid sends every prop you pass. ForgeFrame drops props that the component does not declare. TypeScript reports them in an object literal; JavaScript callers get no error.
 - **Callback values:** arguments and results cross as JSON. Functions inside them are not bridged, and a `Date` arrives as a string. See [Cross-window callback values](props.md#cross-window-callback-values).
@@ -64,10 +63,10 @@ export const SignInForm = create({
 | `domain` | `hostOrigins` |
 | `allowedParentDomains` | `consumerOrigins` in `initHost()`; required |
 | `defaultContext` | `context` |
-| `autoResize` | [Resize from a `ResizeObserver`](host-api.md#sizing-the-iframe-to-its-content) in the host |
+| `autoResize` | [`autoResize: true`](host-api.md#sizing-the-iframe-to-its-content) in `initHost()`. It follows the height only |
 | `attributes: { iframe: { ... } }` | `attributes: { ... }`. There is no option for popup window features |
 | `containerTemplate` | `containerTemplate`. The context has no `event` or `state`, and `prerenderFrame` is an element rather than an iframe |
-| `prerenderTemplate` | `prerenderTemplate`. It renders on the consumer page, for popups too, so return an element such as a `div`, not an `html` document |
+| `prerenderTemplate` | `prerenderTemplate`. It renders on the consumer page. For a popup, use [`popupPrerenderTemplate`](templates.md#popup-loading-content). Return an element such as a `div`, not an `html` document |
 | `eligible` | Throw from `validate`, and check the same condition before you render |
 | `exports` | `exports`, a schema. Read the methods from `instance.exports` |
 | `children` | Import the child component in the host page and [render it there](advanced.md#nested-components) |
@@ -120,7 +119,7 @@ await signIn.render('#container');
 | `instance.clone()` | Call the component again with the same props |
 | `zoid.destroy()`, `zoid.destroyComponents()` | `closeAll()` |
 
-`render()` resolves after the loading content fades out, about 300 ms after the host is ready with the default styles. Do not use it to time how fast the host loads.
+`render()` resolves after the loading content fades out, about 100 ms after the host is ready with the default styles. Do not use it to time how fast the host loads.
 
 ## Convert the child page
 

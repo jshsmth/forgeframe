@@ -5,7 +5,7 @@ desc: Close and teardown order, deregistration, and event subscription and dispa
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-28T09:28:26Z
+updated: 2026-12-28T09:41:54Z
 ---
 
 # Lifecycle and teardown
@@ -13,6 +13,8 @@ updated: 2026-12-28T09:28:26Z
 ## Close and teardown
 
 - **Shared completion.** `close()` installs a shared completion promise before it emits `close`, and destruction installs its own. Repeated and reentrant close requests wait for that operation, including deregistration and `closed`, without repeating cleanup or events.
+- **Leaving the page.** While a popup is open, the consumer closes its instance on `pagehide`, also when the page enters the back/forward cache: the popup cannot reach a cached page. `close` and the popup's closing both happen before the listener returns. Iframes stay, because the browser restores them with the page.
+- **Removed iframes.** `watchIframeRemoval` polls `isConnected` and closes the instance after the iframe has been detached for a second. The delay keeps moves and short removals connected.
 - **Failed renders.** A failed render that tears the instance down emits `closed` without `close`. A `close()` that arrives during that cleanup waits for it.
 - **Deregistration.** Consumer teardown removes the instance from its factory and the index through a callback the factory supplies, so no public listener takes part. This runs before `closed`, the last event. The emitter is then disposed: later subscriptions are accepted and never called.
 

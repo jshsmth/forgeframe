@@ -16,6 +16,7 @@ import {
 	closePopup,
 	focusPopup,
 	openPopup,
+	readBlankPopupDocument,
 	resizePopup,
 	watchPopupClose,
 } from "@/render/popup";
@@ -351,5 +352,21 @@ describe("resizePopup", () => {
 
 		expect(resizePopup(crossOrigin, { height: 500 })).toBe(false);
 		expect(resizeTo).not.toHaveBeenCalled();
+	});
+});
+
+describe("readBlankPopupDocument", () => {
+	it("returns the popup's document", () => {
+		const win = popupWindow();
+		expect(readBlankPopupDocument(win)).toBe(win.document);
+	});
+
+	it("returns null when the browser denies access", () => {
+		const win: Pick<Window, "document"> = {
+			get document(): Document {
+				throw new DOMException("denied", "SecurityError");
+			},
+		};
+		expect(readBlankPopupDocument(win as Window)).toBeNull();
 	});
 });

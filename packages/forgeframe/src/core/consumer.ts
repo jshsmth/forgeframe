@@ -10,6 +10,7 @@ import {
 	propsToRequestParams,
 	validatePropsForHostTransport,
 } from "../props/normalize";
+import { FADE_DURATION_MS } from "../render/fade-duration";
 import type { ComponentEvents, EventSubscriber } from "../types/events";
 import type { PropsDefinition } from "../types/props";
 import type {
@@ -557,6 +558,7 @@ export class ConsumerComponent<
 			context: options.context ?? CONTEXT.IFRAME,
 			dimensions: options.dimensions ?? { width: "100%", height: "100%" },
 			initTimeout: options.initTimeout ?? 10000,
+			fadeDuration: options.fadeDuration ?? FADE_DURATION_MS,
 			exportsSchema,
 		};
 	}
@@ -624,6 +626,13 @@ export class ConsumerComponent<
 				buildWindowName: () => this.buildWindowName(),
 				onPopupClose: () => {
 					void this.closeFromOutside();
+				},
+				// Both are this page's own doing, so a pending render is cancelled.
+				onPageHide: () => {
+					void this.close();
+				},
+				onIframeRemoved: () => {
+					void this.close();
 				},
 				onPostFrameLost: () => this.reportPostFrameLost(),
 				registerCleanup: (cleanupFn) => {

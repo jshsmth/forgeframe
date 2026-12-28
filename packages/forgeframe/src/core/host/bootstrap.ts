@@ -198,6 +198,7 @@ function startHostRuntime(
 			consumerOrigins: start.consumerOrigins,
 			consumerWindow,
 			autoInit: start.autoInit,
+			autoResize: start.autoResize,
 			onDestroy: () => {
 				if (hostInstance === runtime) hostInstance = null;
 			},
