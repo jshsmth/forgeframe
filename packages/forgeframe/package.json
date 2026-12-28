@@ -1,7 +1,7 @@
 {
 	"name": "forgeframe",
 	"version": "2.2.0",
-	"description": "Modern cross-domain iframe component framework - a TypeScript alternative to zoid",
+	"description": "Embed payment, sign-in and partner widgets in cross-domain iframes and popups, with verified origins and validated, typed props.",
 	"type": "module",
 	"module": "./dist/forgeframe.js",
 	"types": "./dist/index.d.ts",
@@ -42,7 +42,11 @@
 		"zoid",
 		"postmessage",
 		"popup",
-		"embed"
+		"embed",
+		"widget",
+		"typescript",
+		"standard-schema",
+		"react"
 	],
 	"author": "Josh Smith",
 	"license": "MIT",
