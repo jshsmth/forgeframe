@@ -187,6 +187,7 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | `late-props.spec.ts` | When a host must call `onProps()`: before `ready`, directly after it, late with the live props object, and from a React effect. |
 | `moved-frame.spec.ts` | An iframe the page moves to another parent: reconnection, updates in flight, moves while loading, `moveBefore()`, and the reported failure of a POST iframe. |
 | `v2-guarantees.spec.ts` | Sandbox enforcement, a forged message from another origin, a popup the user closes, a blocked popup, and calls to a window that has closed. |
+| `live-widget.spec.ts` | Running widgets: plain HTTP sites, which are not a secure context, a widget inside a widget across three origins, visibility and focus, host errors, the size a popup opens at, `closeAll()`, and waves of concurrent instances. |
 | `peer-exports.spec.ts` | Peer discovery and callable peer exports, for same-origin hosts and across host origins. |
 | `react-journey.spec.ts` | React and the production `forgeframe/react` entry, in normal and StrictMode. It uses development React on purpose, because only that build replays effects. |
 | `company-demo.spec.ts` | The production company demo: payment journeys, malformed results, view switching, focus, and responsive layout. |
