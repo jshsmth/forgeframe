@@ -1,6 +1,6 @@
 {
 	"name": "forgeframe",
-	"version": "2.2.0",
+	"version": "2.3.0",
 	"description": "Embed payment, sign-in and partner widgets in cross-domain iframes and popups, with verified origins and validated, typed props.",
 	"type": "module",
 	"module": "./dist/forgeframe.js",
