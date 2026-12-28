@@ -5,7 +5,7 @@ desc: Local setup, the playground, wiki maintenance, checks, and the release wor
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-28T09:28:26Z
+updated: 2026-12-28T12:45:40Z
 ---
 
 # Developing ForgeFrame
@@ -162,7 +162,7 @@ Version preparation and publication are separate. The Release workflow publishes
 2. Run `npm run release:check` and `npm run test:browser`, and review the changes.
 3. Commit the intended release source and metadata, and verify hosted CI for that commit. A release needs both the local checks and hosted CI to pass.
 4. Create the matching annotated Git tag, such as `v2.0.1`, on that commit. Keep the working tree clean so the published files match the tagged source.
-5. Push the release commit and its specific tag explicitly. The tag starts the Release workflow. To run the workflow manually instead, select the matching tag.
+5. Push the release commit and its specific tag explicitly. The tag starts the Release workflow. To run the workflow manually instead, select the matching tag. Publishing a GitHub release that creates the tag also starts it, and lets you write the notes first.
 
 The Release workflow runs three jobs, each with only the permissions it needs:
 
@@ -170,7 +170,7 @@ The Release workflow runs three jobs, each with only the permissions it needs:
 |-----|--------------|
 | `verify` | Checks that the tag matches the package version, runs `npm run release:check` and the browser suite in all three engines, and packs the package. It has no npm or write access |
 | `publish` | Publishes that tarball with `npm publish <tarball> --provenance --tag <dist-tag>`. It is the only job that can authenticate to npm |
-| `github-release` | Creates the GitHub release notes |
+| `github-release` | Creates the GitHub release with a generated list of changes. If you already wrote notes on the release, it keeps them and adds the list below |
 
 ### Pre-releases
 
@@ -181,7 +181,7 @@ Moving `next` after a final release (`npm dist-tag add forgeframe@<version> next
 ### Failed releases
 
 - **Nothing reached npm:** fix the problem through a normal pull request, then recreate the tag on the fixed commit or use the next pre-release number.
-- **npm published but a later step failed:** do not publish again. Create the GitHub release by hand from the tag.
+- **npm published but a later step failed:** do not publish again. Create the GitHub release by hand from the tag. If you rerun `github-release` instead, remove the list of changes it repeats in the notes.
 - **The published version is bad:** a version number can never be reused. Publish a fix as a new patch version, and deprecate the bad one if necessary.
 
 ### Trusted publishing setup
