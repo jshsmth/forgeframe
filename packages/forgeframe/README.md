@@ -23,6 +23,8 @@ ForgeFrame solves the same problem as [zoid](https://github.com/bluepnume/zoid).
   <img src="https://raw.githubusercontent.com/jshsmth/forgeframe/main/docs/assets/tyro-health-used-by.png" alt="Tyro Health" width="220">
 </a>
 
+Tyro Health uses ForgeFrame in production, powering millions of invoices.
+
 ## Terminology
 
 Every integration has two sides:
@@ -412,6 +414,8 @@ Codes cross windows: a prop update the host rejects arrives as `VALIDATION`, as 
 ## Versioning
 
 ForgeFrame follows semantic versioning for its public API. Breaking changes ship only in a new major version; minor and patch releases add features and fix bugs without breaking existing callers. Error message text is not part of the API: branch on `ForgeFrameError.code` (see [Errors](#errors)). Read the [GitHub release notes](https://github.com/jshsmth/forgeframe/releases) before upgrading.
+
+From 2.x on, each major version is supported for one year after the next major version is released. 2.x is the current version. When 3.0 is released, the latest 2.x release keeps getting security and critical bug fixes for another year.
 
 In 2.x:
 
