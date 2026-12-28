@@ -5,7 +5,7 @@ desc: The render sequence, verified host bootstrap, loading, and visibility.
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-27T05:14:04Z
+updated: 2026-12-28T09:28:26Z
 ---
 
 # Render and verified bootstrap
@@ -37,6 +37,7 @@ ForgeFrame never calls props by name. Instances have no built-in props, and only
 
 - **Retryable.** A URL, configuration, or validation error before the `render` event rejects and leaves the instance open. So does a blocked popup (`POPUP_BLOCKED`), after its resources are released; a window that only looked blocked is closed. A later failure closes the instance.
 - **Host schemas reject the props.** The host sends the verified consumer an ERROR marked `initFailed`, with the error's code. The host's `error` event and `ready` receive the same `ForgeFrameError`; a failure that is not one, such as a throwing schema, is wrapped as `VALIDATION`. The consumer records the reason and keeps waiting, because the host can retry on the same page. A successful retry reports nothing. A timeout reports once, as `INIT_TIMEOUT`, with the host's reason in its message and the host's coded error as `cause`.
+- **Consumer props cannot be sent.** When the first-render props cannot be encoded, such as a `BigInt`, the consumer rejects the pending handshake at once, because a host that retries would read the same props.
 - **Other failed starts.** A failed BOOTSTRAP request, an invalid response, or a failed INIT delivery is reported on the host `error` event as a `ForgeFrameError` with the failure's code, and the failure as `cause`.
 - **Unanswered requests.** `handshake-failure.ts` turns an unanswered BOOTSTRAP or INIT into `INIT_TIMEOUT`.
 
@@ -96,7 +97,7 @@ The renderer stores explicit iframe visibility separately from loading concealme
 
 - **Eager frames** use `display: none` while loading, so a custom template does not reserve space for both the iframe and the placeholder. The host therefore has no layout when `ready` resolves, and a height it measures then is wrong; the guide documents a [`ResizeObserver` pattern](../guide/host-api.md#sizing-the-iframe-to-its-content). Giving the frame layout before `ready` was measured and rejected: the host cannot get `ready` until its whole page is laid out, and in Chromium a same-origin host then takes focus from the consumer page, even when the iframe is `inert`.
 - **Lazy frames** use hidden visibility and keep their layout. An inline `display` that gives no box is cleared temporarily, so navigation can begin.
-- **Reveal.** Prerender completion checks the current visibility first, so a hide acknowledged during initialization stays in force. After the placeholder fades out and is removed, the iframe fades in, whether it is eager or lazy. An iframe that `show()` revealed during loading stays opaque instead, and `render()` still resolves after the same delay. The renderer then restores the configured display, visibility, opacity, and transition with their CSS priorities.
+- **Reveal.** After the placeholder fades out and is removed, prerender completion checks the current visibility, so a hide acknowledged during initialization stays in force. The iframe then fades in, whether it is eager or lazy. An iframe that `show()` revealed during loading stays opaque instead, and `render()` still resolves after the same delay. The renderer then restores the configured display, visibility, opacity, and transition with their CSS priorities.
 - **Styled frames.** When the caller configures any of those four styles, the default reveal animation is skipped, so it never overrides them.
 - **Show and hide.** Explicit controls take precedence over configured visibility. A show restores the configured `display` and its priority, whether it is requested before, during, or after loading. It clears the inline value when the configured one gives the iframe no box: `none`, `contents`, or a `var()` that resolves to either.
 - **Popups.** Completion removes loading content and the default wrapper, and restores the original mount. Custom container shells stay until teardown.

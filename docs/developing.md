@@ -5,7 +5,7 @@ desc: Local setup, the playground, wiki maintenance, checks, and the release wor
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-27T02:52:19Z
+updated: 2026-12-28T09:28:26Z
 ---
 
 # Developing ForgeFrame
@@ -41,7 +41,7 @@ The [playground architecture page](architecture/playground.md) describes how the
 
 ### Custom deployment
 
-Set `VITE_HOST_URL` in the consumer build and `VITE_CONSUMER_URL` in the host build. The payment host allows only that consumer origin; by default it allows port 5173 on localhost with the host page's protocol. Consumer builds generate a static `/company/index.html`; host builds include `/payment.html`.
+Set `VITE_HOST_URL` in the consumer build and `VITE_CONSUMER_URL` in the host build. The payment host allows only that consumer origin. The diagnostic host allows it and its own origin, for nested components. By default `VITE_CONSUMER_URL` allows port 5173 on localhost with the host page's protocol. Consumer builds generate a static `/company/index.html`; host builds include `/payment.html`.
 
 ## Architecture and Ownership
 
@@ -143,7 +143,7 @@ Each entry (`forgeframe` and `forgeframe/react`) is measured with the shared chu
 
 - **Strictness:** TypeScript runs in strict mode with `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`, and `noImplicitReturns`, and checks library declarations.
 - **Public types:** the library sets `isolatedDeclarations`, so write out every exported type. Its published declarations then cannot change by accident. The compile-time API contracts also run without `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`, so the public types work under both settings.
-- **Biome:** it uses the default formatting and recommended lint rules, and fails on warnings. It skips generated builds, coverage, and the npm lockfile. It leaves Markdown unformatted so it cannot rewrite the wiki's `***` and `[[` syntax.
+- **Biome:** it uses the default formatting and recommended lint rules, and fails on warnings. It skips generated builds, coverage, `package-lock.json` and `skills-lock.json`. It leaves Markdown unformatted so it cannot rewrite the wiki's `***` and `[[` syntax.
 - **Suppressions:** add a `biome-ignore`, with its reason, only where the code must break a rule. Use `@ts-expect-error` only where a test asserts that the types reject an input.
 - **Guards:** tests and playground bindings use explicit value guards, so a missing fixture or element fails instead of silently skipping an assertion or action.
 

@@ -5,7 +5,7 @@ desc: Each subsystem's entry points and the state and work it owns.
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-27T01:27:45Z
+updated: 2026-12-28T09:28:26Z
 ---
 
 # Subsystem state ownership
@@ -33,7 +33,7 @@ Paths are relative to `packages/forgeframe/src`. The table shows where each kind
 ## Component definitions
 
 - **Types.** `create()` has one inference-only signature. Props, factory input, and exports come from the `props` and `exports` schemas, and the factory's argument is required exactly when a key of the inferred input is.
-- **Checks.** Every declaration error is `VALIDATION`, apart from a static `url` outside `hostOrigins` (`ORIGIN_REJECTED`). The `context` option and the `render()` argument share one rule (`core/render-context.ts`). Origin matchers without a scheme, or with any `*` other than a leading host label, are rejected. Removed or renamed options (`allowedConsumerDomains`, `eligible`, `children`, `peerDomains`, `domain`, `timeout`, `defaultContext`) throw an error that names the replacement.
+- **Checks.** Every declaration error is `VALIDATION`, apart from a static `url` outside `hostOrigins` (`ORIGIN_REJECTED`). The `context` option and the `render()` argument share one rule (`core/render-context.ts`). Origin matchers that could never match are rejected: blank strings, entries without a scheme, with a path, query or fragment, or not in the form browsers report, and any `*` other than a leading host label. An empty array is rejected too, except for `consumerOrigins`. Removed or renamed options (`allowedConsumerDomains`, `eligible`, `children`, `peerDomains`, `domain`, `timeout`, `defaultContext`) throw an error that names the replacement.
 - **Copies.** `create()` keeps its own copy of the options, the `hostOrigins` and `peers` lists, and each wrapped prop definition with its `deliverTo` list. Later changes to the caller's objects cannot bypass validation or widen trust.
 - **Instances.** `Component.instances` returns a new frozen snapshot on each read, so callers cannot desynchronize the factory's list from the global index. `closeAll()` closes every indexed instance concurrently and, if any fail, rejects with an `AggregateError` after all of them settle.
 - **No host start.** Defining a component never starts or configures a host, and the module does not import the host runtime. `initHost(Component, ...)` reads the factory's tag, definitions, and `exports` schema from the registry.
@@ -57,4 +57,4 @@ The adapter imports React directly, as an optional peer dependency. `createReact
 
 ## Errors
 
-Every error ForgeFrame raises is a `ForgeFrameError`. Errors from application code pass through, except where a rule wraps them, such as a component `validate` failure (`VALIDATION`). `normalizeError()` keeps a non-`Error` thrown value as `cause`.
+Every error ForgeFrame raises is a `ForgeFrameError`, except the `AggregateError` that `closeAll()` rejects with. A failure inside a remote callback reaches the caller as a plain `Error`. Other errors from application code pass through, except where a rule wraps them, such as a component `validate` failure (`VALIDATION`). `normalizeError()` keeps a non-`Error` thrown value as `cause`.

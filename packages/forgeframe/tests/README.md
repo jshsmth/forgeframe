@@ -197,6 +197,7 @@ Shared files:
 | `servers.ts` | Starts a spec's servers, and closes them after it. |
 | `hold-navigation.ts` | Holds a navigation until the test releases it. |
 | `host-frame.ts` | `hostFrame(page, origin)` waits for a frame at that origin, for `evaluate` calls. For DOM assertions, use `locator(...).contentFrame()`. |
+| `late-props-react.ts` | The React exports that the host page in `late-props.spec.ts` uses. |
 | `react-journey-fixture.ts` | The consumer page that `react-journey.spec.ts` bundles. |
 
 Tests run in parallel on four workers, each with its own headless browser. Tests from one file can run in different workers, or in several rounds of the same worker, so:

@@ -5,7 +5,7 @@ desc: Package entry points, constants, errors, events, and type-only modules wit
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-27T01:27:45Z
+updated: 2026-12-28T09:28:26Z
 ---
 
 # Entry point and type modules
@@ -20,7 +20,7 @@ Evidence: [contract](_index.md#evidence-contract); typecheck.
 
 ### [errors.ts](../../packages/forgeframe/src/errors.ts)
 
-`ForgeFrameError` and the `ForgeFrameErrorCode` literal union. The constructor sets `name` and the read-only `code` and passes `cause` to `Error`. The wire helpers are the only place codes cross windows: `wireErrorCode` reads the code to send with an error response, `isForgeFrameErrorCode` admits only the eight known codes, and `errorFromWire` rebuilds a received error; a code this version does not know arrives as a plain `Error`, which is the documented 2.x policy for codes added in later minors. `hasErrorCode` is the one code check used by policy, such as the export-rejection and payload-capacity classifications.
+`ForgeFrameError` and the `ForgeFrameErrorCode` literal union. The constructor sets `name` and the read-only `code` and passes `cause` to `Error`. The wire helpers are the only place codes cross windows: `wireErrorCode` reads the code to send with an error response, `isForgeFrameErrorCode` admits only the eight known codes, and `errorFromWire` rebuilds a received error; a code this version does not know arrives as a plain `Error`, which is the documented 2.x policy for codes added in later minors. `hasErrorCode` is the one code check used by policy, for a blocked popup, a rejected export, and React's closed-instance handling.
 
 - **O:** `ForgeFrameError.constructor`, `isForgeFrameErrorCode`, `wireErrorCode`, `hasErrorCode`, `errorFromWire`.
 

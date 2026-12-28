@@ -5,7 +5,7 @@ desc: Package exports, component options, instance methods, lifecycle, and ifram
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-27T05:14:04Z
+updated: 2026-12-28T09:28:26Z
 ---
 
 # API Reference
@@ -85,6 +85,8 @@ await closeAll()                             // Close every live instance of eve
 - **URL resolution.** Relative component URLs resolve against `document.baseURI`, including any `<base href>`. `render()` validates and pins the absolute URL before loading callbacks run and uses it for navigation and prop delivery checks, so changing the document base during a callback cannot redirect the initial request.
 - **Closing during render.** Calling `close()` while `render()` is in flight cancels the render, removes its loading and host elements, and stops any iframe or popup that has not opened yet. The render promise rejects with a `CANCELLED` [`ForgeFrameError`](../../README.md#errors); when the host's `close()` or the user closing the popup ends the render instead, it rejects with `CLOSED`.
 - **Repeated close.** Repeated or reentrant `close()` calls wait for the same operation, including deregistration and the `closed` event; `close`, `closed` and cleanup run once. If a failed render already started destruction, `close()` waits for that teardown without emitting `close`.
+- **Render time.** With the default styles, `render()` resolves and `rendered` fires after two 150 ms fades: the loading content fades out, then the iframe fades in. The host already has its props by then.
+- **Removing the iframe.** ForgeFrame does not detect that the page removed a rendered iframe or its container. No event fires, and the instance stays in `Component.instances`. Call `close()` when you remove the element. The React wrapper closes its instance on unmount.
 - **Moving the iframe.** When the page moves a rendered iframe, or an element around it, to another parent, the browser loads the host page again. ForgeFrame reconnects to it as it does after a reload: the new host starts with the latest props, `instance.exports` is empty until it exports again, and state inside the old page is lost. Moving with `moveBefore()`, where the browser supports it, keeps the page and its state. A browser cannot repeat the POST of a component with `bodyParam` props, so moving its iframe ends the connection: the instance emits an `error` with code `CLOSED`, or `render()` rejects with it, and later `updateProps()` calls reject with it. Close that instance and render a new one.
 
 ## Iframe Styles and Loading

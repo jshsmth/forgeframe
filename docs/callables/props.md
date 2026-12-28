@@ -5,7 +5,7 @@ desc: Prop definition, schema, normalization, and serialization callables with t
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-27T02:44:44Z
+updated: 2026-12-28T09:28:26Z
 ---
 
 # Prop schema callables
@@ -16,7 +16,7 @@ Classifications use the legend and evidence groups in the [callable reference in
 
 Prop-definition admission is pure declaration policy over a supplied definitions record. `create()` and `initHost()` share it and call it before registering a factory or creating a host runtime. It rejects getter- or setter-defined entries without invoking them, because normalization reads the definitions again; it skips direct Standard Schemas and `undefined` entries and reads own property descriptors, so accessor-defined wrapped fields are not invoked; a data field set to `undefined` counts as omitted.
 
-`assertWrappedPropDefinition` rejects removed options (including `outputSchema`) with an error naming the replacement, then any other own field outside the delivery fields, so a misspelled option fails; a missing `schema`; a `deliverTo` that is neither `'same-origin'` nor a valid origin matcher (or mixes `'same-origin'` into an array); a non-boolean `sendToHost`; and a `queryParam` or `bodyParam` that is not a boolean or a non-empty name, or that is combined with `deliverTo: 'same-origin'`.
+`assertWrappedPropDefinition` first rejects a delivery field (`schema`, `deliverTo`, `sendToHost`, `queryParam` or `bodyParam`) that is a getter, a setter or inherited. It then rejects removed options (including `outputSchema`) with an error naming the replacement, then any other own field outside the delivery fields, so a misspelled option fails; a missing `schema`; a `deliverTo` that is neither `'same-origin'` nor a valid origin matcher (or mixes `'same-origin'` into an array); a non-boolean `sendToHost`; and a `queryParam` or `bodyParam` that is not a boolean or a non-empty name, or that is combined with `deliverTo: 'same-origin'`.
 
 `assertPropDefinitions` rejects the name `__proto__`, which assignment would lose, then records each prop's parameter names, which `readParameterName` (**O**) resolves (`true` is the prop key), and rejects two props sharing a query or body name. Fields are read through the shared own-field rule in `utils/own-field.ts`, which the reserved-name policy, `create()`'s removed component options and the React wrapper's reserved names use too. `component.test.ts`, `prop-definition-checks.test.ts`, and the handshake integration suite cover both entry points.
 

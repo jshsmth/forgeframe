@@ -3,7 +3,19 @@
 [![npm version](https://img.shields.io/npm/v/forgeframe.svg)](https://www.npmjs.com/package/forgeframe)
 [![GitHub Release](https://img.shields.io/github/v/release/jshsmth/forgeframe)](https://github.com/jshsmth/forgeframe/releases)
 
-A TypeScript library for embedding cross-domain iframes and popups. The embedding page passes typed data and callbacks to a page on another origin, such as a payment form, sign-in widget, third-party integration, or micro-frontend. No runtime dependencies; ships as an ESM build.
+**Embed payment, sign-in and partner widgets from another origin, with verified origins and validated, typed props.**
+
+ForgeFrame is a TypeScript library for teams whose pages are embedded in other sites. It renders your page in an iframe or popup, passes it data and callbacks, and handles the messaging between the two origins. It has no runtime dependencies and ships as ES modules.
+
+## Why ForgeFrame
+
+- **The host page chooses who embeds it.** `initHost()` does not start without a list of allowed origins, and it verifies the embedding page's origin before it reads any props.
+- **One contract for both sides.** Define the props once with schemas. TypeScript infers the types, and the consumer and the host each validate the values at runtime. Zod, Valibot and other [Standard Schema](https://standardschema.dev/) libraries work too.
+- **Callbacks work across origins.** The host calls `props.onSuccess(...)` and awaits the answer. No `postMessage` code is needed.
+- **Failures have codes.** Handle a blocked popup, a timeout or a version mismatch by its `error.code`.
+- **It recovers from reloads.** When the host page reloads, ForgeFrame reconnects and sends it the latest props.
+
+ForgeFrame solves the same problem as [zoid](https://github.com/bluepnume/zoid). The [comparison](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/comparison.md) covers the differences, including what zoid does that ForgeFrame does not, and [Migrating from zoid](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-from-zoid.md) maps each API.
 
 ## Used By
 
@@ -41,7 +53,7 @@ For example, a payment provider lets merchants embed its checkout form:
 │      │  const props = await host.ready;             │           │
 │      │                                              │           │
 │      │  // The user enters card details and pays    │           │
-│      │  props.onSuccess({ paymentId: 'xyz' });      │           │
+│      │  props.onSuccess({ transactionId: 'xyz' });  │           │
 │      │  host.close();                               │           │
 │      └──────────────────────────────────────────────┘           │
 └─────────────────────────────────────────────────────────────────┘
@@ -300,6 +312,7 @@ const LoginForm = create({
   props: {
     email: prop.string().optional(),
     onLogin: prop.function<(user: { id: number; name: string }) => void>(),
+    onCancel: prop.function<() => void>().optional(),
   },
   exports: prop.object({ reset: prop.function<() => void>() }),
 });
@@ -354,6 +367,8 @@ The reference guides live in the repository's [docs wiki](https://github.com/jsh
 | [Advanced Features](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/advanced.md) | Popup windows, origin security and the iframe sandbox, pre-render checks, and nested components |
 | [TypeScript](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/typescript.md) | Type inference from schemas, the typing helpers, and typing the host |
 | [API Reference](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/api-reference.md) | Exports, component options, instance methods, instance lifecycle, and iframe styles and loading |
+| [Comparison](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/comparison.md) | How ForgeFrame differs from zoid 11, zoid 10 and messaging libraries, and when to choose each |
+| [Migrating from zoid](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-from-zoid.md) | How zoid options, props, events and `xprops` map to ForgeFrame, and what has no equivalent |
 | [Migrating from v1 to v2](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-v1-to-v2.md) | Every v1 to v2 change, with the v1 form, the v2 form and what to do |
 | [Developing ForgeFrame](https://github.com/jshsmth/forgeframe/blob/main/docs/developing.md) | Repository setup, the playground, checks, the project wiki, and the release workflow |
 
@@ -361,7 +376,7 @@ The reference guides live in the repository's [docs wiki](https://github.com/jsh
 
 ## Errors
 
-Every error ForgeFrame raises is a `ForgeFrameError` with a `code`. Branch on the code: the message is for people and may change in any release. The standard `cause` holds the underlying failure, when there is one. Errors thrown by your own templates and by option functions such as `url` and `dimensions` reach you unchanged. The exception is the component's `validate` option, whose rejection becomes `VALIDATION` with the thrown value as `cause`.
+Every error ForgeFrame raises is a `ForgeFrameError` with a `code`. Branch on the code: the message is for people and may change in any release. The standard `cause` holds the underlying failure, when there is one. Errors thrown by your own templates and by option functions such as `url` and `dimensions` reach you unchanged. The exception is the component's `validate` option, whose rejection becomes `VALIDATION` with the thrown value as `cause`. `closeAll()` also differs: it rejects with an `AggregateError` that holds the individual failures.
 
 ```typescript
 import { ForgeFrameError } from 'forgeframe';
@@ -388,7 +403,7 @@ try {
 | `ORIGIN_REJECTED` | A trust policy refused an origin or a window: a URL outside `hostOrigins`, a consumer outside `consumerOrigins`, a host origin change after render, a call from an unexpected window | `create()`, `render()`, `updateProps()`, `initHost()`, remote calls |
 | `CANCELLED` | Your own `close()`, or an unmount by the React wrapper, interrupted `render()` | `render()` |
 | `CLOSED` | The instance, the host or the other window is gone or no longer answering, including the host's `close()` or the user closing the popup during `render()`, an iframe that was moved and cannot reload, a retired callback reference, and an acknowledgement that timed out after initialization. An update rejected because its render failed has that failure as `cause` | `render()`, `updateProps()`, the consumer `error` event, remote calls, host controls, `host.ready` |
-| `CAPACITY` | A size limit was reached: 500 distinct callbacks per snapshot, the 1,000-reference recovery pool, the 500-reference peer relay, or the `window.name` payload size | `render()`, `updateProps()`, the host's `export()`, `getPeerInstances()` |
+| `CAPACITY` | A size limit was reached: 500 distinct callbacks per snapshot, the 1,000-reference recovery pool, the 500-reference peer relay, or 32 KB of channel metadata in `window.name`, which never holds props | `render()`, `updateProps()`, the host's `export()`, `getPeerInstances()` |
 
 Codes cross windows: a prop update the host rejects arrives as `VALIDATION`, as a local rejection does. A remote callback that throws reaches the caller as a plain `Error` with its message and no code, because the failure is the application's. An error the host reports with `host.reportError()` is also a plain `Error`.
 
@@ -424,7 +439,7 @@ The [migration guide](https://github.com/jshsmth/forgeframe/blob/main/docs/guide
 
 ForgeFrame ships ES2022 output and uses `Object.hasOwn`, so it needs Chrome 93, Firefox 92, Safari 15.4 or later. Transpile and polyfill the package in your build pipeline for older targets. Its type declarations need TypeScript 5.0 or later, with `moduleResolution` set to `bundler`, `node16` or `nodenext`.
 
-**Note:** Internet Explorer is not supported. If you require IE-era compatibility, use [Zoid](https://github.com/krakenjs/zoid).
+**Note:** Internet Explorer is not supported. If you require IE-era compatibility, use [`@krakenjs/zoid` 10](https://github.com/krakenjs/zoid); zoid 11 dropped it too.
 
 ---
 

@@ -5,7 +5,7 @@ desc: Host runtime callables for bootstrap, origin policy, props, and transport 
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-27T02:44:44Z
+updated: 2026-12-28T09:28:26Z
 ---
 
 # Host runtime callables
@@ -56,7 +56,7 @@ Bootstrap readiness, source verification, and teardown are explicit integrations
 
 `HostComponent.destroy` notifies its bootstrap owner first, then sequences transport, observer, and prop cleanup. The owner callback is local to that owner, so stale or repeated destruction cannot clear a replacement host; `consumer-host-handshake.test.ts` covers this.
 
-The constructor takes one options object (`HostRuntimeOptions`: definitions, the component's `exports` schema, `consumerOrigins`, `autoInit`, and the owner's destruction callback). `export` checks each export with `validateExports` before queueing it on the transport, so an invalid export rejects at the host's call site without being sent; the tag-agnostic form has no schema and sends unchecked.
+The constructor takes one options object (`HostRuntimeOptions`: definitions, the component's `exports` schema, `consumerOrigins`, the resolved `consumerWindow`, `autoInit`, and the owner's destruction callback). `export` checks each export with `validateExports` before queueing it on the transport, so an invalid export rejects at the host's call site without being sent; the tag-agnostic form has no schema and sends unchecked.
 
 **Failed starts.** `receiveBootstrap` requests BOOTSTRAP, checks the response's shape, and passes the messaging consumer origin to the shared allowlist policy in `consumer-origin-policy.ts` again, as defence in depth. `assertBootstrapResponse` is the **O** shape check (`VALIDATION`). Any failure there, apart from destruction, goes through `toHandshakeFailure` (an unanswered request becomes `INIT_TIMEOUT`, other codes stay) and is reported on the `error` event, as a `ForgeFrameError` with that code whose `cause` is the failure, before `ready` rejects with the failure itself.
 
@@ -104,8 +104,9 @@ Only the empty array of `consumerOrigins` is accepted (it admits no consumer and
 
 The component form substitutes the shared empty definitions for a component without `props`, so its host accepts no fields; only the tag-agnostic form without `props` passes the named `"unchecked"` mode, which keeps every field. `callShapeError` builds a `VALIDATION` `ForgeFrameError` that appends the v2 call shapes, so every argument error names them; the shared reserved-name and prop-definition errors name the prop instead.
 
-- **O:** `callShapeError`, `readInitHostOptions`.
-- **M:** `readInitHostArguments`.
+- **O:** `callShapeError`.
+- **M:** `readInitHostArguments`, `readInitHostOptions`.
+- **Retained rationale —** `readInitHostOptions`: It checks each option inline and hands the origin list and prop definitions to their shared checks; splitting the inline rules would only move single guards.
 - **Retained rationale —** `readInitHostArguments`: The argument-count rules are two inline guards on the call shape it is already resolving; a separate operation would only re-read the same array.
 
 Evidence: [host](_index.md#evidence-host); typecheck.
@@ -115,6 +116,7 @@ Evidence: [host](_index.md#evidence-host); typecheck.
 `getPeerInstances()` argument policy, kept apart from the transport like `init-host-arguments.ts`: `assertPeerInstancesOptions` rejects a non-object or an array, the renamed `anyConsumer`, any other unknown option and a non-boolean `allTags` with `VALIDATION` before anything is sent.
 
 - **O:** `assertPeerInstancesOptions`.
+- **O callbacks:** `assertPeerInstancesOptions.callback@37`.
 
 Evidence: [host](_index.md#evidence-host); typecheck.
 

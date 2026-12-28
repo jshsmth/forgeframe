@@ -5,7 +5,7 @@ desc: The serialized props update sequence, from patch merge to host delivery an
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-27T05:40:08Z
+updated: 2026-12-28T09:28:26Z
 ---
 
 # Props update pipeline
@@ -57,9 +57,9 @@ A failure in steps 1 to 5 leaves the previous snapshot intact. A transport failu
 `create()` and `initHost()` run these before registering a factory or creating a host runtime:
 
 - An entry set to `undefined` is dropped. The prop is neither normalized nor sent, and a host discards a field delivered for it.
-- `then` and `children` are reserved.
+- `then` and `children` are reserved, and `__proto__` is rejected.
 - An entry defined by a getter or setter is rejected. So is a `schema`, `deliverTo`, `sendToHost`, `queryParam`, or `bodyParam` that is an accessor or inherited. These fields are read again at normalization and delivery, so they must not change.
-- A wrapped definition needs a `schema` and accepts no other options. A removed option (`serialization`, `required`, `default`, `value`, `decorate`, `hostDecorate`, `validate`, `alias`, `sameDomain`, `trustedDomains`, `outputSchema`) throws an error that names its replacement.
+- A wrapped definition needs a `schema` and accepts no options beyond the delivery fields above. A removed option (`serialization`, `required`, `default`, `value`, `decorate`, `hostDecorate`, `validate`, `alias`, `sameDomain`, `trustedDomains`, `outputSchema`) throws an error that names its replacement.
 - `deliverTo` must be `'same-origin'` or a valid matcher, and `sendToHost` a boolean.
 - `queryParam` and `bodyParam` must be a boolean or a non-empty name. Two props cannot share a name, and neither option combines with `deliverTo: 'same-origin'`.
 

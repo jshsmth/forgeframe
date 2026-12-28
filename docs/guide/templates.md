@@ -5,7 +5,7 @@ desc: Container and prerender templates for custom chrome and loading states.
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-27T01:27:45Z
+updated: 2026-12-28T09:28:26Z
 ---
 
 # Templates
@@ -81,3 +81,23 @@ const MyComponent = create({
   },
 });
 ```
+
+## Template Context
+
+Both templates receive one context object, typed as `TemplateContext`:
+
+| Field | Description |
+|---|---|
+| `uid`, `tag` | The instance's ID and the component's tag |
+| `context` | `'iframe'` or `'popup'` |
+| `dimensions` | The resolved component dimensions |
+| `props` | The consumer's current props |
+| `doc` | The consumer page's document; use it to create elements |
+| `container` | The element passed to `render()` |
+| `frame` | The iframe element, or `null` in a popup render |
+| `prerenderFrame` | The element that `prerenderTemplate` returned. It is `null` in `prerenderTemplate` itself |
+| `close()` | Closes the instance; returns a promise |
+| `focus()` | Focuses the iframe or popup |
+| `cspNonce` | The component's `cspNonce` option, for `<style>` or `<script>` elements that a template adds |
+
+A template returns an element or `null`. Without a wrapper from `containerTemplate`, the content mounts directly in `container`. Without an element from `prerenderTemplate`, nothing shows while the host loads.

@@ -5,7 +5,7 @@ desc: Utility and window-name callables with their IOSP classifications and boun
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-27T02:48:16Z
+updated: 2026-12-28T09:28:26Z
 ---
 
 # Utility and window callables
@@ -40,7 +40,7 @@ Evidence: [utilities](_index.md#evidence-utilities), [dimension.test](../../pack
 
 ### [utils/json.ts](../../packages/forgeframe/src/utils/json.ts)
 
-`stringifyForWire` is the one JSON encoder for values that cross windows: the message envelope, primitive unboxing, URL or body parameters, consumer prop snapshots and the consumer's peer relay responses. A value JSON cannot encode, such as a `BigInt` or a cycle, makes the encoder throw a `TypeError`, which becomes a `VALIDATION` `ForgeFrameError` with that `TypeError` as `cause`; any other error, such as one a caller's own `toJSON()` throws, passes through unchanged.
+`stringifyForWire` is the one JSON encoder for application values that cross windows (the `window.name` channel metadata uses plain `JSON.stringify`): the message envelope, primitive unboxing, URL or body parameters, consumer prop snapshots and the consumer's peer relay responses. A value JSON cannot encode, such as a `BigInt` or a cycle, makes the encoder throw a `TypeError`, which becomes a `VALIDATION` `ForgeFrameError` with that `TypeError` as `cause`; any other error, such as one a caller's own `toJSON()` throws, passes through unchanged.
 
 - **O:** `stringifyForWire`.
 
@@ -85,7 +85,7 @@ Evidence: [error.test](../../packages/forgeframe/tests/unit/error.test.ts), [mes
 
 ### [utils/origin.ts](../../packages/forgeframe/src/utils/origin.ts)
 
-Origins are serialized strings: the JavaScript `null` means no origin is known yet, and the string `"null"` is the serialization every opaque origin shares. `isOpaqueOrigin` is the one check for the second meaning; messenger trust, peer selection and `matchOrigin` use it so `"null"` never identifies a peer and no matcher, `'*'` included, admits it.
+Origins are serialized strings: the JavaScript `null` means no origin is known yet, and the string `"null"` is the serialization every opaque origin shares. `isOpaqueOrigin` is the check for the second meaning wherever a live origin is trusted. Declaration checks in `origin-pattern.ts` and prop normalization compare with `"null"` directly. Messenger trust, peer selection and `matchOrigin` use it so `"null"` never identifies a peer and no matcher, `'*'` included, admits it.
 
 - **O:** `isOpaqueOrigin`.
 
@@ -96,7 +96,7 @@ Evidence: [messaging](_index.md#evidence-messaging), [consumer](_index.md#eviden
 Deferred creation and timeout wrapping are cohesive platform operations. Executor, timer, and completion callbacks claim resolver references or settle the owned promise; there is no domain workflow.
 
 - **O:** `createDeferred`, `promiseTimeout`, `observeAsyncResult`.
-- **O callbacks:** `createDeferred.callback@29`, `promiseTimeout.callback@59`, `promiseTimeout.callback@59.callback@60`, `promiseTimeout.callback@59.callback@65`, `promiseTimeout.callback@59.callback@69`.
+- **O callbacks:** `observeAsyncResult.callback@94`, `createDeferred.callback@29`, `promiseTimeout.callback@59`, `promiseTimeout.callback@59.callback@60`, `promiseTimeout.callback@59.callback@65`, `promiseTimeout.callback@59.callback@69`.
 
 Evidence: [utilities](_index.md#evidence-utilities); typecheck.
 

@@ -5,7 +5,7 @@ desc: Popup windows, origin security and sandboxing, pre-render checks, and nest
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-27T05:40:08Z
+updated: 2026-12-28T09:28:26Z
 ---
 
 # Advanced Features
@@ -45,6 +45,14 @@ Browsers do not let one origin resize another origin's window, so resize a cross
 - Popup dimensions are those of the content area, on open and on resize. The title and location bars are added to them.
 - Browsers can ignore resize requests, for example for a popup opened as a tab.
 
+A popup stays open when the consumer page navigates away or closes. Its host can no longer reach the consumer, so its callbacks reject with `CLOSED`. To close the popup with the page, close the instance yourself:
+
+```typescript
+window.addEventListener('pagehide', () => {
+  void instance.close();
+});
+```
+
 ## Origin Security
 
 Each side lists the origins it trusts, and `'*'` is the explicit opt-in for any origin:
@@ -53,7 +61,7 @@ Each side lists the origins it trusts, and `'*'` is the explicit opt-in for any 
 |---|---|---|---|
 | `hostOrigins` | `create()` | The host origins the consumer renders and messages | A static `url` trusts its own origin; a function `url` makes `create()` throw |
 | `consumerOrigins` | `initHost()` | The consumer origins that may embed and initialize the host | `initHost()` throws |
-| `peers` | `create()` | The host origins that may discover this component's instances, or `'same-origin'`; see [peer discovery](host-api.md#available-methods) | Peer discovery is off |
+| `peers` | `create()` | The host origins that may discover this component's instances, or `'same-origin'`; see [peer discovery](host-api.md#peer-discovery) | Peer discovery is off |
 
 Use `hostOrigins` and `consumerOrigins` together for payment, auth, account, and other sensitive workflows.
 

@@ -1,11 +1,10 @@
 /**
  * @packageDocumentation
- * ForgeFrame - Modern cross-domain component framework.
+ * ForgeFrame - cross-domain iframes and popups with verified origins and typed props.
  *
  * @remarks
- * A minimal, TypeScript-first alternative to zoid with zero runtime dependencies.
- * Enables rendering components in iframes or popups across domains while
- * seamlessly passing props (including functions) between consumer and host.
+ * Renders a page from another origin in an iframe or popup, and passes it
+ * validated props, including functions. No runtime dependencies.
  *
  * @example
  * ```typescript
