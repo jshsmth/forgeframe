@@ -48,8 +48,8 @@ const startAtOnce: TimeoutTrigger = (start) => {
 };
 
 /**
- * How late a timer must fire to show that the page stood still. Browsers delay
- * the timers of a background tab by up to a second.
+ * How late a timer must fire to show that the page stood still. Browsers
+ * usually delay the timers of a background tab by up to a second.
  */
 const SUSPENDED_AFTER_MS = 1000;
 const MAX_EXTENSION_MS = 5000;

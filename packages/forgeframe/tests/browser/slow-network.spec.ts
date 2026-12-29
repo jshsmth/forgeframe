@@ -296,7 +296,8 @@ for (const context of CONTEXTS) {
 		const shown = await dialog;
 		await new Promise((resolve) => setTimeout(resolve, INIT_TIMEOUT_MS + 1500));
 		await shown.accept();
-		// The condition itself: the dialog held the page for that long.
+		// The condition itself: the dialog held the page for that long. WebKit
+		// also stops the timer meanwhile, so it needs no extension.
 		await expect
 			.poll(() =>
 				page.evaluate(
