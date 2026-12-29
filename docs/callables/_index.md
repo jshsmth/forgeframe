@@ -1,52 +1,52 @@
 ---
 name: callables
 title: ForgeFrame callable reference
-desc: Runtime callable responsibilities, IOSP classifications, and boundary test evidence.
+desc: What operation, integration, and mixed mean, and which tests to run for each area.
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-29T08:00:17Z
+updated: 2026-12-29T08:06:17Z
 ---
 
 # ForgeFrame callable reference
 
 [[_index|..]]
 
-[[callables/communication|communication]]: Bridge, messenger, and wire protocol callables with their IOSP classifications and boundary tests.
+[[callables/communication|communication]]: Deliberately mixed helpers and boundary tests for communication/.
 
-[[callables/consumer|consumer]]: Consumer runtime callables for rendering, props, peers, and transport with their IOSP classifications and boundary tests.
+[[callables/consumer|consumer]]: Deliberately mixed helpers and boundary tests for the consumer runtime.
 
-[[callables/core|core]]: Component factory, registry, instance index, and render-context callables with their IOSP classifications and boundary tests.
+[[callables/core|core]]: Deliberately mixed helpers and boundary tests for component definitions, the registry, and the instance index.
 
-[[callables/entrypoints|entrypoints]]: Package entry points, constants, errors, events, and type-only modules with their IOSP classifications.
+[[callables/entrypoints|entrypoints]]: Boundary tests for the package entry points, constants, errors, events, and type modules.
 
-[[callables/host|host]]: Host runtime callables for bootstrap, origin policy, props, and transport with their IOSP classifications and boundary tests.
+[[callables/host|host]]: Deliberately mixed helpers and boundary tests for the host runtime.
 
-[[callables/props|props]]: Prop definition, schema, normalization, and serialization callables with their IOSP classifications and boundary tests.
+[[callables/props|props]]: Deliberately mixed helpers and boundary tests for props/.
 
-[[callables/react|react]]: React adapter callables for lifecycle and prop synchronization with their IOSP classifications and boundary tests.
+[[callables/react|react]]: Deliberately mixed helpers and boundary tests for the React adapter.
 
-[[callables/render|render]]: Iframe, popup, and template rendering callables with their IOSP classifications and boundary tests.
+[[callables/render|render]]: Deliberately mixed helpers and boundary tests for render/.
 
 [[callables/utilities|utilities]]: Constraints, deliberately mixed helpers, and boundary tests for utils/ and window/.
 
 ***
 
-Runtime callables in `packages/forgeframe/src`, their IOSP classification, and the tests that exercise their boundaries. Use [architecture](../architecture/_index.md) to follow a workflow. Open the page for the module you are changing: update its classification and run its evidence suites.
+These pages hold what the code does not show: why some functions deliberately mix two roles, constraints with no better home, and which tests to run after a change. They do not list functions. The [architecture guide](../architecture/_index.md) explains the workflows.
 
-Type-only declarations, overload signatures, and abstract methods have no runtime body and are not listed; modules without runtime callables are marked **Contract only**. Repeated accessors and fluent builders share one rationale.
+**Update a page only when a reason, a constraint, or its test map changes.** Put a note about a single function in its TSDoc or a comment beside it.
 
-`callback(label)` names an anonymous closure inside its enclosing callable by its role, never by its source line. The label is usually the function that receives it, such as `callback(setTimeout)`, `callback(then rejected)` or `callback(on INIT)` for a message handler; `callback(returned)` is a closure its callable returns. Add a word when two closures would share a label. Named property arrows use their enclosing name, and named function expressions use their own name.
+## Terms
 
-- **O — operation:** one cohesive rule, transformation, state transition, supplied-callback boundary, or platform action. Recursive codecs, traversals, and validation algorithms may use local helpers and still count as operations.
-- **I — integration:** sequences package behavior. Branches that select the next action, current-instance and cancellation guards, and passed-through values count as control flow.
-- **M — mixed helper, kept deliberately:** a small helper that mixes both, listed with its locality or readability rationale. Splitting it would only move a few statements into a wrapper.
-
-Pure policy consumes observed facts; integrations and adapters obtain browser evidence. State stays with the runtime that owns it.
+- **Operation:** one cohesive rule, transformation, state transition, supplied-callback boundary, or platform action. Recursive codecs, traversals, and validation algorithms may use local helpers and still count as operations.
+- **Integration:** sequences package behavior. Branches that select the next action, current-instance and cancellation guards, and passed-through values count as control flow.
+- **Mixed:** a small helper that does both on purpose, because splitting it would only move a few statements into a wrapper. Its page gives the reason.
 
 ## Boundary tests
 
-| Evidence group | Suites |
+Each page names the group to run for its modules. Run `npm run typecheck` for every change.
+
+| Group | Suites |
 | --- | --- |
 | <a id="evidence-props"></a>props | [props.test](../../packages/forgeframe/tests/unit/props.test.ts), [prop-schema.test](../../packages/forgeframe/tests/unit/prop-schema.test.ts), [schema.test](../../packages/forgeframe/tests/unit/schema.test.ts), [schema-contract.test](../../packages/forgeframe/tests/unit/schema-contract.test.ts), [schema-interoperability.test](../../packages/forgeframe/tests/unit/schema-interoperability.test.ts), [props-sync.test](../../packages/forgeframe/tests/integration/props-sync.test.ts), [prop-definition-checks.test](../../packages/forgeframe/tests/unit/prop-definition-checks.test.ts), [schema-self-acceptance.test](../../packages/forgeframe/tests/integration/schema-self-acceptance.test.ts), [exports-schema.test](../../packages/forgeframe/tests/integration/exports-schema.test.ts), [object-prop-roundtrip.test](../../packages/forgeframe/tests/integration/object-prop-roundtrip.test.ts), [array-prop-transport.test](../../packages/forgeframe/tests/integration/array-prop-transport.test.ts) |
 | <a id="evidence-messaging"></a>messaging | [bridge.test](../../packages/forgeframe/tests/unit/bridge.test.ts), [messenger.test](../../packages/forgeframe/tests/unit/messenger.test.ts), [messenger-routing.test](../../packages/forgeframe/tests/unit/messenger-routing.test.ts), [protocol.test](../../packages/forgeframe/tests/unit/protocol.test.ts), [function-prop-bridge.test](../../packages/forgeframe/tests/integration/function-prop-bridge.test.ts), [host-controls-routing.test](../../packages/forgeframe/tests/integration/host-controls-routing.test.ts) |
