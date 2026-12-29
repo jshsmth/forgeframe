@@ -48,45 +48,7 @@ export const MESSAGE_TYPE = {
 	RESPONSE: "response",
 } as const;
 
-/**
- * Message names for the consumer-host communication protocol.
- *
- * @remarks
- * These are the internal message identifiers used by the postMessage protocol.
- * Each message type corresponds to a specific action in the component lifecycle.
- *
- * @internal
- */
-export const MESSAGE_NAME = {
-	/** Request current props after verifying the loaded host's source and origin. */
-	BOOTSTRAP: "forgeframe_bootstrap",
-	/** Host initialization complete */
-	INIT: "forgeframe_init",
-	/** Props update from consumer to host */
-	PROPS: "forgeframe_props",
-	/** Close request from host */
-	CLOSE: "forgeframe_close",
-	/** Resize request from host */
-	RESIZE: "forgeframe_resize",
-	/** Focus request from host */
-	FOCUS: "forgeframe_focus",
-	/** Show request from host */
-	SHOW: "forgeframe_show",
-	/** Hide request from host */
-	HIDE: "forgeframe_hide",
-	/** Error report from host */
-	ERROR: "forgeframe_error",
-	/** Data export from host to consumer */
-	EXPORT: "forgeframe_export",
-	/** Cross-domain function call */
-	CALL: "forgeframe_call",
-	/** Relayed peer export method call */
-	PEER_CALL: "forgeframe_peer_call",
-	/** Peer discovery request; the wire name keeps its protocol 3 spelling */
-	GET_PEERS: "forgeframe_get_siblings",
-	/** One-way notice that the host runtime was destroyed */
-	TEARDOWN: "forgeframe_teardown",
-} as const;
+export * as MESSAGE_NAME from "./message-names";
 
 /**
  * Stable wire protocol version for consumer-host bootstrap payloads.

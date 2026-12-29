@@ -5,7 +5,7 @@ desc: initHost(), the host handle and its controls, deferred init, and exporting
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T08:36:01Z
+updated: 2026-12-29T10:42:08Z
 ---
 
 # Host Window API
@@ -116,6 +116,18 @@ if (host) {
 
 **Do not wait for the page to be drawn before `init()`.** An iframe has no layout until `init()` lets the consumer reveal it, and some browsers draw no frames in it until then. Code that first waits for `requestAnimationFrame()`, an `IntersectionObserver` or the end of an animation can therefore wait until `initTimeout`. Waiting for data, images you preload with `decode()`, or `document.fonts.ready` works. A popup, or an iframe with `loading="lazy"`, is drawn while it loads.
 
+This also holds for code that runs before `initHost()`, such as an app that starts ForgeFrame after its first animation frame. When you cannot avoid the wait, show the iframe first. The loading content still covers the page's place until `init()`:
+
+```typescript
+const host = initHost(LoginForm, { consumerOrigins, autoInit: false });
+if (host) {
+  await host.ready;
+  await host.show();
+  await new Promise(requestAnimationFrame);
+  host.init();
+}
+```
+
 ## Available Methods
 
 ```typescript
@@ -153,7 +165,7 @@ if (host) {
 
 ### Focus
 
-`focus()` resolves once this window has focus, or after a short wait, so the host can then focus its own element. It resolves without waiting when the consumer page has no focus to pass on. WebKit ignores `focus()` on elements in a cross-origin iframe until that frame has user activation, which can arrive a few frames later, so check `document.activeElement` and retry if the focus must land.
+`focus()` resolves once this window has focus and is displayed, or after a short wait, so the host can then focus its own element. It resolves without waiting when the consumer page has no focus to pass on. WebKit ignores `focus()` on elements in a cross-origin iframe until that frame has user activation, which can arrive a few frames later, so check `document.activeElement` and retry if the focus must land.
 
 ### Sizing the iframe to its content
 
@@ -194,7 +206,7 @@ if (host) {
 }
 ```
 
-The observer runs when the iframe is revealed, and again when the content changes.
+The observer runs when the iframe is revealed, and again when the content changes. When you add content below the visible part of the iframe, for example to a page that starts empty, also call `requestAnimationFrame(() => {})`: WebKit may otherwise draw no frame, and an observer runs only when one is drawn. `autoResize` does this for you, except for changes inside a shadow root or through `insertRule()` and `adoptedStyleSheets`.
 
 `await host.show()` before measuring is not enough. In Firefox, a host on another site can receive the answer before its new layout.
 
@@ -267,4 +279,4 @@ The consumer validates each export against `exports` before it replaces `instanc
 
 A host started with `initHost(MyComponent, ...)` checks its exports before sending them, so an invalid export rejects there and never reaches the consumer. The tag-agnostic `initHost({ consumerOrigins })` has no exports schema and leaves the check to the consumer.
 
-The schema validates only: like a prop schema, it must return a valid value unchanged, so transforms are rejected. Describe methods with `prop.function()`, because Zod's `z.function()` returns a wrapper rather than the exported function. Keep unknown keys; Zod objects strip them unless declared loose. Without `exports`, exports are `unknown` and not validated.
+The schema validates only: like a prop schema, it must return a valid value unchanged, so transforms are rejected. Describe methods with `prop.function()`, which can also [check their arguments and results](props.md#checked-callbacks), because Zod's `z.function()` returns a wrapper rather than the exported function. Keep unknown keys; Zod objects strip them unless declared loose. Without `exports`, exports are `unknown` and not validated.

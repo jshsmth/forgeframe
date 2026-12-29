@@ -203,36 +203,6 @@ function decodePayload(encoded: string): unknown {
 }
 
 /**
- * Creates the channel metadata payload for encoding into a window name.
- *
- * @param options - The channel metadata.
- * @param options.uid - Unique identifier of the consumer instance.
- * @param options.tag - Component tag name.
- * @param options.context - The context type (e.g., 'iframe' or 'popup').
- * @param options.consumerDomain - The origin of the consumer window.
- * @returns A WindowNamePayload object ready for encoding.
- *
- * @remarks
- * The current protocol version is included automatically.
- *
- * @internal
- */
-export function createWindowPayload(options: {
-	uid: string;
-	tag: string;
-	context: ContextType;
-	consumerDomain: string;
-}): WindowNamePayload {
-	return {
-		uid: options.uid,
-		tag: options.tag,
-		protocolVersion: PROTOCOL_VERSION,
-		context: options.context,
-		consumerDomain: options.consumerDomain,
-	};
-}
-
-/**
  * Reads and classifies the ForgeFrame payload in a window's name.
  *
  * @param win - The window to read. Defaults to the current window.

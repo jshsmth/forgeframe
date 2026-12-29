@@ -35,6 +35,11 @@ const LOOP_TEST_FRAMES = 60;
  * then is not reported, because an iframe without a height may never be drawn
  * again.
  *
+ * A `ResizeObserver` runs only when the browser draws a frame. WebKit may draw
+ * none for content added below the visible part of an iframe, above all when
+ * the page has several, so each change to the document requests one. Changes
+ * inside a shadow root or through the CSS object model are not seen.
+ *
  * @param report - Sends one height in pixels; a height that failed is sent
  * again at the next observation
  * @returns A function that stops watching
@@ -55,6 +60,7 @@ export function watchContentHeight(
 	let loopsFound = 0;
 	let testDelay: ReturnType<typeof setTimeout> | undefined;
 	let testFrame = 0;
+	let changeFrame = 0;
 
 	const measure = (): number => Math.ceil(root.getBoundingClientRect().height);
 	const send = (height: number): void => {
@@ -122,12 +128,25 @@ export function watchContentHeight(
 		testFrame = requestAnimationFrame(checkFrame);
 	};
 	const observer = new ResizeObserver(observe);
+	const changes = new MutationObserver(() => {
+		changeFrame ||= requestAnimationFrame(() => {
+			changeFrame = 0;
+		});
+	});
 	const stop = (): void => {
 		observer.disconnect();
+		changes.disconnect();
+		cancelAnimationFrame(changeFrame);
 		clearTimeout(testDelay);
 		cancelAnimationFrame(testFrame);
 	};
 	observer.observe(root);
+	changes.observe(root, {
+		attributes: true,
+		characterData: true,
+		childList: true,
+		subtree: true,
+	});
 
 	return stop;
 }
