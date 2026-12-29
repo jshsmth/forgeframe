@@ -5,7 +5,7 @@ desc: Deliberately mixed helpers and boundary tests for props/.
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-29T10:42:08Z
+updated: 2026-12-29T08:06:17Z
 ---
 
 # Prop schema callables

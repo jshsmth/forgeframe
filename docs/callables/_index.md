@@ -5,7 +5,7 @@ desc: What operation, integration, and mixed mean, and which tests to run for ea
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-29T10:42:08Z
+updated: 2026-12-29T08:06:17Z
 ---
 
 # ForgeFrame callable reference
