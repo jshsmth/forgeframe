@@ -7,6 +7,9 @@ const ALLOWED_HOST_PROTOCOLS = new Set(["http:", "https:"]);
 /**
  * Resolves and validates a component host URL.
  *
+ * @remarks
+ * Reads no browser globals; the caller supplies `document.baseURI`.
+ *
  * @internal
  */
 export function resolveComponentHostUrl(

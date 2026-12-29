@@ -5,8 +5,9 @@
  * @remarks
  * This internal module checks `initHost()` arguments without reading the
  * browser environment, so a v1 call shape fails closed everywhere. It resolves
- * the component form's tag and definitions from the registry, and every error
- * names the v2 call shape.
+ * the component form's tag and definitions from the registry. Every error
+ * names the v2 call shape, except the shared prop-definition errors, which name
+ * the prop.
  */
 
 import { ForgeFrameError } from "../../errors";
