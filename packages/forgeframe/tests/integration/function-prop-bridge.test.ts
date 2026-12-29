@@ -6,6 +6,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { deserializeMessage } from "@/communication/protocol";
+import { getHost } from "@/core/host/bootstrap";
 import { create, prop } from "@/index";
 import type {
 	CheckedPropsDefinition,
@@ -482,5 +483,196 @@ describe("Function prop bridge integration", () => {
 			receipt: "order-1:49",
 		});
 		expect(onApprove).toHaveBeenNthCalledWith(1, firstPayload);
+	});
+
+	describe("a top-level callback the host saved", () => {
+		const definitions = {
+			onSave: prop.function<() => string>().optional().nullable(),
+			label: prop.string().max(10).optional(),
+		};
+
+		it("calls the latest callback after several replacements, however it was read", async () => {
+			const harness = createIframeIntegrationHarness();
+			const instance = create({
+				tag: "integration-saved-callback",
+				url: HOST_URL,
+				props: definitions,
+			})({ onSave: () => "v0" });
+			const { host, hostProps } = await harness.renderHost(
+				instance,
+				definitions,
+			);
+			const saved = hostProps.onSave;
+			const snapshots: unknown[] = [];
+			host.onProps((props) => {
+				snapshots.push(props.onSave);
+			});
+
+			for (const version of ["v1", "v2", "v3"]) {
+				await instance.updateProps({ onSave: () => version });
+				await expect(saved?.()).resolves.toBe(version);
+			}
+			expect(saved).toBeTypeOf("function");
+			expect(hostProps.onSave).toBe(saved);
+			expect(snapshots).toEqual([saved, saved, saved]);
+		});
+
+		it("follows a tag-agnostic host's unchecked callbacks", async () => {
+			const harness = createIframeIntegrationHarness();
+			const instance = create({
+				tag: "integration-saved-unchecked-callback",
+				url: HOST_URL,
+				props: definitions,
+			})({ onSave: () => "v0" });
+			const { hostProps } = await harness.renderHost(instance);
+			const saved = hostProps.onSave as () => Promise<string>;
+			await instance.updateProps({ onSave: () => "v1" });
+			await expect(saved()).resolves.toBe("v1");
+		});
+
+		it.each([
+			["removed", undefined],
+			["null", null],
+		])(
+			"rejects with CLOSED while the prop is %s and works again once it returns",
+			async (_state, absent) => {
+				const { instance, hostProps } = await renderWithHost(
+					"integration-saved-callback-removal",
+					definitions,
+					{ onSave: () => "before" },
+				);
+				const saved = hostProps.onSave;
+				await instance.updateProps({ onSave: absent });
+				expect(hostProps.onSave).toBe(absent);
+				await expect(saved?.()).rejects.toThrow(forgeFrameError("CLOSED"));
+
+				await instance.updateProps({ onSave: () => "after" });
+				await expect(saved?.()).resolves.toBe("after");
+				expect(hostProps.onSave).toBe(saved);
+			},
+		);
+
+		it("keeps calling the committed callback after either side rejects an update", async () => {
+			const harness = createIframeIntegrationHarness();
+			const instance = create({
+				tag: "integration-saved-callback-rejection",
+				url: HOST_URL,
+				props: definitions,
+			})({ onSave: () => "v0" });
+			// The host accepts shorter labels than the consumer does.
+			const { hostProps } = await harness.renderHost(instance, {
+				...definitions,
+				label: prop.string().max(3).optional(),
+			});
+			const saved = hostProps.onSave;
+			await instance.updateProps({ onSave: () => "v1" });
+
+			await expect(
+				instance.updateProps({
+					onSave: () => "consumer-rejected",
+					label: "far too long",
+				}),
+			).rejects.toThrow(forgeFrameError("VALIDATION"));
+			await expect(saved?.()).resolves.toBe("v1");
+
+			vi.spyOn(console, "error").mockImplementation(() => {});
+			await expect(
+				instance.updateProps({ onSave: () => "host-rejected", label: "long" }),
+			).rejects.toThrow(forgeFrameError("VALIDATION"));
+			await expect(saved?.()).resolves.toBe("v1");
+			await expect(hostProps.onSave?.()).resolves.toBe("v1");
+
+			await instance.updateProps({ onSave: () => "v2", label: "ok" });
+			await expect(saved?.()).resolves.toBe("v2");
+		});
+
+		it("settles a call in flight with the callback it started on", async () => {
+			let finish = (_value: string) => {};
+			const slow = {
+				onSave: prop.function<() => Promise<string>>().optional(),
+			};
+			const { harness, instance, hostProps } = await renderWithHost(
+				"integration-saved-callback-in-flight",
+				slow,
+				{
+					onSave: () =>
+						new Promise<string>((resolve) => {
+							finish = resolve;
+						}),
+				},
+			);
+			const saved = hostProps.onSave;
+			const running = saved?.();
+			await harness.flushMessages();
+			await instance.updateProps({ onSave: async () => "second" });
+			await expect(saved?.()).resolves.toBe("second");
+			await instance.updateProps({ onSave: undefined });
+			finish("first");
+			await expect(running).resolves.toBe("first");
+		});
+
+		it("belongs to one host session: a reloaded host's copy follows later updates", async () => {
+			const { harness, instance, hostProps } = await renderWithHost(
+				"integration-saved-callback-reload",
+				definitions,
+				{ onSave: () => "v0" },
+			);
+			const beforeReload = hostProps.onSave;
+			harness.withHostGlobals(() => getHost()?.destroy());
+			const nextHost = harness.bootstrapHost(definitions);
+			if (!nextHost) throw new Error("Expected host reinitialization");
+			const saved = (await nextHost.ready).onSave;
+			await expect(saved?.()).resolves.toBe("v0");
+			await instance.updateProps({ onSave: () => "v1" });
+			await instance.updateProps({ onSave: () => "v2" });
+			await expect(saved?.()).resolves.toBe("v2");
+			await expect(beforeReload?.()).rejects.toThrow(forgeFrameError("CLOSED"));
+		});
+
+		it("keeps the CLOSED code when the host exports it back to the consumer", async () => {
+			const harness = createIframeIntegrationHarness();
+			const instance = create({
+				tag: "integration-saved-callback-relay",
+				url: HOST_URL,
+				props: definitions,
+				exports: prop.object({ save: prop.function<() => string>() }),
+			})({ onSave: () => "v0" });
+			const { host, hostProps } = await harness.renderHost(
+				instance,
+				definitions,
+			);
+			await harness.withHostGlobalsAsync(() =>
+				host.export({ save: hostProps.onSave }),
+			);
+			await instance.updateProps({ onSave: () => "v1" });
+			await expect(instance.exports?.save()).resolves.toBe("v1");
+			await instance.updateProps({ onSave: null });
+			await expect(instance.exports?.save()).rejects.toMatchObject({
+				code: "CLOSED",
+			});
+		});
+
+		it("differs from callbacks nested in objects and arrays, which stop when replaced", async () => {
+			const nested = {
+				config: prop.object({ onSave: prop.function<() => string>() }),
+				list: prop.array(prop.function<() => string>()),
+			};
+			const { instance, hostProps } = await renderWithHost(
+				"integration-saved-nested-callback",
+				nested,
+				{ config: { onSave: () => "v0" }, list: [() => "v0"] },
+			);
+			const saved = [hostProps.config.onSave, hostProps.list[0]];
+			await instance.updateProps({
+				config: { onSave: () => "v1" },
+				list: [() => "v1"],
+			});
+			for (const callback of saved)
+				await expect(callback?.()).rejects.toThrow(
+					forgeFrameError("CLOSED", "not found"),
+				);
+			await expect(hostProps.config.onSave()).resolves.toBe("v1");
+			await expect(hostProps.list[0]?.()).resolves.toBe("v1");
+		});
 	});
 });

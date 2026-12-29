@@ -12,7 +12,6 @@ import type { PeerInfo, PeersOption } from "../../types/runtime";
 import { isOpaqueOrigin } from "../../utils/origin";
 import { matchOrigin } from "../../window/helpers";
 import {
-	getComponentInstancesByTag,
 	getIndexedComponentInstances,
 	type IndexedComponentInstance,
 } from "../component-instance-index";
@@ -60,14 +59,10 @@ export interface PeerCandidate {
  */
 export function getPeerInstances(request: ConsumerPeerRequest): PeerInfo[] {
 	assertPeersEnabled(request);
-	const indexed = request.allTags
-		? getIndexedComponentInstances()
-		: getComponentInstancesByTag(request.tag).map((instance) => ({
-				tag: request.tag,
-				instance,
-			}));
 	return selectPeerInstances(
-		indexed.map(({ tag, instance }) => observePeerCandidate(tag, instance)),
+		getIndexedComponentInstances()
+			.filter(({ tag }) => request.allTags || tag === request.tag)
+			.map(({ tag, instance }) => observePeerCandidate(tag, instance)),
 		request.uid,
 		request.hostOrigin,
 	);

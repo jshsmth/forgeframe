@@ -55,18 +55,6 @@ export function clearIndexedInstances(): void {
 }
 
 /**
- * Returns active instances for a specific component tag.
- * @internal
- */
-export function getComponentInstancesByTag(
-	tag: string,
-): IndexedComponentInstance[] {
-	return getIndexedComponentInstances()
-		.filter((indexed) => indexed.tag === tag)
-		.map(({ instance }) => instance);
-}
-
-/**
  * Returns all active indexed instances across tags.
  * @internal
  */

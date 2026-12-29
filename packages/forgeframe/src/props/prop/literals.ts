@@ -1,4 +1,5 @@
 import { ForgeFrameError } from "../../errors";
+import { containsFunctionChecks } from "../function-checks";
 import type { StandardSchemaV1Issue, StandardSchemaV1Result } from "../schema";
 import type { InferSchemaInput, InferSchemaValue } from "./base";
 import { assertNestedSchema, PropSchema, validateSchemaSync } from "./base";
@@ -53,11 +54,6 @@ export class LiteralSchema<
 
 		return { value: value as T };
 	}
-
-	/** @internal */
-	protected _clone(): LiteralSchema<T> {
-		return this._copyBaseTo(new LiteralSchema(this._value));
-	}
 }
 
 /**
@@ -93,11 +89,6 @@ export class EnumSchema<T extends string | number> extends PropSchema<T> {
 		}
 
 		return { value: value as T };
-	}
-
-	/** @internal */
-	protected _clone(): EnumSchema<T> {
-		return this._copyBaseTo(new EnumSchema(this._values));
 	}
 }
 
@@ -139,6 +130,12 @@ export class UnionSchema<
 				`prop.union() requires a schema at position ${index}`,
 			);
 		}
+		if (schemas.some(containsFunctionChecks)) {
+			throw new ForgeFrameError(
+				"VALIDATION",
+				"prop.union() cannot contain prop.function() with schemas",
+			);
+		}
 		// Not copied: prop.union() collects its arguments into a new array.
 		this._schemas = schemas;
 	}
@@ -159,10 +156,5 @@ export class UnionSchema<
 		}
 
 		return { issues };
-	}
-
-	/** @internal */
-	protected _clone(): UnionSchema<S> {
-		return this._copyBaseTo(new UnionSchema(this._schemas));
 	}
 }

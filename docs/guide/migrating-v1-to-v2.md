@@ -5,7 +5,7 @@ desc: Upgrading from any 0.x or 1.x version straight to v2, with a prompt for co
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T05:44:56Z
+updated: 2026-12-29T08:01:25Z
 ---
 
 # Upgrading to v2
@@ -143,7 +143,7 @@ The samples use top-level `await`, which needs an ES module (`<script type="modu
 
 Keep these in mind when you move a host:
 
-- **Call callbacks on the props object**, as `props.onSuccess(...)`. Do not save them in variables or destructure them: when the consumer passes a new function, the saved one stops working. A React consumer with an inline callback passes a new function on every render.
+- **Call callbacks on the props object**, as `props.onSuccess(...)`. This works in every 2.x version and at any depth. After 2.6.0, a saved or destructured top-level callback also works: it always calls the consumer's latest function. In 2.6.0 and earlier it stops working when the consumer passes a new function, which a React consumer with an inline callback does on every render. A callback nested in an object or array still stops working when an update replaces it, so do not save those. See [Saved callbacks](props.md#saved-callbacks).
 - **Subscribe with `host.onProps(fn)` before you await `ready`, or right after it** with no other `await` between, so that you miss no update.
 - **Do not measure the page right after `ready`.** The iframe has no layout yet, so `scrollHeight` is `0` in Chromium and Firefox. To fit the iframe to its content, pass `autoResize: true` to `initHost()`; see [the host API](host-api.md).
 - **`initHost()` returns `null` when ForgeFrame did not open the page.** Old code usually failed there when it read `window.hostProps`. If the page has no standalone mode, throw an error that says so.
@@ -416,7 +416,7 @@ The change that affects every 0.x host is timing. A 0.x host could read `window.
 | Handshake timeout value | Any number, including `Infinity` | A finite number from 0 to 2147483647 milliseconds | Pass a finite number |
 | Number props | `prop.number()` accepted `Infinity` | Only finite numbers | Send `null` with `.nullable()`, or leave the prop out, when there is no limit |
 | `undefined` inside an array | Accepted | `render()` and `updateProps()` reject it, and holes too, with `VALIDATION` | Use `null` with a nullable item schema, or give the item schema a default |
-| Callbacks after an update | In 0.0.15, a callback that the host saved at start-up failed with "Function with id ... not found" after any `updateProps()` | A saved callback fails only when the update replaces it | Keep reading the callback at each call, as `props.onSuccess(...)`, where `props` is the object that `ready` resolved to |
+| Callbacks after an update | In 0.0.15, a callback that the host saved at start-up failed with "Function with id ... not found" after any `updateProps()` | A saved top-level callback keeps working and calls the latest function (in 2.6.0 and earlier, it fails once an update replaces it). A saved callback from inside an object or array fails once an update replaces it | Read the callback at each call, as `props.onSuccess(...)`, where `props` is the object that `ready` resolved to |
 | Exported functions | In 0.0.15, functions that the host exported did not reach the consumer, so `instance.exports.validate()` failed | They work, and return promises | `await` them, and check code that expected them to fail |
 | Blocked popup | In 0.0.15, a blocked popup destroyed the instance, so rendering it again as an iframe failed | The instance stays open | A fallback to `render(container, 'iframe')` now works |
 | Callback return values | Typed as the consumer declared them, although they were promises | Typed as promises; arguments and results are JSON | `await` each call, and convert a `Date` argument or result to an ISO string. See [Cross-window callback values](props.md#cross-window-callback-values) |

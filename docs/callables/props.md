@@ -17,8 +17,10 @@ Covers `props/`. [Props update pipeline](../architecture/props-pipeline.md) hold
 | Function | Why it is not split |
 | --- | --- |
 | Fluent builder methods in `props/prop/` | Each clones the schema, sets one constraint, and returns the same typed builder. A wrapper would add indirection. The one-line shortcuts keep the fluent vocabulary. |
+| `PropSchema._validateInput` | Presence is a short run of guards that each return. Their order is the rule: a default wins over optionality. |
 | `PropSchema._getDefaultValue` | It only states which kind of default it holds, a factory or a value to copy. |
 | `FunctionSchema._validateInput` | A function default is a factory, so its result needs a check of its own. The presence rules are two guards around shared calls. |
+| `FunctionChecks.checkArguments`, `FunctionChecks.checkResult` | Each skips an undeclared side with one guard. The count check belongs to the argument list it reads. |
 | `assertPropDefinitions` | The parameter-name clash rule needs every earlier entry. A separate pass would read the definitions twice. |
 | `validateUnchanged` | Every trust boundary reads its outcome, so the comparison stays with the schema run it describes. |
 | `validateWithSchema` | The throw belongs to the schema run it reports. |
@@ -34,4 +36,5 @@ Run the [props](_index.md#evidence-props) group, except for these modules:
 | --- | --- |
 | `definition-checks.ts` | [props](_index.md#evidence-props), [component.test](../../packages/forgeframe/tests/unit/component.test.ts), [consumer-host-handshake.test](../../packages/forgeframe/tests/integration/consumer-host-handshake.test.ts) |
 | `exports.ts` | [props](_index.md#evidence-props), [consumer](_index.md#evidence-consumer), [host](_index.md#evidence-host) |
+| `function-checks.ts` | [props](_index.md#evidence-props), [messaging](_index.md#evidence-messaging) |
 | `serialize.ts` | [utilities](_index.md#evidence-utilities) |
