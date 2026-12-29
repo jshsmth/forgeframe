@@ -15,7 +15,7 @@
  * - `VALIDATION`: invalid options, props, arguments or calls, and values
  *   that cannot cross windows, such as a `BigInt` or a cycle.
  * - `VERSION_MISMATCH`: the other window runs a ForgeFrame version that cannot
- *   talk to this one, such as a 1.x consumer, or a request this version does
+ *   talk to this one, such as a 2.x consumer, or a request this version does
  *   not know.
  * - `ORIGIN_REJECTED`: a trust policy refused an origin or a window.
  * - `CANCELLED`: the consumer's own `close()` interrupted `render()`.

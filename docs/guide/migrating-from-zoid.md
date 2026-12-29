@@ -5,12 +5,12 @@ desc: How zoid 10 and 11 options, props, events, and xprops map to ForgeFrame, a
 tags: []
 sources: []
 created: 2026-12-28T09:26:46Z
-updated: 2026-12-29T23:41:50Z
+updated: 2026-12-29T23:52:09Z
 ---
 
 # Migrating from zoid
 
-This guide maps zoid 10 and 11 to ForgeFrame 2. zoid's *parent* is the ForgeFrame **consumer**, and its *child* is the **host**.
+This guide maps zoid 10 and 11 to ForgeFrame 3. zoid's *parent* is the ForgeFrame **consumer**, and its *child* is the **host**.
 
 ## Before you start
 

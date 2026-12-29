@@ -271,8 +271,8 @@ describe("Bootstrap protocol version", () => {
 		);
 	});
 
-	describe("a 1.x host, which never answers a v2 consumer", () => {
-		it("emits error before closed when no v2 host answers within initTimeout", async () => {
+	describe("a host that never answers", () => {
+		it("emits error before closed when no host answers within initTimeout", async () => {
 			createIframeIntegrationHarness();
 			const container = document.createElement("div");
 			document.body.append(container);

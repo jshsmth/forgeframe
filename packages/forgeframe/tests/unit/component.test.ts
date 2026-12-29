@@ -658,7 +658,7 @@ describe("Component Creation", () => {
 		[
 			"serialization",
 			"json",
-			"ForgeFrame 2 always sends props as JSON; remove the option.",
+			"ForgeFrame always sends props as JSON; remove the option.",
 		],
 	])(
 		"rejects the removed %s prop option with its replacement before registering",

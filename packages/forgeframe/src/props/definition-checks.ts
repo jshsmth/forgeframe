@@ -25,7 +25,7 @@ export const SELF_ACCEPTANCE_MIGRATIONS =
  * Wrapped-definition options removed in ForgeFrame 2, each with its replacement.
  */
 const REMOVED_PROP_OPTIONS: Readonly<Record<string, string>> = {
-	serialization: "ForgeFrame 2 always sends props as JSON; remove the option.",
+	serialization: "ForgeFrame always sends props as JSON; remove the option.",
 	required:
 		"A prop is required exactly when its schema rejects undefined; use the schema's .optional() to make it optional.",
 	default:

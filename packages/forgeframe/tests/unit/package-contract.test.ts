@@ -34,6 +34,7 @@ type ForgeFramePackageJson = {
 	peerDependencies?: Record<string, string>;
 	peerDependenciesMeta?: Record<string, { optional?: boolean }>;
 	dependencies?: Record<string, string>;
+	devDependencies?: Record<string, string>;
 };
 
 const testDir = dirname(fileURLToPath(import.meta.url));
@@ -109,6 +110,19 @@ describe("package contract", () => {
 			"@types/react": { optional: true },
 			react: { optional: true },
 		});
+	});
+
+	it("should keep the 2.x release that tests run against out of the package", () => {
+		const root = readJson<ForgeFramePackageJson>(
+			resolve(repoRoot, "package.json"),
+		);
+
+		expect(root.devDependencies?.["forgeframe-v2"]).toMatch(
+			/^npm:forgeframe@2\.\d+\.\d+$/,
+		);
+		expect(readText(resolve(packageRoot, "package.json"))).not.toContain(
+			"forgeframe-v2",
+		);
 	});
 
 	it("should give the README's React example the tag that its host example serves", () => {

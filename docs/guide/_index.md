@@ -5,7 +5,7 @@ desc: Reference guides for using ForgeFrame, covering props, the host API, templ
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T02:10:54Z
+updated: 2026-12-29T23:52:23Z
 ---
 
 # ForgeFrame user guide
@@ -22,7 +22,11 @@ updated: 2026-12-29T02:10:54Z
 
 [[guide/migrating-from-zoid|migrating-from-zoid]]: How zoid 10 and 11 options, props, events, and xprops map to ForgeFrame, and what has no equivalent.
 
+[[guide/migrating-v0-to-v3|migrating-v0-to-v3]]: Going straight from ForgeFrame 0.0.15 to v3, with a complete before and after, a prompt for coding agents, and every change on the way.
+
 [[guide/migrating-v1-to-v2|migrating-v1-to-v2]]: Upgrading from any 0.x or 1.x version straight to v2, with a prompt for coding agents and every change listed.
+
+[[guide/migrating-v2-to-v3|migrating-v2-to-v3]]: Upgrading from any 2.x version to v3, with a prompt for coding agents, every change, and what to send instead of each value that v3 rejects.
 
 [[guide/props|props]]: Prop schemas, Standard Schema libraries, defaults, URL and body props, updates, and cross-window callback values.
 

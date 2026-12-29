@@ -5,7 +5,7 @@ desc: The serialized props update sequence, from patch merge to host delivery an
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-29T23:28:04Z
+updated: 2026-12-29T23:52:09Z
 ---
 
 # Props update pipeline
@@ -113,6 +113,6 @@ Which host is observed depends on the step:
 
 **Subscribers.** Registrations are snapshotted after commitment. A new or re-registered observer waits for the next update, and a cancelled one is skipped. Notification does not wait for a subscriber, so a slow one cannot delay the acknowledgement. `onProps` returns an unsubscribe function.
 
-**Expected props.** The host excludes definitions with `sendToHost: false` and those whose `deliverTo` excludes its origin. It neither requires nor accepts these props, even from a stale or misconfigured consumer, so they never enter host state or notifications. The consumer still validates them. Undeclared fields are discarded the same way. Only a tag-agnostic host started without `props` keeps every field, unvalidated; a component without `props` has empty definitions, so its host keeps none.
+**Expected props.** The host excludes definitions with `sendToHost: false` and those whose `deliverTo` excludes its origin. It neither requires nor accepts these props, even from a stale or misconfigured consumer, so they never enter host state or notifications. The consumer still validates them. Undeclared fields are discarded the same way. Only a tag-agnostic host started with `props: 'unchecked'` keeps every field, unvalidated; a component without `props` has empty definitions, so its host keeps none.
 
 **Fixed definitions.** Host definitions do not change after `initHost()` starts the runtime. An update that is acknowledged while bootstrap is pending replaces the bootstrap's snapshot, and passes the same filter.

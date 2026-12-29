@@ -5,7 +5,7 @@ desc: How ForgeFrame differs from zoid 11, zoid 10, and postMessage libraries, a
 tags: []
 sources: []
 created: 2026-12-28T09:26:46Z
-updated: 2026-12-29T04:00:49Z
+updated: 2026-12-29T23:52:09Z
 ---
 
 # Comparing ForgeFrame with zoid and messaging libraries
@@ -29,6 +29,8 @@ zoid has two maintained packages, and they differ:
 | Types | Inferred from prop schemas for both sides | Declared by hand as type parameters | No bundled TypeScript declarations |
 | Prop validation | Full schemas, on the consumer and the host; accepts Zod, Valibot and other Standard Schema libraries | Basic type checks and a `validate` function | Basic type checks and a `validate` function |
 | Validated host exports | Yes | No | No |
+| Functions and `Date`s in callback arguments and results | Yes | Yes | Yes |
+| Values that JSON would damage, such as a `Map` | [Rejected with an error](props.md#values-that-cannot-cross) that names the value | Errors, promises and regular expressions cross; a `Map` arrives as `{}` | Errors, promises and regular expressions cross; a `Map` arrives as `{}` |
 | Error codes | Yes, `ForgeFrameError.code` | No | No |
 | React | Maintained wrapper, `forgeframe/react` | Write your own | Driver |
 | Vue and Angular | Write your own | Write your own | Drivers |

@@ -128,6 +128,7 @@ Most of these suites run a consumer and a host in separate jsdom windows, throug
 | `body-param-bootstrap.test.ts` | `bodyParam` POST navigation, which updates the initial request includes, and the failure reported when the iframe moves. |
 | `host-startup.test.ts` | `initHost()`: arguments, the allowlist, the component form, one active host, `autoInit: false`, and the `Host` handle. |
 | `protocol-version.test.ts` | `window.name` metadata, `isHost()`, and errors between different ForgeFrame versions. |
+| `v2-release.test.ts` | The published 2.x release (`forgeframe-v2`, an npm alias in the root `package.json`) against this version: neither pairing starts, and both sides say why. |
 | `release-handshake.test.ts` | The version and features exchanged in BOOTSTRAP, and a later 3.x release that sends an extra field and an unknown feature. |
 | `naming-and-errors.test.ts` | Option names end to end, and the error code and `cause` of each kind of failure. |
 | `secure-defaults.test.ts` | Default origin and sandbox behavior: a `'*'` host, function URLs, and each `sandbox` value. |

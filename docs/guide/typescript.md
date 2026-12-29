@@ -5,7 +5,7 @@ desc: Type inference from schemas, typing helpers, and typing the host.
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T23:41:50Z
+updated: 2026-12-29T23:52:09Z
 ---
 
 # TypeScript
@@ -66,6 +66,8 @@ import {
   type ReactInstance,        // What instanceRef receives
 } from 'forgeframe/react';
 ```
+
+`ForgeFrameErrorCode`, `EventType` and `ContextType` can gain members in a minor release. Give every `switch` on one of them a `default` branch, and do not build a `Record` that has to list every member.
 
 ## Typing helpers
 

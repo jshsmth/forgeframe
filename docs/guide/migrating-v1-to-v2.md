@@ -5,12 +5,14 @@ desc: Upgrading from any 0.x or 1.x version straight to v2, with a prompt for co
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T08:01:25Z
+updated: 2026-12-29T23:52:09Z
 ---
 
 # Upgrading to v2
 
 Upgrade straight to the latest 2.x from any earlier version. You do not need to install a version in between.
+
+The current major version is 3. To reach it, follow this guide and then [Upgrading from v2 to v3](migrating-v2-to-v3.md) in the same change. From 0.0.15, use [Upgrading from 0.0.15 to v3](migrating-v0-to-v3.md) instead of both. Links from this page to other pages of the wiki show the 3.x behavior.
 
 - **From 1.x:** every section applies, except [Coming from 0.x](#coming-from-0x).
 - **From 0.x:** every section applies. The "v1" columns also describe 0.x, although some of the options they list were added after your version. Read [Coming from 0.x](#coming-from-0x) as well.
@@ -28,14 +30,14 @@ Upgrade this project to the latest ForgeFrame 2.x.
 
 Read this guide in full before you edit anything, and follow it:
 https://raw.githubusercontent.com/jshsmth/forgeframe/main/docs/guide/migrating-v1-to-v2.md
-The current API is described in the README, and in these pages when you need
-more detail:
-https://raw.githubusercontent.com/jshsmth/forgeframe/main/README.md
-https://raw.githubusercontent.com/jshsmth/forgeframe/main/docs/guide/host-api.md
-https://raw.githubusercontent.com/jshsmth/forgeframe/main/docs/guide/props.md
-https://raw.githubusercontent.com/jshsmth/forgeframe/main/docs/guide/typescript.md
-https://raw.githubusercontent.com/jshsmth/forgeframe/main/docs/guide/react.md
-https://raw.githubusercontent.com/jshsmth/forgeframe/main/docs/guide/advanced.md
+The 2.x API is described in its README, and in these pages when you need more
+detail:
+https://raw.githubusercontent.com/jshsmth/forgeframe/v2.7.0/README.md
+https://raw.githubusercontent.com/jshsmth/forgeframe/v2.7.0/docs/guide/host-api.md
+https://raw.githubusercontent.com/jshsmth/forgeframe/v2.7.0/docs/guide/props.md
+https://raw.githubusercontent.com/jshsmth/forgeframe/v2.7.0/docs/guide/typescript.md
+https://raw.githubusercontent.com/jshsmth/forgeframe/v2.7.0/docs/guide/react.md
+https://raw.githubusercontent.com/jshsmth/forgeframe/v2.7.0/docs/guide/advanced.md
 If you cannot open the guide, stop and tell me. Do not work from memory.
 
 1. Find the installed ForgeFrame version in the lockfile, and every use of
@@ -395,7 +397,7 @@ Each of these duplicated another API. TypeScript reports every removed member an
 
 ## Behavior that changed in later 2.x releases
 
-These need no code change to compile, so check them by hand. [Versioning](../../README.md#versioning) has the details.
+These need no code change to compile, so check them by hand.
 
 | Release | What changed | What to do |
 |---|---|---|

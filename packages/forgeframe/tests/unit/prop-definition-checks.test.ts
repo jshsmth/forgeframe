@@ -36,7 +36,7 @@ describe("assertPropDefinitions", () => {
 		expect(() => assertPropDefinitions({ profile: accessorOption })).toThrow(
 			forgeFrameError(
 				"VALIDATION",
-				'Prop "profile" uses the removed "serialization" option. ForgeFrame 2 always sends props as JSON; remove the option.',
+				'Prop "profile" uses the removed "serialization" option. ForgeFrame always sends props as JSON; remove the option.',
 			),
 		);
 		expect(read).not.toHaveBeenCalled();

@@ -335,7 +335,7 @@ export class ConsumerTransport<
 				initPromise.promise,
 				timeout,
 				() =>
-					// A 1.x host cannot read this version's window name and never replies,
+					// A host from an older major refuses this version's window name and never replies,
 					// so the timeout is the only place to suggest a version mismatch.
 					new ForgeFrameError(
 						"INIT_TIMEOUT",
