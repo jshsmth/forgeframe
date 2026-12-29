@@ -1,3 +1,5 @@
+import type { Dimensions } from "../types/utility";
+
 /**
  * Normalizes a dimension value to a CSS-compatible string.
  *
@@ -17,6 +19,28 @@ export function normalizeDimensionToCSS(
 	if (value === undefined) return "100%";
 	if (typeof value === "number") return `${value}px`;
 	return value;
+}
+
+/**
+ * Sizes an element inside a wrapper that already has the same dimensions.
+ *
+ * @remarks
+ * A percentage in the wrapper's size is a share of the mount. Repeated inside
+ * the wrapper it would be a share of that share, so it becomes `'100%'`. Other
+ * values mean the same in both places and stay as they are.
+ *
+ * @param dimensions - The dimensions the wrapper has
+ * @returns The dimensions for an element that fills the wrapper
+ *
+ * @internal
+ */
+export function dimensionsInsideWrapper(dimensions: Dimensions): Dimensions {
+	const inside = { ...dimensions };
+	for (const side of ["width", "height"] as const) {
+		const value = inside[side];
+		if (typeof value === "string" && value.includes("%")) inside[side] = "100%";
+	}
+	return inside;
 }
 
 /**
