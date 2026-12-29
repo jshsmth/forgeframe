@@ -10,6 +10,11 @@
 import { ForgeFrameError } from "../errors";
 import type { OriginMatcher } from "../types/utility";
 
+/**
+ * Compiled patterns by source string. `matchOrigin` takes the pattern as a
+ * string on every call, such as for each host control message, so it would
+ * otherwise compile the same one repeatedly.
+ */
 const wildcardPatternCache = new Map<string, RegExp>();
 const WILDCARD_CACHE_LIMIT = 200;
 
@@ -87,7 +92,9 @@ export function compileWildcardOriginPattern(pattern: string): RegExp | null {
  *
  * @remarks
  * Global and sticky flags are stripped from a cloned `RegExp` before testing so
- * repeated checks behave consistently regardless of prior matches.
+ * repeated checks behave consistently regardless of prior matches. Do not use
+ * this for `prop.string().pattern()`, where the sticky flag must keep anchoring
+ * the pattern.
  *
  * @internal
  */

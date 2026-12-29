@@ -37,6 +37,7 @@ const LOOP_TEST_FRAMES = 60;
 export function watchContentHeight(
 	report: (height: number) => Promise<unknown>,
 ): () => void {
+	// The closures below stay together, because all of them share this state.
 	const root = document.documentElement;
 	let reported = 0;
 	let reportedAt = 0;
