@@ -5,7 +5,7 @@ desc: Iframe, popup, and template rendering callables with their IOSP classifica
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-29T07:21:18Z
+updated: 2026-12-29T08:15:48Z
 ---
 
 # Render callables
@@ -60,11 +60,11 @@ Evidence: [render](_index.md#evidence-render); typecheck.
 
 ### [render/templates.ts](../../packages/forgeframe/src/render/templates.ts)
 
-DOM creation, style insertion, fade scheduling, and dimension writes are cohesive browser operations. `fadeIn` applies the starting opacity with transitions off and forces a reflow before it sets the transition, so an element that already has layout, such as a lazy iframe, fades in too. Swap coordinates the module-private fade operations and checks the caller's visibility request after the loading content fades. Content that `show()` already revealed keeps its opacity, because a fade would make it blink; swap still waits for the same duration. The caller supplies the fade length: the component's `fadeDuration`, which defaults to `FADE_DURATION_MS` in `render/fade-duration.ts`, a constant-only module that the test setup sets to zero.
+DOM creation, style insertion, fade scheduling, and dimension writes are cohesive browser operations. `fadeIn` applies the starting opacity with transitions off and forces a reflow before it sets the transition, so an element that already has layout, such as a lazy iframe, fades in too. Swap coordinates the module-private fade operations and checks the caller's visibility request after the loading content fades. Content that `show()` already revealed keeps its opacity, because a fade would make it blink; swap still waits for the same duration. The spinner's keyframes go into the document's head once, or into the loader itself when the container is in a shadow root, because Chromium and Firefox do not look them up from there. The caller supplies the fade length: the component's `fadeDuration`, which defaults to `FADE_DURATION_MS` in `render/fade-duration.ts`, a constant-only module that the test setup sets to zero.
 
 **Contract only:** [render/fade-duration.ts](../../packages/forgeframe/src/render/fade-duration.ts).
 
-- **O:** `ensureSpinnerKeyframes`, `defaultContainerTemplate`, `defaultPrerenderTemplate`, `fadeIn`, `fadeOut`, `waitForFade`.
+- **O:** `createSpinnerKeyframes`, `ensureSpinnerKeyframes`, `defaultContainerTemplate`, `defaultPrerenderTemplate`, `fadeIn`, `fadeOut`, `waitForFade`.
 - **I:** `swapPrerenderContent`.
 - **M:** `applyDimensions`.
 - **O callbacks:** `fadeIn.callback(Promise)`, `fadeOut.callback(Promise)`, `waitForFade.callback(Promise)`.
