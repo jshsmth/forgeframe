@@ -78,6 +78,18 @@ describe("ConsumerRenderer teardown", () => {
 	});
 });
 
+describe("ConsumerRenderer container resolution", () => {
+	it("resolves a selector to the matching element", () => {
+		const container = document.createElement("div");
+		container.id = "resolve-container-target";
+		document.body.appendChild(container);
+
+		expect(createRenderer().resolveContainer("#resolve-container-target")).toBe(
+			container,
+		);
+	});
+});
+
 describe("ConsumerRenderer resize", () => {
 	const size = ({ style }: HTMLElement) => [style.width, style.height];
 	const resized = { width: 400, height: 220 };

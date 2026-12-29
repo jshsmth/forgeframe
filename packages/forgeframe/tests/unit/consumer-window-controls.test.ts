@@ -1,49 +1,32 @@
 /**
- * Branch coverage tests for `@/core/consumer` internals.
- *
- * Covers domain trust variants, render helper delegation, prop update edge paths, and guarded branches around URL/origin handling.
+ * Window controls of `@/core/consumer`: focusing, resizing and closing the
+ * iframe or popup, and the controls that loading templates receive.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CONTEXT, EVENT } from "@/constants";
 import { ConsumerComponent } from "@/core/consumer";
-import { prop } from "@/props/prop";
 import * as iframeRender from "@/render/iframe";
 import * as popupRender from "@/render/popup";
 import type {
 	ComponentBaseOptions,
 	ComponentUrlOptions,
 } from "@/types/runtime";
-import { createDeferred } from "@/utils/promise";
-import {
-	callConsumerCallback,
-	HOST_ORIGIN,
-	hostSource,
-	sentCallbackId,
-} from "../consumer-bridge";
-import { forgeFrameError } from "../forgeframe-error";
+import { HOST_ORIGIN } from "../consumer-bridge";
 import { createFrameWindow } from "../frame-window";
 
 const createdConsumers: Array<ConsumerComponent<Record<string, unknown>>> = [];
 
 type Consumer = ConsumerComponent<Record<string, unknown>>;
-type Transport = Consumer["transport"];
 
 /**
- * Private consumer members these branch tests drive directly. Each one is read
- * from the class, so a renamed or retyped internal fails to compile here. The
- * messenger's trusted-origin sets are private and have no public reader.
+ * Private consumer members these tests drive directly. Each one is read from
+ * the class, so a renamed or retyped internal fails to compile here.
  */
 type ConsumerInternals = {
-	transport: Omit<Transport, "messenger"> & {
-		messenger: Pick<Transport["messenger"], "send"> & {
-			allowedOrigins: Set<string>;
-			allowedOriginPatterns: RegExp[];
-		};
-	};
+	transport: Consumer["transport"];
 	renderer: Consumer["renderer"];
 	resizeForHost: Consumer["resizeForHost"];
 	prerender: Consumer["prerender"];
-	open: Consumer["open"];
 	destroy: Consumer["destroy"];
 };
 
@@ -67,7 +50,7 @@ function createConsumer(
 ): ConsumerComponent<Record<string, unknown>> {
 	const consumer = new ConsumerComponent<Record<string, unknown>>(
 		{
-			tag: "consumer-internal-branches-component",
+			tag: "consumer-window-controls",
 			url: "https://host.example.com/widget",
 			...options,
 		},
@@ -77,18 +60,6 @@ function createConsumer(
 	return consumer;
 }
 
-/** Calls a callback the consumer sent to the host, as the opened host window. */
-function callHostCallback(
-	consumer: ConsumerComponent<Record<string, unknown>>,
-	id: string,
-): unknown {
-	return callConsumerCallback(
-		getInternals(consumer).transport,
-		id,
-		hostSource(window),
-	);
-}
-
 afterEach(async () => {
 	for (const consumer of createdConsumers.splice(0)) {
 		await consumer.close();
@@ -96,40 +67,7 @@ afterEach(async () => {
 	document.body.innerHTML = "";
 });
 
-describe("Consumer branch coverage and edge paths", () => {
-	it("should trust mixed array domain option entries including RegExp", () => {
-		const consumer = createConsumer({
-			url: "https://api.trusted.example.com/widget",
-			hostOrigins: [
-				"https://trusted-a.example.com",
-				/^https:\/\/.*\.trusted\.example\.com$/,
-			],
-		});
-		const internalMessenger = getInternals(consumer).transport.messenger;
-
-		expect(Array.from(internalMessenger.allowedOrigins)).toContain(
-			"https://trusted-a.example.com",
-		);
-		expect(internalMessenger.allowedOriginPatterns).toHaveLength(1);
-		expect(
-			internalMessenger.allowedOriginPatterns[0]?.test(
-				"https://api.trusted.example.com",
-			),
-		).toBe(true);
-	});
-
-	it("should trust domain option when configured as RegExp", () => {
-		const consumer = createConsumer({
-			url: "https://api.trusted.example.com/widget",
-			hostOrigins: /^https:\/\/.*\.trusted\.example\.com$/,
-		});
-		const patterns =
-			getInternals(consumer).transport.messenger.allowedOriginPatterns;
-
-		expect(patterns).toHaveLength(1);
-		expect(patterns[0]?.test("https://api.trusted.example.com")).toBe(true);
-	});
-
+describe("Consumer window controls", () => {
 	it("should focus iframe and popup contexts through dedicated render helpers", async () => {
 		const consumer = createConsumer();
 		const internal = getInternals(consumer);
@@ -205,107 +143,6 @@ describe("Consumer branch coverage and edge paths", () => {
 			width: 320,
 			height: 240,
 		});
-	});
-
-	it("should keep previous function refs until host props update is sent", async () => {
-		const consumer = createConsumer(
-			{
-				props: {
-					onSubmit: prop.function().optional(),
-				},
-			},
-			{
-				onSubmit: vi.fn(),
-			},
-		);
-
-		getInternals(consumer).transport.attachHostWindow(window, HOST_ORIGIN);
-
-		const sendSpy = vi
-			.spyOn(getInternals(consumer).transport.messenger, "send")
-			.mockResolvedValue(undefined);
-
-		await consumer.updateProps({ onSubmit: () => "previous" });
-		const previousRefId = sentCallbackId(sendSpy, 0, "onSubmit");
-
-		sendSpy.mockImplementationOnce(async () => {
-			// The host may still call the previous callback until it acknowledges.
-			await expect(callHostCallback(consumer, previousRefId)).resolves.toBe(
-				"previous",
-			);
-			return undefined;
-		});
-
-		await expect(
-			consumer.updateProps({ onSubmit: () => "next" }),
-		).resolves.toBeUndefined();
-		await expect(callHostCallback(consumer, previousRefId)).rejects.toThrow(
-			forgeFrameError("CLOSED", "not found"),
-		);
-		await expect(
-			callHostCallback(consumer, sentCallbackId(sendSpy, 1, "onSubmit")),
-		).resolves.toBe("next");
-	});
-
-	it("should serialize concurrent prop updates to avoid batch ref races", async () => {
-		const consumer = createConsumer(
-			{
-				props: {
-					onSubmit: prop.function().optional(),
-				},
-			},
-			{
-				onSubmit: vi.fn(),
-			},
-		);
-
-		getInternals(consumer).transport.attachHostWindow(window, HOST_ORIGIN);
-
-		const firstSend = createDeferred<void>();
-		const secondSend = createDeferred<void>();
-
-		const sendSpy = vi
-			.spyOn(getInternals(consumer).transport.messenger, "send")
-			.mockImplementation(async () => {
-				return sendSpy.mock.calls.length === 1
-					? firstSend.promise
-					: secondSend.promise;
-			});
-
-		const firstUpdate = consumer.updateProps({ onSubmit: () => "first" });
-		const secondUpdate = consumer.updateProps({ onSubmit: () => "second" });
-
-		await Promise.resolve();
-		expect(sendSpy).toHaveBeenCalledTimes(1);
-
-		firstSend.resolve();
-		await firstUpdate;
-
-		await Promise.resolve();
-		expect(sendSpy).toHaveBeenCalledTimes(2);
-
-		secondSend.resolve();
-
-		await expect(secondUpdate).resolves.toBeUndefined();
-		await expect(
-			callHostCallback(consumer, sentCallbackId(sendSpy, 0, "onSubmit")),
-		).rejects.toThrow(forgeFrameError("CLOSED", "not found"));
-		await expect(
-			callHostCallback(consumer, sentCallbackId(sendSpy, 1, "onSubmit")),
-		).resolves.toBe("second");
-	});
-
-	it("should resolve existing selector containers to HTMLElement", () => {
-		const consumer = createConsumer();
-		const container = document.createElement("div");
-		container.id = "resolve-container-target";
-		document.body.appendChild(container);
-
-		const resolved = getInternals(consumer).renderer.resolveContainer(
-			"#resolve-container-target",
-		);
-
-		expect(resolved).toBe(container);
 	});
 
 	it("should invoke close/focus callbacks exposed to prerender and container templates", async () => {

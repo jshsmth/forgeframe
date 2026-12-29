@@ -9,8 +9,8 @@ import { z } from "zod";
 import { CONTEXT, EVENT } from "@/constants";
 import { clearComponents, create } from "@/core/component";
 import {
-	getRegisteredComponent as getComponent,
 	getComponentOptions,
+	hasRegisteredComponent,
 } from "@/core/component-registry";
 import { prop } from "@/props/prop";
 import type { ComponentOptions } from "@/types";
@@ -85,7 +85,7 @@ describe("Component Creation", () => {
 					...patch,
 				}),
 			).toThrow(forgeFrameError("VALIDATION", message));
-			expect(getComponent("invalid-runtime-options")).toBeUndefined();
+			expect(hasRegisteredComponent("invalid-runtime-options")).toBe(false);
 		},
 	);
 	// Values the types reject too, as untyped JavaScript callers can pass them.
@@ -121,7 +121,7 @@ describe("Component Creation", () => {
 			expect(() => create(options)).toThrow(
 				forgeFrameError("VALIDATION", message),
 			);
-			expect(getComponent("invalid-runtime-options")).toBeUndefined();
+			expect(hasRegisteredComponent("invalid-runtime-options")).toBe(false);
 		},
 	);
 	it.each([0, 2147483647])(
@@ -173,16 +173,16 @@ describe("Component Creation", () => {
 
 		expect(typeof MyComponent).toBe("function");
 		expect(MyComponent.instances).toEqual([]);
-		expect(getComponent("my-component")).toBe(MyComponent);
+		expect(hasRegisteredComponent("my-component")).toBe(true);
 	});
 
 	it("should allow relative string urls in browser environments", () => {
-		const MyComponent = create({
+		create({
 			tag: "relative-url-component",
 			url: "/component.html",
 		});
 
-		expect(getComponent("relative-url-component")).toBe(MyComponent);
+		expect(hasRegisteredComponent("relative-url-component")).toBe(true);
 	});
 
 	it.each([
@@ -394,7 +394,9 @@ describe("Component Creation", () => {
 					`Component ${option} must list at least one origin; an empty array matches none`,
 				),
 			);
-			expect(getComponent("empty-domain-matcher-component")).toBeUndefined();
+			expect(hasRegisteredComponent("empty-domain-matcher-component")).toBe(
+				false,
+			);
 		},
 	);
 
@@ -425,7 +427,9 @@ describe("Component Creation", () => {
 				"can never match because browsers report it as",
 			),
 		);
-		expect(getComponent("non-canonical-origin-component")).toBeUndefined();
+		expect(hasRegisteredComponent("non-canonical-origin-component")).toBe(
+			false,
+		);
 	});
 
 	it("rejects peers: false and names the way to keep discovery off", () => {
@@ -486,7 +490,7 @@ describe("Component Creation", () => {
 				"Component hostOrigins is required when url is a function: list the host origins the function may return, or pass '*' to trust any http(s) origin.",
 			),
 		);
-		expect(getComponent("function-url-without-domain")).toBeUndefined();
+		expect(hasRegisteredComponent("function-url-without-domain")).toBe(false);
 	});
 
 	it.each([
@@ -507,7 +511,7 @@ describe("Component Creation", () => {
 				"Component exports must be a Standard Schema, such as prop.object({ ... }) or a Zod object",
 			),
 		);
-		expect(getComponent("invalid-exports-schema")).toBeUndefined();
+		expect(hasRegisteredComponent("invalid-exports-schema")).toBe(false);
 	});
 
 	it.each([
@@ -540,7 +544,7 @@ describe("Component Creation", () => {
 				...({ sandbox } as object),
 			}),
 		).toThrow(forgeFrameError("VALIDATION", message));
-		expect(getComponent("invalid-sandbox-component")).toBeUndefined();
+		expect(hasRegisteredComponent("invalid-sandbox-component")).toBe(false);
 	});
 
 	it("accepts sandbox tokens in any letter case and ASCII whitespace", () => {
@@ -568,7 +572,7 @@ describe("Component Creation", () => {
 					`Iframe attribute "${key}" is not allowed; set the component's sandbox option instead`,
 				),
 			);
-			expect(getComponent("attribute-sandbox-component")).toBeUndefined();
+			expect(hasRegisteredComponent("attribute-sandbox-component")).toBe(false);
 		},
 	);
 
@@ -588,7 +592,7 @@ describe("Component Creation", () => {
 					'Component option "allowedConsumerDomains" was removed. Pass the allowlist to the host instead: initHost(Component, { consumerOrigins }).',
 				),
 			);
-			expect(getComponent("removed-allowlist-component")).toBeUndefined();
+			expect(hasRegisteredComponent("removed-allowlist-component")).toBe(false);
 		},
 	);
 
@@ -671,7 +675,7 @@ describe("Component Creation", () => {
 					`Prop "theme" uses the removed "${option}" option. ${replacement}`,
 				),
 			);
-			expect(getComponent(tag)).toBeUndefined();
+			expect(hasRegisteredComponent(tag)).toBe(false);
 		},
 	);
 

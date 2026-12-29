@@ -5,7 +5,7 @@ desc: Component factory, registry, instance index, and render-context callables 
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-29T05:30:10Z
+updated: 2026-12-29T05:44:56Z
 ---
 
 # Core component callables
@@ -23,9 +23,9 @@ Evidence: [consumer](_index.md#evidence-consumer); typecheck.
 
 ### [core/component-registry.ts](../../packages/forgeframe/src/core/component-registry.ts)
 
-Registration, lookups, snapshots, and clearing are state operations. The registry owns component metadata.
+Registration, lookups, and clearing are state operations. The registry owns the set of registered tags; each component carries its own options.
 
-- **O:** `registerComponent`, `hasRegisteredComponent`, `getRegisteredComponent`, `getComponentOptions`, `clearRegisteredComponents`.
+- **O:** `registerComponent`, `hasRegisteredComponent`, `getComponentOptions`, `clearRegisteredComponents`.
 
 Evidence: [consumer](_index.md#evidence-consumer); typecheck.
 
