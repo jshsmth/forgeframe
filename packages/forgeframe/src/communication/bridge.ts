@@ -15,6 +15,7 @@ import {
 	getNestedSchema,
 } from "../props/function-checks";
 import type { StandardSchemaV1 } from "../props/schema";
+import { setBounded } from "../utils/bounded-map";
 import { isDate } from "../utils/realm-values";
 import { generateShortUID } from "../utils/uid";
 import {
@@ -272,7 +273,13 @@ export class FunctionBridge {
 		const wrapper =
 			this.findRemoteWrapper(ref.__id__, targetWin, targetOrigin, checks) ??
 			this.createRemoteWrapper(ref, targetWin, targetOrigin, checks);
-		this.storeRemote(ref.__id__, { wrapper, checks, targetWin, targetOrigin });
+		// Stored on every use, so the cache drops the least recently used wrapper.
+		setBounded(
+			this.remoteFunctions,
+			ref.__id__,
+			{ wrapper, checks, targetWin, targetOrigin },
+			MAX_FUNCTIONS,
+		);
 		return wrapper;
 	}
 
@@ -290,20 +297,6 @@ export class FunctionBridge {
 			cached.targetOrigin === targetOrigin
 			? cached.wrapper
 			: undefined;
-	}
-
-	/**
-	 * Stores a wrapper as the most recently used entry. Map order is insertion
-	 * order, so removing and re-adding the key moves it to the newest end, and a
-	 * full cache drops its first, least recently used, entry.
-	 */
-	private storeRemote(cacheKey: string, entry: RemoteFunctionEntry): void {
-		this.remoteFunctions.delete(cacheKey);
-		if (this.remoteFunctions.size >= MAX_FUNCTIONS) {
-			const oldestKey = this.remoteFunctions.keys().next().value;
-			if (oldestKey !== undefined) this.remoteFunctions.delete(oldestKey);
-		}
-		this.remoteFunctions.set(cacheKey, entry);
 	}
 
 	/**

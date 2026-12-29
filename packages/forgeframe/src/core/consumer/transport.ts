@@ -326,6 +326,8 @@ export class ConsumerTransport<
 				initPromise.promise,
 				timeout,
 				() =>
+					// A 1.x host cannot read this version's window name and never replies,
+					// so the timeout is the only place to suggest a version mismatch.
 					new ForgeFrameError(
 						"INIT_TIMEOUT",
 						`Host component "${tag}" (uid: ${this.uid}) did not initialize within ${timeout}ms. ` +

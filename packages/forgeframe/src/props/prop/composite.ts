@@ -126,6 +126,7 @@ export class TupleSchema<
 				`prop.tuple() requires a schema at position ${index}. Use prop.any() for a value that is deliberately unchecked.`,
 			);
 		}
+		// Not copied: prop.tuple() collects its arguments into a new array.
 		this._fields = schemas;
 	}
 

@@ -9,7 +9,13 @@
 
 import { ForgeFrameError } from "../errors";
 import type { OriginMatcher } from "../types/utility";
+import { setBounded } from "./bounded-map";
 
+/**
+ * Compiled patterns by source string. `matchOrigin` takes the pattern as a
+ * string on every call, such as for each host control message, so it would
+ * otherwise compile the same one repeatedly.
+ */
 const wildcardPatternCache = new Map<string, RegExp>();
 const WILDCARD_CACHE_LIMIT = 200;
 
@@ -67,14 +73,12 @@ export function compileWildcardOriginPattern(pattern: string): RegExp | null {
 						"i",
 					)
 				: NO_ORIGIN;
-	if (wildcardPatternCache.size >= WILDCARD_CACHE_LIMIT) {
-		const oldestKey = wildcardPatternCache.keys().next().value;
-		if (oldestKey) {
-			wildcardPatternCache.delete(oldestKey);
-		}
-	}
-
-	wildcardPatternCache.set(pattern, compiledPattern);
+	setBounded(
+		wildcardPatternCache,
+		pattern,
+		compiledPattern,
+		WILDCARD_CACHE_LIMIT,
+	);
 	return compiledPattern;
 }
 
@@ -87,7 +91,9 @@ export function compileWildcardOriginPattern(pattern: string): RegExp | null {
  *
  * @remarks
  * Global and sticky flags are stripped from a cloned `RegExp` before testing so
- * repeated checks behave consistently regardless of prior matches.
+ * repeated checks behave consistently regardless of prior matches. Do not use
+ * this for `prop.string().pattern()`, where the sticky flag must keep anchoring
+ * the pattern.
  *
  * @internal
  */
@@ -134,49 +140,51 @@ export function assertOriginMatcher(
 			`${option} must list at least one origin; an empty array matches none`,
 		);
 	}
-	const entries = Array.isArray(value) ? value : [value];
+	const entries: unknown[] = Array.isArray(value) ? value : [value];
+	const rejectEntry = (
+		isRejected: (entry: unknown) => entry is string,
+		describe: (entry: string) => string,
+	): void => {
+		const entry = entries.find(isRejected);
+		if (entry !== undefined)
+			throw new ForgeFrameError(
+				"VALIDATION",
+				`${option} lists "${entry}"${describe(entry)}`,
+			);
+	};
 	if (!entries.every(isPattern)) {
 		throw new ForgeFrameError(
 			"VALIDATION",
 			`${option} must be a non-empty origin string, a RegExp, or an array of them`,
 		);
 	}
-	const bareHost = entries.find(isBareHostPattern);
-	if (bareHost !== undefined) {
-		throw new ForgeFrameError(
-			"VALIDATION",
-			`${option} lists "${bareHost}", which is not an origin and can never match one; write the scheme too, such as "https://${bareHost}"`,
-		);
-	}
-	const withPath = entries.find(hasPathOrQuery);
-	if (withPath !== undefined) {
-		const base = withPath.replace(/^([^:]+:\/\/[^/?#]*).*$/, "$1");
+	rejectEntry(
+		isBareHostPattern,
+		(entry) =>
+			`, which is not an origin and can never match one; write the scheme too, such as "https://${entry}"`,
+	);
+	rejectEntry(hasPathOrQuery, (entry) => {
+		const base = entry.replace(/^([^:]+:\/\/[^/?#]*).*$/, "$1");
 		const canonical = readCanonicalPattern(base);
-		throw new ForgeFrameError(
-			"VALIDATION",
-			/^file:/i.test(base)
-				? `${option} lists "${withPath}", which is not a valid origin and can never match one`
-				: `${option} lists "${withPath}", but an origin has no path, query or fragment; write only the scheme, host and port, such as "${canonical && canonical !== "null" ? canonical : base}"`,
-		);
-	}
-	const nonCanonical = entries.find(isNonCanonicalOrigin);
-	if (nonCanonical !== undefined) {
-		const origin = readCanonicalPattern(nonCanonical);
-		throw new ForgeFrameError(
-			"VALIDATION",
-			origin === undefined || origin === "null"
-				? `${option} lists "${nonCanonical}", which is not a valid origin and can never match one`
-				: `${option} lists "${nonCanonical}", which can never match because browsers report it as "${origin}"; write that instead`,
-		);
-	}
-	const misplacedWildcard = entries.find(isMisplacedWildcard);
-	if (misplacedWildcard !== undefined) {
-		throw new ForgeFrameError(
-			"VALIDATION",
-			`${option} lists "${misplacedWildcard}"; "*" may only stand for leading host labels, as in "https://*.example.com", or be the whole matcher '*'`,
-		);
-	}
+		return /^file:/i.test(base)
+			? INVALID_ORIGIN
+			: `, but an origin has no path, query or fragment; write only the scheme, host and port, such as "${canonical && canonical !== "null" ? canonical : base}"`;
+	});
+	rejectEntry(isNonCanonicalOrigin, (entry) => {
+		const origin = readCanonicalPattern(entry);
+		return origin === undefined || origin === "null"
+			? INVALID_ORIGIN
+			: `, which can never match because browsers report it as "${origin}"; write that instead`;
+	});
+	rejectEntry(
+		isMisplacedWildcard,
+		() =>
+			`; "*" may only stand for leading host labels, as in "https://*.example.com", or be the whole matcher '*'`,
+	);
 }
+
+/** Ends the message about an entry that has no usable origin form to suggest. */
+const INVALID_ORIGIN = ", which is not a valid origin and can never match one";
 
 /**
  * Whether a string pattern other than `'*'` lacks the scheme every origin

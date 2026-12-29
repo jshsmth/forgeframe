@@ -16,9 +16,10 @@ and `wiki read --path docs`; use `wiki match --path docs` for regex searches.
 - Setup, checks, and release commands: [docs/developing.md](docs/developing.md).
 - Subsystem changes, state ownership, and lifecycle ordering:
   [architecture](docs/architecture/_index.md).
-- IOSP review or callable changes: [callable reference](docs/callables/_index.md).
-  Open the subsystem page you change, update affected classifications, and run
-  their listed boundary tests.
+- IOSP review, or which tests to run for an area:
+  [callable reference](docs/callables/_index.md). Its pages say why some
+  functions stay mixed. Update a page only when a reason, constraint, or
+  test map changes.
 - Test selection and fixture conventions:
   [test index](packages/forgeframe/tests/README.md).
 
@@ -65,7 +66,8 @@ declarations, coverage, and generated wiki surfaces belong to their generators.
 
 ## Maintain the wiki
 
-Keep current architecture and callable knowledge on the existing topic pages.
+Keep current architecture knowledge on the existing topic pages. Put a rule
+about a single function in its TSDoc or a comment, not on a page.
 Author page bodies and descriptive metadata; let `wiki update --path docs` own
 `name`, timestamps, headings, and index link blocks above `***`. After changing
 pages or their locations, run `npm run docs:update`, then `npm run docs:check`.

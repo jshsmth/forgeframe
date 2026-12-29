@@ -4,7 +4,7 @@
  *
  * @remarks
  * This module tracks active component instances by UID, each with its
- * component tag, for peer lookups and `closeAll()`.
+ * component tag, for peer lookups and `closeAll()`. It is the only such index.
  */
 
 import type { ComponentInstance, PeersOption } from "../types/runtime";
