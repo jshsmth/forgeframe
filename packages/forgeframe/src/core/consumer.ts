@@ -360,8 +360,9 @@ export class ConsumerComponent<
 	 * in-flight render rejects with `CLOSED` rather than `CANCELLED`.
 	 * @internal
 	 */
-	private closeFromOutside(): Promise<void> {
+	private async closeFromOutside(afterQueued = false): Promise<void> {
 		if (!this.closePromise && !this.destroyed) this.closedFromOutside = true;
+		if (afterQueued) await new Promise((resolve) => setTimeout(resolve));
 		return this.close();
 	}
 
@@ -658,9 +659,10 @@ export class ConsumerComponent<
 				buildBodyParams: () => this.buildBodyParams(baseUrl),
 				buildWindowName: () => this.buildWindowName(),
 				onPopupClose: () => {
-					// The popup may have called a function just before it closed. When this
-					// page was busy, that message is still queued, so it goes first.
-					setTimeout(() => void this.closeFromOutside());
+					// A popup with props may have called a function just before it closed.
+					// When this page was busy, that message is still queued, so it goes
+					// first.
+					void this.closeFromOutside(this.transport.hostHasProps);
 				},
 				// Both are this page's own doing, so a pending render is cancelled.
 				onPageHide: () => {

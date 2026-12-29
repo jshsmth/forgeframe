@@ -749,33 +749,68 @@ describe("Consumer lifecycle behavior", () => {
 		expect(container.querySelector("iframe")?.style.visibility).toBe("visible");
 	});
 
-	it("closes one turn after the popup did, so that its queued messages go first", async () => {
-		const hostWindow = createRecordingWindow();
-		vi.spyOn(hostWindow, "close").mockReturnValue(undefined);
+	describe("when the visitor closes the popup during a render", () => {
+		async function openWatchedPopup() {
+			const hostWindow = createRecordingWindow();
+			vi.spyOn(hostWindow, "close").mockReturnValue(undefined);
+			let reportClosed: () => void = () => {
+				throw new Error("The popup is not watched");
+			};
+			vi.spyOn(popupRender, "openPopup").mockReturnValue(hostWindow);
+			vi.spyOn(popupRender, "watchPopupClose").mockImplementation(
+				(_win, callback) => {
+					reportClosed = callback;
+					return () => undefined;
+				},
+			);
+			const consumer = createConsumer();
+			const closeSpy = vi.spyOn(consumer, "close");
+			const outcome = consumer
+				.render(document.createElement("div"), CONTEXT.POPUP)
+				.catch((error: unknown) => error);
+			await vi.waitFor(() =>
+				expect(getInternals(consumer).transport.hostWindow).toBe(hostWindow),
+			);
+			return {
+				consumer,
+				hostWindow,
+				closeSpy,
+				outcome,
+				reportClosed: () => reportClosed(),
+			};
+		}
 
-		const closeCallbackRef: { current: (() => void) | null } = {
-			current: null,
-		};
-		vi.spyOn(popupRender, "openPopup").mockReturnValue(hostWindow);
-		vi.spyOn(popupRender, "watchPopupClose").mockImplementation(
-			(_win, callback) => {
-				closeCallbackRef.current = callback;
-				return () => undefined;
-			},
-		);
+		it("closes at once while the host has no props to call yet", async () => {
+			const { closeSpy, outcome, reportClosed } = await openWatchedPopup();
 
-		const consumer = createConsumer();
-		const closeSpy = vi.spyOn(consumer, "close");
+			reportClosed();
 
-		const internal = getInternals(consumer);
-		internal.renderer.context = CONTEXT.POPUP;
+			expect(closeSpy).toHaveBeenCalledTimes(1);
+			await expect(outcome).resolves.toMatchObject({ code: "CLOSED" });
+		});
 
-		await getInternals(consumer).open("https://host.example.com/widget");
+		it("closes one turn later once the host has props, so that its queued calls go first", async () => {
+			const { consumer, hostWindow, closeSpy, outcome, reportClosed } =
+				await openWatchedPopup();
+			await bootstrapHost(consumer, hostWindow);
 
-		expect(closeCallbackRef.current).toBeTypeOf("function");
-		closeCallbackRef.current?.();
-		expect(closeSpy).not.toHaveBeenCalled();
-		await vi.waitFor(() => expect(closeSpy).toHaveBeenCalledTimes(1));
+			reportClosed();
+
+			expect(closeSpy).not.toHaveBeenCalled();
+			await vi.waitFor(() => expect(closeSpy).toHaveBeenCalledTimes(1));
+			await expect(outcome).resolves.toMatchObject({ code: "CLOSED" });
+		});
+
+		it("still reports CLOSED when the page closes the instance in that turn", async () => {
+			const { consumer, hostWindow, outcome, reportClosed } =
+				await openWatchedPopup();
+			await bootstrapHost(consumer, hostWindow);
+
+			reportClosed();
+			await consumer.close();
+
+			await expect(outcome).resolves.toMatchObject({ code: "CLOSED" });
+		});
 	});
 
 	it("ignores a listener added after closing and returns a harmless unsubscribe", async () => {
