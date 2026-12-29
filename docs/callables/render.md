@@ -5,7 +5,7 @@ desc: Iframe, popup, and template rendering callables with their IOSP classifica
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-29T07:21:18Z
+updated: 2026-12-29T07:59:48Z
 ---
 
 # Render callables
@@ -26,10 +26,10 @@ Attribute names are checked before element creation. Dimensions use the shared `
 
 `watchIframeRemoval` polls once a second while the frame is attached and ten times a second while it is detached, so a short reinsertion restarts the wait. The wait is elapsed time, because background tabs slow the timers.
 
-`watchIframeLoading` owns one `IntersectionObserver` and one `load` listener, and only for a lazy iframe with a `src`. It releases both before it reports. Coming into view covers a page that never answers; `load` covers a page the browser requested early, below the fold.
+`watchIframeLoading` owns one `IntersectionObserver` and one `load` listener, and only for a lazy iframe with a `src` or any iframe on a prerendered page. There it also listens for `prerenderingchange`, and starts the usual wait then. It releases everything before it reports. Coming into view covers a page that never answers; `load` covers a page the browser requested early, below the fold.
 
 - **O:** `destroyIframe`, `watchIframeRemoval`, `watchIframeRemoval.check`, `watchIframeLoading`, `watchIframeLoading.report`, `watchIframeLoading.onLoad`, `watchIframeLoading.stop`, `ensureIframeBox`, `hideIframe`, `focusIframe`, `applySandbox`.
-- **I:** `createIframeElement`, `showIframe`, `applyStyles`, `applyAttributes`.
+- **I:** `createIframeElement`, `showIframe`, `applyStyles`, `applyAttributes`, `watchIframeLoading.waitForView`.
 
 Evidence: [render](_index.md#evidence-render); typecheck.
 

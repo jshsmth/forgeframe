@@ -135,6 +135,10 @@ export function watchIframeRemoval(
  * into view or its page has loaded, whichever is first. Any other iframe is
  * reported at once, as is one opened by POST: a form ignores `loading`.
  *
+ * On a page the browser prerenders, the wait starts when the visitor opens the
+ * page: until then the browser holds back a cross-origin iframe. Its `load`
+ * still counts, because a same-origin page can load earlier.
+ *
  * @param iframe - The iframe to watch, after its navigation was requested
  * @param onLoading - Called at most once, after watching has stopped
  * @returns A function that stops watching
@@ -145,15 +149,18 @@ export function watchIframeLoading(
 	iframe: HTMLIFrameElement,
 	onLoading: () => void,
 ): () => void {
-	if (
-		iframe.loading !== "lazy" ||
-		!iframe.hasAttribute("src") ||
-		typeof IntersectionObserver === "undefined"
-	) {
+	const waitsForView =
+		iframe.loading === "lazy" &&
+		iframe.hasAttribute("src") &&
+		typeof IntersectionObserver !== "undefined";
+	// Only Chromium prerenders, so TypeScript's DOM types omit it.
+	const { prerendering } = document as Document & { prerendering?: boolean };
+	if (!waitsForView && !prerendering) {
 		onLoading();
 		return () => undefined;
 	}
 
+	let observer: IntersectionObserver | undefined;
 	const report = (): void => {
 		stop();
 		onLoading();
@@ -162,16 +169,26 @@ export function watchIframeLoading(
 		// The blank document an iframe starts with can fire `load` too.
 		if (iframe.contentDocument?.URL !== "about:blank") report();
 	};
-	const observer = new IntersectionObserver((entries) => {
-		if (entries.some((entry) => entry.isIntersecting)) report();
-	});
+	const waitForView = (): void => {
+		if (!waitsForView) {
+			report();
+			return;
+		}
+		observer = new IntersectionObserver((entries) => {
+			if (entries.some((entry) => entry.isIntersecting)) report();
+		});
+		observer.observe(iframe);
+	};
 	const stop = (): void => {
-		observer.disconnect();
+		observer?.disconnect();
 		iframe.removeEventListener("load", onLoad);
+		document.removeEventListener("prerenderingchange", waitForView);
 	};
 
-	observer.observe(iframe);
 	iframe.addEventListener("load", onLoad);
+	if (prerendering)
+		document.addEventListener("prerenderingchange", waitForView);
+	else waitForView();
 	return stop;
 }
 
