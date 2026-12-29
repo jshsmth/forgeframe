@@ -605,6 +605,15 @@ describe("prop.array(item)", () => {
 		expect(first.value.startsAt.getTime()).toBe(0);
 	});
 
+	it("returns a class instance default itself, because copying would change it", () => {
+		class Client {}
+		const client = new Client();
+		const schema = prop.any<{ client: Client }>().default({ client });
+		expect(schema["~standard"].validate(undefined)).toEqual({
+			value: { client: expect.toSatisfy((value) => value === client) },
+		});
+	});
+
 	it("copies cyclic and shared references in a default once", () => {
 		type Node = {
 			child: { name: string };
@@ -1040,6 +1049,16 @@ describe("prop.enum()", () => {
 });
 
 describe("prop.union()", () => {
+	it("requires at least one schema", () => {
+		// @ts-expect-error JavaScript callers can omit every schema.
+		expect(() => prop.union()).toThrow(
+			forgeFrameError(
+				"VALIDATION",
+				"prop.union() requires at least one schema",
+			),
+		);
+	});
+
 	it("keeps its branches when cloned", () => {
 		const schema = prop.union(prop.string().min(2), prop.number());
 		for (const clone of [

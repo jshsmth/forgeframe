@@ -76,11 +76,7 @@ export function matchOrigin(pattern: OriginMatcher, origin: string): boolean {
 		return testRegExpStateless(pattern, origin);
 	}
 
-	if (Array.isArray(pattern)) {
-		return pattern.some((p) => matchOrigin(p, origin));
-	}
-
-	return false;
+	return Array.isArray(pattern) && pattern.some((p) => matchOrigin(p, origin));
 }
 
 /**

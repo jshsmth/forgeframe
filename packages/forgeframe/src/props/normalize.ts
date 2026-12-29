@@ -172,20 +172,17 @@ function readSuppliedProp(props: object, key: string): unknown {
  * Keeps the wire fields a host expects: fields for declared props delivered
  * to this host. Undeclared fields, including those for definition entries set
  * to `undefined`, are dropped, so no unvalidated value reaches host state.
- * Returns `props` itself when nothing is dropped.
  * @internal
  */
 export function selectExpectedFields<T extends Record<string, unknown>>(
 	props: T,
 	deliveredDefinitions: object,
 ): T {
-	const entries = Object.entries(props);
-	const expected = entries.filter(([key]) =>
-		Object.hasOwn(deliveredDefinitions, key),
-	);
-	return expected.length === entries.length
-		? props
-		: (Object.fromEntries(expected) as T);
+	return Object.fromEntries(
+		Object.entries(props).filter(([key]) =>
+			Object.hasOwn(deliveredDefinitions, key),
+		),
+	) as T;
 }
 
 /**
@@ -269,6 +266,37 @@ export function assertValidatesUnchanged(
 }
 
 /**
+ * Converts one value with its schema, which must accept its own output
+ * unchanged. Props, callback arguments and callback results share this rule.
+ *
+ * @param key - Names the value in error messages
+ * @throws ForgeFrameError `VALIDATION`
+ * @internal
+ */
+export function normalizeValue(
+	schema: StandardSchemaV1,
+	value: unknown,
+	key: string,
+): unknown {
+	const normalized = validateWithSchema(schema, value, key);
+	assertSelfAccepting(validateUnchanged(schema, normalized, key), key);
+	return normalized;
+}
+
+/**
+ * Reads the schema a prop is declared with, in the direct or wrapped form.
+ * @internal
+ */
+export function getPropSchema(
+	definitions: object,
+	key: string,
+): StandardSchemaV1 | undefined {
+	return getCompiledPropDefinitions(definitions).find(
+		(compiled) => compiled.key === key,
+	)?.definition.schema;
+}
+
+/**
  * Converts supplied inputs to normalized props with each defined schema.
  *
  * @remarks
@@ -292,16 +320,11 @@ export function normalizeProps(
 	const result: Record<string, unknown> = {};
 	for (const compiled of getCompiledPropDefinitions(definitions)) {
 		if (keys && !keys.has(compiled.key)) continue;
-		const value = validateWithSchema(
+		result[compiled.key] = normalizeValue(
 			compiled.definition.schema,
 			readSuppliedProp(input, compiled.key),
 			compiled.key,
 		);
-		assertSelfAccepting(
-			validateUnchanged(compiled.definition.schema, value, compiled.key),
-			compiled.key,
-		);
-		result[compiled.key] = value;
 	}
 	return result;
 }

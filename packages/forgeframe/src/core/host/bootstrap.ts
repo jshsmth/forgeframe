@@ -105,7 +105,8 @@ const HOST_ALREADY_ACTIVE_ERROR =
  *
  * const host = initHost(PaymentForm, { consumerOrigins: ['https://shop.example.com'] });
  * if (host) {
- *   const { amount, onSuccess } = await host.ready;
+ *   const props = await host.ready;
+ *   await props.onSuccess({ amount: props.amount });
  * }
  * ```
  *

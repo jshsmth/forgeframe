@@ -174,29 +174,25 @@ export function applyDimensions(
  * final opacity reverses at once, so the element would pop in.
  */
 function fadeIn(element: HTMLElement, duration: number): Promise<void> {
-	return new Promise((resolve) => {
-		// "none" also overrides a transition from the page's stylesheet.
-		element.style.transition = "none";
-		element.style.opacity = "0";
+	// "none" also overrides a transition from the page's stylesheet.
+	element.style.transition = "none";
+	element.style.opacity = "0";
 
-		// Force reflow
-		void element.offsetHeight;
+	// Force reflow
+	void element.offsetHeight;
 
-		element.style.transition = `opacity ${duration}ms ease-in`;
-		element.style.opacity = "1";
+	element.style.transition = `opacity ${duration}ms ease-in`;
+	element.style.opacity = "1";
 
-		setTimeout(resolve, duration);
-	});
+	return waitForFade(duration);
 }
 
 /** Fades an element out, timed as {@link fadeIn}; the caller removes it. */
 function fadeOut(element: HTMLElement, duration: number): Promise<void> {
-	return new Promise((resolve) => {
-		element.style.transition = `opacity ${duration}ms ease-out`;
-		element.style.opacity = "0";
+	element.style.transition = `opacity ${duration}ms ease-out`;
+	element.style.opacity = "0";
 
-		setTimeout(resolve, duration);
-	});
+	return waitForFade(duration);
 }
 
 /** Waits as long as a fade takes, without changing any style. */

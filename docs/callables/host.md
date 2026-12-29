@@ -5,7 +5,7 @@ desc: Deliberately mixed helpers and boundary tests for the host runtime.
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-29T08:06:17Z
+updated: 2026-12-29T10:42:08Z
 ---
 
 # Host runtime callables
@@ -23,6 +23,8 @@ Covers `core/host.ts` and `core/host/`. [Host start](../architecture/render-boot
 | `assertAllowedConsumerOrigin` | It is two guards, each with its throw. |
 | `toHandshakeFailure` | It is one check and one construction before `toValidationFailure` decides the rest. |
 | `HostPropsRuntime.applyBootstrap` | The `initialized` flag must change after the commit and before the notification. The choice of snapshot is one `??` on state it owns. |
+| `HostPropsRuntime.commitCallbacks` | One pass records each top-level wrapper and swaps in its stable function, so the map and the snapshot cannot disagree. |
+| `HostPropsRuntime.stableCallback` | It is a get-or-create on one map. |
 | `HostPropsRuntime.expectedDefinitions` | It caches one call of the delivery policy. Choosing the input is one conditional. |
 | `HostTransport.sendInitOnce` | The guard, the flag, and the launch must happen together, so INIT is sent once. |
 

@@ -91,7 +91,7 @@ export interface SchemaCheck<T> {
 }
 
 /** Adds a refinement without replacing earlier refinements of the same kind. @internal */
-export function addSchemaCheck<T>(
+function addSchemaCheck<T>(
 	checks: readonly SchemaCheck<T>[],
 	check: SchemaCheck<T>,
 ): readonly SchemaCheck<T>[] {
@@ -135,54 +135,6 @@ export type InferTupleInputShape<
  */
 export type DefaultedSchemaOutput<T, D> =
 	Exclude<T, undefined> | (undefined extends D ? undefined : never);
-
-/**
- * Selects a presence action without evaluating defaults or nested schemas.
- * A default takes precedence over optionality for `undefined`. Union schemas
- * delegate unhandled `null` and `undefined` to their members instead of rejecting early.
- * @internal
- */
-export function selectSchemaPresence(
-	value: unknown,
-	optional: boolean,
-	nullable: boolean,
-	hasDefault: boolean,
-	union = false,
-): "validate" | "default" | "null" | "undefined" | "missing" | "invalid-null" {
-	if (value === null)
-		return nullable ? "null" : union ? "validate" : "invalid-null";
-	if (value !== undefined) return "validate";
-	if (hasDefault) return "default";
-	if (optional) return "undefined";
-	return union ? "validate" : "missing";
-}
-
-/**
- * Executes only the selected presence action, calling at most one supplied callback.
- * Default values are returned directly without passing through `validate`.
- * @internal
- */
-export function validateSchemaPresence<T>(
-	decision: ReturnType<typeof selectSchemaPresence>,
-	value: unknown,
-	getDefault: () => T,
-	validate: (value: unknown) => StandardSchemaV1Result<T>,
-): StandardSchemaV1Result<T> {
-	switch (decision) {
-		case "default":
-			return { value: getDefault() };
-		case "null":
-			return { value: null as T };
-		case "undefined":
-			return { value: undefined as T };
-		case "missing":
-			return { issues: [{ message: "Required" }] };
-		case "invalid-null":
-			return { issues: [{ message: "Expected a value, got null" }] };
-		case "validate":
-			return validate(value);
-	}
-}
 
 /**
  * Copies array, plain-object and `Date` defaults, so instances never share a
@@ -272,20 +224,24 @@ export abstract class PropSchema<T, I = T> implements StandardSchemaV1<I, T> {
 			: (copyDefaultValue(this._default) as T);
 	}
 
-	/** @internal */
+	/**
+	 * Decides presence, then validates a supplied value. A default takes
+	 * precedence over optionality and is returned without validation.
+	 * @internal
+	 */
 	protected _validateInput(value: unknown): StandardSchemaV1Result<T> {
-		return validateSchemaPresence(
-			selectSchemaPresence(
-				value,
-				this._optional,
-				this._nullable,
-				this._default !== undefined,
-				this._delegatesAbsence,
-			),
-			value,
-			() => this._getDefaultValue(),
-			(input) => this._validate(input),
-		);
+		if (value === null) {
+			if (this._nullable) return { value: null as T };
+			if (!this._delegatesAbsence)
+				return { issues: [{ message: "Expected a value, got null" }] };
+		}
+		if (value === undefined) {
+			if (this._default !== undefined)
+				return { value: this._getDefaultValue() };
+			if (this._optional) return { value: undefined as T };
+			if (!this._delegatesAbsence) return { issues: [{ message: "Required" }] };
+		}
+		return this._validate(value);
 	}
 
 	/**
@@ -339,14 +295,36 @@ export abstract class PropSchema<T, I = T> implements StandardSchemaV1<I, T> {
 		return clone;
 	}
 
+	/**
+	 * Copies this schema, so a builder method can change the copy. The copy
+	 * shares the nested schemas and refinements, which never change.
+	 * @internal
+	 */
+	protected _clone(): this {
+		const clone = Object.create(Object.getPrototypeOf(this) as object) as this;
+		return Object.assign(clone, this, {
+			"~standard": {
+				...this["~standard"],
+				// The copied `validate` would run the original schema.
+				validate: (value: unknown) => clone._validateInput(value),
+			},
+		});
+	}
+}
+
+/**
+ * A schema with accumulating refinements over `C`, the checked aspect of its
+ * value, such as an array's length.
+ * @internal
+ */
+export abstract class RefinableSchema<T, I, C> extends PropSchema<T, I> {
 	/** @internal */
-	protected abstract _clone(): PropSchema<T, I>;
+	protected _checks: readonly SchemaCheck<C>[] = [];
 
 	/** @internal */
-	protected _copyBaseTo<S extends PropSchema<unknown, unknown>>(clone: S): S {
-		clone._optional = this._optional;
-		clone._nullable = this._nullable;
-		clone._default = this._default;
+	protected _withCheck(check: SchemaCheck<C>): this {
+		const clone = this._clone();
+		clone._checks = addSchemaCheck(this._checks, check);
 		return clone;
 	}
 }
