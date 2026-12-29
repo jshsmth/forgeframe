@@ -153,6 +153,8 @@ export class ConsumerComponent<
 			},
 		);
 
+		// Schemas run user code here, but none of it receives this instance, so
+		// construction needs no queue for early control calls.
 		this.propsPipeline = new ConsumerPropsPipeline(this.options, { ...props });
 
 		this.transport = new ConsumerTransport(this.uid, this.options, (url) =>
@@ -251,6 +253,8 @@ export class ConsumerComponent<
 			this.options.context,
 			"Render context",
 		);
+		// Claimed before any other step can fail, so a refused render never emits
+		// `render` or closes a popup that another instance holds.
 		if (popup !== undefined) this.renderer.claimPopup(popup);
 		if (earlierPropsWork) {
 			await earlierPropsWork;
