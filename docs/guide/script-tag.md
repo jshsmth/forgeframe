@@ -3,7 +3,7 @@ name: guide/script-tag
 title: Script tag
 desc: Loading ForgeFrame from a script tag, with integrity hashes and self-hosting.
 created: 2026-12-29T01:33:12Z
-updated: 2026-12-29T01:42:24Z
+updated: 2026-12-29T04:39:37Z
 ---
 
 # Script tag
@@ -30,7 +30,7 @@ On the consumer page:
 <div id="payment"></div>
 
 <script
-  src="https://cdn.jsdelivr.net/npm/forgeframe@2.4.0/dist/forgeframe.global.js"
+  src="https://cdn.jsdelivr.net/npm/forgeframe@2.5.0/dist/forgeframe.global.js"
   integrity="sha384-REPLACE_WITH_THE_HASH"
   crossorigin="anonymous"
 ></script>
@@ -60,7 +60,7 @@ On the host page, load the same file, then start the host. `REPLACE_WITH_THE_HAS
 <button id="pay">Pay</button>
 
 <script
-  src="https://cdn.jsdelivr.net/npm/forgeframe@2.4.0/dist/forgeframe.global.js"
+  src="https://cdn.jsdelivr.net/npm/forgeframe@2.5.0/dist/forgeframe.global.js"
   integrity="sha384-REPLACE_WITH_THE_HASH"
   crossorigin="anonymous"
 ></script>
@@ -105,7 +105,7 @@ A script tag gives the file full access to your page, so control what it can loa
 Work out the hash from the npm package rather than from the CDN, so that it checks the CDN's copy:
 
 ```bash
-npm install forgeframe@2.4.0
+npm install forgeframe@2.5.0
 ```
 
 ```bash
@@ -128,7 +128,7 @@ Every 2.x release has this file. On the consumer page:
 <div id="payment"></div>
 
 <script type="module">
-  import { create, prop } from 'https://cdn.jsdelivr.net/npm/forgeframe@2.4.0/dist/forgeframe.js';
+  import { create, prop } from 'https://cdn.jsdelivr.net/npm/forgeframe@2.5.0/dist/forgeframe.js';
 
   const PaymentForm = create({
     tag: 'payment-form',
@@ -153,7 +153,7 @@ On the host page:
 <button id="pay">Pay</button>
 
 <script type="module">
-  import { initHost, prop } from 'https://cdn.jsdelivr.net/npm/forgeframe@2.4.0/dist/forgeframe.js';
+  import { initHost, prop } from 'https://cdn.jsdelivr.net/npm/forgeframe@2.5.0/dist/forgeframe.js';
 
   const host = initHost({
     props: {
