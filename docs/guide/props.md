@@ -92,7 +92,7 @@ const callbackSchema = prop.function<() => void>().default(() => onCancel);
 | Finite number | `prop.number()` | `.min()`, `.max()`, `.int()`, `.positive()`, `.negative()`, `.nonnegative()` |
 | Date | `prop.date()` | `.min()`, `.max()` |
 | Boolean | `prop.boolean()` | - |
-| Function | `prop.function<T>()` | - |
+| Function | `prop.function<T>()`, or `prop.function({ args, returns })` to [check calls](#checked-callbacks) | - |
 | Array | `prop.array(itemSchema)` | `.min()`, `.max()`, `.nonempty()` |
 | Tuple | `prop.tuple(...schemas)` | - |
 | Object | `prop.object({...})` | `.strict()` |
@@ -373,6 +373,77 @@ Callback arguments and results are JSON-serialized. Pass plain objects, arrays, 
 
 `RemoteValue<T>` types this contract for synchronous signatures: a `Date` result is typed as its ISO string, and a parameter that JSON would change, such as a `Date`, is typed `never`, so the call does not compile. Promise-returning signatures keep their declared types, so declare them with JSON-compatible arguments and results.
 
+### Checked callbacks
+
+`prop.function<T>()` only types a callback. At runtime ForgeFrame checks that the prop is a function, and does not check what the other window passes to it or what it returns. To check them, pass schemas instead of a type:
+
+```typescript
+import { create, initHost, prop } from 'forgeframe';
+
+const PaidCheckout = create({
+  tag: 'paid-checkout',
+  url: 'https://widgets.example.com/checkout',
+  props: {
+    onPaid: prop.function({
+      args: [prop.object({ transactionId: prop.string() })],
+      returns: prop.boolean(),
+    }),
+  },
+});
+
+// Consumer: `payment` is typed and already checked.
+PaidCheckout({ onPaid: (payment) => payment.transactionId !== '' });
+
+// Host: `accepted` is typed and already checked.
+const host = initHost(PaidCheckout, { consumerOrigins: ['https://shop.example.com'] });
+if (host) {
+  const { onPaid } = await host.ready;
+  const accepted = await onPaid({ transactionId: 'TXN_123' });
+}
+```
+
+- **Arguments** are checked in the window that owns the callback, before it runs. A wrong, missing or extra argument rejects the call with `VALIDATION`, and the callback never runs. An argument can be left out when its schema accepts `undefined`.
+- **The result** is checked in the calling window, before its promise resolves. A bad result rejects the call with `VALIDATION`, but the callback has already run. Do not retry a payment or another one-time action because of this error.
+- **A callback that throws** rejects the call with its own error, as without schemas.
+- **Each window uses its own definition**, never one from a message. A window that declares no schemas checks nothing, so give both windows the same component definition.
+
+Each `args` entry and `returns` accepts any synchronous [Standard Schema](#using-standard-schema-libraries), and the types are inferred from them. You can declare only one of the two; the other stays unchecked. The receiving side gets the schema's output, so defaults and `.trim()` apply. As for props, a schema must accept its own output unchanged.
+
+Arguments and results cross as JSON, so check a date as an ISO string rather than with `prop.date()`. Trailing `undefined` arguments are left out of the message. An `undefined` between other arguments arrives as `null`.
+
+**Nested callbacks** are checked inside `prop.object()`, `prop.array()`, `prop.tuple()` and `prop.record()`. `prop.union()` refuses a function with `args` or `returns` when the schema is created, because the branch that a function belongs to can be ambiguous. Callbacks inside another library's object schema are not checked.
+
+**Exported methods** work the same way with the roles swapped: declare them in the component's `exports` schema, and the host checks the arguments while the consumer checks the results. A host started without its component, `initHost({ consumerOrigins })`, has no exports schema, so it does not check arguments.
+
+### Saved callbacks
+
+The host gets one function for each top-level callback prop, and keeps it for the whole host session. `await host.ready`, the live props object and every `onProps` snapshot hold that same function, and it always calls the consumer's latest callback. A copy that the host saved therefore keeps working when the consumer passes a new function, as a React consumer with an inline callback does on every render:
+
+```typescript
+import { create, initHost, prop } from 'forgeframe';
+
+const Checkout = create({
+  tag: 'checkout',
+  url: 'https://widgets.example.com/checkout',
+  props: { onSuccess: prop.function<(id: string) => void>() },
+});
+
+const host = initHost(Checkout, { consumerOrigins: ['https://shop.example.com'] });
+if (host) {
+  const { onSuccess } = await host.ready;
+  // Later, after any number of updates: calls the consumer's current onSuccess.
+  await onSuccess('TXN_123');
+}
+```
+
+- **Rejected updates:** the function keeps calling the callback from the last accepted props.
+- **Removed or `null` props:** a saved copy rejects with `CLOSED`. It works again when the consumer passes a callback again.
+- **Calls in progress:** a call settles with the callback it started on, even if an update replaces or removes that callback meanwhile.
+- **Change detection:** the function is the same before and after an update, so comparing it does not show that the consumer passed a new one.
+- **Host reload:** the new document gets its own functions. Copies from a destroyed host reject with `CLOSED`.
+
+**Nested callbacks are different.** A callback inside an object or array, such as `props.config.onSave` or `props.handlers[0]`, is tied to the function the consumer passed. Once an update replaces that function, a saved copy rejects with `CLOSED`. Read nested callbacks from the props object at each call. The same applies on the consumer to methods in `instance.exports` when the host exports again.
+
 ### How long remote calls wait
 
 Remote calls have no timeout while the other window is open. A call waits until the callback in the other window settles, so a slow asynchronous step such as a payment confirmation is never reported as failed while it is still running. The call rejects only:
@@ -396,7 +467,7 @@ To bound a wait, race the call with your own timer, and remember that the callba
 
 ## Callback Capacity
 
-Each delivered props or exports snapshot can hold up to **500 distinct callbacks**; a callback used in several fields counts once. A larger snapshot is rejected with `CAPACITY`, and callbacks already delivered stay callable. After the other window acknowledges a snapshot, callbacks missing from it are retired.
+Each delivered props or exports snapshot can hold up to **500 distinct callbacks**; a callback used in several fields counts once, or once per definition when the fields declare different [`args` or `returns` schemas](#checked-callbacks). A larger snapshot is rejected with `CAPACITY`, and callbacks already delivered stay callable. After the other window acknowledges a snapshot, callbacks missing from it are retired. The host's [saved top-level callbacks](#saved-callbacks) move to the new snapshot first, so they never call a retired one.
 
 During an update, the previous snapshot stays callable while new references are staged:
 

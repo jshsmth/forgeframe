@@ -33,6 +33,7 @@ Run the [utilities](_index.md#evidence-utilities) group, except for these module
 
 | Module | Run |
 | --- | --- |
+| `utils/bounded-map.ts` | [messaging](_index.md#evidence-messaging), [props](_index.md#evidence-props) |
 | `utils/browser.ts` | [contract](_index.md#evidence-contract) |
 | `utils/dimension.ts` | [dimension.test](../../packages/forgeframe/tests/unit/dimension.test.ts), [popup.test](../../packages/forgeframe/tests/unit/popup.test.ts) |
 | `utils/error.ts` | [error.test](../../packages/forgeframe/tests/unit/error.test.ts), [messaging](_index.md#evidence-messaging) |

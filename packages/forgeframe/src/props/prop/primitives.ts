@@ -1,11 +1,11 @@
 import { isDate } from "../../utils/realm-values";
+import { FunctionChecks, type FunctionSchemas } from "../function-checks";
 import type { StandardSchemaV1Result } from "../schema";
 import {
-	addSchemaCheck,
 	findFailedSchemaCheck,
 	getValueKind,
 	PropSchema,
-	type SchemaCheck,
+	RefinableSchema,
 	validateDateBound,
 } from "./base";
 
@@ -43,8 +43,7 @@ const DATE_UPPER_BOUND_RANK = 1;
  *
  * @public
  */
-export class StringSchema extends PropSchema<string> {
-	private _checks: readonly SchemaCheck<string>[] = [];
+export class StringSchema extends RefinableSchema<string, string, string> {
 	private _trim = false;
 
 	/** @internal */
@@ -56,20 +55,6 @@ export class StringSchema extends PropSchema<string> {
 		const str = this._trim ? value.trim() : value;
 		const issue = findFailedSchemaCheck(this._checks, str);
 		return issue ? { issues: [issue] } : { value: str };
-	}
-
-	/** @internal */
-	protected _clone(): StringSchema {
-		const clone = this._copyBaseTo(new StringSchema());
-		clone._checks = this._checks;
-		clone._trim = this._trim;
-		return clone;
-	}
-
-	private _withCheck(check: SchemaCheck<string>): StringSchema {
-		const clone = this._clone();
-		clone._checks = addSchemaCheck(this._checks, check);
-		return clone;
 	}
 
 	/**
@@ -192,9 +177,7 @@ export class StringSchema extends PropSchema<string> {
  *
  * @public
  */
-export class NumberSchema extends PropSchema<number> {
-	private _checks: readonly SchemaCheck<number>[] = [];
-
+export class NumberSchema extends RefinableSchema<number, number, number> {
 	/** @internal */
 	protected _validate(value: unknown): StandardSchemaV1Result<number> {
 		if (typeof value !== "number") {
@@ -208,19 +191,6 @@ export class NumberSchema extends PropSchema<number> {
 		}
 		const issue = findFailedSchemaCheck(this._checks, value);
 		return issue ? { issues: [issue] } : { value };
-	}
-
-	/** @internal */
-	protected _clone(): NumberSchema {
-		const clone = this._copyBaseTo(new NumberSchema());
-		clone._checks = this._checks;
-		return clone;
-	}
-
-	private _withCheck(check: SchemaCheck<number>): NumberSchema {
-		const clone = this._clone();
-		clone._checks = addSchemaCheck(this._checks, check);
-		return clone;
 	}
 
 	/**
@@ -310,9 +280,7 @@ export class NumberSchema extends PropSchema<number> {
  *
  * @public
  */
-export class DateSchema extends PropSchema<Date> {
-	private _checks: readonly SchemaCheck<number>[] = [];
-
+export class DateSchema extends RefinableSchema<Date, Date, number> {
 	/** @internal */
 	protected _validate(value: unknown): StandardSchemaV1Result<Date> {
 		if (!isDate(value)) {
@@ -328,19 +296,6 @@ export class DateSchema extends PropSchema<Date> {
 
 		const issue = findFailedSchemaCheck(this._checks, time);
 		return issue ? { issues: [issue] } : { value };
-	}
-
-	/** @internal */
-	protected _clone(): DateSchema {
-		const clone = this._copyBaseTo(new DateSchema());
-		clone._checks = this._checks;
-		return clone;
-	}
-
-	private _withCheck(check: SchemaCheck<number>): DateSchema {
-		const clone = this._clone();
-		clone._checks = addSchemaCheck(this._checks, check);
-		return clone;
 	}
 
 	/**
@@ -392,24 +347,35 @@ export class BooleanSchema extends PropSchema<boolean> {
 
 		return { value };
 	}
-
-	/** @internal */
-	protected _clone(): BooleanSchema {
-		return this._copyBaseTo(new BooleanSchema());
-	}
 }
 
 /**
  * Schema for function props.
  *
- * @typeParam T - Function type signature accepted by this schema.
+ * @remarks
+ * Validation checks only that the value is a function. The function bridge
+ * applies the `args` and `returns` schemas to each remote call, so the
+ * function keeps its identity.
+ *
+ * @typeParam T - Function type the other window calls.
+ * @typeParam I - Function type accepted as input.
  *
  * @public
  */
 export class FunctionSchema<
 	// biome-ignore lint/suspicious/noExplicitAny: Generic callbacks must accept arbitrary argument and return types.
 	T extends (...args: any[]) => any = (...args: any[]) => any,
-> extends PropSchema<T> {
+	I = T,
+> extends PropSchema<T, I> {
+	/** @internal */
+	readonly _functionChecks: FunctionChecks | undefined;
+
+	constructor(schemas?: FunctionSchemas) {
+		super();
+		this._functionChecks =
+			schemas === undefined ? undefined : new FunctionChecks(schemas);
+	}
+
 	/** Checks factory outputs without invoking the returned callback or applying the default again. */
 	protected override _validateInput(value: unknown): StandardSchemaV1Result<T> {
 		if (value === undefined && this._default !== undefined) {
@@ -435,11 +401,6 @@ export class FunctionSchema<
 
 		return { value: value as T };
 	}
-
-	/** @internal */
-	protected _clone(): FunctionSchema<T> {
-		return this._copyBaseTo(new FunctionSchema<T>());
-	}
 }
 
 /**
@@ -459,10 +420,5 @@ export class AnySchema<T = NonNullable<unknown> | null> extends PropSchema<T> {
 	/** @internal */
 	protected _validate(value: unknown): StandardSchemaV1Result<T> {
 		return { value: value as T };
-	}
-
-	/** @internal */
-	protected _clone(): AnySchema<T> {
-		return this._copyBaseTo(new AnySchema<T>());
 	}
 }

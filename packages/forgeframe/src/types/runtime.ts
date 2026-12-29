@@ -886,8 +886,9 @@ export interface InitHostOptions<P = Record<string, unknown>> {
  *
  * const host = initHost(PaymentForm, { consumerOrigins: ['https://shop.example.com'] });
  * if (host) {
- *   const { amount, onSuccess } = await host.ready;
+ *   const props = await host.ready;
  *   await host.resize({ width: 400, height: 300 });
+ *   await props.onSuccess({ amount: props.amount });
  * }
  * ```
  *
@@ -905,6 +906,11 @@ export interface Host<P = Record<string, unknown>, Exports = unknown> {
 	 * schema validation fails, messaging fails, or the host is destroyed
 	 * first. A rejected start releases the host, so `initHost()` can be called
 	 * again.
+	 *
+	 * Each top-level callback prop is one function for the whole host session.
+	 * It always calls the consumer's latest callback, and rejects with `CLOSED`
+	 * while the consumer provides none. A callback nested in an object or array
+	 * stops working once an update replaces it, so read it at each call.
 	 */
 	readonly ready: Promise<RemoteValue<P>>;
 

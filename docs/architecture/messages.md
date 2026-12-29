@@ -5,7 +5,7 @@ desc: Message admission, request handling, and the function bridge's identity, c
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-29T06:18:51Z
+updated: 2026-12-29T09:00:48Z
 ---
 
 # Messages and remote callbacks
@@ -19,7 +19,7 @@ A messenger drops self-sent and untrusted messages before decoding them. Every i
 - **Encoding.** Every outgoing message is JSON-encoded through `stringifyForWire`, so an unencodable value such as a `BigInt` rejects as `VALIDATION` with the encoder's error as `cause`. A request is encoded before it becomes pending, and it signals the delivery attempt immediately before posting.
 - **Unknown requests.** A request without a handler is answered with `VERSION_MISMATCH`, so a peer on another version fails fast instead of at its timeout.
 - **Failed responses.** When a result cannot be encoded, the requester gets a `VALIDATION` error response. Unknown thrown values are normalized without letting their conversion to text throw, so a callback error always reaches the caller.
-- **Error codes.** An error response carries the code of an error ForgeFrame raised, and the receiver rebuilds a `ForgeFrameError` from a known code. A remote callback's own failure is sent without a code, even when it is a `ForgeFrameError`, so callers receive a plain `Error`. The exception is a remote wrapper that the bridge created and the consumer relays (a peer's export): its own failure, such as `CLOSED`, keeps its code.
+- **Error codes.** An error response carries the code of an error ForgeFrame raised, and the receiver rebuilds a `ForgeFrameError` from a known code. A remote callback's own failure is sent without a code, even when it is a `ForgeFrameError`, so callers receive a plain `Error`. The exception is a function that the bridge created and that crosses again, such as a peer's export the consumer relays or a callback prop the host exports: its own failure, such as `CLOSED`, keeps its code.
 
 ## When pending requests settle
 
@@ -33,8 +33,9 @@ A messenger drops self-sent and untrusted messages before decoding them. Every i
 
 ## Function bridge
 
-- **Identity.** A local function keeps its ID while it is retained. Remote wrappers are cached by ID, window, and origin, and the cache evicts beyond 500 entries. A local function is never evicted to admit another.
-- **Capacity.** Each prop or export snapshot admits at most 500 distinct functions.
+- **Identity.** A local function keeps its ID while it is retained, one for each set of call checks it is sent under. Remote wrappers are cached by ID, window, origin, and call checks, and the cache evicts beyond 500 entries. A local function is never evicted to admit another. The host puts one stable function in front of the wrappers of each top-level callback prop; see [Stable callbacks](props-pipeline.md#host-side).
+- **Call checks.** `prop.function({ args, returns })` attaches one `FunctionChecks` object to its schema. The codec walks the local definition beside the value, through objects, arrays, tuples, and records, and hands each function's checks to the bridge. The window that owns the function checks the arguments before it runs; the calling window checks the result before the promise resolves. Checks never cross the wire, so each window enforces only its own definition. Schema validation does not wrap the function, because it runs many times per render and a new wrapper would change the callback's identity and ID.
+- **Capacity.** Each prop or export snapshot admits at most 500 distinct functions. A function sent under several sets of checks counts once for each.
 - **Batches.** New registrations are staged, and callable during delivery. An update batch removes stale references once it is acknowledged; a bootstrap batch completes as soon as serialization finishes.
 - **Failed batches.** A failure before the delivery attempt rolls back only the new registrations. After an attempt, the other window may hold the new functions, so the bridge keeps both old and new references. That pool is capped at 1,000. When it is full, registrations are rejected until an acknowledged retry with retained callbacks, or a new session, frees capacity.
 - **Reconnection.** The reset for a verified new session runs inside queued bootstrap serialization, after earlier updates settle. It releases callable registrations but keeps their weak IDs, so callbacks the new host already acknowledged keep their identity. Teardown clears both.

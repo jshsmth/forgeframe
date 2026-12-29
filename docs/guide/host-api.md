@@ -279,4 +279,4 @@ The consumer validates each export against `exports` before it replaces `instanc
 
 A host started with `initHost(MyComponent, ...)` checks its exports before sending them, so an invalid export rejects there and never reaches the consumer. The tag-agnostic `initHost({ consumerOrigins })` has no exports schema and leaves the check to the consumer.
 
-The schema validates only: like a prop schema, it must return a valid value unchanged, so transforms are rejected. Describe methods with `prop.function()`, because Zod's `z.function()` returns a wrapper rather than the exported function. Keep unknown keys; Zod objects strip them unless declared loose. Without `exports`, exports are `unknown` and not validated.
+The schema validates only: like a prop schema, it must return a valid value unchanged, so transforms are rejected. Describe methods with `prop.function()`, which can also [check their arguments and results](props.md#checked-callbacks), because Zod's `z.function()` returns a wrapper rather than the exported function. Keep unknown keys; Zod objects strip them unless declared loose. Without `exports`, exports are `unknown` and not validated.
