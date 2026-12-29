@@ -5,7 +5,7 @@ desc: Each subsystem's entry points and the state and work it owns.
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-29T23:33:11Z
+updated: 2026-12-29T23:41:50Z
 ---
 
 # Subsystem state ownership
@@ -25,6 +25,7 @@ Paths are relative to `packages/forgeframe/src`. The table shows where each kind
 | Host transport | `core/host/transport.ts`, `core/host/peer-instances-options.ts` | The one-time INIT send, session ID, outbound export queue, messenger, export bridge, and peer-call bridge. `peer-instances-options.ts` checks `getPeerInstances()` options before a request is sent. |
 | Messaging | `communication/messenger.ts`, `communication/protocol.ts` | Trusted matchers, pending requests, message handlers, and listener lifetime. `protocol.ts` owns envelopes and encoding. |
 | Function bridge | `communication/bridge.ts` | Local callable IDs, remote wrappers, capacity, and serialization batches. |
+| Functions in calls | `communication/call-functions.ts` | The functions each window keeps for the other between a call and their collection, with their counts and the pending release message. |
 | Value codec | `communication/value-codec.ts` | The recursive codec for props, exports, and call arguments and results. |
 | Props and schemas | `props/normalize.ts`, `props/exports.ts`, `props/prop/`, `props/definition-checks.ts` | Normalization, the unchanged-output check for props and exports, the delivery policy, the `prop.*` builders, issue paths, and the declaration checks that `create()` and `initHost()` share. Only compiled definitions are cached. |
 | React adapter | `react.ts` (`forgeframe/react`), `drivers/react.ts` | Hook and ref ordering, the refs, and React render state. `drivers/react/lifecycle.ts` coordinates a mounted instance and its `instanceRef` handle; `drivers/react/prop-sync.ts` owns the commit queue. |

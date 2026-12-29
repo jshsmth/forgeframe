@@ -15,77 +15,88 @@ import type {
 	OriginMatcher,
 } from "./utility";
 
-/**
- * A call's result as it arrives: a `Date` stays one, and other `toJSON()`
- * results replace their source.
- * @internal
- */
-type JsonRoundTrip<T> = 0 extends 1 & T
-	? T
-	: T extends Date
-		? T
-		: T extends { toJSON(...args: never[]): infer Result }
-			? JsonRoundTrip<Result>
-			: T extends (...args: never[]) => unknown
-				? undefined
-				: T extends object
-					? { [K in keyof T]: JsonRoundTrip<T[K]> }
-					: T;
+/** Whether two types are identical, not only assignable to each other. @internal */
+type IsIdentical<A, B> =
+	(<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2
+		? true
+		: false;
 
 /**
- * A callback argument that keeps its declared type in the other window. Values
- * that would arrive changed, such as a `URL`, are `never`.
+ * A function received from the other window. A call returns a promise, and each
+ * value changes sides once: an argument is received by the owner, so the
+ * caller passes what the owner may receive, and the result comes back to the
+ * caller.
  * @internal
  */
-type JsonCallArgument<T> = 0 extends 1 & T
-	? T
-	: T extends Date
-		? T
-		: T extends { toJSON(...args: never[]): unknown }
-			? never
-			: T extends (...args: never[]) => unknown
-				? never
-				: T extends object
-					? { [K in keyof T]: JsonCallArgument<T[K]> }
-					: T;
-
-/**
- * Keeps a promise-returning signature, including its overloads and generics.
- * A result typed `any` also matches such signatures, so it gains the promise
- * that every remote call returns.
- * @internal
- */
-type RemoteAsyncFunction<T> = T extends (...args: infer Args) => infer Result
-	? 0 extends 1 & Result
-		? (...args: Args) => Promise<Awaited<Result>>
-		: T
-	: T;
+type ReceivedFunction<T> = T extends (...args: infer Args) => infer Result
+	? (
+			...args: { [K in keyof Args]: SentValue<Args[K]> }
+		) => Promise<RemoteValue<Awaited<Result>>>
+	: never;
 
 /**
  * A value received across the component boundary.
  *
  * @remarks
- * Callback props and exported methods always return promises on the receiving
- * side, even when their local implementation returns synchronously. Nested
- * objects and arrays retain their shape, and `Date`s stay `Date`s, in callback
- * arguments and results too. For synchronous signatures, a result with another
- * `toJSON()` method is typed as that method's result, and a parameter with one
- * is typed `never`. Promise-returning signatures are kept as declared.
+ * The same rules apply to props, exports, and the arguments and results of
+ * calls. A function always returns a promise on the receiving side, even when
+ * its local implementation returns synchronously, and functions inside its
+ * arguments and result follow the same rule. A `Date` stays a `Date`, another
+ * value with a `toJSON()` method becomes that method's result, and objects and
+ * arrays keep their shape.
+ *
+ * A signature that already returns a promise for a value that arrives
+ * unchanged is kept as declared, with its overloads and type parameters.
  *
  * @typeParam T - The value's type in the window that supplies it.
  * @public
  */
-export type RemoteValue<T> = T extends (...args: never[]) => Promise<unknown>
-	? RemoteAsyncFunction<T>
-	: T extends (...args: infer Args) => infer Result
-		? (
-				...args: { [K in keyof Args]: JsonCallArgument<Args[K]> }
-			) => Promise<JsonRoundTrip<Awaited<Result>>>
-		: T extends Date
-			? T
+export type RemoteValue<T> = T extends (...args: infer Args) => infer Result
+	? 0 extends 1 & Result
+		? (...args: Args) => Promise<Awaited<Result>>
+		: [Result] extends [Promise<infer Value>]
+			? IsIdentical<Value, RemoteValue<Value>> extends true
+				? T
+				: ReceivedFunction<T>
+			: ReceivedFunction<T>
+	: T extends Date
+		? T
+		: T extends { toJSON(...args: never[]): infer Result }
+			? RemoteValue<Result>
 			: T extends object
 				? { [K in keyof T]: RemoteValue<T[K]> }
 				: T;
+
+/**
+ * A value this window passes to the other: the counterpart of
+ * {@link RemoteValue}. A function in it can return synchronously, and receives
+ * its arguments as remote values.
+ *
+ * @remarks
+ * Results are compared in a tuple, because `R | Promise<R>` must not be split.
+ *
+ * @typeParam T - The value's type as the receiving window declares it.
+ * @internal
+ */
+export type SentValue<T> = T extends (...args: infer Args) => infer Result
+	? IsIdentical<Args, { [K in keyof Args]: RemoteValue<Args[K]> }> extends true
+		? [Result] extends [Promise<unknown>]
+			? T
+			: (...args: Args) => SentResult<Result>
+		: (
+				...args: { [K in keyof Args]: RemoteValue<Args[K]> }
+			) => SentResult<Result>
+	: T extends Date
+		? T
+		: T extends object
+			? { [K in keyof T]: SentValue<T[K]> }
+			: T;
+
+/** A result or a promise for it; `void` already accepts both. @internal */
+type SentResult<Result> =
+	IsIdentical<Result, void> extends true
+		? Result
+		: Result | Promise<Awaited<Result>>;
 
 /**
  * A definition map from which `create()` and `initHost()` infer props.
@@ -100,12 +111,19 @@ export type RemoteValue<T> = T extends (...args: never[]) => Promise<unknown>
  */
 export type InferablePropsDefinition = Record<string, object>;
 
-/** Whether a schema's output is valid input to the same schema. @internal */
+/**
+ * Whether a schema's output is valid input to the same schema. A callback that
+ * takes a function is compared as it is sent: its input receives that function
+ * as a remote one, which its output's type does not show.
+ * @internal
+ */
 type IsSelfAccepting<Schema> =
 	Schema extends StandardSchemaV1<infer Input, infer Output>
 		? [Output] extends [Input]
 			? true
-			: false
+			: [SentValue<Output>] extends [Input]
+				? true
+				: false
 		: true;
 
 /**

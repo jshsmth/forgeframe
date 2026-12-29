@@ -1,3 +1,4 @@
+import type { RemoteValue, SentValue } from "../../types/runtime";
 import { FunctionChecks, type FunctionSchemas } from "../function-checks";
 import type { StandardSchemaV1 } from "../schema";
 import type { PropSchema } from "./base";
@@ -72,6 +73,13 @@ type SchemaParameters<
 		: never
 	: never;
 
+/** Arguments as they arrive: a function among them returns a promise. @internal */
+type ReceivedParameters<P> = {
+	[K in keyof P]: RemoteValue<P[K]>;
+} extends infer Received extends unknown[]
+	? Received
+	: never;
+
 /** A result or a promise for it; `void` without a result schema. @internal */
 type SchemaResult<
 	R,
@@ -100,12 +108,15 @@ export type CheckedFunction<A, R> = (
  * schema any returned value is ignored.
  *
  * @remarks
+ * A function in its arguments belongs to the other window, so calling it
+ * returns a promise.
+ *
  * Exported because `prop.function({ args, returns })` returns a schema that
  * names it.
  * @public
  */
 export type CheckedFunctionInput<A, R> = (
-	...args: SchemaParameters<A, "output">
+	...args: ReceivedParameters<SchemaParameters<A, "output">>
 ) => SchemaResult<R, "input">;
 
 /** The types of `prop.function()` and `prop.function.unchecked()`. @internal */
@@ -126,12 +137,15 @@ interface FunctionSchemaFactory {
 	 * ForgeFrame checks only that the value is a function. Neither its arguments
 	 * nor its result are validated, so treat both as untrusted input.
 	 *
+	 * The function to pass in can return its result or a promise for it, and
+	 * receives functions in its arguments as they arrive, returning promises.
+	 *
 	 * @typeParam T - The function's type; any arguments and result by default.
 	 */
 	unchecked<
 		// biome-ignore lint/suspicious/noExplicitAny: Generic callbacks must accept arbitrary argument and return types.
 		T extends (...args: any[]) => any = (...args: any[]) => any,
-	>(): FunctionSchema<T>;
+	>(): FunctionSchema<T, SentValue<T>>;
 }
 
 const createFunctionSchema = /* @__PURE__ */ Object.assign(

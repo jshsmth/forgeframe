@@ -211,6 +211,7 @@ describe("FunctionBridge", () => {
 				MESSAGE_NAME.CALL,
 				{ id: "fn-123", args: ["arg1", "arg2"] },
 				null,
+				expect.any(Function),
 			);
 		});
 
@@ -248,6 +249,7 @@ describe("FunctionBridge", () => {
 				MESSAGE_NAME.CALL,
 				{ id: "fn-shared", args: ["next-window"] },
 				null,
+				expect.any(Function),
 			);
 		});
 

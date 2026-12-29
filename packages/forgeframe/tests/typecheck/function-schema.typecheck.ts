@@ -61,8 +61,12 @@ export type HostResult = Assert<
 export type LabelResult = Assert<
 	IsEqual<ReturnType<HostProps["getLabel"]>, Promise<string>>
 >;
-export type LegacyIsUnchanged = Assert<
-	IsEqual<Input["legacy"], (id: string) => number>
+// An unchecked callback can be async too, as every remote call awaits it.
+export type LegacyInput = Assert<
+	IsEqual<Input["legacy"], (id: string) => number | Promise<number>>
+>;
+export type LegacyRemote = Assert<
+	IsEqual<HostProps["legacy"], (id: string) => Promise<number>>
 >;
 
 const input: Input = {

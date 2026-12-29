@@ -13,7 +13,9 @@ import type { FunctionChecks } from "../props/function-checks";
 import type { StandardSchemaV1 } from "../props/schema";
 import { setBounded } from "../utils/bounded-map";
 import { normalizeError } from "../utils/error";
+import { stringifyForWire } from "../utils/json";
 import { generateShortUID } from "../utils/uid";
+import { CallFunctions } from "./call-functions";
 import type { MessageHandler, Messenger } from "./messenger";
 import type { CallableFunction, FunctionRef } from "./types";
 import {
@@ -21,6 +23,7 @@ import {
 	decodeFromWire,
 	encodeArguments,
 	encodeForWire,
+	type FunctionDecoder,
 	type FunctionEncoder,
 } from "./value-codec";
 
@@ -28,7 +31,10 @@ import {
  * The messenger operations a bridge uses.
  * @internal
  */
-type BridgeMessenger = Pick<Messenger, "send" | "on" | "rejectPending">;
+type BridgeMessenger = Pick<
+	Messenger,
+	"send" | "post" | "on" | "rejectPending"
+>;
 
 /**
  * Delay before, and timeout of, each check that a window with pending calls
@@ -108,11 +114,7 @@ export function createForwardingWrapper(
 }
 
 /** Refuses a function in a call that carries data only, on either side. */
-function rejectFunction(
-	_function: unknown,
-	_checks: unknown,
-	path: readonly string[] = [],
-): never {
+function rejectFunction(path: readonly string[] = []): never {
 	throw new ForgeFrameError(
 		"VALIDATION",
 		`Cannot send a function${path.length > 0 ? ` at ${path.join(".")}` : ""}: calls to a peer's exports carry data only`,
@@ -181,6 +183,10 @@ export class FunctionBridge {
 	#endedSessions = new WeakMap<Window, string>();
 	/** Windows with pending calls, checked periodically for a listener. */
 	#callWatches = new Map<Window, CallWatch>();
+	/** Functions in calls; `undefined` for a channel whose calls carry data only. */
+	readonly #callFunctions: CallFunctions | undefined;
+	/** The window whose functions this bridge received in calls. */
+	#callPeer: { win: Window; origin: string } | undefined;
 
 	/**
 	 * Creates a new FunctionBridge instance.
@@ -197,7 +203,45 @@ export class FunctionBridge {
 		) => boolean,
 		private callMessageName: string = MESSAGE_NAME.CALL,
 	) {
+		if (callMessageName === MESSAGE_NAME.CALL)
+			this.#callFunctions = this.#createCallFunctions();
 		this.#setupCallHandler();
+	}
+
+	/**
+	 * Functions in calls live until the other window collects them. A peer's
+	 * exports are relayed through the consumer, so releases would need relaying
+	 * too; those calls carry data only.
+	 */
+	#createCallFunctions(): CallFunctions {
+		const callFunctions = new CallFunctions((releases) => {
+			if (!this.#callPeer) return;
+			const { win, origin } = this.#callPeer;
+			this.messenger.post(win, origin, MESSAGE_NAME.RELEASE, releases);
+		});
+		this.messenger.on(MESSAGE_NAME.RELEASE, (releases, source) => {
+			if (this.isExpectedSource(source)) callFunctions.acceptReleases(releases);
+		});
+		return callFunctions;
+	}
+
+	/** Registers a call's functions, and collects their IDs in case it is not sent. */
+	#encodeCallFunction(registered: string[]): FunctionEncoder {
+		return (fn, checks, path) =>
+			this.#callFunctions
+				? this.#callFunctions.send(fn, checks, registered)
+				: rejectFunction(path);
+	}
+
+	/** Creates the wrappers for functions a call from `win` carries. */
+	#decodeCallFunction(win: Window, origin: string): FunctionDecoder {
+		return (ref, checks) => {
+			if (!this.#callFunctions) return rejectFunction();
+			this.#callPeer = { win, origin };
+			return this.#callFunctions.receive(ref, checks, () =>
+				this.#createRemoteWrapper(ref, win, origin, checks),
+			);
+		};
 	}
 
 	/**
@@ -328,24 +372,37 @@ export class FunctionBridge {
 			const endedMessage = this.#endedSessions.get(targetWin);
 			if (endedMessage !== undefined)
 				throw new ForgeFrameError("CLOSED", endedMessage);
-			const encodedArgs = encodeArguments(args, rejectFunction, checks?.args);
-			const unwatch = this.#watchRemoteCall(targetWin, targetOrigin);
+			const registered: string[] = [];
+			let posted = false;
+			let unwatch: (() => void) | undefined;
 			try {
+				const encodedArgs = encodeArguments(
+					args,
+					this.#encodeCallFunction(registered),
+					checks?.args,
+				);
+				unwatch = this.#watchRemoteCall(targetWin, targetOrigin);
 				const encodedResult = await this.messenger.send(
 					targetWin,
 					targetOrigin,
 					this.callMessageName,
 					{ id: ref.id, args: encodedArgs },
 					null,
+					() => {
+						posted = true;
+					},
 				);
 				const result = decodeFromWire(
 					encodedResult,
-					rejectFunction,
+					this.#decodeCallFunction(targetWin, targetOrigin),
 					checks?.returns,
 				);
 				return checks ? checks.checkResult(result) : result;
+			} catch (error) {
+				if (!posted) this.#callFunctions?.rollBack(registered);
+				throw error;
 			} finally {
-				unwatch();
+				unwatch?.();
 			}
 		};
 		return registerRemoteWrapper(wrapper, ref.name);
@@ -423,7 +480,15 @@ export class FunctionBridge {
 						"Function call rejected from unexpected window",
 					);
 				}
-				const entry = this.#localFunctions.get(id);
+				const entry =
+					this.#localFunctions.get(id) ?? this.#callFunctions?.find(id);
+				// Decoded even for a missing function, so that the ones the
+				// arguments carry are collected and released.
+				const decodedArgs = decodeArguments(
+					args,
+					this.#decodeCallFunction(source.window, source.domain),
+					entry?.checks?.args,
+				);
 				if (!entry) {
 					throw new ForgeFrameError(
 						"CLOSED",
@@ -432,10 +497,10 @@ export class FunctionBridge {
 				}
 				const { fn, checks } = entry;
 				// Outside the try: a rejected argument is ForgeFrame's failure.
-				const decodedArgs = decodeArguments(args, rejectFunction, checks?.args);
 				const checkedArgs = checks
 					? checks.checkArguments(decodedArgs)
 					: decodedArgs;
+				const session = this.#callFunctions?.session;
 				let result: unknown;
 				try {
 					result = await fn(...checkedArgs);
@@ -447,9 +512,14 @@ export class FunctionBridge {
 						? new Error(error.message)
 						: error;
 				}
-				return encodeResult(
+				// Nobody is left to receive the result, or to release its functions.
+				if (this.#callFunctions?.session !== session)
+					throw new ForgeFrameError(
+						"CLOSED",
+						"The session ended before the call completed",
+					);
+				return this.#encodeCallResult(
 					checks ? checks.resultToSend(result) : result,
-					rejectFunction,
 					checks?.returns,
 				);
 			},
@@ -463,6 +533,28 @@ export class FunctionBridge {
 			}
 			return true;
 		});
+	}
+
+	/** Encodes a result, keeping its functions only when it can be sent. */
+	#encodeCallResult(
+		result: unknown,
+		schema: StandardSchemaV1 | undefined,
+	): unknown {
+		const registered: string[] = [];
+		try {
+			const encoded = encodeResult(
+				result,
+				this.#encodeCallFunction(registered),
+				schema,
+			);
+			// The response is encoded after this handler returns, where a value
+			// such as a BigInt would leave the functions registered.
+			if (registered.length > 0) stringifyForWire(encoded, "the result");
+			return encoded;
+		} catch (error) {
+			this.#callFunctions?.rollBack(registered);
+			throw error;
+		}
 	}
 
 	/**
@@ -562,8 +654,14 @@ export class FunctionBridge {
 	 * @param message - The rejection message
 	 */
 	endRemoteSession(targetWin: Window, message: string): void {
+		this.clearCallFunctions();
 		this.#endedSessions.set(targetWin, message);
 		this.rejectRemoteCalls(targetWin, new ForgeFrameError("CLOSED", message));
+	}
+
+	/** Forgets the functions that crossed in calls, once their session has ended. */
+	clearCallFunctions(): void {
+		this.#callFunctions?.clear();
 	}
 
 	/** Whether a window's session ended and no new one has started. */
@@ -596,6 +694,7 @@ export class FunctionBridge {
 	 */
 	destroy(): void {
 		this.clearLocal();
+		this.clearCallFunctions();
 		this.#remoteFunctions.clear();
 		for (const watch of this.#callWatches.values()) clearTimeout(watch.timer);
 		this.#callWatches.clear();

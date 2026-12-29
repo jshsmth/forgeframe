@@ -5,7 +5,7 @@ desc: Message admission, request handling, and the function bridge's identity, c
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-29T23:33:11Z
+updated: 2026-12-29T23:41:50Z
 ---
 
 # Messages and remote callbacks
@@ -46,6 +46,19 @@ A messenger drops self-sent and untrusted messages before decoding them. Every i
 - **Failed batches.** A failure before the delivery attempt rolls back only the new registrations. After an attempt, the other window may hold the new functions, so the bridge keeps both old and new references. That pool is capped at 1,000. When it is full, registrations are rejected until an acknowledged retry with retained callbacks, or a new session, frees capacity.
 - **Reconnection.** The reset for a verified new session runs inside queued bootstrap serialization, after earlier updates settle. It releases callable registrations but keeps their weak IDs, so callbacks the new host already acknowledged keep their identity. Teardown clears both.
 
+### Functions in calls
+
+Functions in the arguments and results of calls have a separate pool, `communication/call-functions.ts`, with IDs of its own. No later snapshot replaces them, so their lifetime follows the other window's garbage collector.
+
+- **Counting.** The owner counts how often it sent each function. The receiver keeps one record per live wrapper, with the copies that arrived as that wrapper, and a `FinalizationRegistry` that reports the record when the wrapper is collected. The owner subtracts the reported copies and drops the function at zero. A function sent again while a release is on its way therefore survives.
+- **Release message.** `forgeframe_release` is one-way and carries `[id, copies]` pairs, one message for a whole collection. It is accepted only from the expected window, and malformed pairs are ignored. A window that never sends one only fills its own share of the pool.
+- **Identity.** A function keeps its ID, one for each set of checks, while it is in the pool. The receiver reuses the live wrapper for a known ID and the same checks.
+- **Capacity.** The pool holds 50,000 functions and rejects the next one with `CAPACITY`. It never evicts, because the other window may still call any of them.
+- **Rollback.** A call or a result that fails before it is posted takes back only its own copies. A result with functions is encoded as text once while it can still be rolled back.
+- **Unknown functions.** A call to a missing function still decodes its arguments, so that the wrappers in them are collected and released.
+- **Session end.** The host clears its pool on `destroy()`. The consumer clears its own on teardown, on close, and as soon as a new session's bootstrap request is verified, before anything is awaited. IDs are never reused, so late messages from an old session match nothing. A callback that settles after its session ended rejects instead of registering functions in the next one.
+- **Peer calls** have no pool. The consumer relays them, so releases would need relaying too. The codec refuses functions there in both directions. A later release can add them as a [feature](#versions-and-features).
+
 ## Peer relay
 
 Peer exports use a separate `PEER_CALL` bridge with the same source checks. Which peers a host sees is pure policy over facts observed from each indexed instance.
@@ -59,7 +72,7 @@ Peer exports use a separate `PEER_CALL` bridge with the same source checks. Whic
 
 ## Wire codec
 
-Props, exports, and the arguments and results of calls share one recursive codec (`communication/value-codec.ts`). The caller decides how functions register: props and exports use the transport's serialization batch, and calls through a peer's exports refuse functions. [Serialization](serialization.md) covers how values convert to JSON.
+Props, exports, and the arguments and results of calls share one recursive codec (`communication/value-codec.ts`). The caller decides how functions register: props and exports use the transport's serialization batch, calls use [their own pool](#functions-in-calls), and calls through a peer's exports refuse functions. [Serialization](serialization.md) covers how values convert to JSON.
 
 - **Markers.** Functions and `Date`s are framed as marker records. A record is a marker when it has the reserved field `__forgeframe_wire_type__`, and only the codec writes a marker. Decoding ignores extra marker fields, and rejects a malformed marker or an unknown type with `VALIDATION`. A later 3.x release can therefore add fields to a marker; a new marker type needs a [feature](#versions-and-features), so that it is never sent to a window that cannot read it.
 - **Escaping.** Every ordinary record that has the reserved field is escaped after its fields are converted, whatever the field's value, so user data never reads as a marker. Decoding restores it as data.

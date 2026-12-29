@@ -1,0 +1,226 @@
+import { expect, type Frame, type Page, test } from "@playwright/test";
+import type { ComponentInstance } from "@/types";
+import { closeServers } from "./servers";
+import { startWidgetServers, widgetDocument } from "./widget-fixture";
+
+/** Dates and functions in the arguments and results of calls between sites. */
+
+type AnyFunction = (...args: never[]) => unknown;
+
+/** What the consumer page keeps between `page.evaluate` calls. */
+interface PageState {
+	instance: ComponentInstance;
+	/** Functions the host passed to a call. */
+	listeners: Set<(at: Date) => Promise<string>>;
+	/** The functions this page returned to the host. */
+	returned: WeakRef<AnyFunction>[];
+}
+
+interface Subscription {
+	since: Date;
+	unsubscribe(listener: AnyFunction): Promise<void>;
+}
+
+/** What the host page puts on `window`. */
+interface HostState {
+	subscribe(options: {
+		from: Date;
+		listener: AnyFunction;
+	}): Promise<Subscription>;
+	held?: Subscription | undefined;
+	listener?: AnyFunction | undefined;
+	sent?: WeakRef<AnyFunction>;
+}
+
+declare const window: Window &
+	typeof globalThis & { calls: PageState; host: HostState };
+
+const HOST = `<!doctype html><script type="module">
+	import {initHost, prop} from "/library.js";
+	const listener = prop.function({args: [prop.date()], returns: prop.string()});
+	const host = initHost({
+		props: {subscribe: prop.function({
+			args: [prop.object({from: prop.date(), listener})],
+			returns: prop.object({
+				since: prop.date(),
+				unsubscribe: prop.function({args: [listener]}),
+			}),
+		})},
+		consumerOrigins: "*",
+	});
+	const {subscribe} = await host.ready;
+	await host.export({
+		schedule: async (at, run) => {
+			const answer = await run(at);
+			return {at: new Date(at.getTime() + 1), cancel: () => "cancelled " + answer};
+		},
+	});
+	window.host = {subscribe};
+</script>`;
+
+let consumerOrigin: string;
+let hostOrigin: string;
+
+test.beforeAll(async () => {
+	({ consumerOrigin, hostOrigin } = await startWidgetServers(
+		'<!doctype html><button id="open">Open</button><div id="mount"></div>',
+		{ "/": (_req, res) => res.end(HOST) },
+	));
+});
+
+test.afterAll(closeServers);
+
+/** Renders the widget and returns its document once the host has started. */
+async function renderWidget(
+	page: Page,
+	context: "iframe" | "popup",
+): Promise<Frame> {
+	await page.goto(consumerOrigin);
+	await page.evaluate(
+		async ({ hostOrigin, context }) => {
+			const libraryUrl = "/library.js";
+			const { create, prop }: typeof import("../../src/index") = await import(
+				libraryUrl
+			);
+			const listener = prop.function({
+				args: [prop.date()],
+				returns: prop.string(),
+			});
+			const listeners: PageState["listeners"] = new Set();
+			const returned: PageState["returned"] = [];
+			const instance = create({
+				tag: "browser-call-values",
+				url: hostOrigin,
+				context,
+				props: {
+					subscribe: prop.function({
+						args: [prop.object({ from: prop.date(), listener })],
+						returns: prop.object({
+							since: prop.date(),
+							unsubscribe: prop.function({ args: [listener] }),
+						}),
+					}),
+				},
+				exports: prop.object({
+					schedule: prop.function({
+						args: [prop.date(), listener],
+						returns: prop.object({
+							at: prop.date(),
+							cancel: prop.function({ args: [], returns: prop.string() }),
+						}),
+					}),
+				}),
+			})({
+				subscribe: ({ from, listener }) => {
+					listeners.add(listener);
+					const unsubscribe = (old: typeof listener) => {
+						listeners.delete(old);
+					};
+					returned.push(new WeakRef(unsubscribe));
+					return { since: from, unsubscribe };
+				},
+			});
+			window.calls = {
+				instance: instance as unknown as ComponentInstance,
+				listeners,
+				returned,
+			};
+			document
+				.querySelector("#open")
+				?.addEventListener("click", () => void instance.render("#mount"));
+		},
+		{ hostOrigin, context },
+	);
+	await page.click("#open");
+	const host = await widgetDocument(page, hostOrigin);
+	await host.waitForFunction(() => window.host !== undefined);
+	await page.waitForFunction(() => window.calls.instance.exports !== undefined);
+	return host;
+}
+
+for (const context of ["iframe", "popup"] as const) {
+	test(`${context}: a Date and a function cross in arguments and results`, async ({
+		page,
+	}) => {
+		const host = await renderWidget(page, context);
+
+		const subscribed = await host.evaluate(async () => {
+			const listener = (at: Date) =>
+				`${at instanceof Date} ${at.toISOString()}`;
+			const { since, unsubscribe } = await window.host.subscribe({
+				from: new Date(0),
+				listener,
+			});
+			window.host.held = { since, unsubscribe };
+			window.host.listener = listener;
+			return [since instanceof Date, since.getTime()];
+		});
+		expect(subscribed).toEqual([true, 0]);
+		// The page calls the host's listener with a Date of its own.
+		expect(
+			await page.evaluate(() =>
+				Promise.all(
+					[...window.calls.listeners].map((next) => next(new Date(1))),
+				),
+			),
+		).toEqual(["true 1970-01-01T00:00:00.001Z"]);
+		// The host passes the same listener again, and the page finds it.
+		await host.evaluate(() =>
+			window.host.held?.unsubscribe(window.host.listener as AnyFunction),
+		);
+		expect(await page.evaluate(() => window.calls.listeners.size)).toBe(0);
+
+		// The same through an exported method, called by the page.
+		expect(
+			await page.evaluate(async () => {
+				const { schedule } = window.calls.instance.exports as {
+					schedule(
+						at: Date,
+						run: (at: Date) => string,
+					): Promise<{ at: Date; cancel(): Promise<string> }>;
+				};
+				const { at, cancel } = await schedule(new Date(5), (at) =>
+					String(at.getTime()),
+				);
+				return [at instanceof Date, at.getTime(), await cancel()];
+			}),
+		).toEqual([true, 6, "cancelled 5"]);
+	});
+}
+
+test("a function lives while the other window holds it, and is then collected", async ({
+	page,
+}) => {
+	const host = await renderWidget(page, "iframe");
+	await host.evaluate(async () => {
+		const listener = () => "called";
+		window.host.sent = new WeakRef(listener);
+		window.host.held = await window.host.subscribe({
+			from: new Date(0),
+			listener,
+		});
+	});
+	const alive = async () => {
+		await page.requestGC();
+		return [
+			await host.evaluate(() => window.host.sent?.deref() !== undefined),
+			await page.evaluate(
+				() => window.calls.returned[0]?.deref() !== undefined,
+			),
+		];
+	};
+	// Only the other window's copy holds each function now.
+	for (let pass = 0; pass < 3; pass++)
+		expect(await alive()).toEqual([true, true]);
+	expect(
+		await page.evaluate(() =>
+			Promise.all([...window.calls.listeners].map((next) => next(new Date()))),
+		),
+	).toEqual(["called"]);
+
+	await page.evaluate(() => window.calls.listeners.clear());
+	await host.evaluate(() => {
+		window.host.held = undefined;
+	});
+	await expect.poll(alive).toEqual([false, false]);
+});

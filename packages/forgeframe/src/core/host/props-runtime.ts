@@ -106,7 +106,7 @@ export class HostPropsRuntime<P extends Record<string, unknown>> {
 			validateNormalizedProps(received as P, this.#expectedDefinitions());
 			const nextProps = this.#commitCallbacks(received);
 			this.#commitProps(nextProps, serializedProps);
-			return nextProps;
+			return nextProps as RemoteValue<P>;
 		} catch (error) {
 			const propsError = toValidationFailure(error);
 			console.error("Error deserializing props:", propsError);
@@ -120,8 +120,8 @@ export class HostPropsRuntime<P extends Record<string, unknown>> {
 	 * the snapshot with each top-level callback replaced by its stable function.
 	 * Callbacks nested in objects and arrays keep their own wrappers.
 	 */
-	#commitCallbacks(received: RemoteValue<P>): RemoteValue<P> {
-		const nextProps: Record<string, unknown> = { ...received };
+	#commitCallbacks(received: Record<string, unknown>): Record<string, unknown> {
+		const nextProps = { ...received };
 		const callbacks = new Map<string, CallableFunction>();
 		for (const [key, value] of Object.entries(nextProps)) {
 			if (typeof value !== "function") continue;
@@ -129,7 +129,7 @@ export class HostPropsRuntime<P extends Record<string, unknown>> {
 			nextProps[key] = this.#stableCallback(key, value.name);
 		}
 		this.#committedCallbacks = callbacks;
-		return nextProps as RemoteValue<P>;
+		return nextProps;
 	}
 
 	/** Returns the prop's stable function, creating it on first use. */
@@ -145,14 +145,14 @@ export class HostPropsRuntime<P extends Record<string, unknown>> {
 
 	/** Replaces the live props object's fields with the next snapshot's. */
 	#commitProps(
-		nextProps: RemoteValue<P>,
+		nextProps: Record<string, unknown>,
 		serializedProps: SerializedProps,
 	): void {
-		for (const key of Object.keys(this.props)) {
-			if (!Object.hasOwn(nextProps, key))
-				delete (this.props as Record<string, unknown>)[key];
+		const props = this.props as Record<string, unknown>;
+		for (const key of Object.keys(props)) {
+			if (!Object.hasOwn(nextProps, key)) delete props[key];
 		}
-		Object.assign(this.props, nextProps);
+		Object.assign(props, nextProps);
 		if (!this.#initialized) {
 			this.#pendingBootstrapProps = serializedProps;
 		}
@@ -190,14 +190,14 @@ export class HostPropsRuntime<P extends Record<string, unknown>> {
 		};
 	}
 
-	#deserialize(serializedProps: SerializedProps): RemoteValue<P> {
+	#deserialize(serializedProps: SerializedProps): Record<string, unknown> {
 		return deserializeProps(
 			this.#filterUndeliveredProps(serializedProps),
 			this.options.getBridge(),
 			this.options.getConsumerWindow(),
 			this.options.getConsumerOrigin(),
 			this.#expectedDefinitions(),
-		) as RemoteValue<P>;
+		);
 	}
 
 	/**

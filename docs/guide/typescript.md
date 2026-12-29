@@ -5,7 +5,7 @@ desc: Type inference from schemas, typing helpers, and typing the host.
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T23:17:42Z
+updated: 2026-12-29T23:41:50Z
 ---
 
 # TypeScript
@@ -79,7 +79,7 @@ Read the pieces of a component back from `typeof Component`:
 | `HostPropsOf<typeof C>` | What `await host.ready` resolves to: the props as the host receives them, without `sendToHost: false` props and with `deliverTo` props optional |
 | `HostOf<typeof C>` | The `host` handle `initHost(C, ...)` returns, with `export()` typed by the exports schema |
 
-`Component<Props, Input = Props, Exports = unknown, HostProps = Props>` and `ComponentInstance<Props, Input = Props, Exports = unknown>` annotate factories and instances. `instance.exports` is `RemoteValue<Exports>`, whose methods return promises.
+`Component<Props, Input = Props, Exports = unknown, HostProps = Props>` and `ComponentInstance<Props, Input = Props, Exports = unknown>` annotate factories and instances. `instance.exports` is `RemoteValue<Exports>`, whose methods return promises. Functions inside a call's arguments and result follow the same rule: the window that receives one gets a function that returns a promise, and the window that passes one can use an ordinary or an `async` function.
 
 Prefer `typeof C` to a `Component` annotation, and constrain a generic that accepts any component with `<C extends AnyComponent>`. `HostProps` defaults to `Props`, so a `Component<P, I, X>` annotation or a `<P>(c: Component<P>)` helper rejects a component with `sendToHost: false` or `deliverTo` props.
 

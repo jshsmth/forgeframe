@@ -681,6 +681,7 @@ describe("ConsumerTransport", () => {
 			MESSAGE_NAME.CALL,
 			{ id: "shared-host-ping", args: [] },
 			null,
+			expect.any(Function),
 		);
 	});
 

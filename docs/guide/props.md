@@ -5,7 +5,7 @@ desc: Prop schemas, Standard Schema libraries, defaults, URL and body props, upd
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T23:33:11Z
+updated: 2026-12-29T23:41:50Z
 ---
 
 # Props System
@@ -392,11 +392,11 @@ if (host) {
 }
 ```
 
-Arguments and results follow the same rules as props. A `Date` arrives as a `Date`, an `undefined` object field is left out, an object with a `toJSON()` method sends that method's result, and a [value that cannot cross](#values-that-cannot-cross) rejects the call with `VALIDATION` and its path, such as `args.0.filters` or `result.items.2`. When an argument is refused, the callback does not run.
+Arguments and results follow the same rules as props. A `Date` arrives as a `Date`, a function arrives as a [remote function](#functions-in-arguments-and-results), an `undefined` object field is left out, an object with a `toJSON()` method sends that method's result, and a [value that cannot cross](#values-that-cannot-cross) rejects the call with `VALIDATION` and its path, such as `args.0.filters` or `result.items.2`. When an argument is refused, the callback does not run.
 
 An `undefined` argument before another one arrives as `undefined`. Trailing `undefined` arguments are left out of the message, so the callback's `arguments.length` can be smaller than the caller's.
 
-`RemoteValue<T>` types this contract for synchronous signatures: a result with a `toJSON()` method, such as a `URL`, is typed as that method's result. A `Date` stays a `Date`. Promise-returning signatures keep their declared types.
+`RemoteValue<T>` is the type of a value as it arrives. A function returns a promise, a `Date` stays a `Date`, and a value with a `toJSON()` method, such as a `URL`, becomes that method's result. A signature that already returns a promise for a value that arrives unchanged keeps its declared type, with its overloads and type parameters.
 
 #### Click events
 
@@ -405,6 +405,53 @@ A click handler receives the event as its first argument, so `onClick={props.onC
 ```tsx
 <button onClick={() => props.onCancel()}>Cancel</button>
 ```
+
+### Functions in arguments and results
+
+A call can pass a function, and it can return one, at any depth. The other window gets a remote function that returns a promise. With a schema, a nested function has its own checks:
+
+```typescript
+import { create, initHost, prop } from 'forgeframe';
+
+const listener = prop.function({ args: [prop.date()] });
+
+const Feed = create({
+  tag: 'price-feed',
+  url: 'https://widgets.example.com/feed',
+  props: {
+    subscribe: prop.function({
+      args: [listener],
+      returns: prop.object({ unsubscribe: prop.function({ args: [listener] }) }),
+    }),
+  },
+});
+
+// Consumer: keeps the host's listeners.
+const listeners = new Set<(at: Date) => Promise<void>>();
+Feed({
+  subscribe: (next) => {
+    listeners.add(next);
+    return { unsubscribe: (old) => void listeners.delete(old) };
+  },
+});
+
+// Host: sends a listener, and removes it later.
+const host = initHost(Feed, { consumerOrigins: ['https://shop.example.com'] });
+if (host) {
+  const { subscribe } = await host.ready;
+  const onPrice = (at: Date) => console.log(at.toISOString());
+  const { unsubscribe } = await subscribe(onPrice);
+  await unsubscribe(onPrice);
+}
+```
+
+- **Identity:** the same function arrives as the same remote function while the other window still holds it, so `unsubscribe(onPrice)` above finds the listener. Share one schema between the two arguments, as `listener` does here. A function sent under two schemas arrives as two functions.
+- **Lifetime:** a remote function works for as long as your code holds it. When the browser collects it as garbage, ForgeFrame tells the window that owns the function, which can then collect its own. There is nothing to release by hand.
+- **End of the session:** when the instance closes, or the host is destroyed or reloads, both windows drop these functions, and copies reject with `CLOSED`. A callback that finishes after that has its result discarded.
+- **Limit:** a window holds at most 50,000 functions for the other one at a time, apart from the 500 of [props and exports](#callback-capacity). A call that would pass the limit rejects with `CAPACITY`, and no held function is dropped. Only code that keeps every function it receives gets there.
+- **A cycle between windows is not collected.** When a listener uses its own `unsubscribe`, each window holds a function that keeps the other one alive. Both stay until the session ends, so many such subscriptions in a long session add up.
+
+Functions cannot cross in calls to a [peer's exports](host-api.md#peer-discovery).
 
 ### Checked callbacks
 
@@ -505,7 +552,7 @@ To bound a wait, race the call with your own timer, and remember that the callba
 
 ## Callback Capacity
 
-Each delivered props or exports snapshot can hold up to **500 distinct callbacks**; a callback used in several fields counts once, or once per definition when the fields declare different [`args` or `returns` schemas](#checked-callbacks). A larger snapshot is rejected with `CAPACITY`, and callbacks already delivered stay callable. After the other window acknowledges a snapshot, callbacks missing from it are retired. The host's [saved top-level callbacks](#saved-callbacks) move to the new snapshot first, so they never call a retired one.
+Each delivered props or exports snapshot can hold up to **500 distinct callbacks**; a callback used in several fields counts once, or once per definition when the fields declare different [`args` or `returns` schemas](#checked-callbacks). Functions in the arguments and results of calls have [their own limit](#functions-in-arguments-and-results). A larger snapshot is rejected with `CAPACITY`, and callbacks already delivered stay callable. After the other window acknowledges a snapshot, callbacks missing from it are retired. The host's [saved top-level callbacks](#saved-callbacks) move to the new snapshot first, so they never call a retired one.
 
 During an update, the previous snapshot stays callable while new references are staged:
 

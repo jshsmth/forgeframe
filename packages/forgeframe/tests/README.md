@@ -29,6 +29,7 @@ Which suite to run or extend, and the fixtures and conventions they share. Paths
 
 | Suite | Covers |
 |-------|--------|
+| `call-functions.test.ts` | The counts behind functions in calls: copies on their way while a release arrives, rollback, malformed releases, and releases from another window. |
 | `component.test.ts` | `create()` option checks and migration errors, and one instance's validation, rendering, and updates without a host. Prop-definition rules beyond the common cases belong in `prop-definition-checks.test.ts`. |
 | `component-events.test.ts` | The public `instance.event` subscriber: order, `once`, unsubscribing, changes during dispatch, and handler failures. `integration/lifecycle-events.test.ts` covers which events a real host causes. |
 | `component-instance-index.test.ts` | The internal index of active instances. |
@@ -140,6 +141,7 @@ Most of these suites run a consumer and a host in separate jsdom windows, throug
 |-------|--------|
 | `props-sync.test.ts` | Updates after connection: host snapshots, rejection and recovery, withheld or undeclared fields, `undefined`, and `onProps` subscriptions. |
 | `undeclared-props.test.ts` | A prop the component does not declare, at creation and in updates, and a host that drops one it does not know. |
+| `call-functions.test.ts` | Functions in the arguments and results of calls: their checks and identity, how long each window keeps them, the limit of 50,000, and what a session end drops. |
 | `call-values.test.ts` | Dates, `undefined`, marker-shaped data, rejected values and events in the arguments and results of callback props and exported methods. |
 | `rejected-values.test.ts` | Values that JSON would change, from this window or another, in props and exports, and user data with the reserved marker field. |
 | `destroyed-host-updates.test.ts` | Updates after `host.destroy()`: nothing is sent, the next host session gets the latest props, and restarts with updates in flight. |
@@ -199,6 +201,7 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | `start-focus.spec.ts` | A widget that focuses its own field as it starts, while the visitor is in a field of the page. |
 | `live-widget.spec.ts` | Running widgets: plain HTTP sites, which are not a secure context, a widget inside a widget across three origins, visibility and focus, host errors, the size a popup opens at, `closeAll()`, and waves of concurrent instances. |
 | `script-tag.spec.ts` | The classic script on both pages, under a nonce CSP and an integrity hash: iframe and popup journeys, two copies of the script on one page, a refused file, and the one global it adds. Also runs the HTML examples in the script tag guide. |
+| `call-values.spec.ts` | A `Date` and a function in arguments and results, through a callback prop and an exported method, in an iframe and a popup, and a function that is collected once the other window lets go of it. |
 | `peer-exports.spec.ts` | Peer discovery and callable peer exports, for same-origin hosts and across host origins. |
 | `react-journey.spec.ts` | React and the production `forgeframe/react` entry, in normal and StrictMode, also hidden behind a Suspense fallback. It uses development React on purpose, because only that build replays effects. |
 
@@ -236,6 +239,7 @@ Compare inferred types with `IsEqual`, not one-way annotations or mutual assigna
 | `errors.typecheck.ts` | `ForgeFrameError` and its exact set of codes. |
 | `prop-schema.typecheck.ts` | `prop.*` builder inference, defaults, and optionality. |
 | `schema.typecheck.ts` | Standard Schema types, and names that are not exported. |
+| `call-functions.typecheck.ts` | Functions and `Date`s inside call arguments and results, on each side. |
 | `remote-values.typecheck.ts` | Callbacks, exports, and dates as the other window sees them. |
 | `react-jsx.tsx` | `forgeframe/react` props, refs, and `instanceRef`. |
 | `assert.ts` | Helpers: `IsEqual` (exact, so `any`, `readonly`, and optional modifiers count), `Assert`, and `Simplify`, which flattens an intersection before comparing. |
@@ -266,6 +270,7 @@ Rules for documentation examples (`scripts/check-document-examples.mjs`):
 | `jsdom-environment.ts` | Vitest's jsdom environment, plus the hook that `setup.ts` uses to replace the window. |
 | `require-value.ts` | `requireValue` throws for a missing fixture value, instead of letting a test skip an assertion. |
 | `forgeframe-error.ts` | `forgeFrameError(code, message?)`, an asymmetric matcher that requires a `ForgeFrameError` with that `code`. |
+| `collect-garbage.ts` | Collects garbage and waits for finalizers, for tests about when a function is let go. |
 | `consumer-bridge.ts` | Reads the callback IDs a consumer sent and calls them as the host does, to check whether a callback is still held. |
 | `render-validation.ts` | Runs the schema and `validate` checks of render admission without opening a host. |
 | `peer-host-origin.ts` | Marks unrendered instances as connected to a verified host origin, so peer tests need no host per peer. |

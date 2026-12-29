@@ -385,6 +385,7 @@ export class ConsumerTransport<
 			this.hostRelease = new RemoteRelease(data);
 			this.bridge.resumeRemoteSession(source.window);
 			if (resetLocalReferences) {
+				this.bridge.clearCallFunctions();
 				// Calls into the replaced host session can never be answered.
 				this.bridge.rejectRemoteCalls(
 					source.window,
