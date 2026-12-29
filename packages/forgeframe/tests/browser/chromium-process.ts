@@ -22,6 +22,7 @@ export interface ChromiumProcess {
 export interface ChromiumTab {
 	goto(url: string): Promise<void>;
 	/** Runs a self-contained function in the page and returns its JSON value. */
+	evaluate<Result>(run: () => Result | Promise<Result>): Promise<Result>;
 	evaluate<Arg, Result>(
 		run: (arg: Arg) => Result | Promise<Result>,
 		arg: Arg,
@@ -120,7 +121,7 @@ async function attach(
 			await connection.send("Page.navigate", { url }, sessionId);
 			await loaded;
 		},
-		async evaluate(run, arg) {
+		async evaluate(run: unknown, arg?: unknown) {
 			const response = await connection.send<{
 				result: { value: never };
 				exceptionDetails?: {
@@ -164,6 +165,7 @@ export async function startChromium(): Promise<ChromiumProcess> {
 			"--no-sandbox",
 			"--no-first-run",
 			"--disable-gpu",
+			"--disable-background-networking",
 			"--disable-component-update",
 			"--disable-sync",
 			"--remote-debugging-port=0",
