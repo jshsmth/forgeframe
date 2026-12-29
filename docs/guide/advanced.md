@@ -5,7 +5,7 @@ desc: Popup windows, origin security and sandboxing, pre-render checks, and nest
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T05:31:13Z
+updated: 2026-12-29T05:32:41Z
 ---
 
 # Advanced Features
@@ -196,7 +196,10 @@ Use the component `validate` option to check props before anything opens. `rende
 `validate` must be synchronous. If it returns a promise, as an `async` function does, the call rejects with `VALIDATION`. Do asynchronous checks before calling `render()` or `updateProps()`.
 
 ```typescript
-const FeatureComponent = create({
+// feature-component.ts
+import { create, prop } from 'forgeframe';
+
+export const FeatureComponent = create({
   tag: 'feature',
   url: 'https://widgets.example.com/feature',
   props: { userId: prop.string().optional() },
@@ -204,6 +207,10 @@ const FeatureComponent = create({
     if (!props.userId) throw new Error('User must be logged in');
   },
 });
+```
+
+```typescript
+import { FeatureComponent } from './feature-component';
 
 await FeatureComponent({ userId: currentUser?.id }).render('#container');
 ```
@@ -211,6 +218,9 @@ await FeatureComponent({ userId: currentUser?.id }).render('#container');
 **`validate` runs only on the consumer.** `initHost(Component)` checks the incoming props against their schemas, but it never calls `validate`. An allowed consumer page controls its own code, so it can skip `validate`. Treat it as early feedback for the embedding page, and check any rule that security depends on again on the host, after `await host.ready`, or on your server.
 
 ```typescript
+import { initHost } from 'forgeframe';
+import { FeatureComponent } from './feature-component';
+
 const host = initHost(FeatureComponent, { consumerOrigins: ['https://app.example.com'] });
 if (host) {
   const props = await host.ready;
