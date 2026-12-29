@@ -5,7 +5,7 @@ desc: Container and prerender templates for custom chrome and loading states.
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-28T09:41:54Z
+updated: 2026-12-29T04:23:31Z
 ---
 
 # Templates
@@ -84,7 +84,7 @@ const MyComponent = create({
 
 ## Popup Loading Content
 
-A popup shows the default spinner until its host page arrives. `popupPrerenderTemplate` replaces it. Return `null` to leave the popup blank.
+A popup shows the default spinner until its host page arrives. `popupPrerenderTemplate` replaces it. Return `null` to leave the popup blank, or to keep what you drew in a popup that you [opened yourself](advanced.md#opening-the-popup-before-asynchronous-work).
 
 ```typescript
 const PayPopup = create({

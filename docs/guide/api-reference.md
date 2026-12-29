@@ -5,7 +5,7 @@ desc: Package exports, component options, instance methods, lifecycle, and ifram
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T01:33:12Z
+updated: 2026-12-29T04:23:31Z
 ---
 
 # API Reference
@@ -65,7 +65,7 @@ interface ComponentOptions<P> {
 ```typescript
 const instance = MyComponent(props);
 
-await instance.render(container, context?)   // Render into a container (required)
+await instance.render(container, context?, { window }?) // Render into a container (required); window: a popup you opened
 await instance.close()                       // Close and destroy
 instance.focus()                             // Focus; synchronous
 instance.resize({ width, height })           // Resize; synchronous, throws VALIDATION for a cross-origin popup
@@ -83,7 +83,7 @@ await closeAll()                             // Close every live instance of eve
 
 ## Instance Lifecycle
 
-- **Failed render.** A render that fails before the `render` event, on invalid props or options, a `validate` rejection, a URL that is invalid or outside `hostOrigins`, or a missing or detached container, leaves the instance open, and so does `POPUP_BLOCKED`. Call `render()` again to retry. Any later failure closes the instance.
+- **Failed render.** A render that fails before the `render` event, on invalid props or options, a `validate` rejection, a URL that is invalid or outside `hostOrigins`, a missing or detached container, or a supplied `window` that is unusable or already closed, leaves the instance open, and so does `POPUP_BLOCKED`. Call `render()` again to retry. Any later failure closes the instance.
 - **URL resolution.** Relative component URLs resolve against `document.baseURI`, including any `<base href>`. `render()` validates and pins the absolute URL before loading callbacks run and uses it for navigation and prop delivery checks, so changing the document base during a callback cannot redirect the initial request.
 - **Closing during render.** Calling `close()` while `render()` is in flight cancels the render, removes its loading and host elements, and stops any iframe or popup that has not opened yet. The render promise rejects with a `CANCELLED` [`ForgeFrameError`](../../README.md#errors); when the host's `close()` or the user closing the popup ends the render instead, it rejects with `CLOSED`.
 - **Repeated close.** Repeated or reentrant `close()` calls wait for the same operation, including deregistration and the `closed` event; `close`, `closed` and cleanup run once. If a failed render already started destruction, `close()` waits for that teardown without emitting `close`.

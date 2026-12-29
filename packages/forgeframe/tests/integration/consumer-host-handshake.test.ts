@@ -344,10 +344,10 @@ describe("Prop updates requested during render", () => {
 		await expect(rendering).resolves.toBeUndefined();
 		await expect(joined).resolves.toBeUndefined();
 		expect(await otherContext).toEqual(
-			forgeFrameError("VALIDATION", "different container or context"),
+			forgeFrameError("VALIDATION", "different container, context or window"),
 		);
 		expect(await otherContainer).toEqual(
-			forgeFrameError("VALIDATION", "different container or context"),
+			forgeFrameError("VALIDATION", "different container, context or window"),
 		);
 	});
 

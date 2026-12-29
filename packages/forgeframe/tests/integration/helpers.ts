@@ -188,6 +188,10 @@ export interface PopupIntegrationHarness extends BaseIntegrationHarness {
 	/** The URL the last popup loaded after it opened blank, except by POST. */
 	getLastPopupNavigation: () => string | null;
 	blockNextPopup: () => void;
+	/** Opens the popup as a page does before it calls `render()`: blank and unnamed. */
+	openBlankPopup: () => Window & typeof globalThis;
+	/** Starts the host in the popup opened with `openBlankPopup()`. */
+	bootstrapSuppliedPopupHost: PopupIntegrationHarness["bootstrapPopupHost"];
 	bootstrapPopupHost: <const D extends HarnessHostDefinition = never>(
 		definition?: D,
 		options?: HarnessHostOptions,
@@ -205,6 +209,8 @@ function createBaseIntegrationHarness(options?: {
 	/** The URL the last popup loaded after it opened blank, except by POST. */
 	getLastPopupNavigation: () => string | null;
 	blockNextPopup: () => void;
+	openBlankPopup: PopupIntegrationHarness["openBlankPopup"];
+	bootstrapSuppliedPopupHost: PopupIntegrationHarness["bootstrapPopupHost"];
 	bootstrapIframeHost: IframeIntegrationHarness["bootstrapIframeHost"];
 	renderHost: IframeIntegrationHarness["renderHost"];
 	bootstrapPopupHost: PopupIntegrationHarness["bootstrapPopupHost"];
@@ -455,6 +461,20 @@ function createBaseIntegrationHarness(options?: {
 		popupBlocked = true;
 	};
 
+	const openBlankPopup = (): Window & typeof globalThis => {
+		hostDom.reconfigure({ url: "about:blank" });
+		hostWindow.name = "";
+		return hostWindow;
+	};
+
+	const bootstrapSuppliedPopupHost: PopupIntegrationHarness["bootstrapPopupHost"] =
+		async (definition, options) => {
+			await vi.waitFor(() => requireValue(lastPopupNavigation), {
+				timeout: 1000,
+			});
+			return startReadyHost(definition, options);
+		};
+
 	const flushMessages = async (): Promise<void> => {
 		await Promise.resolve();
 		await Promise.resolve();
@@ -502,6 +522,8 @@ function createBaseIntegrationHarness(options?: {
 		getLastPopupOpen,
 		getLastPopupNavigation,
 		blockNextPopup,
+		openBlankPopup,
+		bootstrapSuppliedPopupHost,
 		bootstrapHost,
 		bootstrapIframeHost,
 		renderHost,

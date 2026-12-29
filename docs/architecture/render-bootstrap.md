@@ -5,7 +5,7 @@ desc: The render sequence, verified host bootstrap, loading, and visibility.
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-28T10:15:39Z
+updated: 2026-12-29T04:00:49Z
 ---
 
 # Render and verified bootstrap
@@ -19,7 +19,7 @@ updated: 2026-12-28T10:15:39Z
    - resolves the URL against `document.baseURI`, checks its origin, and pins it;
    - resolves the container and emits `render`.
 3. **Check cancellation.** This happens right after `render`, before any placeholder, iframe, or popup exists, so a listener that calls `close()` leaves nothing to tear down. Resource creation and user templates also check it before advancing.
-4. **Open.** The renderer creates an iframe or opens a popup. The popup opens blank, shows its loading content, and then loads the pinned URL. In WebKit it opens at the URL, and the content is drawn in the blank document shown until the first response: WebKit disconnects a popup that navigates away from a blank page when the consumer sends `Cross-Origin-Opener-Policy: same-origin-allow-popups`. Chromium does not paint content drawn that way, so neither order suits every engine. `window.name` carries the channel metadata.
+4. **Open.** The renderer creates an iframe or opens a popup. The popup opens blank, shows its loading content, and then loads the pinned URL. In WebKit it opens at the URL, and the content is drawn in the blank document shown until the first response: WebKit disconnects a popup that navigates away from a blank page when the consumer sends `Cross-Origin-Opener-Policy: same-origin-allow-popups`. Chromium does not paint content drawn that way, so neither order suits every engine. A popup that the page opened and passed to `render()` is already blank, so it is named, drawn in and navigated in every engine, as a POST popup is. `window.name` carries the channel metadata.
 5. **Bootstrap.** Each new host document creates a session and requests the current props with BOOTSTRAP. The consumer checks that the request comes from the opened window at an admitted origin, filters the props for that origin, serializes the current callbacks, and clears remote exports from an earlier session.
 6. **Initialize.** The host validates the props, resolves `ready` to the live props object, and sends INIT with its session. With `autoInit: false`, INIT waits for `host.init()`. Reading props never sends INIT.
 7. **Complete.** The consumer accepts the matching session, completes loading, and resolves `render()` before the single `rendered` event, so a listener can close the instance without failing the render.
@@ -35,7 +35,7 @@ ForgeFrame never calls props by name. Instances have no built-in props, and only
 
 ## Failures
 
-- **Retryable.** A URL, configuration, or validation error before the `render` event rejects and leaves the instance open. So does a blocked popup (`POPUP_BLOCKED`), after its resources are released; a window that only looked blocked is closed. A later failure closes the instance.
+- **Retryable.** A URL, configuration, or validation error before the `render` event rejects and leaves the instance open. So does a blocked popup (`POPUP_BLOCKED`), after its resources are released; a window that only looked blocked is closed. A popup passed to `render()` is claimed before validation: teardown closes it, and a retryable failure gives it back open. A later failure closes the instance.
 - **Host schemas reject the props.** The host sends the verified consumer an ERROR marked `initFailed`, with the error's code. The host's `error` event and `ready` receive the same `ForgeFrameError`; a failure that is not one, such as a throwing schema, is wrapped as `VALIDATION`. The consumer records the reason and keeps waiting, because the host can retry on the same page. A successful retry reports nothing. A timeout reports once, as `INIT_TIMEOUT`, with the host's reason in its message and the host's coded error as `cause`.
 - **Consumer props cannot be sent.** When the first-render props cannot be encoded, such as a `BigInt`, the consumer rejects the pending handshake at once, because a host that retries would read the same props.
 - **Other failed starts.** A failed BOOTSTRAP request, an invalid response, or a failed INIT delivery is reported on the host `error` event as a `ForgeFrameError` with the failure's code, and the failure as `cause`.

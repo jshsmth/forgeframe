@@ -90,6 +90,7 @@ export type {
 	PropsOf,
 	PropsPatch,
 	RemoteValue,
+	RenderOptions,
 	StandardSchemaV1,
 	StandardSchemaV1Props,
 	TemplateContext,

@@ -18,6 +18,7 @@ import type {
 	ComponentOptions,
 	PeersOption,
 	RemoteValue,
+	RenderOptions,
 } from "../types/runtime";
 import type { Dimensions } from "../types/utility";
 import { CleanupManager } from "../utils/cleanup";
@@ -101,6 +102,7 @@ export class ConsumerComponent<
 	private renderArguments: {
 		container: string | HTMLElement;
 		context: ContextType | undefined;
+		window: Window | null | undefined;
 	} | null = null;
 
 	/** Why the last render attempt failed; the `cause` of updates its teardown rejects. */
@@ -165,15 +167,17 @@ export class ConsumerComponent<
 	async render(
 		container: string | HTMLElement,
 		context?: ContextType,
+		options?: RenderOptions,
 	): Promise<void> {
 		this.assertRenderAllowed();
+		const popup = options?.window;
 
 		if (this.activeRenderTask) {
-			this.assertSameRenderArguments(container, context);
+			this.assertSameRenderArguments(container, context, popup);
 			return this.activeRenderTask.promise;
 		}
 
-		this.renderArguments = { container, context };
+		this.renderArguments = { container, context, window: popup };
 		const renderTask = createDeferred<void>();
 		this.activeRenderTask = renderTask;
 		// Updates requested from here on wait behind this attempt.
@@ -181,6 +185,7 @@ export class ConsumerComponent<
 		void this.performRender(
 			container,
 			context,
+			popup,
 			propsHold.earlierWork,
 			renderTask,
 		).then(renderTask.resolve, renderTask.reject);
@@ -190,6 +195,8 @@ export class ConsumerComponent<
 			// Held updates are released first, so bookkeeping can never strand them.
 			propsHold.release();
 			this.activeRenderTask = null;
+			// Teardown has closed the popup of a render that ended the instance.
+			this.renderer.releasePopup();
 		}
 	}
 
@@ -197,14 +204,16 @@ export class ConsumerComponent<
 	private assertSameRenderArguments(
 		container: string | HTMLElement,
 		context: ContextType | undefined,
+		popup: Window | null | undefined,
 	): void {
 		if (
 			this.renderArguments?.container !== container ||
-			this.renderArguments.context !== context
+			this.renderArguments.context !== context ||
+			this.renderArguments.window !== popup
 		) {
 			throw new ForgeFrameError(
 				"VALIDATION",
-				"render() is already in progress with a different container or context; await it, or close the instance first",
+				"render() is already in progress with a different container, context or window; await it, or close the instance first",
 			);
 		}
 	}
@@ -233,6 +242,7 @@ export class ConsumerComponent<
 	private async performRender(
 		container: string | HTMLElement,
 		context: ContextType | undefined,
+		popup: Window | null | undefined,
 		earlierPropsWork: Promise<void> | null,
 		renderTask: Deferred<void>,
 	): Promise<void> {
@@ -241,6 +251,7 @@ export class ConsumerComponent<
 			this.options.context,
 			"Render context",
 		);
+		if (popup !== undefined) this.renderer.claimPopup(popup);
 		if (earlierPropsWork) {
 			await earlierPropsWork;
 			this.assertRenderActive();
