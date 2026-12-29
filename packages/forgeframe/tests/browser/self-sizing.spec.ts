@@ -17,6 +17,7 @@ let consumerOrigin: string;
 let hostOrigins: Record<Sizing, string>;
 let viewportSizedOrigin: string;
 let steppedOrigin: string;
+let lateOrigin: string;
 
 test.beforeAll(async () => {
 	const library = await buildLibrary();
@@ -58,6 +59,16 @@ test.beforeAll(async () => {
 		import {initHost} from "/library.js";
 		await initHost({props:{}, consumerOrigins:"*", autoResize: true}).ready;
 		</script>`);
+	lateOrigin = await serve(`<!doctype html>
+		<body><script type="module">
+		import {initHost} from "/library.js";
+		await initHost({props:{}, consumerOrigins:"*", autoResize: true}).ready;
+		setTimeout(() => {
+			const text = document.createElement("p");
+			text.textContent = "words that wrap ".repeat(15);
+			document.body.append(text);
+		}, 300);
+		</script>`);
 	steppedOrigin = await serve(`<!doctype html>
 		<body><div id="box"></div><script type="module">
 		import {initHost, prop} from "/library.js";
@@ -67,8 +78,10 @@ test.beforeAll(async () => {
 		const props = await host.ready;
 		// Grows as soon as each growth is applied, until one is not: autoResize
 		// then waits for the height to settle before it reports it.
-		// Returns the iframe's height then.
-		window.growUntilPaused = async () => {
+		// Calls onPaused before anything else can happen, with the iframe's
+		// height then. A page that was too slow, and has reported since, answers
+		// false, and the content grows on until autoResize pauses again.
+		window.growUntilPaused = async (onPaused = props.onPaused) => {
 			const box = document.querySelector("#box");
 			const waitForHeight = async (isReached, limit) => {
 				const start = performance.now();
@@ -84,8 +97,7 @@ test.beforeAll(async () => {
 				const before = innerHeight;
 				box.style.height = height + "px";
 				if (!(await waitForHeight(() => innerHeight !== before, 100))) {
-					await props.onPaused();
-					return before;
+					if ((await onPaused(before)) !== false) return before;
 				}
 			}
 		};
@@ -237,10 +249,12 @@ for (const site of ["the same site", "another site"]) {
 						props: { onPaused: prop.function() },
 					})({
 						// Runs before the settled height is due, as a visitor's click can.
-						onPaused: () => {
+						onPaused: (reported: number) => {
 							const iframe = document.querySelector("iframe");
-							document.body.dataset.pausedAt = String(iframe?.offsetHeight);
+							if (iframe?.offsetHeight !== reported) return false;
+							document.body.dataset.pausedAt = String(iframe.offsetHeight);
 							if (hides && mount) mount.style.display = "none";
+							return true;
 						},
 					}).render("#mount");
 				},
@@ -312,7 +326,7 @@ test("autoResize keeps following content that grows once as the iframe does", as
 			url,
 			dimensions: { width: "100%", height: 50 },
 			props: { onPaused: prop.function() },
-		})({ onPaused: () => {} }).render("#mount");
+		})({ onPaused: () => undefined }).render("#mount");
 	}, steppedOrigin);
 	const host = await hostFrame(page, steppedOrigin);
 	// autoResize has paused, and tests with its next report whether the content
@@ -320,12 +334,15 @@ test("autoResize keeps following content that grows once as the iframe does", as
 	const grownAt = await host.evaluate(async () => {
 		const box = document.querySelector<HTMLElement>("#box");
 		const { growUntilPaused } = window as unknown as {
-			growUntilPaused(): Promise<number>;
+			growUntilPaused(onPaused: () => void): Promise<number>;
 		};
-		await growUntilPaused();
-		await new Promise<void>((resolve) => {
-			window.addEventListener("resize", () => resolve(), { once: true });
+		let resized = Promise.resolve();
+		await growUntilPaused(() => {
+			resized = new Promise((resolve) => {
+				window.addEventListener("resize", () => resolve(), { once: true });
+			});
 		});
+		await resized;
 		if (box) box.style.height = "400px";
 		return window.innerHeight;
 	});
@@ -338,4 +355,37 @@ test("autoResize keeps following content that grows once as the iframe does", as
 	});
 	await expect.poll(() => iframeHeight(page)).toBe(716);
 	expect(warnings).toEqual([]);
+});
+
+test("autoResize follows content that arrives late in widgets that start empty", async ({
+	page,
+}) => {
+	// Tall enough for every widget: browsers draw no frames in an iframe off screen.
+	await page.setViewportSize({ width: 800, height: 2000 });
+	await page.goto(consumerOrigin);
+	// WebKit may draw no more frames in such an iframe, which had shrunk to the
+	// page's margin. That does not happen every time, so this renders several.
+	const heights = await page.evaluate(async (url) => {
+		const libraryUrl = "/library.js";
+		const { create } = await import(libraryUrl);
+		const Widget = create({
+			tag: "browser-late-content",
+			url,
+			dimensions: { width: 300, height: 50 },
+			props: {},
+		});
+		await Promise.all(
+			Array.from({ length: 8 }, () => Widget().render("#mount")),
+		);
+		const iframes = [...document.querySelectorAll("iframe")];
+		const isShrunk = () => iframes.some((iframe) => iframe.offsetHeight < 20);
+		const shrunk = isShrunk();
+		const start = performance.now();
+		while (isShrunk() && performance.now() - start < 5_000)
+			await new Promise((resolve) => setTimeout(resolve, 20));
+		return { shrunk, final: iframes.map((iframe) => iframe.offsetHeight) };
+	}, lateOrigin);
+	// The condition itself: the widgets were empty, and so small, at first.
+	expect(heights.shrunk).toBe(true);
+	expect(Math.min(...heights.final)).toBeGreaterThan(100);
 });

@@ -11,6 +11,14 @@ describe("watchContentHeight", () => {
 	let layOut: () => void;
 	let observed: Element | undefined;
 	let height: number;
+	let stops: (() => void)[] = [];
+
+	/** Starts watching until the end of the test. */
+	function watch(report: Parameters<typeof watchContentHeight>[0]) {
+		const stop = watchContentHeight(report);
+		stops.push(stop);
+		return stop;
+	}
 
 	beforeEach(() => {
 		observed = undefined;
@@ -36,13 +44,15 @@ describe("watchContentHeight", () => {
 	});
 
 	afterEach(() => {
+		for (const stop of stops) stop();
+		stops = [];
 		vi.unstubAllGlobals();
 		vi.restoreAllMocks();
 	});
 
 	it("reports the root element's height, rounded up so nothing is clipped", () => {
 		const report = vi.fn(async () => {});
-		watchContentHeight(report);
+		watch(report);
 		height = 120.2;
 		layOut();
 		expect(observed).toBe(document.documentElement);
@@ -51,7 +61,7 @@ describe("watchContentHeight", () => {
 
 	it("reports a height once until it changes", () => {
 		const report = vi.fn(async () => {});
-		watchContentHeight(report);
+		watch(report);
 		layOut();
 		layOut();
 		height = 90;
@@ -62,7 +72,7 @@ describe("watchContentHeight", () => {
 	it("ignores a window without layout and a page without content", () => {
 		const report = vi.fn(async () => {});
 		const width = vi.spyOn(window, "innerWidth", "get").mockReturnValue(0);
-		watchContentHeight(report);
+		watch(report);
 		layOut();
 		width.mockReturnValue(300);
 		height = 0;
@@ -73,7 +83,7 @@ describe("watchContentHeight", () => {
 	it("reports the same height again after a report failed", async () => {
 		const report = vi.fn(async () => {});
 		report.mockRejectedValueOnce(new Error("lost"));
-		watchContentHeight(report);
+		watch(report);
 		layOut();
 		await Promise.resolve();
 		await Promise.resolve();
@@ -110,7 +120,7 @@ describe("watchContentHeight", () => {
 		};
 
 		it("stops with a warning when the content still follows the window", () => {
-			watchContentHeight(report);
+			watch(report);
 			growWithWindow();
 			const reports = report.mock.calls.length;
 			expect(reports).toBeLessThan(6);
@@ -130,7 +140,7 @@ describe("watchContentHeight", () => {
 		});
 
 		it("keeps following content that grew by chance as the window did", () => {
-			watchContentHeight(report);
+			watch(report);
 			growWithWindow();
 			vi.advanceTimersByTime(250);
 			// One frame shows both the new window and unrelated new content.
@@ -150,7 +160,7 @@ describe("watchContentHeight", () => {
 		});
 
 		it("does not take content that keeps growing on its own for a loop", () => {
-			watchContentHeight(report);
+			watch(report);
 			growWithWindow();
 			vi.advanceTimersByTime(250);
 			windowHeight = height;
@@ -165,7 +175,7 @@ describe("watchContentHeight", () => {
 		});
 
 		it("keeps following content that has settled", () => {
-			watchContentHeight(report);
+			watch(report);
 			growWithWindow();
 			vi.advanceTimersByTime(300);
 			expect(report).toHaveBeenLastCalledWith(height);
@@ -182,7 +192,7 @@ describe("watchContentHeight", () => {
 			"does not report a page that is %s when its height is due",
 			(state) => {
 				const width = vi.spyOn(window, "innerWidth", "get");
-				watchContentHeight(report);
+				watch(report);
 				growWithWindow();
 				const settled = height;
 				report.mockClear();
@@ -200,7 +210,7 @@ describe("watchContentHeight", () => {
 
 		it("reports a height it paused at once a hidden page is drawn again", () => {
 			const width = vi.spyOn(window, "innerWidth", "get");
-			watchContentHeight(report);
+			watch(report);
 			growWithWindow();
 			report.mockClear();
 			width.mockReturnValue(0);
@@ -213,7 +223,7 @@ describe("watchContentHeight", () => {
 		});
 
 		it("keeps following when the consumer never resizes the iframe", () => {
-			watchContentHeight(report);
+			watch(report);
 			growWithWindow();
 			vi.advanceTimersByTime(300);
 			height = 400;
@@ -223,9 +233,32 @@ describe("watchContentHeight", () => {
 		});
 	});
 
+	it("requests one frame for each batch of content changes, until it stops", async () => {
+		const frames: (() => void)[] = [];
+		vi.stubGlobal("requestAnimationFrame", (frame: () => void) =>
+			frames.push(frame),
+		);
+		const stop = watch(vi.fn(async () => {}));
+		const element = document.createElement("p");
+		const change = async (apply: () => void) => {
+			apply();
+			await Promise.resolve();
+			return frames.length;
+		};
+
+		expect(await change(() => document.body.append(element))).toBe(1);
+		expect(await change(() => element.append("text"))).toBe(1);
+		frames[0]?.();
+		expect(await change(() => (element.style.height = "90px"))).toBe(2);
+		frames[1]?.();
+
+		stop();
+		expect(await change(() => element.remove())).toBe(2);
+	});
+
 	it("stops when told to", () => {
 		const report = vi.fn(async () => {});
-		watchContentHeight(report)();
+		watch(report)();
 		layOut();
 		expect(report).not.toHaveBeenCalled();
 	});
