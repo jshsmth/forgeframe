@@ -5,7 +5,7 @@ desc: Popup windows, origin security and sandboxing, pre-render checks, and nest
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T10:18:00Z
+updated: 2026-12-29T11:34:33Z
 ---
 
 # Advanced Features
@@ -188,6 +188,15 @@ const Checkout = create({
   sandbox: 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox',
 });
 ```
+
+The default blocks some things that a visitor can click in the widget. The click then does nothing, and ForgeFrame cannot see that it was blocked. Add the token for what your host page does:
+
+| The host page | Token to add |
+|---|---|
+| Downloads a file, such as an invoice | `allow-downloads` |
+| Calls `alert()`, `confirm()`, `prompt()` or `print()` | `allow-modals` |
+| Takes the visitor to another page with `target="_top"`, such as a bank | `allow-top-navigation-by-user-activation` |
+| Opens a tab or window that must not have these limits itself | `allow-popups-to-escape-sandbox` |
 
 - **Same-origin hosts:** the default protects only against a cross-origin host. It combines `allow-scripts` and `allow-same-origin`, which lets a same-origin host remove its own sandbox.
 - **Popups:** they are never sandboxed, because `window.open()` cannot apply a sandbox. A component that sets `sandbox` still renders popups, without a warning.
