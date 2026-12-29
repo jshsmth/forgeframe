@@ -266,11 +266,15 @@ const POLL_BACKOFF = 1.5;
  * backoff - starting with fast checks and slowing down over time. This approach
  * catches quick closes immediately while reducing CPU usage for long-running popups.
  *
+ * It also checks when this window gains focus, because a browser can focus the
+ * opener as the popup closes. That event is not guaranteed, so polling
+ * continues at its own pace whether or not focus events arrive.
+ *
  * If the window becomes inaccessible (e.g., due to navigation to a different
- * origin), the callback is also invoked and polling stops.
+ * origin), the callback is also invoked and watching stops.
  *
  * @param win - The popup Window object to watch
- * @param callback - Function to call when the popup closes
+ * @param callback - Called once when the popup closes, after watching has stopped
  * @returns A cleanup function that stops watching when called
  *
  * @internal
@@ -279,23 +283,33 @@ export function watchPopupClose(win: Window, callback: () => void): () => void {
 	let currentInterval = INITIAL_POLL_MS;
 	let timer: ReturnType<typeof setTimeout>;
 
-	const check = (): void => {
-		if (isWindowClosed(win)) {
-			callback();
-			return;
-		}
+	const stop = (): void => {
+		clearTimeout(timer);
+		window.removeEventListener("focus", reportIfClosed);
+	};
+
+	const reportIfClosed = (): boolean => {
+		if (!isWindowClosed(win)) return false;
+		stop();
+		callback();
+		return true;
+	};
+
+	const poll = (): void => {
+		if (reportIfClosed()) return;
 
 		currentInterval = nextPopupPollInterval(
 			currentInterval,
 			POLL_BACKOFF,
 			MAX_POLL_MS,
 		);
-		timer = setTimeout(check, currentInterval);
+		timer = setTimeout(poll, currentInterval);
 	};
 
-	timer = setTimeout(check, currentInterval);
+	timer = setTimeout(poll, currentInterval);
+	window.addEventListener("focus", reportIfClosed);
 
-	return () => clearTimeout(timer);
+	return stop;
 }
 
 /**
