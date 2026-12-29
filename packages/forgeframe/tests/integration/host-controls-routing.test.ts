@@ -336,6 +336,52 @@ describe("Host controls and routing integration", () => {
 		).resolves.toBe("shared-partner");
 	});
 
+	it("carries Dates in peer calls and rejects functions with VALIDATION", async () => {
+		const Component = create({
+			tag: "integration-peer-call-values",
+			peers: "same-origin",
+			url: "https://host.example.com/widget",
+		});
+		const requester = Component();
+		const sibling = Component();
+		const nextDay = vi.fn((day: unknown) =>
+			day instanceof Date ? new Date(day.getTime() + 86_400_000) : day,
+		);
+		(sibling as { exports?: unknown }).exports = {
+			nextDay,
+			nested: { subscribe: () => ({ unsubscribe: () => {} }) },
+		};
+		const { host } = await harness.renderHost(requester);
+		setVerifiedHostOrigin(getVerifiedHostOrigin(requester), sibling);
+		const [peer] = await harness.withHostGlobalsAsync(() =>
+			host.getPeerInstances(),
+		);
+		const exports = peer?.exports as {
+			nextDay: (day: unknown) => Promise<unknown>;
+			nested: { subscribe: () => Promise<unknown> };
+		};
+		await expect(exports.nextDay(new Date(0))).resolves.toEqual(
+			new Date(86_400_000),
+		);
+
+		nextDay.mockClear();
+		const posted = vi.spyOn(window, "postMessage");
+		await expect(exports.nextDay({ listener: () => {} })).rejects.toThrow(
+			forgeFrameError(
+				"VALIDATION",
+				"Cannot send a function at args.0.listener: calls to a peer's exports carry data only",
+			),
+		);
+		expect(posted).not.toHaveBeenCalled();
+		expect(nextDay).not.toHaveBeenCalled();
+		await expect(exports.nested.subscribe()).rejects.toThrow(
+			forgeFrameError(
+				"VALIDATION",
+				"Cannot send a function at result.unsubscribe",
+			),
+		);
+	});
+
 	it("rejects discovery from a host whose component has not enabled peers", async () => {
 		const Private = create({
 			tag: "integration-peers-disabled",

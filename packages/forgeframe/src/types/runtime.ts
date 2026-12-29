@@ -16,34 +16,38 @@ import type {
 } from "./utility";
 
 /**
- * A value after a JSON round trip: `toJSON()` results replace their source,
- * so `Date` values become ISO strings, and functions are dropped.
+ * A call's result as it arrives: a `Date` stays one, and other `toJSON()`
+ * results replace their source.
  * @internal
  */
 type JsonRoundTrip<T> = 0 extends 1 & T
 	? T
-	: T extends { toJSON(...args: never[]): infer Result }
-		? JsonRoundTrip<Result>
-		: T extends (...args: never[]) => unknown
-			? undefined
-			: T extends object
-				? { [K in keyof T]: JsonRoundTrip<T[K]> }
-				: T;
+	: T extends Date
+		? T
+		: T extends { toJSON(...args: never[]): infer Result }
+			? JsonRoundTrip<Result>
+			: T extends (...args: never[]) => unknown
+				? undefined
+				: T extends object
+					? { [K in keyof T]: JsonRoundTrip<T[K]> }
+					: T;
 
 /**
- * A callback argument that keeps its declared type through JSON. Values that
- * JSON would change, such as `Date` and functions, are `never`.
+ * A callback argument that keeps its declared type in the other window. Values
+ * that would arrive changed, such as a `URL`, are `never`.
  * @internal
  */
 type JsonCallArgument<T> = 0 extends 1 & T
 	? T
-	: T extends { toJSON(...args: never[]): unknown }
-		? never
-		: T extends (...args: never[]) => unknown
+	: T extends Date
+		? T
+		: T extends { toJSON(...args: never[]): unknown }
 			? never
-			: T extends object
-				? { [K in keyof T]: JsonCallArgument<T[K]> }
-				: T;
+			: T extends (...args: never[]) => unknown
+				? never
+				: T extends object
+					? { [K in keyof T]: JsonCallArgument<T[K]> }
+					: T;
 
 /**
  * Keeps a promise-returning signature, including its overloads and generics.
@@ -63,13 +67,10 @@ type RemoteAsyncFunction<T> = T extends (...args: infer Args) => infer Result
  * @remarks
  * Callback props and exported methods always return promises on the receiving
  * side, even when their local implementation returns synchronously. Nested
- * objects and arrays retain their shape, and Date props remain Date instances.
- * Callback arguments and results use the JSON message contract; they are not
- * recursively converted into remote function references. For synchronous
- * signatures, results are typed after JSON conversion (a `Date` becomes an
- * ISO string), and parameters that JSON would change, such as a `Date`, are
- * typed `never` so callers cannot pass them. Promise-returning signatures are
- * kept as declared, so declare them with JSON-compatible types.
+ * objects and arrays retain their shape, and `Date`s stay `Date`s, in callback
+ * arguments and results too. For synchronous signatures, a result with another
+ * `toJSON()` method is typed as that method's result, and a parameter with one
+ * is typed `never`. Promise-returning signatures are kept as declared.
  *
  * @typeParam T - The value's type in the window that supplies it.
  * @public

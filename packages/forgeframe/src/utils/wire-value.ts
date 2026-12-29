@@ -99,6 +99,19 @@ function describeUnsendable(value: unknown): string | undefined {
 		: undefined;
 }
 
+/** Recognizes a browser event from any window, and React's wrapper around one. */
+function isDomEvent(value: unknown): boolean {
+	const isNativeEvent = (event: unknown): boolean =>
+		isObjectRecord(event) &&
+		"isTrusted" in event &&
+		typeof event.composedPath === "function";
+	return (
+		isObjectRecord(value) &&
+		(isNativeEvent(value) || isNativeEvent(value.nativeEvent)) &&
+		!isPlainObject(value)
+	);
+}
+
 /**
  * Rejects a value that JSON would change without a warning. Check it after
  * `toJSON()`, whose result replaces the value.
@@ -108,6 +121,11 @@ function describeUnsendable(value: unknown): string | undefined {
  * @internal
  */
 export function assertSendable(value: unknown, path: readonly string[]): void {
+	if (isDomEvent(value))
+		throw new ForgeFrameError(
+			"VALIDATION",
+			`Cannot send a DOM event at ${path.join(".")}. A click handler such as onClick={props.onCancel} passes its event to the callback; write onClick={() => props.onCancel()} instead.`,
+		);
 	const kind = describeUnsendable(value);
 	if (kind)
 		throw new ForgeFrameError(

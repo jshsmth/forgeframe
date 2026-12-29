@@ -28,8 +28,10 @@ const MISSING_ARGS_ERROR =
  * @internal
  */
 export class FunctionChecks {
-	private readonly args: readonly StandardSchemaV1[];
-	private readonly returns: StandardSchemaV1 | undefined;
+	/** The schema of each argument. */
+	readonly args: readonly StandardSchemaV1[];
+	/** The schema of the result, if the callback gives one. */
+	readonly returns: StandardSchemaV1 | undefined;
 
 	constructor(schemas: Partial<FunctionSchemas> = {}) {
 		const { args, returns, ...unknown } = schemas;
@@ -47,15 +49,6 @@ export class FunctionChecks {
 			);
 		this.args = [...args];
 		this.returns = returns;
-	}
-
-	/**
-	 * Removes trailing `undefined` arguments, which JSON would turn into `null`,
-	 * from the caller's own array.
-	 */
-	trimArguments(args: unknown[]): unknown[] {
-		while (args.length > 0 && args.at(-1) === undefined) args.pop();
-		return args;
 	}
 
 	/**

@@ -5,7 +5,7 @@ desc: Prop schemas, Standard Schema libraries, defaults, URL and body props, upd
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T23:28:04Z
+updated: 2026-12-29T23:33:11Z
 ---
 
 # Props System
@@ -237,7 +237,7 @@ Transport notes:
 
 ### Values that cannot cross
 
-These values reject in props and exports, at any depth, even under `prop.any()` and when they come from another window. A prop with `sendToHost: false` may hold any of them.
+These values reject in props, exports, and the arguments and results of calls, at any depth, even under `prop.any()` and when they come from another window. A prop with `sendToHost: false` may hold any of them.
 
 | Value | Send instead |
 |-------|--------------|
@@ -250,6 +250,7 @@ These values reject in props and exports, at any depth, even under `prop.any()` 
 | `Request`, `Response`, `ReadableStream` and other streams | The data you read from it |
 | `NaN`, `Infinity`, `-Infinity` | `null` or a string, with a schema that accepts it |
 | A symbol | A string |
+| A DOM or React event | The fields you need, or [nothing](#click-events) |
 | `WeakMap`, `WeakSet`, `WeakRef`, a DOM node | The data the other window needs from it |
 
 An object with a `toJSON()` method sends that method's result, so a class that extends one of these can choose what it sends. An `undefined` object field is left out. Other class instances cross by their own enumerable fields.
@@ -391,9 +392,19 @@ if (host) {
 }
 ```
 
-Callback arguments and results are JSON-serialized. Pass plain objects, arrays, strings, finite numbers, booleans, and `null`; a callback may return `undefined` for no result. Convert `Date` values to ISO strings and copy plain fields out of `FormData` before the call. Functions in arguments or results are not bridged, and cyclic or `BigInt` results reject with a serialization error. Prop snapshots and `host.export(...)` are different: they bridge functions and preserve `Date` values.
+Arguments and results follow the same rules as props. A `Date` arrives as a `Date`, an `undefined` object field is left out, an object with a `toJSON()` method sends that method's result, and a [value that cannot cross](#values-that-cannot-cross) rejects the call with `VALIDATION` and its path, such as `args.0.filters` or `result.items.2`. When an argument is refused, the callback does not run.
 
-`RemoteValue<T>` types this contract for synchronous signatures: a `Date` result is typed as its ISO string, and a parameter that JSON would change, such as a `Date`, is typed `never`, so the call does not compile. Promise-returning signatures keep their declared types, so declare them with JSON-compatible arguments and results.
+An `undefined` argument before another one arrives as `undefined`. Trailing `undefined` arguments are left out of the message, so the callback's `arguments.length` can be smaller than the caller's.
+
+`RemoteValue<T>` types this contract for synchronous signatures: a result with a `toJSON()` method, such as a `URL`, is typed as that method's result. A `Date` stays a `Date`. Promise-returning signatures keep their declared types.
+
+#### Click events
+
+A click handler receives the event as its first argument, so `onClick={props.onCancel}` tries to send a DOM event to the other window. That call rejects with `VALIDATION`, even when the callback takes no arguments. Call the callback yourself:
+
+```tsx
+<button onClick={() => props.onCancel()}>Cancel</button>
+```
 
 ### Checked callbacks
 
@@ -434,7 +445,7 @@ if (host) {
 
 Each `args` entry and `returns` accepts any synchronous [Standard Schema](#using-standard-schema-libraries), and the types are inferred from them. The receiving side gets the schema's output, so defaults and `.trim()` apply. As for props, a schema must accept its own output unchanged.
 
-Arguments and results cross as JSON, so check a date as an ISO string rather than with `prop.date()`. Trailing `undefined` arguments are left out of the message. An `undefined` between other arguments arrives as `null`.
+Checks run on the values as they arrive, so check a date with `prop.date()`.
 
 **Nested callbacks** are checked inside `prop.object()`, `prop.array()`, `prop.tuple()` and `prop.record()`. `prop.union()` refuses a function with `args` or `returns` when the schema is created, because the branch that a function belongs to can be ambiguous. Callbacks inside another library's object schema are not checked.
 

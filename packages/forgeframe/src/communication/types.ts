@@ -3,6 +3,14 @@
  */
 
 /**
+ * Generic function type for cross-domain callable functions.
+ * @internal
+ */
+export type CallableFunction = (
+	...args: unknown[]
+) => unknown | Promise<unknown>;
+
+/**
  * Serialized function reference for cross-domain calls.
  *
  * @internal

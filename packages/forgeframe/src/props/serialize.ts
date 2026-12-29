@@ -6,9 +6,9 @@
 import {
 	deserializeFunctions,
 	type FunctionBridge,
-	isSafeObjectKey,
 	serializeFunctions,
 } from "../communication/bridge";
+import { isSafeObjectKey } from "../communication/value-codec";
 import { getPropSchema } from "./normalize";
 import type { SerializedProps } from "./types";
 

@@ -464,7 +464,7 @@ describe("Function prop bridge integration", () => {
 		await expect(hostProps.getResult()).rejects.toMatchObject({
 			code: "VALIDATION",
 			message: expect.stringMatching(
-				/^Could not serialize response for "[^"]+": .*circular/i,
+				/^Circular reference detected at result\.self/,
 			),
 		});
 		result = 42;

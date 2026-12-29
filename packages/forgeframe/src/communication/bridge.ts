@@ -9,40 +9,26 @@
 
 import { MESSAGE_NAME } from "../constants";
 import { ForgeFrameError } from "../errors";
-import {
-	type FunctionChecks,
-	getFunctionChecks,
-	getNestedSchema,
-} from "../props/function-checks";
+import type { FunctionChecks } from "../props/function-checks";
 import type { StandardSchemaV1 } from "../props/schema";
 import { setBounded } from "../utils/bounded-map";
-import { isDate } from "../utils/realm-values";
+import { normalizeError } from "../utils/error";
 import { generateShortUID } from "../utils/uid";
-import {
-	assertDefinedArrayEntry,
-	assertSendable,
-	encodeDateWireValue,
-	escapeWireRecord,
-	isRawJsonValue,
-	readWireMarker,
-	toJsonValue,
-} from "../utils/wire-value";
 import type { MessageHandler, Messenger } from "./messenger";
-import type { FunctionRef } from "./types";
+import type { CallableFunction, FunctionRef } from "./types";
+import {
+	decodeArguments,
+	decodeFromWire,
+	encodeArguments,
+	encodeForWire,
+	type FunctionEncoder,
+} from "./value-codec";
 
 /**
  * The messenger operations a bridge uses.
  * @internal
  */
 type BridgeMessenger = Pick<Messenger, "send" | "on" | "rejectPending">;
-
-/**
- * Generic function type for cross-domain callable functions.
- * @internal
- */
-export type CallableFunction = (
-	...args: unknown[]
-) => unknown | Promise<unknown>;
 
 /**
  * Delay before, and timeout of, each check that a window with pending calls
@@ -121,16 +107,42 @@ export function createForwardingWrapper(
 	}, name);
 }
 
-/** Previous and possibly delivered snapshots share this bounded recovery pool. */
-const MAX_RETAINED_FUNCTIONS = MAX_FUNCTIONS * 2;
+/** Refuses a function in a call that carries data only, on either side. */
+function rejectFunction(
+	_function: unknown,
+	_checks: unknown,
+	path: readonly string[] = [],
+): never {
+	throw new ForgeFrameError(
+		"VALIDATION",
+		`Cannot send a function${path.length > 0 ? ` at ${path.join(".")}` : ""}: calls to a peer's exports carry data only`,
+	);
+}
 
 /**
- * Checks if a key is safe to assign on reconstructed objects.
- * @internal
+ * Encodes a call's result. A failure of the result's own code, such as a
+ * `toJSON()` that throws, reaches the caller as `VALIDATION`, because the
+ * callback itself succeeded.
  */
-export function isSafeObjectKey(key: string): boolean {
-	return key !== "__proto__";
+function encodeResult(
+	result: unknown,
+	encodeFunction: FunctionEncoder,
+	schema: StandardSchemaV1 | undefined,
+): unknown {
+	try {
+		return encodeForWire(result, encodeFunction, schema, ["result"]);
+	} catch (error) {
+		if (error instanceof ForgeFrameError) throw error;
+		throw new ForgeFrameError(
+			"VALIDATION",
+			`Could not encode the result: ${normalizeError(error).message}`,
+			{ cause: error },
+		);
+	}
 }
+
+/** Previous and possibly delivered snapshots share this bounded recovery pool. */
+const MAX_RETAINED_FUNCTIONS = MAX_FUNCTIONS * 2;
 
 /**
  * Handles serialization and deserialization of functions for cross-domain calls.
@@ -316,14 +328,20 @@ export class FunctionBridge {
 			const endedMessage = this.#endedSessions.get(targetWin);
 			if (endedMessage !== undefined)
 				throw new ForgeFrameError("CLOSED", endedMessage);
+			const encodedArgs = encodeArguments(args, rejectFunction, checks?.args);
 			const unwatch = this.#watchRemoteCall(targetWin, targetOrigin);
 			try {
-				const result = await this.messenger.send(
+				const encodedResult = await this.messenger.send(
 					targetWin,
 					targetOrigin,
 					this.callMessageName,
-					{ id: ref.id, args: checks ? checks.trimArguments(args) : args },
+					{ id: ref.id, args: encodedArgs },
 					null,
+				);
+				const result = decodeFromWire(
+					encodedResult,
+					rejectFunction,
+					checks?.returns,
 				);
 				return checks ? checks.checkResult(result) : result;
 			} finally {
@@ -414,10 +432,13 @@ export class FunctionBridge {
 				}
 				const { fn, checks } = entry;
 				// Outside the try: a rejected argument is ForgeFrame's failure.
-				const checkedArgs = checks ? checks.checkArguments(args) : args;
+				const decodedArgs = decodeArguments(args, rejectFunction, checks?.args);
+				const checkedArgs = checks
+					? checks.checkArguments(decodedArgs)
+					: decodedArgs;
+				let result: unknown;
 				try {
-					const result = await fn(...checkedArgs);
-					return checks ? checks.resultToSend(result) : result;
+					result = await fn(...checkedArgs);
 				} catch (error) {
 					// An application callback's failure is its own, so it never
 					// carries a ForgeFrame code to the caller. A relayed remote
@@ -426,6 +447,11 @@ export class FunctionBridge {
 						? new Error(error.message)
 						: error;
 				}
+				return encodeResult(
+					checks ? checks.resultToSend(result) : result,
+					rejectFunction,
+					checks?.returns,
+				);
 			},
 		);
 		this.messenger.on(this.#livenessMessageName, (_data, source) => {
@@ -576,32 +602,13 @@ export class FunctionBridge {
 	}
 }
 
-/** One encoding walk: where functions register, and where the walk is. */
-interface EncodeWalk {
-	bridge: FunctionBridge;
-	/** Containers on the current path, for cycle detection. */
-	ancestors: WeakSet<object>;
-	/** The current value's position, for error messages. */
-	path: string[];
-}
-
 /**
- * Encodes a value for the other window.
- *
- * @remarks
- * Functions become references, `Date`s and records with the reserved marker
- * field become markers, and values that JSON would change without an error
- * reject. Objects other than arrays and dates convert through `toJSON(key)` and
- * primitive-wrapper unboxing once, as native JSON does. Arrays encode their
- * indexed entries without calling caller-controlled methods. Native raw JSON
- * stays as is, so the message's JSON encoding writes its text.
+ * Encodes a value whose functions belong to one of the bridge's batches.
  *
  * @param value - The value to encode
  * @param bridge - The function bridge that registers its functions
- * @param schema - The local schema of this value, which declares the checks of
- * the functions in it
+ * @param schema - The local schema of this value
  * @param path - The value's position, for error messages
- * @returns A JSON-safe copy
  * @throws ForgeFrameError `VALIDATION` for a value that cannot cross
  *
  * @internal
@@ -610,152 +617,24 @@ export function serializeFunctions(
 	value: unknown,
 	bridge: FunctionBridge,
 	schema?: StandardSchemaV1,
-	path: readonly string[] = [],
+	path?: readonly string[],
 ): unknown {
-	const walk = { bridge, ancestors: new WeakSet<object>(), path: [...path] };
-	return encodeValue(walk, value, "", schema);
-}
-
-/** Encodes one value; `key` is passed to its `toJSON()`. */
-function encodeValue(
-	walk: EncodeWalk,
-	value: unknown,
-	key: string,
-	schema: StandardSchemaV1 | undefined,
-): unknown {
-	// Arrays keep their captured indexed entries and dates keep their framing;
-	// other objects convert like JSON before encoding.
-	if (
-		typeof value !== "object" ||
-		value === null ||
-		Array.isArray(value) ||
-		isDate(value)
-	)
-		return encodeConvertedValue(walk, value, schema);
-	const converted = toJsonValue(value, key);
-	if (converted === value) return encodeConvertedValue(walk, value, schema);
-	// Keep the source on the path, so a toJSON() result that contains it is a cycle.
-	return withinAncestors(walk, value, () =>
-		encodeConvertedValue(walk, converted, schema),
+	return encodeForWire(
+		value,
+		(fn, checks) => bridge.serialize(fn, checks),
+		schema,
+		path,
 	);
 }
 
-/** Encodes one field or entry with its key on the path. */
-function encodeNested(
-	walk: EncodeWalk,
-	value: unknown,
-	key: string,
-	schema: StandardSchemaV1 | undefined,
-): unknown {
-	walk.path.push(key);
-	const encoded = encodeValue(walk, value, key, getNestedSchema(schema, key));
-	walk.path.pop();
-	return encoded;
-}
-
 /**
- * Encodes a container while it is on the traversal path, rejecting one that is
- * already on it.
- */
-function withinAncestors<T>(
-	{ ancestors, path }: EncodeWalk,
-	value: object,
-	encode: () => T,
-): T {
-	if (ancestors.has(value))
-		throw new ForgeFrameError(
-			"VALIDATION",
-			`Circular reference detected at ${path.join(".")} - ${Array.isArray(value) ? "arrays" : "objects"} cannot contain circular references`,
-		);
-	ancestors.add(value);
-	try {
-		return encode();
-	} finally {
-		ancestors.delete(value);
-	}
-}
-
-/**
- * Encodes a value that has already passed native JSON conversion.
- * Nested values still convert through {@link encodeValue}.
- */
-function encodeConvertedValue(
-	walk: EncodeWalk,
-	value: unknown,
-	schema: StandardSchemaV1 | undefined,
-): unknown {
-	if (typeof value === "function") {
-		return walk.bridge.serialize(
-			value as CallableFunction,
-			getFunctionChecks(schema),
-		);
-	}
-	assertSendable(value, walk.path);
-	if (typeof value !== "object" || value === null) return value;
-	// Arrays are checked first: they never carry the Date brand.
-	if (Array.isArray(value)) return encodeArray(walk, value, schema);
-	if (isDate(value)) return encodeDateWireValue(value);
-	return encodeRecord(walk, value, schema);
-}
-
-/** Captures indexed entries once, then encodes them, rejecting undefined entries. */
-function encodeArray(
-	walk: EncodeWalk,
-	value: unknown[],
-	schema: StandardSchemaV1 | undefined,
-): unknown[] {
-	return withinAncestors(walk, value, () => {
-		const entries: unknown[] = [];
-		const length = value.length;
-		for (let index = 0; index < length; index++) {
-			const entry = value[index];
-			assertDefinedArrayEntry(entry, [...walk.path, String(index)]);
-			entries.push(entry);
-		}
-		return entries.map((entry, index) => {
-			const key = String(index);
-			const encoded = encodeNested(walk, entry, key, schema);
-			// toJSON() can return undefined, which JSON would turn into null.
-			assertDefinedArrayEntry(encoded, [...walk.path, key]);
-			return encoded;
-		});
-	});
-}
-
-/**
- * Encodes own enumerable fields, skipping unsafe keys and escaping records with
- * the reserved field. Native raw JSON keeps its brand and is returned unchanged.
- */
-function encodeRecord(
-	walk: EncodeWalk,
-	value: object,
-	schema: StandardSchemaV1 | undefined,
-): unknown {
-	if (isRawJsonValue(value)) return value;
-	return withinAncestors(walk, value, () => {
-		const result: Record<string, unknown> = {};
-		for (const [key, entry] of Object.entries(value))
-			if (isSafeObjectKey(key))
-				result[key] = encodeNested(walk, entry, key, schema);
-		return escapeWireRecord(result);
-	});
-}
-
-/**
- * Decodes a value the other window encoded, replacing function references with
- * callable wrappers.
- *
- * @remarks
- * Input always comes from parsed message data, so it cannot contain
- * cycles.
+ * Decodes a value whose functions belong to one of the other bridge's batches.
  *
  * @param value - The value to decode
- * @param bridge - The function bridge to use for deserialization
+ * @param bridge - The function bridge that creates the callable wrappers
  * @param targetWin - The window containing the original functions
  * @param targetOrigin - The origin of the target window
- * @param schema - The local schema of this value, which declares the checks of
- * the functions in it
- * @returns A decoded copy
+ * @param schema - The local schema of this value
  * @throws ForgeFrameError `VALIDATION` for a marker this version cannot read
  *
  * @internal
@@ -767,31 +646,9 @@ export function deserializeFunctions(
 	targetOrigin: string,
 	schema?: StandardSchemaV1,
 ): unknown {
-	const decodeNested = (entry: unknown, key: string): unknown =>
-		deserializeFunctions(
-			entry,
-			bridge,
-			targetWin,
-			targetOrigin,
-			getNestedSchema(schema, key),
-		);
-
-	if (typeof value !== "object" || value === null) return value;
-	if (Array.isArray(value))
-		return value.map((item, index) => decodeNested(item, String(index)));
-
-	const marker = readWireMarker(value);
-	if (marker?.type === "function")
-		return bridge.deserialize(
-			marker.value,
-			targetWin,
-			targetOrigin,
-			getFunctionChecks(schema),
-		);
-	if (marker?.type === "date") return marker.value;
-
-	const result: Record<string, unknown> = {};
-	for (const [key, entry] of Object.entries(marker?.value ?? value))
-		if (isSafeObjectKey(key)) result[key] = decodeNested(entry, key);
-	return result;
+	return decodeFromWire(
+		value,
+		(ref, checks) => bridge.deserialize(ref, targetWin, targetOrigin, checks),
+		schema,
+	);
 }

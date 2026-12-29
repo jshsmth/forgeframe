@@ -5,7 +5,7 @@ desc: initHost(), the host handle and its controls, deferred init, and exporting
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T23:17:42Z
+updated: 2026-12-29T23:33:11Z
 ---
 
 # Host Window API
@@ -224,7 +224,7 @@ Admission is one-way: the matcher on the listed component decides who may see it
 
 The call lists instances of the host's own component tag. Pass `{ allTags: true }` to add other tags; only components that set `peers` are included. It resolves to `PeerInfo[]`, each with `uid`, `tag`, and `exports`. A peer whose host is still loading is listed without exports; call `getPeerInstances()` again once it is ready.
 
-Peer exports keep data, `Date` values, and nested methods. Methods return promises and are relayed through the consumer. They survive unrelated prop updates, but reject after the peer replaces its exports or reconnects, so call `getPeerInstances()` again then. Discovery counts toward the relay limit in [Callback Capacity](props.md#callback-capacity).
+Peer exports keep data, `Date` values, and nested methods. Methods return promises and are relayed through the consumer. Their arguments and results can hold data and `Date` values, but not functions, which reject with `VALIDATION`. They survive unrelated prop updates, but reject after the peer replaces its exports or reconnects, so call `getPeerInstances()` again then. Discovery counts toward the relay limit in [Callback Capacity](props.md#callback-capacity).
 
 ## Exporting Data to Consumer
 

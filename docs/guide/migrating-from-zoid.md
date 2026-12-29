@@ -5,7 +5,7 @@ desc: How zoid 10 and 11 options, props, events, and xprops map to ForgeFrame, a
 tags: []
 sources: []
 created: 2026-12-28T09:26:46Z
-updated: 2026-12-29T23:28:04Z
+updated: 2026-12-29T23:33:11Z
 ---
 
 # Migrating from zoid
@@ -22,7 +22,7 @@ Check these differences first, because they can block or silently change an inte
 - **No equivalent:** `renderTo()`. See the [feature comparison](comparison.md#feature-comparison).
 - **Sandbox:** zoid sets no iframe sandbox. ForgeFrame applies one by default, which blocks top-level navigation, modal dialogs and downloads, among other things. Test redirects and bank verification pages, and set the [`sandbox` option](advanced.md#sandbox) if they need more.
 - **Undeclared props:** zoid sends every prop you pass. ForgeFrame rejects a prop that the component does not declare: `render()` and `updateProps()` reject with `VALIDATION` and name it.
-- **Callback values:** arguments and results cross as JSON. Functions inside them are not bridged, and a `Date` arrives as a string. See [Cross-window callback values](props.md#cross-window-callback-values).
+- **Callback values:** arguments and results follow the same rules as props, so a `Date` arrives as a `Date`. A value that JSON would change, such as a `Map` or a click event, rejects the call. See [Cross-window callback values](props.md#cross-window-callback-values).
 
 ## Convert the component definition
 

@@ -5,12 +5,12 @@ desc: Cross-realm values, JSON conversion, caller-data snapshots, and event payl
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-29T23:25:20Z
+updated: 2026-12-29T23:33:11Z
 ---
 
 # Serialization
 
-Props and exports cross as JSON through the function bridge. [Messages and remote callbacks](messages.md#wire-codec) covers the markers that carry functions and `Date`s.
+Props, exports, and call arguments and results cross as JSON through one codec. [Messages and remote callbacks](messages.md#wire-codec) covers the markers that carry functions and `Date`s.
 
 ## Cross-realm values
 
@@ -28,6 +28,7 @@ Each object other than an array, a `Date`, or native raw JSON converts once, as 
 `assertSendable` rejects built-in objects that JSON turns into `{}`, such as a `Map` or an `Error`, and symbols, `NaN`, and infinities, which it drops or turns into `null`. The rule exists so that adding support for one of these types in a 3.x release changes only calls that fail today.
 
 - **Recognition.** The `Object.prototype.toString` tag and `ArrayBuffer.isView` identify values from any window. An ordinary record is never rejected, even when it carries a `Symbol.toStringTag`.
+- **Events.** A DOM event, or React's wrapper around one, has its own message, because `onClick={props.onCancel}` passes one by accident.
 - **Order.** The codec checks after `toJSON()`, so a class can choose what it sends. Delivered props are also checked before a frame opens or an update commits, without running `toJSON()`; an encoder's result is checked when it is sent.
 - **Still accepted.** `undefined` object fields are omitted, an invalid `Date` stays invalid, `-0` arrives as `0`, symbol keys are ignored, and other class instances cross by their own fields.
 

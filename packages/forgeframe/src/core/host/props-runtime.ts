@@ -8,10 +8,8 @@
  * host holds for top-level callback props.
  */
 
-import {
-	type CallableFunction,
-	createForwardingWrapper,
-} from "../../communication/bridge";
+import { createForwardingWrapper } from "../../communication/bridge";
+import type { CallableFunction } from "../../communication/types";
 import { EVENT } from "../../constants";
 import { EMPTY_PROP_DEFINITIONS } from "../../props/definitions";
 import {
