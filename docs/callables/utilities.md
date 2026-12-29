@@ -5,7 +5,7 @@ desc: Constraints, deliberately mixed helpers, and boundary tests for utils/ and
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-29T10:42:08Z
+updated: 2026-12-29T08:10:18Z
 ---
 
 # Utility and window callables
