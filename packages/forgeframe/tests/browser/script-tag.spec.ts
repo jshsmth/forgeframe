@@ -119,6 +119,66 @@ for (const context of ["iframe", "popup"] as const) {
 	});
 }
 
+test("two copies of the script on one page run the same component apart", async ({
+	page,
+}) => {
+	await page.goto(`${consumerOrigin}/#iframe`);
+	const separate = await page.evaluate(async () => {
+		type Library = typeof import("../../src/index");
+		const global = window as unknown as { ForgeFrame: Library };
+		const first = global.ForgeFrame;
+		const original = document.querySelector<HTMLScriptElement>("script[src]");
+		const again = document.createElement("script");
+		again.src = original?.src ?? "";
+		again.nonce = original?.nonce ?? "";
+		await new Promise((resolve, reject) => {
+			again.onload = resolve;
+			again.onerror = reject;
+			document.head.append(again);
+		});
+		const second = global.ForgeFrame;
+		document
+			.querySelector("#mount")
+			?.insertAdjacentHTML("afterend", '<div id="second"></div>');
+		Object.assign(window, { second });
+		return first !== second;
+	});
+	// The condition itself: the second copy replaced the first one's global.
+	expect(separate).toBe(true);
+
+	await page.locator("#open").click();
+	await page.evaluate(async (url) => {
+		const { second } = window as unknown as {
+			second: typeof import("../../src/index");
+		};
+		const { create, prop } = second;
+		const instance = create({
+			tag: "browser-script-tag",
+			url: `${url}/`,
+			props: { amount: prop.number(), onPaid: prop.function() },
+		})({ amount: 7, onPaid: () => undefined });
+		Object.assign(window, { secondInstance: instance });
+		await instance.render("#second");
+	}, hostOrigin);
+	const first = page.locator("#mount iframe").contentFrame();
+	const second = page.locator("#second iframe").contentFrame();
+	await expect(first.locator("#amount")).toHaveText("24");
+	await expect(second.locator("#amount")).toHaveText("7");
+
+	await page.locator("#more").click();
+	await expect(first.locator("#amount")).toHaveText("48");
+	await expect(second.locator("#amount")).toHaveText("7");
+
+	await page.evaluate(() =>
+		(
+			window as unknown as { secondInstance: { close(): Promise<void> } }
+		).secondInstance.close(),
+	);
+	await expect(page.locator("#second iframe")).toHaveCount(0);
+	await first.locator("#pay").click();
+	await expect(page.locator("#result")).toHaveText("receipt-1 closed");
+});
+
 test("the browser refuses a file that does not match its integrity hash", async ({
 	page,
 }) => {
