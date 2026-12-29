@@ -154,6 +154,21 @@ describe("render template helpers", () => {
 			expect(styleElement?.textContent).toContain("@keyframes forgeframe-spin");
 		});
 
+		it("keeps the spinner keyframes inside the loader in a shadow root", () => {
+			const host = document.createElement("div");
+			const container = document.createElement("div");
+			host.attachShadow({ mode: "closed" }).append(container);
+
+			const wrapper = defaultPrerenderTemplate(
+				templateContext({ container, cspNonce: "shadow-nonce" }),
+			);
+
+			const style = wrapper.querySelector("style");
+			expect(style?.textContent).toContain("@keyframes forgeframe-spin");
+			expect(style?.getAttribute("nonce")).toBe("shadow-nonce");
+			expect(document.getElementById("forgeframe-spinner-style")).toBeNull();
+		});
+
 		it("should inject spinner keyframes once per document", () => {
 			const ctx = templateContext({ uid: "first" });
 
