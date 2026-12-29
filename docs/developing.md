@@ -5,7 +5,7 @@ desc: Local setup, the dev page, wiki maintenance, checks, and the release workf
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T01:42:24Z
+updated: 2026-12-29T02:10:54Z
 ---
 
 # Developing ForgeFrame
@@ -108,7 +108,7 @@ In CI, a failed browser test gets one retry. A test that passes only on retry st
 
 - ESM imports of both entries, `require()` through the `default` condition, and the classic script.
 - NodeNext consumer types. The root types are checked before React is installed, and again with TypeScript 5.0, which the check downloads.
-- Every TypeScript example in the README and the wiki pages, except the v1 migration guide. Put `<!-- readme-check: skip -->` on the line before a block that is not meant to compile.
+- Every TypeScript example in the README and the wiki pages, except [Upgrading to v2](guide/migrating-v1-to-v2.md), which quotes old code. Put `<!-- readme-check: skip -->` on the line before a block that is not meant to compile.
 
 ### Bundle size
 

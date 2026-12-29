@@ -374,7 +374,7 @@ The reference guides live in the repository's [docs wiki](https://github.com/jsh
 | [API Reference](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/api-reference.md) | Exports, component options, instance methods, instance lifecycle, and iframe styles and loading |
 | [Comparison](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/comparison.md) | How ForgeFrame differs from zoid 11, zoid 10 and messaging libraries, and when to choose each |
 | [Migrating from zoid](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-from-zoid.md) | How zoid options, props, events and `xprops` map to ForgeFrame, and what has no equivalent |
-| [Migrating from v1 to v2](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-v1-to-v2.md) | Every v1 to v2 change, with the v1 form, the v2 form and what to do |
+| [Upgrading to v2](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-v1-to-v2.md) | Going straight to v2 from any 0.x or 1.x version, with a prompt for coding agents |
 | [Developing ForgeFrame](https://github.com/jshsmth/forgeframe/blob/main/docs/developing.md) | Repository setup, the dev page, checks, the project wiki, and the release workflow |
 
 ---
@@ -431,15 +431,13 @@ In 2.x:
 
 Upgrading:
 
-- **From 1.x:** follow [Migrating from v1 to v2](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-v1-to-v2.md). Install the same 2.x version in the consumer and the host and deploy them together. A v2 host's `initHost()` throws an upgrade error when a 1.x consumer embeds it, and a v2 consumer's handshake timeout says to check that both sides run the same ForgeFrame major version when a 1.x host cannot start.
-- **From 1.0.x:** read the [1.1.0 release notes](https://github.com/jshsmth/forgeframe/releases/tag/v1.1.0) first; the migration guide starts from 1.1.0.
-- **From 0.x:** upgrade straight to 2.x with the migration guide. A v2 host refuses 0.x consumers the same way it refuses 1.x consumers.
+- **From 0.x or 1.x:** go straight to the latest 2.x with [Upgrading to v2](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-v1-to-v2.md). You do not need a version in between. Install the same 2.x version in the consumer and the host and deploy them together. A v2 host's `initHost()` throws an upgrade error when a 0.x or 1.x consumer embeds it, and a v2 consumer's handshake timeout says to check that both sides run the same ForgeFrame major version when an older host cannot start.
 
 ---
 
-## Migrating from v1 to v2
+## Upgrading to v2
 
-The [migration guide](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-v1-to-v2.md) starts from ForgeFrame 1.1.0 and lists each change with the v1 form, the v2 form and what to do. Upgrade the consumer and the host together.
+[Upgrading to v2](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-v1-to-v2.md) covers every 0.x and 1.x version. It has a [prompt for your coding agent](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-v1-to-v2.md#upgrade-with-a-coding-agent), and lists each change with the old form, the v2 form and what to do. Upgrade the consumer and the host together.
 
 ---
 
