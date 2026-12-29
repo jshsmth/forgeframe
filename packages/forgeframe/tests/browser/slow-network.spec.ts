@@ -272,3 +272,41 @@ for (const context of CONTEXTS) {
 		expect(await lifecycle(page)).toEqual(["render", "rendered"]);
 	});
 }
+
+for (const context of CONTEXTS) {
+	test(`${context} that loads while the page shows a dialog for longer than initTimeout still loads`, async ({
+		page,
+	}) => {
+		await page.goto(consumerOrigin);
+		await defineWidget(page, hostOrigin, {
+			path: "/held-page",
+			context,
+			initTimeout: INIT_TIMEOUT_MS,
+		});
+		const rendering = renderWidget(page);
+		await expect.poll(() => held.has("/held-page")).toBe(true);
+		const dialog = page.waitForEvent("dialog");
+		await page.evaluate(() => {
+			setTimeout(() => {
+				const openedAt = performance.now();
+				alert("Read this first");
+				Object.assign(window, { dialogMs: performance.now() - openedAt });
+			});
+		});
+		const shown = await dialog;
+		await new Promise((resolve) => setTimeout(resolve, INIT_TIMEOUT_MS + 1500));
+		await shown.accept();
+		// The condition itself: the dialog held the page for that long.
+		await expect
+			.poll(() =>
+				page.evaluate(
+					() => (window as unknown as { dialogMs?: number }).dialogMs ?? 0,
+				),
+			)
+			.toBeGreaterThan(INIT_TIMEOUT_MS + 1000);
+		release("/held-page");
+
+		expect(await rendering).toBe("rendered");
+		await expectUsable(page, hostOrigin, "first");
+	});
+}

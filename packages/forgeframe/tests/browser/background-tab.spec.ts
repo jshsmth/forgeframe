@@ -215,6 +215,43 @@ test("a widget works again after its page was suspended for longer than initTime
 	await expectEvents(page, ["render", "rendered"]);
 });
 
+test("a widget suspended while it loads, for longer than initTimeout, still loads", async () => {
+	const { page, other } = await openTabs();
+	await defineWidget(page, hostOrigin, {
+		path: "/held?echo",
+		initTimeout: INIT_TIMEOUT_MS,
+	});
+	await startRender(page);
+	await expect.poll(() => heldAnswers.length).toBe(1);
+	const suspendedAt = await page.evaluate(() => {
+		// A page that stands still does not count these.
+		Object.assign(window, { ticks: 0 });
+		setInterval(() => {
+			(window as unknown as { ticks: number }).ticks++;
+		}, 100);
+		return Date.now();
+	});
+	await other.activate();
+	await expectVisibility(page, "hidden");
+	await page.setFrozen(true);
+	await new Promise((resolve) => setTimeout(resolve, INIT_TIMEOUT_MS + 2000));
+	await page.setFrozen(false);
+	await page.activate();
+	await expectVisibility(page, "visible");
+	const { ticks, pausedMs } = await page.evaluate((since) => {
+		const { ticks } = window as unknown as { ticks: number };
+		return { ticks, pausedMs: Date.now() - since };
+	}, suspendedAt);
+	expect(pausedMs).toBeGreaterThan(INIT_TIMEOUT_MS + 2000);
+	expect(ticks * 100).toBeLessThan(INIT_TIMEOUT_MS);
+	// The host answers only now, as after a device wakes up.
+	heldAnswers.shift()?.();
+
+	expect(await page.evaluate(() => window.settled)).toBe("rendered");
+	await expectSaved(page, ["shown first"]);
+	await expectEvents(page, ["render", "rendered"]);
+});
+
 test("autoResize catches up with content that grew while the tab was hidden", async () => {
 	const { page, other } = await openTabs();
 	await defineWidget(page, hostOrigin, { path: "/grows?autoResize" });

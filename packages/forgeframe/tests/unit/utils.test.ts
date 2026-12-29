@@ -163,6 +163,56 @@ describe("Promise Utils", () => {
 		expect(vi.getTimerCount()).toBe(0);
 	});
 
+	describe("promiseTimeout when its timer fires late, as after a suspended page", () => {
+		const startedAt = new Date("2026-01-01T00:00:00Z").getTime();
+
+		/** Runs the timer, set for `ms`, `lateBy` after its time. */
+		async function fireLate(ms: number, lateBy: number) {
+			vi.setSystemTime(startedAt);
+			const deferred = createDeferred<string>();
+			const outcome = vi.fn();
+			void promiseTimeout(deferred.promise, ms, () => new Error("late")).then(
+				outcome,
+				(error: Error) => outcome(error.message),
+			);
+			vi.setSystemTime(startedAt + lateBy);
+			await vi.advanceTimersByTimeAsync(ms);
+			return { deferred, outcome };
+		}
+
+		it("lets the operation finish within one extension of at most 5 seconds", async () => {
+			const { deferred, outcome } = await fireLate(10_000, 60_000);
+			await vi.advanceTimersByTimeAsync(4999);
+			expect(outcome).not.toHaveBeenCalled();
+
+			deferred.resolve("success");
+			await vi.advanceTimersByTimeAsync(0);
+			expect(outcome).toHaveBeenCalledExactlyOnceWith("success");
+			expect(vi.getTimerCount()).toBe(0);
+		});
+
+		it("rejects at the end of the extension, even when that is late too", async () => {
+			const { outcome } = await fireLate(10_000, 60_000);
+			vi.setSystemTime(startedAt + 600_000);
+			await vi.advanceTimersByTimeAsync(5000);
+			expect(outcome).toHaveBeenCalledExactlyOnceWith("late");
+			expect(vi.getTimerCount()).toBe(0);
+		});
+
+		it("extends a shorter timeout by its own length only", async () => {
+			const { outcome } = await fireLate(300, 60_000);
+			await vi.advanceTimersByTimeAsync(299);
+			expect(outcome).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(1);
+			expect(outcome).toHaveBeenCalledExactlyOnceWith("late");
+		});
+
+		it("does not extend for the delay of a busy page or a background tab", async () => {
+			const { outcome } = await fireLate(10_000, 1000);
+			expect(outcome).toHaveBeenCalledExactlyOnceWith("late");
+		});
+	});
+
 	it("promiseTimeout should not run before its trigger starts it", async () => {
 		let start = () => {};
 		const result = promiseTimeout(

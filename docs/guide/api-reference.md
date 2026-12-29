@@ -5,7 +5,7 @@ desc: Package exports, component options, instance methods, lifecycle, and ifram
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T09:48:12Z
+updated: 2026-12-29T12:28:35Z
 ---
 
 # API Reference
@@ -88,6 +88,7 @@ await closeAll()                             // Close every live instance of eve
 - **Closing during render.** Calling `close()` while `render()` is in flight cancels the render, removes its loading and host elements, and stops any iframe or popup that has not opened yet. The render promise rejects with a `CANCELLED` [`ForgeFrameError`](../../README.md#errors); when the host's `close()` or the user closing the popup ends the render instead, it rejects with `CLOSED`.
 - **Lazy iframes.** With `attributes: { loading: 'lazy' }`, the browser requests the host page only when the iframe nears the viewport, so `render()` stays pending until the visitor scrolls there, and updates wait with it. `initTimeout` starts when the iframe comes into view or its page has loaded, whichever is first.
 - **Prerendered pages.** Chromium can prerender your page before the visitor opens it, for example through speculation rules. It holds back cross-origin iframes until then, so `render()` stays pending and `initTimeout` starts when the visitor opens the page.
+- **Paused pages.** A sleeping device, a suspended tab or an open `alert()` stops your page while the host loads. When `initTimeout` therefore ends more than a second late, the host gets one extension: the same time again, at most 5 seconds. After that `render()` rejects with `INIT_TIMEOUT`.
 - **Repeated close.** Repeated or reentrant `close()` calls wait for the same operation, including deregistration and the `closed` event; `close`, `closed` and cleanup run once. If a failed render already started destruction, `close()` waits for that teardown without emitting `close`.
 - **Render time.** With the default styles, `render()` resolves and `rendered` fires after two 50 ms fades: the loading content fades out, then the iframe fades in. The host already has its props by then. Change the length with `fadeDuration`; `0` reveals the iframe at once.
 - **Removing the iframe.** When the page removes a rendered iframe or an element around it, the instance closes one to two seconds later, as if you had called `close()`; a render still in progress rejects with `CANCELLED`. An iframe that returns to the document within a second stays connected. Call `close()` yourself to clean up at once. The React wrapper does so on unmount.

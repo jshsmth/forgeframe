@@ -48,6 +48,13 @@ const startAtOnce: TimeoutTrigger = (start) => {
 };
 
 /**
+ * How late a timer must fire to show that the page stood still. Browsers delay
+ * the timers of a background tab by up to a second.
+ */
+const SUSPENDED_AFTER_MS = 1000;
+const MAX_EXTENSION_MS = 5000;
+
+/**
  * Wraps a promise with a timeout, rejecting if the timeout is exceeded.
  *
  * @typeParam T - The type of value the promise will resolve to
@@ -63,6 +70,11 @@ const startAtOnce: TimeoutTrigger = (start) => {
  * The original promise continues executing after timeout, but its result is
  * ignored.
  *
+ * A timer that fires more than a second late shows that the page stood still,
+ * for example while the device slept or a dialog was open. The operation could
+ * not progress either, so it gets one extension: `ms` again, at most 5 seconds.
+ * The wall clock measures this, because other clocks can stop during sleep.
+ *
  * @internal
  */
 export function promiseTimeout<T>(
@@ -74,8 +86,12 @@ export function promiseTimeout<T>(
 	return new Promise((resolve, reject) => {
 		let timeoutId: ReturnType<typeof setTimeout> | undefined;
 		const stopTrigger = trigger(() => {
+			const expire = (): void => reject(createError());
+			const due = Date.now() + ms;
 			timeoutId = setTimeout(() => {
-				reject(createError());
+				if (Date.now() - due > SUSPENDED_AFTER_MS)
+					timeoutId = setTimeout(expire, Math.min(ms, MAX_EXTENSION_MS));
+				else expire();
 			}, ms);
 		});
 		const cancelTimeout = (): void => {
