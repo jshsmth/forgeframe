@@ -71,8 +71,8 @@ const MAX_EXTENSION_MS = 5000;
  * ignored.
  *
  * A timer that fires more than a second late shows that the page stood still,
- * for example while the device slept or a dialog was open. The operation could
- * not progress either, so it gets one extension: `ms` again, at most 5 seconds.
+ * for example while the device slept or a dialog was open. The operation may
+ * have stood still too, so it gets one extension: `ms` again, at most 5 seconds.
  * The wall clock measures this, because other clocks can stop during sleep.
  *
  * @internal
