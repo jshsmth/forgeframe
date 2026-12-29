@@ -16,6 +16,7 @@ type Sizing = "autoResize" | "the guide's observer";
 let consumerOrigin: string;
 let hostOrigins: Record<Sizing, string>;
 let viewportSizedOrigin: string;
+let steppedOrigin: string;
 
 test.beforeAll(async () => {
 	const library = await buildLibrary();
@@ -56,6 +57,38 @@ test.beforeAll(async () => {
 		<body><div style="min-height: 100vh">app</div><script type="module">
 		import {initHost} from "/library.js";
 		await initHost({props:{}, consumerOrigins:"*", autoResize: true}).ready;
+		</script>`);
+	steppedOrigin = await serve(`<!doctype html>
+		<body><div id="box"></div><script type="module">
+		import {initHost, prop} from "/library.js";
+		const host = initHost({
+			props: {onPaused: prop.function()}, consumerOrigins:"*", autoResize: true,
+		});
+		const props = await host.ready;
+		// Grows as soon as each growth is applied, until one is not: autoResize
+		// then waits for the height to settle before it reports it.
+		// Returns the iframe's height then.
+		window.growUntilPaused = async () => {
+			const box = document.querySelector("#box");
+			const waitForHeight = async (isReached, limit) => {
+				const start = performance.now();
+				while (!isReached() && performance.now() - start < limit)
+					await new Promise((resolve) => setTimeout(resolve, 4));
+				return isReached();
+			};
+			await waitForHeight(
+				() => innerWidth > 0 && innerHeight === document.documentElement.offsetHeight,
+				Infinity,
+			);
+			for (let height = 100; ; height += 30) {
+				const before = innerHeight;
+				box.style.height = height + "px";
+				if (!(await waitForHeight(() => innerHeight !== before, 100))) {
+					await props.onPaused();
+					return before;
+				}
+			}
+		};
 		</script>`);
 });
 
@@ -176,4 +209,133 @@ test("autoResize follows content that grows in every frame", async ({
 		return document.documentElement.offsetHeight;
 	});
 	await expect.poll(() => iframeHeight(page)).toBe(contentHeight);
+});
+
+/** The library waits this long before it reports a height it paused at. */
+const SETTLE_MS = 250;
+
+for (const site of ["the same site", "another site"]) {
+	for (const interruption of ["hides the widget", "empties the page"]) {
+		test(`autoResize on ${site} keeps the height when the page ${interruption} during a pause`, async ({
+			page,
+			browserName,
+		}) => {
+			const origin =
+				site === "another site"
+					? steppedOrigin.replace("127.0.0.1", "localhost")
+					: steppedOrigin;
+			await page.goto(consumerOrigin);
+			await page.evaluate(
+				async ({ url, hides }) => {
+					const libraryUrl = "/library.js";
+					const { create, prop } = await import(libraryUrl);
+					const mount = document.querySelector<HTMLElement>("#mount");
+					await create({
+						tag: "browser-self-sizing",
+						url,
+						dimensions: { width: "100%", height: 50 },
+						props: { onPaused: prop.function() },
+					})({
+						// Runs before the settled height is due, as a visitor's click can.
+						onPaused: () => {
+							const iframe = document.querySelector("iframe");
+							document.body.dataset.pausedAt = String(iframe?.offsetHeight);
+							if (hides && mount) mount.style.display = "none";
+						},
+					}).render("#mount");
+				},
+				{ url: origin, hides: interruption === "hides the widget" },
+			);
+			const host = await hostFrame(page, origin);
+			const { reported, content } = await host.evaluate(async (empties) => {
+				const { growUntilPaused } = window as unknown as {
+					growUntilPaused(): Promise<number>;
+				};
+				const reported = await growUntilPaused();
+				const box = document.querySelector<HTMLElement>("#box");
+				const content = Number.parseInt(box?.style.height ?? "", 10) + 16;
+				if (empties) {
+					document.body.style.margin = "0";
+					if (box) box.style.display = "none";
+				}
+				return { reported, content };
+			}, interruption === "empties the page");
+			await page.waitForTimeout(SETTLE_MS * 2);
+
+			// The condition itself: autoResize had paused before the interruption,
+			// with a height it had not reported.
+			const pausedAt = Number(
+				await page.locator("body").getAttribute("data-paused-at"),
+			);
+			expect(pausedAt).toBe(reported);
+			expect(content).toBeGreaterThan(pausedAt);
+			// WebKit keeps the layout of a hidden iframe, so it reports the content.
+			const keepsLayout =
+				browserName === "webkit" && interruption === "hides the widget";
+			expect(
+				await host.evaluate(
+					() =>
+						window.innerWidth > 0 && document.documentElement.offsetHeight > 0,
+				),
+			).toBe(keepsLayout);
+			expect(
+				await page.locator("iframe").evaluate((iframe) => iframe.style.height),
+			).toBe(`${keepsLayout ? content : pausedAt}px`);
+
+			await page
+				.locator("#mount")
+				.evaluate((mount) => mount.style.removeProperty("display"));
+			await host.evaluate(() => {
+				document.body.style.removeProperty("margin");
+				document
+					.querySelector<HTMLElement>("#box")
+					?.style.removeProperty("display");
+			});
+			await expect.poll(() => iframeHeight(page)).toBe(content);
+		});
+	}
+}
+
+test("autoResize keeps following content that grows once as the iframe does", async ({
+	page,
+}) => {
+	const warnings: string[] = [];
+	page.on("console", (message) => {
+		if (message.text().includes("autoResize")) warnings.push(message.text());
+	});
+	await page.goto(consumerOrigin);
+	await page.evaluate(async (url) => {
+		const libraryUrl = "/library.js";
+		const { create, prop } = await import(libraryUrl);
+		await create({
+			tag: "browser-self-sizing",
+			url,
+			dimensions: { width: "100%", height: 50 },
+			props: { onPaused: prop.function() },
+		})({ onPaused: () => {} }).render("#mount");
+	}, steppedOrigin);
+	const host = await hostFrame(page, steppedOrigin);
+	// autoResize has paused, and tests with its next report whether the content
+	// follows the iframe. New content arrives in the frame that applies it.
+	const grownAt = await host.evaluate(async () => {
+		const box = document.querySelector<HTMLElement>("#box");
+		const { growUntilPaused } = window as unknown as {
+			growUntilPaused(): Promise<number>;
+		};
+		await growUntilPaused();
+		await new Promise<void>((resolve) => {
+			window.addEventListener("resize", () => resolve(), { once: true });
+		});
+		if (box) box.style.height = "400px";
+		return window.innerHeight;
+	});
+	expect(grownAt).toBeLessThan(400);
+	await expect.poll(() => iframeHeight(page)).toBe(416);
+
+	await host.evaluate(() => {
+		const box = document.querySelector<HTMLElement>("#box");
+		if (box) box.style.height = "700px";
+	});
+	await expect.poll(() => iframeHeight(page)).toBe(716);
+	expect(warnings).toEqual([]);
 });

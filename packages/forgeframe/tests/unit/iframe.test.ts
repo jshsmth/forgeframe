@@ -392,6 +392,7 @@ describe("watchIframeLoading", () => {
 
 	afterEach(() => {
 		vi.unstubAllGlobals();
+		Reflect.deleteProperty(document, "prerendering");
 	});
 
 	/** jsdom has no `loading` property, so it is set as a browser reports it. */
@@ -452,6 +453,61 @@ describe("watchIframeLoading", () => {
 		watchIframeLoading(loaded, onLoading);
 		loaded.dispatchEvent(new Event("load"));
 		expect(onLoading).toHaveBeenCalledOnce();
+	});
+
+	/** jsdom has no prerendering, so the page reports it as Chromium does. */
+	function startPrerendering(): () => void {
+		let prerendering = true;
+		Object.defineProperty(document, "prerendering", {
+			configurable: true,
+			get: () => prerendering,
+		});
+		return () => {
+			prerendering = false;
+			document.dispatchEvent(new Event("prerenderingchange"));
+		};
+	}
+
+	it("reports an eager iframe on a prerendered page once the page is opened", () => {
+		const openPage = startPrerendering();
+		const onLoading = vi.fn();
+		const iframe = document.createElement("iframe");
+		iframe.setAttribute("src", "https://host.example/");
+		watchIframeLoading(iframe, onLoading);
+		expect(onLoading).not.toHaveBeenCalled();
+
+		openPage();
+		expect(onLoading).toHaveBeenCalledOnce();
+	});
+
+	it("reports an iframe that loads while the page is prerendered", () => {
+		const openPage = startPrerendering();
+		const onLoading = vi.fn();
+		const iframe = document.createElement("iframe");
+		Object.defineProperty(iframe, "contentDocument", { value: null });
+		watchIframeLoading(iframe, onLoading);
+		iframe.dispatchEvent(new Event("load"));
+		openPage();
+		expect(onLoading).toHaveBeenCalledOnce();
+	});
+
+	it("reports a lazy iframe on an opened prerendered page when it comes into view", () => {
+		const openPage = startPrerendering();
+		const onLoading = vi.fn();
+		watchIframeLoading(createLazyFrame(null), onLoading);
+		openPage();
+		expect(onLoading).not.toHaveBeenCalled();
+
+		intersect(true);
+		expect(onLoading).toHaveBeenCalledOnce();
+	});
+
+	it("stops on a prerendered page", () => {
+		const openPage = startPrerendering();
+		const onLoading = vi.fn();
+		watchIframeLoading(document.createElement("iframe"), onLoading)();
+		openPage();
+		expect(onLoading).not.toHaveBeenCalled();
 	});
 
 	it("stops when told to", () => {

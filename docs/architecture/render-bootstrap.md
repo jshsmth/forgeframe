@@ -5,7 +5,7 @@ desc: The render sequence, verified host bootstrap, loading, and visibility.
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-29T08:55:14Z
+updated: 2026-12-29T08:58:23Z
 ---
 
 # Render and verified bootstrap
@@ -39,7 +39,7 @@ ForgeFrame never calls props by name. Instances have no built-in props, and only
 - **Host schemas reject the props.** The host sends the verified consumer an ERROR marked `initFailed`, with the error's code. The host's `error` event and `ready` receive the same `ForgeFrameError`; a failure that is not one, such as a throwing schema, is wrapped as `VALIDATION`. The consumer records the reason and keeps waiting, because the host can retry on the same page. A successful retry reports nothing. A timeout reports once, as `INIT_TIMEOUT`, with the host's reason in its message and the host's coded error as `cause`.
 - **Consumer props cannot be sent.** When the first-render props cannot be encoded, such as a `BigInt`, the consumer rejects the pending handshake at once, because a host that retries would read the same props.
 - **Other failed starts.** A failed BOOTSTRAP request, an invalid response, or a failed INIT delivery is reported on the host `error` event as a `ForgeFrameError` with the failure's code, and the failure as `cause`.
-- **Timeout start.** `initTimeout` runs from the moment the host page is requested. A lazy iframe is the exception, because the browser puts its request off without saying so: the timeout starts when the iframe comes into view or its page has loaded, whichever is first. Until then the render stays pending and holds updates.
+- **Timeout start.** `initTimeout` runs from the moment the host page is requested. A lazy iframe is an exception, because the browser puts its request off without saying so: the timeout starts when the iframe comes into view or its page has loaded, whichever is first. On a page Chromium prerenders, which holds back cross-origin iframes, the same wait starts at `prerenderingchange`, for eager iframes too. Until then the render stays pending and holds updates.
 - **Unanswered requests.** `handshake-failure.ts` turns an unanswered BOOTSTRAP or INIT into `INIT_TIMEOUT`.
 
 ## URL and navigation
