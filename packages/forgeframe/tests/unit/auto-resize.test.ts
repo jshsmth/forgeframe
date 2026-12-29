@@ -139,6 +139,40 @@ describe("watchContentHeight", () => {
 			expect(console.warn).not.toHaveBeenCalled();
 		});
 
+		it.each(["hidden", "empty"])(
+			"does not report a page that is %s when its height is due",
+			(state) => {
+				const width = vi.spyOn(window, "innerWidth", "get");
+				watchContentHeight(report);
+				growWithWindow();
+				const settled = height;
+				report.mockClear();
+				if (state === "hidden") width.mockReturnValue(0);
+				height = 0;
+				vi.advanceTimersByTime(1000);
+				expect(report).not.toHaveBeenCalled();
+
+				width.mockRestore();
+				height = settled;
+				layOut();
+				expect(report).toHaveBeenCalledExactlyOnceWith(settled);
+			},
+		);
+
+		it("reports a height it paused at once a hidden page is drawn again", () => {
+			const width = vi.spyOn(window, "innerWidth", "get");
+			watchContentHeight(report);
+			growWithWindow();
+			report.mockClear();
+			width.mockReturnValue(0);
+			vi.advanceTimersByTime(250);
+			expect(report).not.toHaveBeenCalled();
+
+			width.mockRestore();
+			vi.advanceTimersByTime(50);
+			expect(report).toHaveBeenCalledExactlyOnceWith(height);
+		});
+
 		it("keeps following when the consumer never resizes the iframe", () => {
 			watchContentHeight(report);
 			growWithWindow();
