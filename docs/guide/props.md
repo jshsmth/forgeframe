@@ -5,7 +5,7 @@ desc: Prop schemas, Standard Schema libraries, defaults, URL and body props, upd
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-27T05:40:08Z
+updated: 2026-12-29T05:30:10Z
 ---
 
 # Props System
@@ -185,7 +185,7 @@ const SecureWidget = create({
 
 A wrapped definition accepts only these fields, so a misspelled option such as `deliverto` fails to compile and `create()` rejects it, instead of silently delivering the prop to every host.
 
-Transforms and refinements belong in the schema, such as `prop.string().trim()` or a Zod `.refine()`, and cross-prop rules belong in the component's `validate({ props })` option. To compute a value from other inputs, compute it before calling the factory or `updateProps()`.
+Transforms and refinements belong in the schema, such as `prop.string().trim()` or a Zod `.refine()`, and cross-prop rules belong in the component's `validate({ props })` option, which [runs only on the consumer](advanced.md#pre-render-checks). To compute a value from other inputs, compute it before calling the factory or `updateProps()`.
 
 Each prop has one schema, and that schema must accept its own output unchanged. ForgeFrame runs it on the value you pass, then validates the normalized value again with the same schema at the consumer's trust boundaries and on the host. It rejects a value that comes back changed. The rule covers the direct and the wrapped form, and `sendToHost: false` props too.
 
