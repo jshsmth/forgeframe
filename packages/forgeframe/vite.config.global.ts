@@ -1,6 +1,11 @@
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
-import library from "./vite.config";
+import library from "./vite.config.ts";
+
+const { version } = JSON.parse(
+	readFileSync(resolve(import.meta.dirname, "package.json"), "utf8"),
+) as { version: string };
 
 /**
  * The root entry as one classic script that sets `window.ForgeFrame`, for
@@ -14,6 +19,12 @@ export default defineConfig({
 			formats: ["iife"],
 			name: "ForgeFrame",
 			fileName: () => "forgeframe.global.js",
+		},
+		rolldownOptions: {
+			// People copy this file to their own servers, away from LICENSE.
+			output: {
+				postBanner: `/*! ForgeFrame v${version} | MIT License | https://github.com/jshsmth/forgeframe */`,
+			},
 		},
 		emptyOutDir: false,
 		sourcemap: false,

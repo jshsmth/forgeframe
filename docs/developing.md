@@ -5,7 +5,7 @@ desc: Local setup, the dev page, wiki maintenance, checks, and the release workf
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T01:33:12Z
+updated: 2026-12-29T01:42:24Z
 ---
 
 # Developing ForgeFrame
@@ -135,7 +135,7 @@ The root README is the front page, and the reference guides are the wiki pages u
 
 Version preparation and publication are separate. The Release workflow publishes from CI through [npm trusted publishing](https://docs.npmjs.com/trusted-publishers), so no npm token is stored and the package gets a provenance attestation.
 
-1. Run `npm run version:patch`, `version:minor`, or `version:major` to update workspace metadata and the lockfile only. For an explicit version, use `npm version 2.0.1 -w forgeframe --no-git-tag-version`. These commands do not commit, tag, publish, or push.
+1. Run `npm run version:patch`, `version:minor`, or `version:major` to update workspace metadata and the lockfile only. For an explicit version, use `npm version 2.0.1 -w forgeframe --no-git-tag-version`. These commands do not commit, tag, publish, or push. Then update the pinned versions in the [script tag guide](guide/script-tag.md).
 2. Run `npm run release:check` and `npm run test:browser`, and review the changes.
 3. Commit the intended release source and metadata, and verify hosted CI for that commit. A release needs both the local checks and hosted CI to pass.
 4. Create the matching annotated Git tag, such as `v2.0.1`, on that commit. Keep the working tree clean so the published files match the tagged source.

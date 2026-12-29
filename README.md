@@ -445,7 +445,7 @@ The [migration guide](https://github.com/jshsmth/forgeframe/blob/main/docs/guide
 
 ## Browser Support
 
-ForgeFrame ships ES2022 output and uses `Object.hasOwn`, so it needs Chrome 93, Firefox 92, Safari 15.4 or later. Transpile and polyfill the package in your build pipeline for older targets. Its type declarations need TypeScript 5.0 or later, with `moduleResolution` set to `bundler`, `node16` or `nodenext`.
+ForgeFrame ships ES2022 output and uses `Object.hasOwn`, so it needs Chrome 93, Firefox 92, Safari 15.4 or later. The script tag needs the same versions. For older targets, transpile and polyfill the npm package in your build pipeline. Its type declarations need TypeScript 5.0 or later, with `moduleResolution` set to `bundler`, `node16` or `nodenext`.
 
 **Note:** Internet Explorer is not supported. If you require IE-era compatibility, use [`@krakenjs/zoid` 10](https://github.com/krakenjs/zoid); zoid 11 dropped it too.
 

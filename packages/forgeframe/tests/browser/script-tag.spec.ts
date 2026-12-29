@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { expect, test } from "@playwright/test";
-import { buildGlobalScript } from "./library-build";
+import { buildGlobalScript, buildLibrary } from "./library-build";
 import { closeServers, listen } from "./servers";
 
 /**
@@ -163,3 +164,63 @@ test("the script adds only the ForgeFrame global, with the root entry's exports"
 		"prop",
 	]);
 });
+
+/** The guide's HTML blocks, in page order: a consumer then a host, per kind. */
+const guideExamples = [
+	...readFileSync(
+		new URL("../../../../docs/guide/script-tag.md", import.meta.url),
+		"utf8",
+	).matchAll(/```html\n([\s\S]*?)```/g),
+].map(([, html]) => html ?? "");
+
+for (const [kind, first] of [
+	["classic script", 0],
+	["ES module", 2],
+] as const) {
+	test(`the guide's ${kind} examples work as written`, async ({ page }) => {
+		const [consumer, host] = guideExamples.slice(first, first + 2);
+		if (!consumer || !host) throw new Error(`Missing ${kind} examples`);
+		const script = await buildGlobalScript();
+		const library = await buildLibrary();
+		const hash = createHash("sha384").update(script).digest("base64");
+		await page.context().route("https://cdn.jsdelivr.net/**", (route) => {
+			const file = route.request().url().split("/dist/")[1] ?? "";
+			const body =
+				file === "forgeframe.global.js"
+					? script
+					: library.get(file === "forgeframe.js" ? "/library.js" : `/${file}`);
+			return route.fulfill({
+				status: body ? 200 : 404,
+				contentType: "text/javascript",
+				headers: { "Access-Control-Allow-Origin": "*" },
+				body: body ?? "",
+			});
+		});
+		const serve = (html: string) => ({
+			contentType: "text/html",
+			// Only the published file's hash is unknown until it is released.
+			body: `<!doctype html>${html.replaceAll("REPLACE_WITH_THE_HASH", hash)}`,
+		});
+		await page
+			.context()
+			.route("https://shop.example.com/**", (route) =>
+				route.fulfill(serve(consumer)),
+			);
+		await page
+			.context()
+			.route("https://pay.example.com/**", (route) =>
+				route.fulfill(serve(host)),
+			);
+		const completed = page.waitForEvent("console", (message) =>
+			message.text().startsWith("Payment complete:"),
+		);
+
+		await page.goto("https://shop.example.com/");
+		const frame = page.locator("#payment iframe").first().contentFrame();
+		await expect(frame.locator("#total")).toHaveText("$99.99");
+		await frame.locator("#pay").click();
+
+		await completed;
+		await expect(page.locator("#payment iframe")).toHaveCount(0);
+	});
+}
