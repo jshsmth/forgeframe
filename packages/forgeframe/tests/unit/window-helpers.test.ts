@@ -188,7 +188,7 @@ describe("waitForWindowFocus", () => {
 	/** Reports whether the wait is over, without ending it. */
 	function startWait() {
 		const wait = { over: false };
-		void waitForWindowFocus(window, 500).then(() => {
+		void waitForWindowFocus(window, 500, true).then(() => {
 			wait.over = true;
 		});
 		return wait;

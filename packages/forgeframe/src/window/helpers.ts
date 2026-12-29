@@ -150,7 +150,7 @@ export function getConsumer(win: Window): Window | null {
 }
 
 /**
- * Resolves once a window's document has focus and a layout, or after `timeoutMs`.
+ * Resolves once a window's document has focus, or after `timeoutMs`.
  *
  * @remarks
  * A focus request from another window can reach this document after it was
@@ -159,16 +159,21 @@ export function getConsumer(win: Window): Window | null {
  * focus, but none of its elements can. Waiting lets the caller focus an element
  * afterwards.
  *
+ * @param win - The window that should get focus
+ * @param timeoutMs - How long to wait at most
+ * @param needsLayout - Whether to wait for the window to be displayed too
+ *
  * @internal
  */
 export function waitForWindowFocus(
 	win: Window & typeof globalThis,
 	timeoutMs: number,
+	needsLayout: boolean,
 ): Promise<void> {
 	const { document } = win;
 	let focused = document.hasFocus();
 	const isReady = (): boolean =>
-		focused && (win.innerWidth > 0 || win.innerHeight > 0);
+		focused && (!needsLayout || win.innerWidth > 0 || win.innerHeight > 0);
 	// A hidden document cannot gain focus, so there is nothing to wait for.
 	if (isReady() || document.visibilityState === "hidden")
 		return Promise.resolve();
