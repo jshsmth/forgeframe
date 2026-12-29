@@ -54,7 +54,7 @@ export class FunctionChecks {
 	}
 
 	/**
-	 * Returns the arguments as their schemas output them.
+	 * Returns the received arguments as their schemas output them.
 	 * @throws ForgeFrameError `VALIDATION` for a bad, missing or extra argument
 	 */
 	checkArguments(args: unknown[]): unknown[] {
@@ -65,20 +65,30 @@ export class FunctionChecks {
 				`Validation failed: Expected at most ${this.args.length} arguments, got ${args.length}`,
 			);
 		return this.args.map((schema, index) =>
-			normalizeValue(schema, args[index], `args.${index}`),
+			normalizeValue(
+				schema,
+				decodeDeclaredDates(schema, args[index]),
+				`args.${index}`,
+			),
 		);
 	}
 
-	/** Returns the result as its schema outputs it, or throws `VALIDATION`. */
+	/** Returns the received result as its schema outputs it, or throws `VALIDATION`. */
 	checkResult(result: unknown): unknown {
 		return this.returns
-			? normalizeValue(this.returns, result, "result")
+			? normalizeValue(
+					this.returns,
+					decodeDeclaredDates(this.returns, result),
+					"result",
+				)
 			: result;
 	}
 }
 
-/** What `prop.*` schemas expose to find call checks; other libraries' have none. */
+/** What `prop.*` schemas expose about nested declarations; other libraries' expose nothing. */
 interface ChecksSource {
+	/** Set on every `prop.date()`. */
+	_isDateSchema?: true;
 	_functionChecks?: FunctionChecks | undefined;
 	/** The schema of every item, in arrays and records. */
 	_item?: StandardSchemaV1 | undefined;
@@ -105,6 +115,31 @@ export function getNestedSchema(
 ): StandardSchemaV1 | undefined {
 	const source = schema as ChecksSource | undefined;
 	return source?._item ?? source?._fields?.[key];
+}
+
+/**
+ * Turns the text of each `Date` back into one, where the schema declares
+ * `prop.date()`. Only text that `Date.prototype.toJSON()` writes is converted;
+ * the schema refuses anything else.
+ *
+ * @param value - Parsed message data, whose containers are updated in place
+ */
+function decodeDeclaredDates(
+	schema: StandardSchemaV1 | undefined,
+	value: unknown,
+): unknown {
+	if ((schema as ChecksSource | undefined)?._isDateSchema) {
+		if (typeof value !== "string") return value;
+		const date = new Date(value);
+		return date.toJSON() === value ? date : value;
+	}
+	if (typeof value !== "object" || value === null) return value;
+	const container = value as Record<string, unknown>;
+	for (const key of Object.keys(container)) {
+		const nested = getNestedSchema(schema, key);
+		if (nested) container[key] = decodeDeclaredDates(nested, container[key]);
+	}
+	return value;
 }
 
 /** Whether a schema is, or contains, a function with call checks. @internal */

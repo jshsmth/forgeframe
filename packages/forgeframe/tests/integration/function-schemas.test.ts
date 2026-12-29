@@ -359,4 +359,126 @@ describe("prop.function schemas", () => {
 	])("refuses a function with schemas %s in a union", (_where, build) => {
 		expect(build).toThrow(forgeFrameError("VALIDATION", "prop.union()"));
 	});
+
+	describe("dates", () => {
+		const START = new Date("2026-03-01T10:20:30.456Z");
+		const END = new Date("2026-03-02T00:00:00.000Z");
+		const booking = {
+			onBook: prop.function({
+				args: [
+					prop.object({
+						start: prop.date(),
+						label: prop.any(),
+						reminders: prop.array(prop.date()).optional(),
+						range: prop.tuple(prop.date(), prop.date()).optional(),
+						byName: prop.record(prop.date().nullable()).optional(),
+					}),
+					prop.date().optional(),
+				],
+				returns: prop.object({ confirmedAt: prop.date() }).nullable(),
+			}),
+		};
+		const details = {
+			start: START,
+			reminders: [START, END],
+			range: [START, END],
+			byName: { first: END, none: null },
+		};
+
+		it("gives the callback and the host real Dates where they are declared", async () => {
+			const onBook = vi.fn(() => ({ confirmedAt: END }));
+			const { call } = await renderWithHost(booking, { onBook });
+			await expect(
+				call("onBook", { ...details, label: { at: START }, extra: START }, END),
+			).resolves.toEqual({ confirmedAt: END });
+			expect(onBook).toHaveBeenCalledExactlyOnceWith(
+				{
+					...details,
+					label: { at: START.toISOString() },
+					extra: START.toISOString(),
+				},
+				END,
+			);
+		});
+
+		it("gives exported methods and their callers real Dates", async () => {
+			const harness = createIframeIntegrationHarness();
+			const Component = create({
+				tag: "integration-export-dates",
+				url: HOST_URL,
+				exports: prop.object({ nested: prop.object(booking) }),
+			});
+			const instance = Component();
+			const { host } = await harness.renderHost(instance, Component);
+			const onBook = vi.fn(async () => ({ confirmedAt: END }));
+			await harness.withHostGlobalsAsync(() =>
+				host.export({ nested: { onBook } }),
+			);
+			await expect(
+				instance.exports?.nested.onBook({ start: START, label: "a" }, END),
+			).resolves.toEqual({ confirmedAt: END });
+			expect(onBook).toHaveBeenCalledExactlyOnceWith(
+				{ start: START, label: "a" },
+				END,
+			);
+		});
+
+		it("refuses text that is not what a Date writes, and never runs the callback", async () => {
+			const onBook = vi.fn(() => null);
+			const { call } = await renderWithHost(booking, { onBook });
+			await expect(
+				call("onBook", { start: "2026-03-01", label: "" }),
+			).rejects.toThrow(
+				forgeFrameError("VALIDATION", "args.0.start: Expected Date"),
+			);
+			await expect(
+				call("onBook", { start: new Date(Number.NaN), label: "" }),
+			).rejects.toThrow(
+				forgeFrameError("VALIDATION", "args.0.start: Expected a value"),
+			);
+			expect(onBook).not.toHaveBeenCalled();
+		});
+
+		it("refuses a result that is not a date", async () => {
+			const { call } = await renderWithHost(booking, {
+				onBook: () => ({ confirmedAt: "soon" as unknown as Date }),
+			});
+			await expect(
+				call("onBook", { start: START, label: "" }),
+			).rejects.toThrow(
+				forgeFrameError("VALIDATION", "result.confirmedAt: Expected Date"),
+			);
+		});
+
+		// Dates cross as the same text an older 2.x sends and reads.
+		const loose = { onBook: prop.function<(...args: never[]) => unknown>() };
+
+		it("gives an undeclared callback text while the declaring host gets a Date", async () => {
+			const received = vi.fn((..._args: unknown[]) => ({ confirmedAt: END }));
+			const hostDeclares = await renderWithHost(
+				loose,
+				{ onBook: received },
+				booking,
+			);
+			await expect(
+				hostDeclares.call("onBook", { start: START }, END),
+			).resolves.toEqual({ confirmedAt: END });
+			expect(received).toHaveBeenCalledExactlyOnceWith(
+				{ start: START.toISOString() },
+				END.toISOString(),
+			);
+		});
+
+		it("gives an undeclared host text while the declaring callback gets a Date", async () => {
+			const onBook = vi.fn(() => ({ confirmedAt: END }));
+			const consumerDeclares = await renderWithHost(booking, { onBook }, loose);
+			await expect(
+				consumerDeclares.call("onBook", { start: START, label: "" }),
+			).resolves.toEqual({ confirmedAt: END.toISOString() });
+			expect(onBook).toHaveBeenCalledExactlyOnceWith(
+				{ start: START, label: "" },
+				undefined,
+			);
+		});
+	});
 });

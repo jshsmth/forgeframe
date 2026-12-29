@@ -281,6 +281,9 @@ export class NumberSchema extends RefinableSchema<number, number, number> {
  * @public
  */
 export class DateSchema extends RefinableSchema<Date, Date, number> {
+	/** Marks the positions where a checked call carries a `Date`. @internal */
+	readonly _isDateSchema = true;
+
 	/** @internal */
 	protected _validate(value: unknown): StandardSchemaV1Result<Date> {
 		if (!isDate(value)) {
