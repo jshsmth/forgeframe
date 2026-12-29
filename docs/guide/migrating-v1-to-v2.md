@@ -1,16 +1,73 @@
 ---
 name: guide/migrating-v1-to-v2
-title: Migrating from v1 to v2
-desc: Every v1 to v2 change, with the v1 form, the v2 form, and what to do.
+title: Upgrading to v2
+desc: Upgrading from any 0.x or 1.x version straight to v2, with a prompt for coding agents and every change listed.
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-27T05:12:55Z
+updated: 2026-12-29T02:10:54Z
 ---
 
-# Migrating from v1 to v2
+# Upgrading to v2
 
-This guide starts from ForgeFrame 1.1.0. Each section lists what changed, with the v1 form, the v2 form and what to do. TypeScript reports most of these changes at compile time, and a JavaScript caller that still passes a removed option gets a `VALIDATION` error that names its replacement.
+Upgrade straight to the latest 2.x from any earlier version. You do not need to install a version in between.
+
+- **From 1.x:** every section applies, except [Coming from 0.x](#coming-from-0x).
+- **From 0.x:** every section applies. The "v1" columns also describe 0.x, although some of the options they list were added after your version. Read [Coming from 0.x](#coming-from-0x) as well.
+
+You can do the upgrade by hand with the [checklist](#upgrade-checklist), or [give it to a coding agent](#upgrade-with-a-coding-agent).
+
+Each section lists what changed, with the v1 form, the v2 form and what to do. TypeScript reports most of these changes at compile time, and a JavaScript caller that still passes a removed option gets a `VALIDATION` error that names its replacement.
+
+## Upgrade with a coding agent
+
+Paste this prompt into your coding agent, in the project that uses ForgeFrame. If the consumer and the host are in separate projects, run it in each one.
+
+```text
+Upgrade this project to the latest ForgeFrame 2.x.
+
+Read this guide in full before you edit anything, and follow it:
+https://raw.githubusercontent.com/jshsmth/forgeframe/main/docs/guide/migrating-v1-to-v2.md
+The current API is described in the README, and in these pages when you need
+more detail:
+https://raw.githubusercontent.com/jshsmth/forgeframe/main/README.md
+https://raw.githubusercontent.com/jshsmth/forgeframe/main/docs/guide/host-api.md
+https://raw.githubusercontent.com/jshsmth/forgeframe/main/docs/guide/props.md
+https://raw.githubusercontent.com/jshsmth/forgeframe/main/docs/guide/typescript.md
+https://raw.githubusercontent.com/jshsmth/forgeframe/main/docs/guide/react.md
+https://raw.githubusercontent.com/jshsmth/forgeframe/main/docs/guide/advanced.md
+If you cannot open the guide, stop and tell me. Do not work from memory.
+
+1. Find the installed ForgeFrame version in the lockfile, and every use of
+   ForgeFrame: imports, component definitions, window.hostProps, event
+   handlers, React wrappers, tests, mocks and type declarations. Run the type
+   checker, the linter and the tests now, and keep the results to compare.
+2. Tell me which sides this project has: the consumer (calls create() and
+   render()), the host (calls initHost()), or both.
+3. Install the latest 2.x directly. Do not install a version in between. Keep
+   the way the project writes versions, such as an exact version.
+4. Work through the guide's upgrade checklist. If the installed version is
+   0.x, also apply the "Coming from 0.x" section.
+5. Run the same checks again. If you can run a browser,
+   also check render, a prop update, a callback made after that update, and
+   close.
+
+Rules:
+- Take allowed origins from the existing code or configuration. If you cannot
+  find them, ask me. Use '*' only where the old code already allowed every
+  origin, and list each place you used it.
+- Keep the project's behavior the same. Do not refactor unrelated code. If you
+  find a bug that was there before the upgrade, report it and leave it.
+- Do not hide problems with any, type assertions, @ts-ignore, or skipped or
+  deleted tests.
+- Do not deploy or publish. A 2.x side cannot connect to a 0.x or 1.x side,
+  so both sides must be released together.
+
+When you finish, tell me what you changed, what you checked and what you could
+not check, and what the other side must change if it is not in this project.
+```
+
+Review the result as you would any other change. Check the origin lists first, because they decide which sites can connect.
 
 ## Upgrade consumer and host together
 
@@ -23,7 +80,7 @@ A mixed deploy fails fast with a clear error instead of misbehaving:
 | 1.x (or 0.x) | 2.x | The host's `initHost()` throws a `VERSION_MISMATCH` error that names the consumer's ForgeFrame version and says to upgrade the consumer and host to ForgeFrame 2 together. Nothing is sent to the consumer, whose `render()` times out. |
 | 2.x | 1.x | The 1.x host cannot read the v2 channel metadata and never starts. The consumer's `render()` rejects with `INIT_TIMEOUT` after `initTimeout`, and the message says to check that consumer and host run the same ForgeFrame major version. |
 
-`window.name` now holds only channel metadata (uid, tag, protocol, context and consumer origin). v1 never stored application data there either, so nothing needs converting.
+`window.name` now holds only channel metadata (uid, tag, protocol, context and consumer origin). v1 never stored application data there either, so nothing needs converting. Early 0.x versions, such as 0.0.15, did put the initial props there; if your code reads `window.name` itself, read `await host.ready` instead.
 
 TypeScript projects that use React support need `moduleResolution` set to `bundler`, `node16` or `nodenext`. The React adapter is published only as the `forgeframe/react` subpath export, which `node` (`node10`) resolution cannot find.
 
@@ -31,7 +88,7 @@ After upgrading, test both sides together: create and render, prop updates, call
 
 ## Upgrade checklist
 
-Work through these in order. The first three affect every integration; test after each step.
+Work through these in order. The first three affect every integration. The code may not compile or run until you finish the list, so test at the end.
 
 1. [Use named imports](#named-imports-only).
 2. [Start the host with `initHost(Component, { consumerOrigins })`, read props from `await host.ready`, and call controls on the `host` handle](#host-start-up-and-props).
@@ -43,6 +100,8 @@ Work through these in order. The first three affect every integration; test afte
 8. [Import React support from `forgeframe/react`](#react-forgeframereact).
 9. [Update type imports and drop explicit type arguments](#types-and-inference).
 10. [Remove the serialization option](#props-are-always-json) and the [zoid-era APIs](#removed-zoid-era-apis).
+11. If you use popups, [check when they close](#behavior-that-changed-in-later-2x-releases).
+12. If you are coming from 0.x, [apply the changes made before 1.1](#coming-from-0x).
 
 ## Named imports only
 
@@ -80,11 +139,22 @@ if (!host) {
 // initHost({ props: paymentProps, consumerOrigins: ['https://shop.example.com'] })
 ```
 
+The samples use top-level `await`, which needs an ES module (`<script type="module">`) and a build target of ES2022 or later. Otherwise, put the code in an `async` function.
+
+Keep these in mind when you move a host:
+
+- **Call callbacks on the props object**, as `props.onSuccess(...)`. Do not save them in variables or destructure them: when the consumer passes a new function, the saved one stops working. A React consumer with an inline callback passes a new function on every render.
+- **Subscribe with `host.onProps(fn)` before you await `ready`, or right after it** with no other `await` between, so that you miss no update.
+- **Do not measure the page right after `ready`.** The iframe has no layout yet, so `scrollHeight` is `0` in Chromium and Firefox. To fit the iframe to its content, pass `autoResize: true` to `initHost()`; see [the host API](host-api.md).
+- **`initHost()` returns `null` when ForgeFrame did not open the page.** Old code usually failed there when it read `window.hostProps`. If the page has no standalone mode, throw an error that says so.
+- **`initHost(Component, ...)` applies the component's own schemas.** If the old host had looser definitions, props that it used to accept can now be rejected. Use `initHost({ props, consumerOrigins })` to keep separate definitions.
+- **If the allowlist was on both `create()` and `initHost()`,** compare the two lists before you delete the first one. The host's list is the one that decides.
+
 | Area | v1 | v2 | What to do |
 |---|---|---|---|
 | Starting the host | `initHost(propDefinitions, allowedConsumerDomains)`, a bare `initHost()`, or a host started by `create()` | `initHost(Component, { consumerOrigins })`, or `initHost({ props, consumerOrigins })` without a shared component | Call `initHost()` once with the component and the allowlist |
 | Allowlist on the component | `create({ ..., allowedConsumerDomains })` | `create()` throws for it | Move the origins to `initHost(Component, { consumerOrigins })` |
-| Open widgets | `initHost(definitions)` with no allowlist | `consumerOrigins` is required | Pass `consumerOrigins: '*'` |
+| Open widgets | `initHost(definitions)` with no allowlist | `consumerOrigins` is required | List the origins that should be able to embed the page. Pass `consumerOrigins: '*'` only if any site may |
 | Reading props | `window.hostProps.amount`, `getHostProps()`, `Component.hostProps`, `host.getProps()`, `host.hostProps` | `(await host.ready).amount`; the object keeps its identity and receives later updates | Await `host.ready` before reading props |
 | Host controls | `hostProps.close()`, `focus()`, `resize()`, `show()`, `hide()`, `export()`, `onProps()`, `onError()`, `getPeerInstances()`, `getConsumerDomain()`, `uid`, `tag` on the props object | The same members on the `host` handle that `initHost()` returns, except that `onError()` is now `reportError()` and `getConsumerDomain()` is the `consumerOrigin` property; `await host.ready` holds only the consumer's props | Call `host.close()` and so on; pass `host` to helpers that need controls |
 | Consumer window and snapshot | `hostProps.getConsumer()`, `hostProps.consumer.props` | Removed. The props a host receives are `await host.ready`; a host never gets the consumer's `Window` | Read props from `ready`, and talk to the consumer through callback props |
@@ -155,12 +225,12 @@ instance.event.on('error', onError);
 |---|---|---|---|
 | Hidden lifecycle props | `onRendered`, `onClose`, `onError`, `onDisplay`, `onRender`, `onPrerender`, `onPrerendered`, `onDestroy`, `onResize`, `onFocus` and `onProps` passed to the factory | Ignored unless declared as props; ForgeFrame never calls them | Subscribe with `instance.event.on(...)` |
 | A host-facing callback named `onClose` | ForgeFrame also called it on every close | An ordinary prop, called only when the host calls it | None, unless you relied on the extra call |
-| Render events | `prerender` or `prerendered`, then `display` | `render`, which fires once before any frame or placeholder exists, and `rendered`, which fires once | Rename the event |
+| Render events | `prerender`, `prerendered` and `display` | `render`, which fires once before any frame or placeholder exists, and `rendered`, which fires once | Replace `prerender` and `prerendered` with `render`, and `display` with `rendered` |
 | Teardown event | `destroy` | `closed` | Rename the event |
 | Unknown event names and handlers | `on()` accepted any name and handler | An unknown or removed event name, or a handler that is not a function, throws `VALIDATION`; a removed name's message names its replacement | Fix the name or the handler |
 | Removing handlers | `instance.event.off('close', fn)` or `instance.event.removeAllListeners()` | `on()` and `once()` return an unsubscribe function; ForgeFrame removes every listener after `closed` | Keep the returned function and call it |
 | Emitting | `instance.event.emit('close')` | Removed | Call `instance.close()` |
-| Waiting for exports | Polling `instance.exports` | `instance.event.once('exports', fn)`; the payload equals `instance.exports` | Subscribe to `exports` |
+| Waiting for exports | Polling `instance.exports` | `instance.event.once('exports', fn)`; the payload equals `instance.exports` | Subscribe to `exports`. Do not read `instance.exports` right after `render()`: the host may not have exported yet |
 | Template focus | `TemplateContext.focus()` returned a promise | It is synchronous and returns `void` | Drop any `await` or `.then()` on it |
 | CSP nonce | `Checkout({ cspNonce })`, which also sent the nonce to the host | `create({ ..., cspNonce })`; never sent to the host; custom templates read `TemplateContext.cspNonce` | Move it to the component options |
 | `timeout` and `dimensions` as props | `Checkout({ timeout, dimensions })`, which was ignored | Component options only | Set them on `create()` |
@@ -190,7 +260,7 @@ The schema is now the only source of a prop's presence, default and value; the o
 | Unknown wrapped options | Ignored, so `{ schema, deliverto: 'same-origin' }` silently sent the prop to every host | A compile error, and `create()` and `initHost()` throw `VALIDATION` naming the field | Fix the spelling or remove the field |
 | Parameter clashes | Two props with the same `queryParam` or `bodyParam` name overwrote each other; a parameter on a `sameDomain` prop was never sent | Both throw at `create()`; `sendToHost` must be a boolean | Rename one parameter; drop the parameter from a `deliverTo: 'same-origin'` prop |
 | Encoded query or body value | `queryParam: ({ value }) => encode(value)` | `queryParam` and `bodyParam` take `true` or a parameter name | Pass the encoded string as its own prop with `queryParam: 'name'`, or build the URL in a `url(props)` function |
-| Shapeless object | `prop.object()` or `prop.object<Config>()` | `prop.object({ ... })` | Give the shape, use `prop.record(...)` for dictionaries, or `prop.any<Config>()` when deliberately unchecked |
+| Shapeless object | `prop.object()` or `prop.object<Config>()` | `prop.object({ ... })` | Give the shape, use `prop.record(valueSchema)` for dictionaries (`prop.record(prop.any<unknown>().optional())` accepts any value, `undefined` included), or `prop.any<Config>()` when deliberately unchecked |
 | Shaped object | `prop.object().shape({ ... })` | `prop.object({ ... })` | Pass the shape directly |
 | Non-plain objects in a shaped object | Read field by field, so a `Map` or `Date` lost its content, and a class's `toJSON()` was bypassed and the fields it hides were sent | `prop.object({ ... })` rejects a `Map`, `Set`, `WeakMap`, `WeakSet`, `Promise` or `RegExp`, and any object that inherits `toJSON()`, such as a `Date`, a `URL` or an instance of a class that defines it | Pass the object's `toJSON()` result, use `prop.date()` for a `Date`, or use `prop.any()` |
 | Array items | `prop.array().of(prop.string())` | `prop.array(prop.string())` | Pass the item schema directly |
@@ -240,7 +310,7 @@ Origins are called origins everywhere, and every error ForgeFrame raises is a `F
 | Version mismatch | A 1.x host refused other payloads with a plain error | `VERSION_MISMATCH` for a consumer from another major version, and as the reply to a request the other side does not know | Branch on the code |
 | Unsendable values | A `BigInt` or a cycle rejected with a raw `TypeError` | `VALIDATION`; for a `BigInt`, the `TypeError` is the `cause` | Branch on the code |
 | A second `render()` | Returned the first render's promise, whatever its arguments | Joins the first render when the arguments match; rejects `VALIDATION` when the container or context differs | Await the first render, or close the instance before rendering elsewhere |
-| Matching messages | `err.message.includes('timed out')`, `'not allowed'`, `'closed before rendering completed'`, `'callback limit'` | `err.code === 'INIT_TIMEOUT'`, `'ORIGIN_REJECTED'`, `'CANCELLED'`, `'CAPACITY'` | Switch on `code`; message text is not a contract and now says "origin" where it said "domain" |
+| Matching messages | `err.message.includes('timed out')` or `'did not initialize'`, `'not allowed'`, `'closed before rendering completed'`, `'callback limit'` | `err.code === 'INIT_TIMEOUT'`, `'ORIGIN_REJECTED'`, `'CANCELLED'`, `'CAPACITY'` | Switch on `code`; message text is not a contract and now says "origin" where it said "domain" |
 | Host `error` event | An `Error`, or sometimes `{ type: 'init_failed', message, error }` | Always an `Error`; start-up failures are `ForgeFrameError`s with the underlying failure in `cause`, and that underlying failure rejects `host.ready` with the same code | Read `err.code` and `err.cause` |
 | Component `validate` | Its error reached `render()` unchanged | `VALIDATION`, with your error as `cause` | Read `err.cause` for your own error |
 | Async component `validate` | The returned promise was ignored, so the props were accepted whatever it decided | Rejects with `VALIDATION`; TypeScript does not report an `async` function here | Make `validate` synchronous, and do asynchronous checks before calling `render()` or `updateProps()` |
@@ -256,7 +326,7 @@ Origins are called origins everywhere, and every error ForgeFrame raises is a `F
 | Import | `import { createReactComponent } from 'forgeframe'` | `import { createReactComponent } from 'forgeframe/react'` | Change the import; `react` is an optional peer dependency that React apps already have |
 | Module resolution | Any `moduleResolution` | `bundler`, `node16` or `nodenext`, which read the package `exports` map | Update `tsconfig.json` if it uses `node` or `node10` |
 | Factory | `createReactComponent(Component, { React })` | `createReactComponent(Component)` | Drop the second argument; passing one throws a `VALIDATION` error |
-| Curried factory | `withReactComponent(React)(Component)` | Removed | Call `createReactComponent(Component)` for each component |
+| Curried factory | `withReactComponent(React)(Component)` | Removed | Call `createReactComponent(Component)` for each component, and delete the `React` import if nothing else uses it |
 | Instance access | Not available (the `ref` is the container `div`) | The `instanceRef` prop receives a handle after render and `null` when it goes away | Use it for `exports`, `resize()`, `focus()`, `show()`, `hide()`, `close()` and events |
 | Types | `ReactComponentProps<P>` (unused generic), `ReactComponentType<P, E>`, `ReactDriverOptions` | `ReactComponentProps<Exports>`, `ReactComponentOf<typeof C>`, `ReactInstance<Exports>`; `style` is `React.CSSProperties` | Import the types from `forgeframe/react` |
 | DevTools name | `ForgeFrame(Component)` | `ForgeFrame(<tag>)` | Update snapshot tests that include the display name |
@@ -322,3 +392,35 @@ Each of these duplicated another API. TypeScript reports every removed member an
 | `hostProps.consumer.export()` | `await hostProps.consumer.export({ token })`, read on the consumer through a cast | Removed with `hostProps.consumer` | `await host.export({ token })` and read `instance.exports` after the `exports` event, or call a consumer callback prop |
 | Nested `children` | `create({ ..., children: () => ({ CardField }) })`, then `hostProps.children.CardField({...}).render('#card')` in the host | Removed; `children` stays a reserved prop name | Import the child component in the parent host and render it there; the child host page calls `initHost(CardField, { consumerOrigins: ['https://parent-host.example'] })` |
 | Mutating `Component.instances` | `Component.instances.splice(0)` | `instances` returns a new frozen snapshot on each read | Close instances with `close()` or `closeAll()`, then read `instances` again |
+
+## Behavior that changed in later 2.x releases
+
+These need no code change to compile, so check them by hand. [Versioning](../../README.md#versioning) has the details.
+
+| Release | What changed | What to do |
+|---|---|---|
+| 2.2.0 | An async component `validate()` is rejected; before, its result was ignored | Make `validate()` synchronous |
+| 2.3.0 | A popup closes when the user leaves or reloads the consumer page | Do not rely on a popup outliving the page that opened it |
+| 2.3.0 | An iframe that the page removes for more than about a second closes its instance | To keep an iframe for later, call `hide()` |
+
+## Coming from 0.x
+
+These changed between 0.x and 1.1, so the sections above do not list them. Some may already apply to your version.
+
+The change that affects every 0.x host is timing. A 0.x host could read `window.hostProps` on the line after `initHost()`. Props now arrive in a handshake with the consumer, so the host must [await `host.ready`](#host-start-up-and-props), and code that ran at the top of the module has to run after it.
+
+| Area | 0.x | v2 | What to do |
+|---|---|---|---|
+| `autoResize` | An option of `create()` that was documented but did nothing | An option of `initHost()` that works: it keeps the iframe as tall as the host page. On `create()`, TypeScript reports it and JavaScript ignores it | Delete it from `create()`, along with the `AutoResizeOptions` import. Add `autoResize: true` to `initHost()` only if you want the iframe to change height |
+| Component URL | Any URL was accepted, and one that could not load timed out | `create()` or `render()` throws `VALIDATION` unless the URL is `http:` or `https:` | Use an http(s) URL |
+| Handshake timeout value | Any number, including `Infinity` | A finite number from 0 to 2147483647 milliseconds | Pass a finite number |
+| Number props | `prop.number()` accepted `Infinity` | Only finite numbers | Send `null` with `.nullable()`, or leave the prop out, when there is no limit |
+| `undefined` inside an array | Accepted | `render()` and `updateProps()` reject it, and holes too, with `VALIDATION` | Use `null` with a nullable item schema, or give the item schema a default |
+| Callbacks after an update | In 0.0.15, a callback that the host saved at start-up failed with "Function with id ... not found" after any `updateProps()` | A saved callback fails only when the update replaces it | Keep reading the callback at each call, as `props.onSuccess(...)`, where `props` is the object that `ready` resolved to |
+| Exported functions | In 0.0.15, functions that the host exported did not reach the consumer, so `instance.exports.validate()` failed | They work, and return promises | `await` them, and check code that expected them to fail |
+| Blocked popup | In 0.0.15, a blocked popup destroyed the instance, so rendering it again as an iframe failed | The instance stays open | A fallback to `render(container, 'iframe')` now works |
+| Callback return values | Typed as the consumer declared them, although they were promises | Typed as promises; arguments and results are JSON | `await` each call, and convert a `Date` argument or result to an ISO string. See [Cross-window callback values](props.md#cross-window-callback-values) |
+| Query and body parameters | A `queryParam` or `bodyParam` prop was sent whatever its `sendToHost`, `sameDomain` or `trustedDomains` option said | `sendToHost` and `deliverTo` also decide whether it is sent | Check that your server still receives each parameter it needs |
+| Remote errors | The host's stack trace reached the consumer | Only the message does | Log host errors in the host |
+
+A 0.0.15 consumer that opens a v2 host, and a v2 consumer that opens a 0.0.15 host, both time out, as [Upgrade consumer and host together](#upgrade-consumer-and-host-together) describes. Neither one receives any props.

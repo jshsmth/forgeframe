@@ -5,7 +5,7 @@ desc: User guides, plus the contributor architecture, callable responsibilities,
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-29T01:10:58Z
+updated: 2026-12-29T02:10:54Z
 ---
 
 # ForgeFrame wiki
@@ -22,7 +22,7 @@ updated: 2026-12-29T01:10:58Z
 
 The wiki serves two audiences.
 
-**Using ForgeFrame:** the [user guide](guide/_index.md) holds the reference pages for props, the host API, templates, React, security and other advanced features, TypeScript, the API reference and the v1 migration guide. Installation, the quick start, error codes and versioning live in the [root README](../README.md).
+**Using ForgeFrame:** the [user guide](guide/_index.md) holds the reference pages for props, the host API, templates, React, security and other advanced features, TypeScript, the API reference and upgrading to v2. Installation, the quick start, error codes and versioning live in the [root README](../README.md).
 
 **Contributing to ForgeFrame:** start with [Developing ForgeFrame](developing.md) for setup, checks, wiki maintenance and the release workflow. Use [architecture](architecture/_index.md) for subsystem ownership and render/bootstrap, props, callback, and React flows; it also links one page per flow. Use the [callable reference](callables/_index.md) when changing individual runtime operations or selecting their boundary tests; it links one page per subsystem, so open only the one you need.
 

@@ -14,8 +14,8 @@ any way to bypass them privately.
 
 Fixes are released for the latest 2.x version only. From 2.x on, each major
 version gets security and critical bug fixes for one year after the next major
-version is released. Upgrade from 1.x with the
-[migration guide](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-v1-to-v2.md).
+version is released. Upgrade from 0.x or 1.x
+with the [upgrade guide](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-v1-to-v2.md).
 
 ## Reporting a vulnerability
 
