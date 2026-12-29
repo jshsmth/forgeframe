@@ -5,7 +5,7 @@ desc: Cross-realm values, JSON conversion, caller-data snapshots, and event payl
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-27T01:27:45Z
+updated: 2026-12-29T08:10:18Z
 ---
 
 # Serialization
@@ -26,7 +26,7 @@ Each object other than an array, a `Date`, or native raw JSON converts once, as 
 ## Snapshots of caller data
 
 - **Arrays.** Encoding reads each indexed entry once, checks it, and encodes what it read, whatever the array's prototype or overridden methods. A getter cannot introduce an unchecked `undefined` on a second read.
-- **Schema arguments.** Object shapes, tuple items, union branches, and enum values are shallow-copied at construction. Later mutation by the caller cannot change a schema, its diagnostics, or its presence clones.
+- **Schema arguments.** Object shapes and enum values are shallow-copied at construction, and `prop.tuple()` and `prop.union()` collect their arguments into a new array. Later mutation by the caller cannot change a schema, its diagnostics, or its presence clones.
 
 ## Event payloads
 

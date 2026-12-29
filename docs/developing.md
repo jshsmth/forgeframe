@@ -5,7 +5,7 @@ desc: Local setup, the dev page, wiki maintenance, checks, and the release workf
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T05:21:55Z
+updated: 2026-12-29T08:10:18Z
 ---
 
 # Developing ForgeFrame
@@ -23,7 +23,7 @@ The files are in `dev/`; edit them to try something else. The [ForgeFrame websit
 
 ## Architecture and Ownership
 
-The [architecture guide](architecture/_index.md) covers state ownership and the render/bootstrap, props, callback, and React flows. The [callable reference](callables/_index.md) classifies runtime responsibilities and links their boundary tests.
+The [architecture guide](architecture/_index.md) covers state ownership and the render/bootstrap, props, callback, and React flows. The [callable reference](callables/_index.md) explains why some helpers mix responsibilities and lists the tests to run for each area. Update it only when a reason, constraint, or test map changes.
 
 ## Project Wiki
 
