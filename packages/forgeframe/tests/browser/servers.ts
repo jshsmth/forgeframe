@@ -20,6 +20,9 @@ export async function closeServers(): Promise<void> {
 			(server) =>
 				new Promise<void>((resolve, reject) => {
 					server.close((error) => (error ? reject(error) : resolve()));
+					// close() waits for a connection that a browser opened ahead of time
+					// and never used.
+					server.closeAllConnections();
 				}),
 		),
 	);
