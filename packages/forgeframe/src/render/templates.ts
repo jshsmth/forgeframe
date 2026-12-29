@@ -4,6 +4,22 @@ import { normalizeDimensionToCSS } from "../utils/dimension";
 
 const SPINNER_STYLE_ID = "forgeframe-spinner-style";
 
+function createSpinnerKeyframes(
+	doc: Document,
+	nonce?: string,
+): HTMLStyleElement {
+	const style = doc.createElement("style");
+	if (nonce) {
+		style.setAttribute("nonce", nonce);
+	}
+	style.textContent = `
+    @keyframes forgeframe-spin {
+      to { transform: rotate(360deg); }
+    }
+  `;
+	return style;
+}
+
 function ensureSpinnerKeyframes(doc: Document, nonce?: string): void {
 	const existing = doc.getElementById(SPINNER_STYLE_ID);
 	if (existing) {
@@ -14,17 +30,8 @@ function ensureSpinnerKeyframes(doc: Document, nonce?: string): void {
 		existing.remove();
 	}
 
-	const style = doc.createElement("style");
+	const style = createSpinnerKeyframes(doc, nonce);
 	style.id = SPINNER_STYLE_ID;
-	if (nonce) {
-		style.setAttribute("nonce", nonce);
-	}
-	style.textContent = `
-    @keyframes forgeframe-spin {
-      to { transform: rotate(360deg); }
-    }
-  `;
-
 	(doc.head ?? doc.documentElement).appendChild(style);
 }
 
@@ -76,7 +83,8 @@ export function defaultContainerTemplate<P>(
  * component content is loading. It includes:
  * - A centered wrapper with a light gray background
  * - An animated spinning loader
- * - CSS keyframes for the spin animation
+ * - CSS keyframes for the spin animation, in the document's head or, for a
+ *   container in a shadow root, in the overlay
  *
  * The overlay uses absolute positioning to cover the container and
  * a high z-index to appear above other content.
@@ -93,8 +101,7 @@ export function defaultContainerTemplate<P>(
 export function defaultPrerenderTemplate<P>(
 	ctx: TemplateContext<P>,
 ): HTMLElement {
-	const { doc, dimensions, cspNonce } = ctx;
-	ensureSpinnerKeyframes(doc, cspNonce);
+	const { doc, container, dimensions, cspNonce } = ctx;
 
 	const wrapper = doc.createElement("div");
 	Object.assign(wrapper.style, {
@@ -121,6 +128,12 @@ export function defaultPrerenderTemplate<P>(
 	});
 
 	wrapper.appendChild(spinner);
+
+	// Chromium and Firefox do not look up the page's keyframes from inside a
+	// shadow root. There they go with the loader, and are removed with it.
+	if (container.getRootNode().nodeType === Node.DOCUMENT_FRAGMENT_NODE)
+		wrapper.appendChild(createSpinnerKeyframes(doc, cspNonce));
+	else ensureSpinnerKeyframes(doc, cspNonce);
 
 	return wrapper;
 }

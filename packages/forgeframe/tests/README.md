@@ -169,14 +169,15 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | Suite | Covers |
 |-------|--------|
 | `navigation.spec.ts` | The production library across origins: GET and POST navigation, redirects, reconnection, teardown, loading layout, and prop and export transport. |
-| `reveal.spec.ts` | The iframe's opacity on each animation frame after the loader is removed: eager and lazy fades, a `show()` during loading, and `fadeDuration: 0`. |
+| `reveal.spec.ts` | The iframe's opacity on each animation frame after the loader is removed: eager and lazy fades, a `show()` during loading, and `fadeDuration: 0`. Also the default loader's animation in the page and in a shadow root. |
 | `lazy-loading.spec.ts` | When `initTimeout` starts for a `loading="lazy"` iframe: far down the page, scrolled into view, and loaded early below the fold. |
+| `prerendered-page.spec.ts` | An eager, a lazy and a POST iframe, and a broken host, on a page Chromium prerenders for longer than `initTimeout` before the visitor opens it. Chromium only: the other engines do not prerender. |
 | `page-cleanup.spec.ts` | What the page does without `close()`: leaving or reloading it while a popup is open, removing the iframe, and short removals that keep it. |
 | `slow-network.spec.ts` | An iframe or popup host whose page or script is slow, fails, or is cut off partway, and a browser that goes offline: just before and after `initTimeout`, a retry, an offline update, and an update during a slow reload. |
 | `impatient-visitor.spec.ts` | Double-clicks, quick opening and closing, 200 updates while loading, and closing an iframe or popup in every phase of loading: how each promise settles, which events fire, and that no iframe, popup, timer or listener is left. |
 | `popup-loading.spec.ts` | The spinner or `popupPrerenderTemplate` a popup shows until its host page arrives, also under a nonce CSP and `Cross-Origin-Opener-Policy`, and closing it before then. |
 | `supplied-popup.spec.ts` | A popup the page opens on the click and passes to `render()` after asynchronous work, by GET and POST: closed by the user, showing another page, shared by two renders, and under `Cross-Origin-Opener-Policy`. |
-| `self-sizing.spec.ts` | A host that sizes its iframe to its content, with `autoResize` and with the documented `ResizeObserver` pattern, content that animates or follows the iframe's height, with default and custom loading content, for hosts on the same and on another site. |
+| `self-sizing.spec.ts` | A host that sizes its iframe to its content, with `autoResize` and with the documented `ResizeObserver` pattern, content that animates, follows the iframe's height, or grows once in the frame that resizes it, a page hidden or emptied while `autoResize` waits for its height to settle, with default and custom loading content, for hosts on the same and on another site. |
 | `late-props.spec.ts` | When a host must call `onProps()`: before `ready`, directly after it, late with the live props object, and from a React effect. |
 | `background-tab.spec.ts` | A visitor in another tab: rendering, updating, a timeout, closing the popup and growing content while the page is really hidden, a page suspended longer than `initTimeout`, and one restored from the back/forward cache. Chromium only: Playwright cannot produce these states in the other engines. |
 | `page-history.spec.ts` | History length, Back inside an iframe or popup host, and route changes while a widget loads. |
