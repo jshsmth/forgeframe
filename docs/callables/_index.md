@@ -5,7 +5,7 @@ desc: Runtime callable responsibilities, IOSP classifications, and boundary test
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-29T05:44:56Z
+updated: 2026-12-29T08:00:17Z
 ---
 
 # ForgeFrame callable reference
@@ -28,7 +28,7 @@ updated: 2026-12-29T05:44:56Z
 
 [[callables/render|render]]: Iframe, popup, and template rendering callables with their IOSP classifications and boundary tests.
 
-[[callables/utilities|utilities]]: Utility and window-name callables with their IOSP classifications and boundary tests.
+[[callables/utilities|utilities]]: Constraints, deliberately mixed helpers, and boundary tests for utils/ and window/.
 
 ***
 
