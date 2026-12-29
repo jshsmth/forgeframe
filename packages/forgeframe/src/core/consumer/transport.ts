@@ -28,7 +28,11 @@ import type {
 import type { Dimensions } from "../../types/utility";
 import { normalizeError } from "../../utils/error";
 import { stringifyForWire } from "../../utils/json";
-import { createDeferred, promiseTimeout } from "../../utils/promise";
+import {
+	createDeferred,
+	promiseTimeout,
+	type TimeoutTrigger,
+} from "../../utils/promise";
 import { isWindowClosed, matchOrigin } from "../../window/helpers";
 import {
 	buildWindowName,
@@ -302,11 +306,14 @@ export class ConsumerTransport<
 
 	/**
 	 * Waits for the host to send the initialization handshake.
+	 *
+	 * @param trigger - Decides when `timeout` starts to run; at once by default
 	 */
 	async waitForHost(
 		timeout: number,
 		tag: string,
 		onError: (error: Error) => void,
+		trigger?: TimeoutTrigger,
 	): Promise<void> {
 		if (this.hostInitialized) {
 			return;
@@ -328,6 +335,7 @@ export class ConsumerTransport<
 									"and that consumer and host run the same ForgeFrame major version."),
 						this.hostInitFailure ? { cause: this.hostInitFailure } : undefined,
 					),
+				trigger,
 			);
 		} catch (err) {
 			onError(normalizeError(err));

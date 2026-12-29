@@ -742,6 +742,7 @@ export class ConsumerComponent<
 					this.#emitter.emit(EVENT.ERROR, error);
 				}
 			},
+			(start) => this.renderer.watchHostLoading(start),
 		);
 	}
 

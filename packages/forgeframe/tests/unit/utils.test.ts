@@ -162,4 +162,34 @@ describe("Promise Utils", () => {
 		await assertion;
 		expect(vi.getTimerCount()).toBe(0);
 	});
+
+	it("promiseTimeout should not run before its trigger starts it", async () => {
+		let start = () => {};
+		const result = promiseTimeout(
+			new Promise<never>(() => {}),
+			10,
+			() => new Error("late"),
+			(begin) => {
+				start = begin;
+				return () => undefined;
+			},
+		);
+		const assertion = expect(result).rejects.toThrow("late");
+		expect(vi.getTimerCount()).toBe(0);
+
+		start();
+		await vi.advanceTimersByTimeAsync(10);
+		await assertion;
+	});
+
+	it("promiseTimeout should stop its trigger when the operation settles first", async () => {
+		const stop = vi.fn();
+		await promiseTimeout(
+			Promise.resolve("success"),
+			10,
+			() => new Error("late"),
+			() => stop,
+		);
+		expect(stop).toHaveBeenCalledOnce();
+	});
 });

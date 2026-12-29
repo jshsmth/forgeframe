@@ -389,7 +389,9 @@ export interface ComponentBaseOptions<P = Record<string, unknown>> {
 	 * with `INIT_TIMEOUT`.
 	 *
 	 * @remarks
-	 * It bounds only the handshake. Remote callbacks have no timeout.
+	 * It bounds only the handshake. Remote callbacks have no timeout. For an
+	 * iframe with `loading="lazy"` it starts when the iframe comes into view or
+	 * its page has loaded, whichever is first.
 	 * @defaultValue 10000
 	 */
 	initTimeout?: number;
