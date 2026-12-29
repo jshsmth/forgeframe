@@ -797,4 +797,33 @@ describe("React commits across the host boundary", () => {
 			forgeFrameError("VALIDATION", '"key"'),
 		);
 	});
+
+	it("lets the host keep one copy of an inline callback across parent re-renders", async () => {
+		const callbackDefinitions = { onPaid: prop.function<() => number>() };
+		const Wrapped = createReactComponent(
+			create({
+				tag: "react-inline-callback",
+				url: "https://host.example.com/widget",
+				props: callbackDefinitions,
+			}),
+		);
+		const commitInline = (render: number) =>
+			commit(React.createElement(Wrapped, { onPaid: () => render }));
+		await commitInline(0);
+		const { host, hostProps, iframe } = await harness.bootstrapIframeHost(
+			container,
+			callbackDefinitions,
+		);
+		await vi.waitFor(() => expect(iframe.style.visibility).toBe("visible"));
+		const { onPaid } = hostProps;
+		const updates = vi.fn();
+		host.onProps(updates);
+
+		for (const render of [1, 2, 3]) {
+			await commitInline(render);
+			await vi.waitFor(() => expect(updates).toHaveBeenCalledTimes(render));
+			await harness.flushMessages();
+			await expect(onPaid()).resolves.toBe(render);
+		}
+	});
 });

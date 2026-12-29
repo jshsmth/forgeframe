@@ -221,7 +221,7 @@ if (host) {
 <summary>Explanation</summary>
 
 - **`initHost(LoginForm, { consumerOrigins })`**: starts the host runtime. It validates the incoming props with the component's schemas and infers their types, so the host needs no separate props interface. `consumerOrigins` lists the consumer origins that may embed this page; `'*'` allows any. It returns `null` when the page is not opened by ForgeFrame.
-- **`await host.ready`**: resolves to the consumer's props, and only those. Read props only after it resolves. Call callbacks as `props.onLogin()` instead of saving them in variables: updates change this object in place, and a callback that an update replaces stops working.
+- **`await host.ready`**: resolves to the consumer's props, and only those. Read props only after it resolves. Updates change this object in place, so read values from it when you need them. A top-level callback such as `props.onLogin` always calls the consumer's latest function, even from a saved copy; a callback nested in an object or array [stops working once an update replaces it](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/props.md#saved-callbacks).
 - **`host.export()`**: sends the consumer the methods that the component's `exports` schema describes. The React example below calls `reset`.
 - **`host.close()`**: closes the iframe or popup. Every host control lives on the `host` handle, so a prop may use any name except `then` and `children`.
 - Defining a component with `create()` never starts a host, so importing the shared definition has no side effects.

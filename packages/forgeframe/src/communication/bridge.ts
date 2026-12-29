@@ -34,7 +34,9 @@ type BridgeMessenger = Pick<Messenger, "send" | "on" | "rejectPending">;
  * Generic function type for cross-domain callable functions.
  * @internal
  */
-type CallableFunction = (...args: unknown[]) => unknown | Promise<unknown>;
+export type CallableFunction = (
+	...args: unknown[]
+) => unknown | Promise<unknown>;
 
 /**
  * Delay before, and timeout of, each check that a window with pending calls
@@ -71,6 +73,41 @@ const MAX_FUNCTIONS = 500;
  * @internal
  */
 const remoteWrappers = new WeakSet<CallableFunction>();
+
+/** Names a wrapper after the function it calls and records it as ForgeFrame's. */
+function registerRemoteWrapper(
+	wrapper: CallableFunction,
+	name: string,
+): CallableFunction {
+	Object.defineProperty(wrapper, "name", { value: name, configurable: true });
+	remoteWrappers.add(wrapper);
+	return wrapper;
+}
+
+/**
+ * Creates one function that forwards each call to the remote wrapper that is
+ * current when the call starts, so a saved copy outlives replacements.
+ *
+ * @param name - The function's `name`
+ * @param getCurrent - Reads the current wrapper; `undefined` rejects the call
+ * with `CLOSED`
+ * @internal
+ */
+export function createForwardingWrapper(
+	name: string,
+	getCurrent: () => CallableFunction | undefined,
+): CallableFunction {
+	return registerRemoteWrapper(async (...args) => {
+		const current = getCurrent();
+		if (!current)
+			throw new ForgeFrameError(
+				"CLOSED",
+				"The consumer no longer provides this callback prop",
+			);
+		return current(...args);
+	}, name);
+}
+
 /** Previous and possibly delivered snapshots share this bounded recovery pool. */
 const MAX_RETAINED_FUNCTIONS = MAX_FUNCTIONS * 2;
 
@@ -271,12 +308,7 @@ export class FunctionBridge {
 				unwatch();
 			}
 		};
-		Object.defineProperty(wrapper, "name", {
-			value: ref.__name__,
-			configurable: true,
-		});
-		remoteWrappers.add(wrapper);
-		return wrapper;
+		return registerRemoteWrapper(wrapper, ref.__name__);
 	}
 
 	/**

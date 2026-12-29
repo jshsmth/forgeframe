@@ -5,7 +5,7 @@ desc: Host runtime callables for bootstrap, origin policy, props, and transport 
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-29T05:30:10Z
+updated: 2026-12-29T08:01:25Z
 ---
 
 # Host runtime callables
@@ -131,7 +131,7 @@ Evidence: [host](_index.md#evidence-host); typecheck.
 
 ### [core/host/props-runtime.ts](../../packages/forgeframe/src/core/host/props-runtime.ts)
 
-The runtime owns the live props object that `ready` resolves to; it holds the consumer's props only, and its identity never changes. Snapshot commitment (`commitSerializedProps`, then `commitProps`) is separate from subscriber notification (`notifyPropsHandlers`).
+The runtime owns the live props object that `ready` resolves to; it holds the consumer's props only, and its identity never changes. Snapshot commitment (`commitSerializedProps`, then `commitCallbacks` and `commitProps`) is separate from subscriber notification (`notifyPropsHandlers`).
 
 An update acknowledged before a messaging bootstrap completes is committed but not published; `applyBootstrap` marks the runtime initialized and publishes the final snapshot once. `omitReservedPropNames` (**O**) drops `then` and `children` from every decoded snapshot, so an unchecked consumer cannot make the props object a thenable. Stale props are found by own-key membership, so inherited names cannot keep an old value.
 
@@ -143,13 +143,16 @@ A rejected snapshot goes through `toValidationFailure` (in `handshake-failure.ts
 
 `HostPropsRuntime.expectedDefinitions` is an **I**: it caches one call that applies the shared delivery policy (`createDeliveryTarget`, then `getDeliveredPropDefinitions`) with the host origin read at construction and the verified consumer origin, once, and keeps the selection, so consumer-only props and props whose `deliverTo` excludes this host are neither expected nor accepted. `deserialize` filters wire snapshots before calling the codec. The definitions are fixed when the runtime is constructed; bootstrap and live updates validate every expected prop with the same delivered definitions, including an acknowledged update that arrives before bootstrap completes, so required withheld or local inputs do not block initialization. The runtime defines no window global, and reading the props has no side effects.
 
+`HostPropsRuntime.commitCallbacks` runs only on a validated snapshot. It replaces the map of committed remote wrappers as a whole and returns the snapshot with each top-level callback replaced by its stable function, which `HostPropsRuntime.stableCallback` creates once per prop key and never removes. The stable function reads the committed map at each call, so replacing, removing, and restoring a prop need no change to functions the host saved. Nested callbacks keep the codec's wrappers.
+
 Handlers are stored with registration tokens, and notification walks a snapshot of both. New registrations and cancel-and-register replacements wait for the next notification; cancellation or destruction skips pending delivery. Duplicate registrations keep their original token, and cancellation removes only the registration whose token it captured, so an old or duplicate handle cannot cancel a later registration of the same callback. `onProps` and the unsubscribe function it returns are **O** state operations, covered through public update delivery. The rejection callback in `HostPropsRuntime.notifyPropsHandlers` is an **O** callback boundary: it logs one observer failure and leaves prop state alone.
 
-- **O:** `omitReservedPropNames`, `HostPropsRuntime.constructor`, `HostPropsRuntime.commitProps`, `HostPropsRuntime.notifyPropsHandlers`, `HostPropsRuntime.destroy`, `HostPropsRuntime.onProps`, `HostPropsRuntime.onProps.callback(returned)`.
+- **O:** `omitReservedPropNames`, `HostPropsRuntime.constructor`, `HostPropsRuntime.stableCallback.callback(createForwardingWrapper)`, `HostPropsRuntime.commitProps`, `HostPropsRuntime.notifyPropsHandlers`, `HostPropsRuntime.destroy`, `HostPropsRuntime.onProps`, `HostPropsRuntime.onProps.callback(returned)`.
 - **I:** `HostPropsRuntime.applySerializedProps`, `HostPropsRuntime.commitSerializedProps`, `HostPropsRuntime.deserialize`, `HostPropsRuntime.filterUndeliveredProps`.
-- **M:** `HostPropsRuntime.applyBootstrap`, `HostPropsRuntime.expectedDefinitions`.
+- **M:** `HostPropsRuntime.applyBootstrap`, `HostPropsRuntime.commitCallbacks`, `HostPropsRuntime.expectedDefinitions`, `HostPropsRuntime.stableCallback`.
 - **O callbacks:** `HostPropsRuntime.notifyPropsHandlers.callback(catch)`.
 - **Retained rationale —** `HostPropsRuntime.applyBootstrap`: It picks the newer acknowledged snapshot over the bootstrap one, commits it through `commitSerializedProps`, then sets the initialized flag and notifies once; the choice is one `??` on state it owns, and the flag must change between commit and notification.
+- **Retained rationale —** `HostPropsRuntime.commitCallbacks`, `HostPropsRuntime.stableCallback`: The first is one pass that records each top-level wrapper and swaps in its stable function, so the map and the snapshot cannot disagree; the second is a get-or-create on one map.
 - **Retained rationale —** `HostPropsRuntime.expectedDefinitions`: It caches one call of the shared delivery policy and picks its input, the declared definitions or the shared empty ones for the `"unchecked"` mode; the choice is one conditional on the mode it already reads.
 
 Evidence: [host](_index.md#evidence-host); typecheck.

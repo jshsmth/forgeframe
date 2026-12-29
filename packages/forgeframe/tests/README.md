@@ -139,7 +139,7 @@ Most of these suites run a consumer and a host in separate jsdom windows, throug
 | `props-sync.test.ts` | Updates after connection: host snapshots, rejection and recovery, withheld or undeclared fields, `undefined`, and `onProps` subscriptions. |
 | `destroyed-host-updates.test.ts` | Updates after `host.destroy()`: nothing is sent, the next host session gets the latest props, and restarts with updates in flight. |
 | `schema-self-acceptance.test.ts` | The rule that a schema accepts its own output, through `create()`, rendering, updates, and the host. |
-| `function-prop-bridge.test.ts` | Remote callbacks: results, errors, long calls, capacity, reconnection, and a host that stops answering. |
+| `function-prop-bridge.test.ts` | Remote callbacks: results, errors, long calls, capacity, reconnection, saved top-level callbacks, and a host that stops answering. |
 | `host-controls-routing.test.ts` | Host controls, export and peer capacity, peer discovery, and spoofed messages. |
 | `exports-schema.test.ts` | The component `exports` schema in both host forms. |
 | `prop-rechecks.test.ts` | Prop values that a callback, validator or transform changes in the middle of a render or an update, and callbacks that close the instance. |

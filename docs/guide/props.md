@@ -5,7 +5,7 @@ desc: Prop schemas, Standard Schema libraries, defaults, URL and body props, upd
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T05:30:10Z
+updated: 2026-12-29T08:01:25Z
 ---
 
 # Props System
@@ -371,6 +371,35 @@ Callback arguments and results are JSON-serialized. Pass plain objects, arrays, 
 
 `RemoteValue<T>` types this contract for synchronous signatures: a `Date` result is typed as its ISO string, and a parameter that JSON would change, such as a `Date`, is typed `never`, so the call does not compile. Promise-returning signatures keep their declared types, so declare them with JSON-compatible arguments and results.
 
+### Saved callbacks
+
+The host gets one function for each top-level callback prop, and keeps it for the whole host session. `await host.ready`, the live props object and every `onProps` snapshot hold that same function, and it always calls the consumer's latest callback. A copy that the host saved therefore keeps working when the consumer passes a new function, as a React consumer with an inline callback does on every render:
+
+```typescript
+import { create, initHost, prop } from 'forgeframe';
+
+const Checkout = create({
+  tag: 'checkout',
+  url: 'https://widgets.example.com/checkout',
+  props: { onSuccess: prop.function<(id: string) => void>() },
+});
+
+const host = initHost(Checkout, { consumerOrigins: ['https://shop.example.com'] });
+if (host) {
+  const { onSuccess } = await host.ready;
+  // Later, after any number of updates: calls the consumer's current onSuccess.
+  await onSuccess('TXN_123');
+}
+```
+
+- **Rejected updates:** the function keeps calling the callback from the last accepted props.
+- **Removed or `null` props:** a saved copy rejects with `CLOSED`. It works again when the consumer passes a callback again.
+- **Calls in progress:** a call settles with the callback it started on, even if an update replaces or removes that callback meanwhile.
+- **Change detection:** the function is the same before and after an update, so comparing it does not show that the consumer passed a new one.
+- **Host reload:** the new document gets its own functions. Copies from a destroyed host reject with `CLOSED`.
+
+**Nested callbacks are different.** A callback inside an object or array, such as `props.config.onSave` or `props.handlers[0]`, is tied to the function the consumer passed. Once an update replaces that function, a saved copy rejects with `CLOSED`. Read nested callbacks from the props object at each call. The same applies on the consumer to methods in `instance.exports` when the host exports again.
+
 ### How long remote calls wait
 
 Remote calls have no timeout while the other window is open. A call waits until the callback in the other window settles, so a slow asynchronous step such as a payment confirmation is never reported as failed while it is still running. The call rejects only:
@@ -394,7 +423,7 @@ To bound a wait, race the call with your own timer, and remember that the callba
 
 ## Callback Capacity
 
-Each delivered props or exports snapshot can hold up to **500 distinct callbacks**; a callback used in several fields counts once. A larger snapshot is rejected with `CAPACITY`, and callbacks already delivered stay callable. After the other window acknowledges a snapshot, callbacks missing from it are retired.
+Each delivered props or exports snapshot can hold up to **500 distinct callbacks**; a callback used in several fields counts once. A larger snapshot is rejected with `CAPACITY`, and callbacks already delivered stay callable. After the other window acknowledges a snapshot, callbacks missing from it are retired. The host's [saved top-level callbacks](#saved-callbacks) move to the new snapshot first, so they never call a retired one.
 
 During an update, the previous snapshot stays callable while new references are staged:
 

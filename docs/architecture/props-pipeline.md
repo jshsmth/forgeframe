@@ -5,7 +5,7 @@ desc: The serialized props update sequence, from patch merge to host delivery an
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-29T06:38:10Z
+updated: 2026-12-29T08:01:25Z
 ---
 
 # Props update pipeline
@@ -92,8 +92,15 @@ Which host is observed depends on the step:
 1. **Filter.** The host drops fields it does not expect, before decoding them.
 2. **Decode.** It decodes the rest, and drops `then` and `children`, so an unchecked consumer cannot make the props object a thenable.
 3. **Validate.** It checks every expected prop, present or not, with the schema the consumer used. A value the schema rejects or changes rejects the whole snapshot.
-4. **Reconcile.** It removes stale keys from the live props object and assigns the new values. The object that `ready` resolved to keeps its identity.
+4. **Reconcile.** It points the stable callbacks at the new snapshot, removes stale keys from the live props object, and assigns the new values. The object that `ready` resolved to keeps its identity.
 5. **Notify.** Each `host.onProps` subscriber receives the new snapshot. This is the only way to observe updates.
+
+**Stable callbacks.** For each top-level prop whose decoded value is a function, `HostPropsRuntime` keeps one function for the session and puts it in the live props object and in every snapshot. When called, it reads the wrapper that the last committed snapshot holds for that prop, or rejects with `CLOSED` when there is none.
+
+- Schemas see the decoded wrapper, and the switch happens only after validation, so a rejected snapshot changes nothing.
+- The switch happens before the acknowledgement that lets the consumer retire old IDs. A call the host sends before the switch is posted before that acknowledgement, so it still finds its function.
+- Entries outlive a removed prop, so a saved copy works again when the prop returns. Declared props bound their number; a tag-agnostic host without `props` keeps one entry per callback name it has received.
+- Callbacks nested in objects and arrays have no stable path, so the host gets their wrappers directly.
 
 **Subscribers.** Registrations are snapshotted after commitment. A new or re-registered observer waits for the next update, and a cancelled one is skipped. Notification does not wait for a subscriber, so a slow one cannot delay the acknowledgement. `onProps` returns an unsubscribe function.
 

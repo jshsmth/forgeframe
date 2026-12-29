@@ -4,9 +4,14 @@
  *
  * @remarks
  * This internal module owns the live props object, reserved name filtering,
- * bootstrap validation, and live prop reconciliation.
+ * bootstrap validation, live prop reconciliation, and the stable functions the
+ * host holds for top-level callback props.
  */
 
+import {
+	type CallableFunction,
+	createForwardingWrapper,
+} from "../../communication/bridge";
 import { EVENT } from "../../constants";
 import { EMPTY_PROP_DEFINITIONS } from "../../props/definitions";
 import {
@@ -42,6 +47,13 @@ export class HostPropsRuntime<P extends Record<string, unknown>> {
 		(props: RemoteValue<P>) => void,
 		object
 	>();
+	/** The committed snapshot's remote wrapper for each top-level callback prop. */
+	private committedCallbacks = new Map<string, CallableFunction>();
+	/**
+	 * The one function the host holds per top-level callback prop. Entries stay
+	 * after the prop is removed, so a saved copy works again when it returns.
+	 */
+	private readonly stableCallbacks = new Map<string, CallableFunction>();
 	private initialized = false;
 	private pendingBootstrapProps: SerializedProps | null = null;
 	/** This host's own origin, read once when the host starts. */
@@ -95,10 +107,9 @@ export class HostPropsRuntime<P extends Record<string, unknown>> {
 		serializedProps: SerializedProps,
 	): RemoteValue<P> {
 		try {
-			const nextProps = omitReservedPropNames(
-				this.deserialize(serializedProps),
-			);
-			validateNormalizedProps(nextProps as P, this.expectedDefinitions());
+			const received = omitReservedPropNames(this.deserialize(serializedProps));
+			validateNormalizedProps(received as P, this.expectedDefinitions());
+			const nextProps = this.commitCallbacks(received);
 			this.commitProps(nextProps, serializedProps);
 			return nextProps;
 		} catch (error) {
@@ -107,6 +118,34 @@ export class HostPropsRuntime<P extends Record<string, unknown>> {
 			this.options.event.emit(EVENT.ERROR, propsError);
 			throw propsError;
 		}
+	}
+
+	/**
+	 * Points the stable callbacks at a validated snapshot's wrappers, and returns
+	 * the snapshot with each top-level callback replaced by its stable function.
+	 * Callbacks nested in objects and arrays keep their own wrappers.
+	 */
+	private commitCallbacks(received: RemoteValue<P>): RemoteValue<P> {
+		const nextProps: Record<string, unknown> = { ...received };
+		const callbacks = new Map<string, CallableFunction>();
+		for (const [key, value] of Object.entries(nextProps)) {
+			if (typeof value !== "function") continue;
+			callbacks.set(key, value as CallableFunction);
+			nextProps[key] = this.stableCallback(key, value.name);
+		}
+		this.committedCallbacks = callbacks;
+		return nextProps as RemoteValue<P>;
+	}
+
+	/** Returns the prop's stable function, creating it on first use. */
+	private stableCallback(key: string, name: string): CallableFunction {
+		const existing = this.stableCallbacks.get(key);
+		if (existing) return existing;
+		const callback = createForwardingWrapper(name, () =>
+			this.committedCallbacks.get(key),
+		);
+		this.stableCallbacks.set(key, callback);
+		return callback;
 	}
 
 	/** Replaces the live props object's fields with the next snapshot's. */
