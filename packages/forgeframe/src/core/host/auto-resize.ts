@@ -26,7 +26,9 @@ const LOOP_TEST_FRAMES = 60;
  * margin, would grow with every report. After a few growths, each following a
  * resize closely, reports wait until the height has settled, which an animation
  * also reaches. One more report then tests it: content that grows in the same
- * frame as the window is a loop, and watching stops.
+ * frame as the window is a loop, and watching stops. A page hidden or emptied by
+ * then is not reported, because an iframe without a height may never be drawn
+ * again.
  *
  * @param report - Sends one height in pixels; a height that failed is sent
  * again at the next observation
@@ -70,6 +72,13 @@ export function watchContentHeight(
 	};
 	const testForLoop = (): void => {
 		const heightBefore = measure();
+		if (window.innerWidth === 0 || heightBefore === 0) {
+			// Hidden or emptied while it settled. A hidden page draws no frame, so
+			// this measures it again once it is shown at the size it had.
+			closeGrowths = 0;
+			testFrame = requestAnimationFrame(observe);
+			return;
+		}
 		const windowBefore = window.innerHeight;
 		let framesLeft = LOOP_TEST_FRAMES;
 		const checkFrame = (): void => {
