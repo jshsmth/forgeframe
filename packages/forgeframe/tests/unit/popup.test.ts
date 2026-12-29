@@ -1,7 +1,7 @@
 /**
  * Unit tests for `@/render/popup`.
  *
- * Covers popup open/focus/close/resize utilities, popup-block detection through `openPopup`, and close watcher polling behavior.
+ * Covers popup open/focus/close/resize utilities, popup-block detection through `openPopup`, and the close watcher's polling and focus checks.
  */
 import {
 	afterEach,
@@ -313,6 +313,81 @@ describe("watchPopupClose", () => {
 		vi.advanceTimersByTime(500);
 
 		expect(callback).toHaveBeenCalledTimes(1);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it("ignores focus while the popup is open, without disturbing the poll", () => {
+		const callback = vi.fn();
+		let isClosed = false;
+		watchPopupClose(
+			popupWindow(() => isClosed),
+			callback,
+		);
+
+		vi.advanceTimersByTime(60);
+		window.dispatchEvent(new Event("focus"));
+
+		expect(callback).not.toHaveBeenCalled();
+		expect(vi.getTimerCount()).toBe(1);
+
+		// The first poll is still due 100ms after watching started
+		isClosed = true;
+		vi.advanceTimersByTime(40);
+
+		expect(callback).toHaveBeenCalledTimes(1);
+	});
+
+	it("reports a close once, as soon as the opener gains focus", () => {
+		const callback = vi.fn();
+		let isClosed = false;
+		watchPopupClose(
+			popupWindow(() => isClosed),
+			callback,
+		);
+
+		isClosed = true;
+		window.dispatchEvent(new Event("focus"));
+
+		expect(callback).toHaveBeenCalledTimes(1);
+		expect(vi.getTimerCount()).toBe(0);
+
+		window.dispatchEvent(new Event("focus"));
+		vi.advanceTimersByTime(1000);
+
+		expect(callback).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([
+		["focus", () => window.dispatchEvent(new Event("focus"))],
+		["a poll", () => vi.advanceTimersByTime(100)],
+	])("stops watching before it reports a close noticed by %s", (_, notice) => {
+		let timersDuringCallback: number | undefined;
+		const callback = vi.fn(() => {
+			timersDuringCallback = vi.getTimerCount();
+			window.dispatchEvent(new Event("focus"));
+		});
+		watchPopupClose(
+			popupWindow(() => true),
+			callback,
+		);
+
+		notice();
+
+		expect(callback).toHaveBeenCalledTimes(1);
+		expect(timersDuringCallback).toBe(0);
+	});
+
+	it("stops checking on focus after cleanup", () => {
+		const callback = vi.fn();
+		const cleanup = watchPopupClose(
+			popupWindow(() => true),
+			callback,
+		);
+
+		cleanup();
+		window.dispatchEvent(new Event("focus"));
+
+		expect(callback).not.toHaveBeenCalled();
 		expect(vi.getTimerCount()).toBe(0);
 	});
 });

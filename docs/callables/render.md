@@ -5,7 +5,7 @@ desc: Iframe, popup, and template rendering callables with their IOSP classifica
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-29T05:30:10Z
+updated: 2026-12-29T06:37:27Z
 ---
 
 # Render callables
@@ -41,16 +41,17 @@ Evidence: [render](_index.md#evidence-render), [popup-layout.test](../../package
 
 ### [render/popup.ts](../../packages/forgeframe/src/render/popup.ts)
 
-Opening coordinates geometry with the browser action; a `null` window and the module-private `isPopupBlocked` heuristics both make it throw a `POPUP_BLOCKED` `ForgeFrameError`, and a window that only looked blocked is closed first, so it is never left open and untracked. `resizePopup` adds the window frame to the requested content size and reports `false` when the browser denies access to another origin's window. Polling is one timer resource with a supplied `onClose` callback; its cancellation closure only clears the owned timer.
+Opening coordinates geometry with the browser action; a `null` window and the module-private `isPopupBlocked` heuristics both make it throw a `POPUP_BLOCKED` `ForgeFrameError`, and a window that only looked blocked is closed first, so it is never left open and untracked. `resizePopup` adds the window frame to the requested content size and reports `false` when the browser denies access to another origin's window. `watchPopupClose` owns one poll timer and one `focus` listener on the opener window. A browser can focus the opener as the popup closes, which reports the close before the next poll; polling keeps its own pace, because that event is not guaranteed. The timer and listener are released before the supplied callback runs, so a close is reported once, and the returned cancellation closure releases both.
 
 `requireBlankPopup` admits a popup that the page opened itself: `null` is `POPUP_BLOCKED`, a closed window is `CLOSED`, and one that is not blank, has another opener or already carries component metadata is `VALIDATION`.
 
 `readBlankPopupDocument` returns `null` when the browser denies access, and `navigatePopup` assigns `location.href`, because WebKit sends no referrer after `location.replace()`. `closePopup` stops a navigation that has just started before it closes the window, because WebKit can otherwise ignore the close.
 
-- **O:** `isBlankWindow`, `stopPopupNavigation`, `focusPopup`, `isPopupBlocked`, `mustOpenPopupDirectly`, `readBlankPopupDocument`, `navigatePopup`, `watchPopupClose`, `resizePopup`.
+- **O:** `isBlankWindow`, `stopPopupNavigation`, `focusPopup`, `isPopupBlocked`, `mustOpenPopupDirectly`, `readBlankPopupDocument`, `navigatePopup`, `watchPopupClose`, `watchPopupClose.stop`, `resizePopup`.
 - **I:** `openPopup`, `requireBlankPopup`, `closePopup`.
-- **M:** `watchPopupClose.check`.
-- **Retained rationale —** `watchPopupClose.check`: One poll either reports the close (`isWindowClosed`) or schedules the next poll at the interval `nextPopupPollInterval` gives; both act on the one timer.
+- **M:** `watchPopupClose.poll`, `watchPopupClose.reportIfClosed`.
+- **Retained rationale —** `watchPopupClose.poll`: One poll either reports the close (`reportIfClosed`) or schedules the next poll at the interval `nextPopupPollInterval` gives; both act on the one timer.
+- **Retained rationale —** `watchPopupClose.reportIfClosed`: The poll and the `focus` listener share this check (`isWindowClosed`), which stops watching before it reports.
 - **O callbacks:** `watchPopupClose.callback(returned)`.
 
 Evidence: [render](_index.md#evidence-render); typecheck.
