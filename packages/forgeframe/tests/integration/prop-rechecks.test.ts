@@ -202,6 +202,171 @@ describe("Prop rechecks while rendering", () => {
 	});
 });
 
+describe("Prop rechecks before templates", () => {
+	/** Component options whose callbacks record that they read the props. */
+	function propReaders() {
+		const reads: string[] = [];
+		return {
+			reads,
+			options: {
+				attributes: () => {
+					reads.push("attributes");
+					return {};
+				},
+				style: () => {
+					reads.push("style");
+					return {};
+				},
+				prerenderTemplate: () => {
+					reads.push("prerenderTemplate");
+					return null;
+				},
+				containerTemplate: () => {
+					reads.push("containerTemplate");
+					return null;
+				},
+			},
+		};
+	}
+
+	it.each([
+		["iframe", "iframe", undefined],
+		["popup", "popup", undefined],
+		["popup chosen by render()", "iframe", "popup"],
+	] as const)(
+		"does not pass a value that a render listener changed to a template: %s",
+		async (_name, context, renderContext) => {
+			const harness = createPopupIntegrationHarness();
+			const { reads, options } = propReaders();
+			const plan = { name: "free" };
+			const instance = create({
+				...options,
+				tag: "recheck-before-templates",
+				url: URL_BASE,
+				context,
+				dimensions: { width: 100, height: 100 },
+				props: { plan: planSchema },
+			})({ plan });
+			instance.event.on("render", () => corrupt(plan));
+			const container = mountContainer();
+
+			await expect(instance.render(container, renderContext)).rejects.toThrow(
+				PLAN_REJECTED,
+			);
+			expect(reads).toEqual([]);
+			expect(harness.getLastPopupOpen()).toBeNull();
+			expect(container.children).toHaveLength(0);
+		},
+	);
+
+	it.each(["iframe", "popup"] as const)(
+		"does not pass a value that the url function changed to a template of a %s",
+		async (context) => {
+			const harness = createPopupIntegrationHarness();
+			const { reads, options } = propReaders();
+			const rendering = vi.fn();
+			const instance = create({
+				...options,
+				tag: "recheck-after-url",
+				url: (props) => {
+					corrupt(props.plan);
+					return URL_BASE;
+				},
+				hostOrigins: "https://host.example.com",
+				context,
+				dimensions: { width: 100, height: 100 },
+				props: { plan: planSchema },
+			})({ plan: { name: "free" } });
+			instance.event.on("render", rendering);
+			const container = mountContainer();
+
+			await expect(instance.render(container)).rejects.toThrow(PLAN_REJECTED);
+			expect(rendering).toHaveBeenCalledOnce();
+			expect(reads).toEqual([]);
+			expect(harness.getLastPopupOpen()).toBeNull();
+			expect(container.children).toHaveLength(0);
+		},
+	);
+
+	it.each(["iframe", "popup"] as const)(
+		"rejects a value that validate changed before the render event of a %s, so it can retry",
+		async (context) => {
+			createPopupIntegrationHarness();
+			const { reads, options } = propReaders();
+			const rendering = vi.fn();
+			const instance = create({
+				...options,
+				tag: "recheck-static-url",
+				url: URL_BASE,
+				context,
+				props: { plan: planSchema },
+				validate: ({ props }) => corrupt(props.plan),
+			})({ plan: { name: "free" } });
+			instance.event.on("render", rendering);
+
+			// A closed instance would reject the second attempt as closed.
+			for (let attempt = 0; attempt < 2; attempt += 1) {
+				await expect(instance.render(mountContainer())).rejects.toThrow(
+					PLAN_REJECTED,
+				);
+			}
+			expect(rendering).not.toHaveBeenCalled();
+			expect(reads).toEqual([]);
+		},
+	);
+
+	it("does not call the url function once a schema changed an input that was already checked", async () => {
+		createIframeIntegrationHarness();
+		const plan = { name: "free" };
+		let rendering = false;
+		const url = vi.fn(() => URL_BASE);
+		const instance = create({
+			tag: "recheck-before-url",
+			url,
+			hostOrigins: "https://host.example.com",
+			props: {
+				plan: planSchema,
+				// Checked after `plan`, so only another recheck can see its change.
+				step: z.number().refine(() => {
+					if (rendering) corrupt(plan);
+					return true;
+				}),
+			},
+		})({ plan, step: 1 });
+		rendering = true;
+
+		await expect(instance.render(mountContainer())).rejects.toThrow(
+			PLAN_REJECTED,
+		);
+		expect(url).not.toHaveBeenCalled();
+	});
+
+	it("checks props once before the render event and once more before attributes when no callback ran", async () => {
+		createIframeIntegrationHarness();
+		const check = vi.fn(() => true);
+		const checks: Record<string, number> = {};
+		const instance = create({
+			tag: "recheck-render-skipped",
+			url: URL_BASE,
+			dimensions: { width: 100, height: 100 },
+			props: { step: z.number().refine(check) },
+			attributes: () => {
+				checks.attributes = check.mock.calls.length;
+				// Nothing after this point matters to the test.
+				throw new Error("stop");
+			},
+		})({ step: 1 });
+		instance.event.on("render", () => {
+			checks.render = check.mock.calls.length;
+		});
+		check.mockClear();
+
+		await expect(instance.render(mountContainer())).rejects.toThrow("stop");
+		// Each check runs the schema on the supplied value and on its own output.
+		expect(checks).toEqual({ render: 2, attributes: 4 });
+	});
+});
+
 describe("Prop rechecks while updating", () => {
 	it("rejects an update when a transform changed another prop", async () => {
 		const harness = createIframeIntegrationHarness();
