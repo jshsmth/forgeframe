@@ -5,7 +5,7 @@ desc: Consumer runtime callables for rendering, props, peers, and transport with
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-29T04:00:49Z
+updated: 2026-12-29T04:23:31Z
 ---
 
 # Consumer runtime callables
@@ -101,7 +101,7 @@ Evidence: [consumer](_index.md#evidence-consumer); typecheck.
 
 Prerender context construction, mounting, iframe/popup opening, POST submission, and teardown have named entrypoints.
 
-`claimPopup` holds a popup that the page opened itself, so `destroy` closes it even when a render ends before using it. `openPopup` checks it again, because the user can close it meanwhile, then names it and follows the blank-window order in every engine. `render()` calls `releasePopup` once its attempt settles, so a window handed back by a retryable failure is no longer closed. `showPopupLoading` replaces what the page drew there.
+`claimPopup` holds a popup that the page opened itself and records it in the module's `claimedPopups` set, so a second render is refused before its `render` event and never closes a window it does not own. The metadata in `window.name` covers it only from opening onwards. While the claim lasts, `destroy` closes it even when a render ends before using it. `openPopup` checks it again, because the user can close it meanwhile, then names it and follows the blank-window order in every engine. `render()` calls `releasePopup` once its attempt settles, so a window handed back by a retryable failure is no longer closed. `showPopupLoading` replaces what the page drew there, unless the template returns `null` or reuses it.
 
 Container resolution rejects a detached container in iframe context, and iframe opening rechecks attachment, because a detached frame has no browsing context and a POST would open an untracked window. `resize` reports `denied` when the browser denies resizing a popup, and `focus` reports `false` when no iframe is mounted and no popup is open. Template contexts carry the `cspNonce` component option, never a prop. `completePrerender` swaps the iframe in, or removes popup loading content, after initialization while keeping the caller's mount and custom shells.
 
@@ -114,7 +114,7 @@ After the loader fades, `restoreLoadingFrameStyles` restores the saved styles, a
 - **O:** `ConsumerRenderer.constructor`, `ConsumerRenderer.releasePopup`, `ConsumerRenderer.resolveContainer`, `ConsumerRenderer.createTemplateContext`, `ConsumerRenderer.concealLoadingFrame`, `ConsumerRenderer.restoreLoadingFrameStyles`, `ConsumerRenderer.submitBodyForm`, `watchPostFrame`, `watchPostFrame.onLoad`.
 - **I:** `ConsumerRenderer.claimPopup`, `ConsumerRenderer.prerender`, `ConsumerRenderer.createTemplateContext.close`, `ConsumerRenderer.createTemplateContext.focus`, `ConsumerRenderer.createIframeElement`, `ConsumerRenderer.open`, `ConsumerRenderer.openPopup`, `ConsumerRenderer.showPopupLoading`, `ConsumerRenderer.focus`, `ConsumerRenderer.resize`, `ConsumerRenderer.show`, `ConsumerRenderer.hide`, `ConsumerRenderer.destroy`.
 - **M:** `ConsumerRenderer.mountPrerenderContent`, `ConsumerRenderer.openIframe`, `ConsumerRenderer.completePrerender`.
-- **O callbacks:** `ConsumerRenderer.concealLoadingFrame.capture`, `ConsumerRenderer.openPopup.callback@419`, `ConsumerRenderer.completePrerender.callback@465`, `ConsumerRenderer.completePrerender.callback@465.callback@468`.
+- **O callbacks:** `ConsumerRenderer.concealLoadingFrame.capture`, `ConsumerRenderer.openPopup.callback@434`, `ConsumerRenderer.completePrerender.callback@483`, `ConsumerRenderer.completePrerender.callback@483.callback@486`.
 - **Retained rationale —** `ConsumerRenderer.mountPrerenderContent`: Ownership checks, DOM attachment and cancellation assertions must stay adjacent: cancellation can occur inside DOM/template actions. This short mounting adapter makes those boundaries visible.
 - **Retained rationale —** `ConsumerRenderer.openIframe`: It guards that the prerendered iframe is still attached, then navigates it by POST (`submitBodyForm`, then `watchPostFrame`) or by `src`, and watches it for removal; the guard protects the one navigation it performs.
 - **Retained rationale —** `ConsumerRenderer.completePrerender`: It branches on the context it owns: for an iframe it calls `swapPrerenderContent` and restores the loading styles; for a popup it removes the loading content and its owned container. Each branch is a short cleanup of renderer state.

@@ -150,6 +150,32 @@ test("a popup that already shows another page is refused and stays open", async 
 	expect(popup.isClosed()).toBe(false);
 });
 
+test("a second render of the same popup is refused and leaves the first working", async ({
+	page,
+}) => {
+	const popup = await clickPay(page, {});
+	const refused = page.evaluate(async (url) => {
+		const libraryUrl = "/library.js";
+		const { create } = await import(libraryUrl);
+		const other = create({ tag: "browser-supplied-other", url })();
+		window.finishOrder();
+		// The click handler starts its render first, in the same task.
+		await Promise.resolve();
+		await Promise.resolve();
+		const code = await other
+			.render("#mount", "popup", { window: window.popup })
+			.then(
+				() => "rendered",
+				(error: Error & { code?: string }) => error.code ?? error.message,
+			);
+		await other.close();
+		return code;
+	}, `${hostOrigin}/host`);
+	expect(await refused).toBe("VALIDATION");
+	await expect.poll(() => outcome(page)).toBe("rendered");
+	expect(popup.isClosed()).toBe(false);
+});
+
 test("Cross-Origin-Opener-Policy disconnects the popup only in WebKit", async ({
 	page,
 	browserName,

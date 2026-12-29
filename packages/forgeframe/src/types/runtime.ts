@@ -521,8 +521,9 @@ export interface ComponentInstance<
 	 * @param options - Settings of this render, such as a popup the page
 	 * already opened
 	 * @returns Promise that resolves when rendering is complete
-	 * @throws ForgeFrameError `CLOSED` after the instance is closed,
-	 * `VALIDATION` once rendered or for different arguments while rendering,
+	 * @throws ForgeFrameError `CLOSED` after the instance is closed or for a
+	 * supplied popup the user closed, `VALIDATION` once rendered, for different
+	 * arguments while rendering or for a supplied window it cannot use,
 	 * `POPUP_BLOCKED`, `INIT_TIMEOUT`, `CANCELLED` when `close()` interrupts it,
 	 * or the host's failure
 	 */

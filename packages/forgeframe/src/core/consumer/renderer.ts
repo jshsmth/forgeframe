@@ -37,6 +37,12 @@ const DETACHED_IFRAME_CONTAINER_ERROR =
 	"Iframe container must be attached to the document";
 
 /**
+ * Popups that renders in progress hold. A window carries no metadata between
+ * its claim and its navigation, so a second render could otherwise take it.
+ */
+const claimedPopups = new WeakSet<Window>();
+
+/**
  * What a resize did: `"resized"`, `"unmounted"` when no iframe is mounted and
  * no popup is open, or `"denied"` when the browser refused to resize the popup.
  * @internal
@@ -127,11 +133,20 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 				'The window option of render() requires the "popup" context',
 			);
 		}
-		this.suppliedPopup = requireBlankPopup(win);
+		const popup = requireBlankPopup(win);
+		if (claimedPopups.has(popup)) {
+			throw new ForgeFrameError(
+				"VALIDATION",
+				"The window passed to render() is already used by another instance",
+			);
+		}
+		claimedPopups.add(popup);
+		this.suppliedPopup = popup;
 	}
 
 	/** Gives up a supplied popup that no render needs any more. */
 	releasePopup(): void {
+		if (this.suppliedPopup) claimedPopups.delete(this.suppliedPopup);
 		this.suppliedPopup = null;
 	}
 
@@ -446,10 +461,13 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 					...context,
 					dimensions: { width: "100%", height: "100%" },
 				});
-		if (element && !element.parentNode) {
-			for (const node of pageContent) node.remove();
-			doc.body.appendChild(element);
+		if (!element) return;
+		for (const node of pageContent) {
+			// The template may have reused some of it in its element.
+			if (node.parentNode === doc.body && !node.contains(element))
+				node.remove();
 		}
+		if (!element.parentNode) doc.body.appendChild(element);
 	}
 
 	/**
@@ -590,10 +608,8 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 			closePopup(hostWindow);
 		}
 		// Also covers a render that ends before it reaches the supplied popup.
-		if (this.suppliedPopup) {
-			closePopup(this.suppliedPopup);
-			this.suppliedPopup = null;
-		}
+		if (this.suppliedPopup) closePopup(this.suppliedPopup);
+		this.releasePopup();
 
 		this.prerenderElement?.remove();
 		this.prerenderElement = null;

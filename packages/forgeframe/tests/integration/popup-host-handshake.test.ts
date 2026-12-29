@@ -341,6 +341,97 @@ describe("Popup host handshake integration", () => {
 			await expect(first).rejects.toThrow(forgeFrameError("CANCELLED"));
 		});
 
+		it("refuses a second render of the same window without closing the first's", async () => {
+			const { harness, container, Component, instance, popup, close } =
+				createPopupRender("supplied-same-tick");
+			const second = Component({ amount: 1, message: "" });
+			const secondRender = vi.fn();
+			second.event.on("render", secondRender);
+			const first = instance.render(container, "popup", { window: popup });
+			const refused = second.render(container, "popup", { window: popup });
+			await expect(refused).rejects.toThrow(forgeFrameError("VALIDATION"));
+			await second.close();
+			expect(secondRender).not.toHaveBeenCalled();
+			await harness.bootstrapSuppliedPopupHost(POPUP_PROP_DEFINITIONS);
+			await expect(first).resolves.toBeUndefined();
+			expect(close).not.toHaveBeenCalled();
+		});
+
+		it("keeps its window while it waits for an earlier update", async () => {
+			const { harness, container, Component, instance, popup, close } =
+				createPopupRender("supplied-waiting");
+			const update = instance.updateProps({ amount: 4 });
+			const first = instance.render(container, "popup", { window: popup });
+			await expect(
+				Component({ amount: 1, message: "" }).render(container, "popup", {
+					window: popup,
+				}),
+			).rejects.toThrow(forgeFrameError("VALIDATION"));
+			await harness.bootstrapSuppliedPopupHost(POPUP_PROP_DEFINITIONS);
+			await Promise.all([first, update]);
+			expect(close).not.toHaveBeenCalled();
+		});
+
+		it("lets another instance use a window that a failed render gave back", async () => {
+			const props = { bad: true };
+			const { harness, container, Component, instance, popup } =
+				createPopupRender("supplied-reuse", props);
+			await expect(
+				instance.render(container, "popup", { window: popup }),
+			).rejects.toThrow(forgeFrameError("VALIDATION"));
+			props.bad = false;
+			const other = Component({ amount: 1, message: "" });
+			const rendering = other.render(container, "popup", { window: popup });
+			await harness.bootstrapSuppliedPopupHost(POPUP_PROP_DEFINITIONS);
+			await expect(rendering).resolves.toBeUndefined();
+		});
+
+		it.each<[string, PrerenderTemplate, string]>([
+			[
+				"keeps what the page drew when the template returns null",
+				() => null,
+				"Creating",
+			],
+			[
+				"replaces what the page drew when the template attaches its element",
+				({ doc }) => {
+					const element = doc.createElement("p");
+					element.textContent = "Mine";
+					doc.body.append(element);
+					return element;
+				},
+				"Mine",
+			],
+			[
+				"keeps page content that the template moved into its element",
+				({ doc }) => {
+					const element = doc.createElement("p");
+					element.append(...doc.body.childNodes);
+					return element;
+				},
+				"Creating",
+			],
+		])("%s", async (_label, popupPrerenderTemplate, text) => {
+			const harness = createPopupIntegrationHarness();
+			const container = document.createElement("div");
+			document.body.append(container);
+			const popup = harness.openBlankPopup();
+			vi.spyOn(popup, "close").mockImplementation(() => {});
+			popup.document.body.textContent = "Creating";
+			const instance = create({
+				tag: "supplied-loading",
+				url: "https://host.example.com/widget",
+				popupPrerenderTemplate,
+			})();
+			const rendering = instance.render(container, "popup", { window: popup });
+			await vi.waitFor(() =>
+				expect(harness.getLastPopupNavigation()).not.toBeNull(),
+			);
+			expect(popup.document.body.textContent).toBe(text);
+			await instance.close();
+			await expect(rendering).rejects.toThrow(forgeFrameError("CANCELLED"));
+		});
+
 		it("rejects with CLOSED when the user closed it first", async () => {
 			const { container, Component, instance } =
 				createPopupRender("supplied-closed");

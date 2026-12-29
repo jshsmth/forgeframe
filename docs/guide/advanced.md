@@ -5,7 +5,7 @@ desc: Popup windows, origin security and sandboxing, pre-render checks, and nest
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T04:00:49Z
+updated: 2026-12-29T04:23:31Z
 ---
 
 # Advanced Features
@@ -57,8 +57,8 @@ button.addEventListener('click', async () => {
 
 - **Which window:** a blank popup that this page opened and that no other instance uses. Any other window rejects with `VALIDATION`. Leave out `noopener`, which makes `window.open()` return `null`.
 - **Blocked popup:** `window.open()` returned `null`, so `render()` rejects with `POPUP_BLOCKED`, and the iframe fallback above works. An `undefined` window means that ForgeFrame opens the popup itself.
-- **Closed popup:** if the user closed it while you were waiting, `render()` rejects with `CLOSED`.
-- **Loading content:** you can draw your own in `popup.document` while you wait. ForgeFrame replaces it with its loading content when it renders.
+- **Closed popup:** if the user closed it while you were waiting, `render()` rejects with `CLOSED` and leaves the instance open.
+- **Loading content:** you can draw your own in `popup.document` while you wait. ForgeFrame replaces it with its loading content when it renders. To keep yours until the host page arrives, return `null` from [`popupPrerenderTemplate`](templates.md#popup-loading-content).
 - **Size:** the popup keeps the size you opened it at; `dimensions` does not apply.
 - **Closing:** the instance closes the popup as it closes one that it opened. If your own work fails first, or `render()` rejects and [leaves the instance open](api-reference.md#instance-lifecycle), close it yourself, as above.
 
