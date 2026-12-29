@@ -11,6 +11,7 @@ import {
 	focusIframe,
 	hideIframe,
 	showIframe,
+	watchIframeLoading,
 	watchIframeRemoval,
 } from "@/render/iframe";
 import { forgeFrameError } from "../forgeframe-error";
@@ -368,5 +369,97 @@ describe("watchIframeRemoval", () => {
 		watchIframeRemoval(iframe, removed)();
 		vi.advanceTimersByTime(5000);
 		expect(removed).not.toHaveBeenCalled();
+	});
+});
+
+describe("watchIframeLoading", () => {
+	let intersect: (isIntersecting: boolean) => void;
+	const disconnect = vi.fn();
+
+	beforeEach(() => {
+		disconnect.mockClear();
+		vi.stubGlobal(
+			"IntersectionObserver",
+			class {
+				constructor(callback: (entries: object[]) => void) {
+					intersect = (isIntersecting) => callback([{ isIntersecting }]);
+				}
+				observe = vi.fn();
+				disconnect = disconnect;
+			},
+		);
+	});
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	/** jsdom has no `loading` property, so it is set as a browser reports it. */
+	function createLazyFrame(documentUrl: string | null): HTMLIFrameElement {
+		const iframe = document.createElement("iframe");
+		Object.defineProperty(iframe, "loading", { value: "lazy" });
+		Object.defineProperty(iframe, "contentDocument", {
+			value: documentUrl === null ? null : { URL: documentUrl },
+		});
+		iframe.setAttribute("src", "https://host.example/");
+		return iframe;
+	}
+
+	it("reports an eager iframe at once", () => {
+		const onLoading = vi.fn();
+		const iframe = document.createElement("iframe");
+		iframe.setAttribute("src", "https://host.example/");
+		watchIframeLoading(iframe, onLoading)();
+		expect(onLoading).toHaveBeenCalledOnce();
+	});
+
+	it("reports a lazy iframe opened by POST at once", () => {
+		const onLoading = vi.fn();
+		const iframe = createLazyFrame(null);
+		iframe.removeAttribute("src");
+		watchIframeLoading(iframe, onLoading);
+		expect(onLoading).toHaveBeenCalledOnce();
+	});
+
+	it("reports a lazy iframe at once where IntersectionObserver is missing", () => {
+		vi.stubGlobal("IntersectionObserver", undefined);
+		const onLoading = vi.fn();
+		watchIframeLoading(createLazyFrame(null), onLoading);
+		expect(onLoading).toHaveBeenCalledOnce();
+	});
+
+	it("reports a lazy iframe once when it comes into view", () => {
+		const onLoading = vi.fn();
+		const iframe = createLazyFrame(null);
+		watchIframeLoading(iframe, onLoading);
+		intersect(false);
+		expect(onLoading).not.toHaveBeenCalled();
+
+		intersect(true);
+		iframe.dispatchEvent(new Event("load"));
+		expect(onLoading).toHaveBeenCalledOnce();
+		expect(disconnect).toHaveBeenCalledOnce();
+	});
+
+	it("reports a lazy iframe when its page loads, but not its blank document", () => {
+		const onLoading = vi.fn();
+		const blank = createLazyFrame("about:blank");
+		watchIframeLoading(blank, onLoading);
+		blank.dispatchEvent(new Event("load"));
+		expect(onLoading).not.toHaveBeenCalled();
+
+		const loaded = createLazyFrame(null);
+		watchIframeLoading(loaded, onLoading);
+		loaded.dispatchEvent(new Event("load"));
+		expect(onLoading).toHaveBeenCalledOnce();
+	});
+
+	it("stops when told to", () => {
+		const onLoading = vi.fn();
+		const iframe = createLazyFrame(null);
+		watchIframeLoading(iframe, onLoading)();
+		iframe.dispatchEvent(new Event("load"));
+		expect(onLoading).not.toHaveBeenCalled();
+		expect(disconnect).toHaveBeenCalledOnce();
 	});
 });

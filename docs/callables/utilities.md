@@ -5,7 +5,7 @@ desc: Utility and window-name callables with their IOSP classifications and boun
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-29T05:30:10Z
+updated: 2026-12-29T07:21:18Z
 ---
 
 # Utility and window callables
@@ -93,10 +93,10 @@ Evidence: [messaging](_index.md#evidence-messaging), [consumer](_index.md#eviden
 
 ### [utils/promise.ts](../../packages/forgeframe/src/utils/promise.ts)
 
-Deferred creation and timeout wrapping are cohesive platform operations. Executor, timer, and completion callbacks claim resolver references or settle the owned promise; there is no domain workflow.
+Deferred creation and timeout wrapping are cohesive platform operations. Executor, timer, and completion callbacks claim resolver references or settle the owned promise; there is no domain workflow. An optional `TimeoutTrigger` decides when the timer starts, and is stopped when the promise settles; without one it starts at once.
 
-- **O:** `createDeferred`, `promiseTimeout`, `observeAsyncResult`.
-- **O callbacks:** `observeAsyncResult.callback(catch)`, `createDeferred.callback(Promise)`, `promiseTimeout.callback(Promise)`, `promiseTimeout.callback(Promise).callback(setTimeout)`, `promiseTimeout.callback(Promise).callback(then)`, `promiseTimeout.callback(Promise).callback(catch)`.
+- **O:** `startAtOnce`, `createDeferred`, `promiseTimeout`, `observeAsyncResult`.
+- **O callbacks:** `observeAsyncResult.callback(catch)`, `createDeferred.callback(Promise)`, `promiseTimeout.callback(Promise)`, `promiseTimeout.callback(Promise).cancelTimeout`, `promiseTimeout.callback(Promise).callback(trigger)`, `promiseTimeout.callback(Promise).callback(trigger).callback(setTimeout)`, `promiseTimeout.callback(Promise).callback(then)`, `promiseTimeout.callback(Promise).callback(catch)`.
 
 Evidence: [utilities](_index.md#evidence-utilities); typecheck.
 

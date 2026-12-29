@@ -127,6 +127,55 @@ export function watchIframeRemoval(
 }
 
 /**
+ * Reports once when an iframe's page can be expected to load.
+ *
+ * @remarks
+ * A browser requests a `loading="lazy"` page only when the iframe nears the
+ * viewport, and does not say when. Such an iframe is reported when it comes
+ * into view or its page has loaded, whichever is first. Any other iframe is
+ * reported at once, as is one opened by POST: a form ignores `loading`.
+ *
+ * @param iframe - The iframe to watch, after its navigation was requested
+ * @param onLoading - Called at most once, after watching has stopped
+ * @returns A function that stops watching
+ *
+ * @internal
+ */
+export function watchIframeLoading(
+	iframe: HTMLIFrameElement,
+	onLoading: () => void,
+): () => void {
+	if (
+		iframe.loading !== "lazy" ||
+		!iframe.hasAttribute("src") ||
+		typeof IntersectionObserver === "undefined"
+	) {
+		onLoading();
+		return () => undefined;
+	}
+
+	const report = (): void => {
+		stop();
+		onLoading();
+	};
+	const onLoad = (): void => {
+		// The blank document an iframe starts with can fire `load` too.
+		if (iframe.contentDocument?.URL !== "about:blank") report();
+	};
+	const observer = new IntersectionObserver((entries) => {
+		if (entries.some((entry) => entry.isIntersecting)) report();
+	});
+	const stop = (): void => {
+		observer.disconnect();
+		iframe.removeEventListener("load", onLoad);
+	};
+
+	observer.observe(iframe);
+	iframe.addEventListener("load", onLoad);
+	return stop;
+}
+
+/**
  * A configured inline `display` declaration.
  *
  * @internal

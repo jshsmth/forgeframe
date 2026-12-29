@@ -9,6 +9,7 @@ import {
 	focusIframe,
 	hideIframe,
 	showIframe,
+	watchIframeLoading,
 	watchIframeRemoval,
 } from "../../render/iframe";
 import { resolveIframeSandbox } from "../../render/iframe-configuration";
@@ -390,6 +391,18 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		);
 
 		return this.iframe.contentWindow;
+	}
+
+	/**
+	 * Calls back once the opened host page can be expected to load, which a lazy
+	 * iframe puts off until it nears the viewport.
+	 *
+	 * @returns A function that stops waiting
+	 */
+	watchHostLoading(onLoading: () => void): () => void {
+		if (this.iframe) return watchIframeLoading(this.iframe, onLoading);
+		onLoading();
+		return () => undefined;
 	}
 
 	private openPopup(

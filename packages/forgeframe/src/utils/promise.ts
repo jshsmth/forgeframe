@@ -35,12 +35,26 @@ export function createDeferred<T>(): Deferred<T> {
 }
 
 /**
+ * Calls `start` at most once, when a timeout should begin to run, and returns a
+ * function that stops waiting to do so.
+ *
+ * @internal
+ */
+export type TimeoutTrigger = (start: () => void) => () => void;
+
+const startAtOnce: TimeoutTrigger = (start) => {
+	start();
+	return () => undefined;
+};
+
+/**
  * Wraps a promise with a timeout, rejecting if the timeout is exceeded.
  *
  * @typeParam T - The type of value the promise will resolve to
  * @param promise - The promise to wrap with a timeout
  * @param ms - The timeout duration in milliseconds
  * @param createError - Builds the rejection when the timeout is exceeded
+ * @param trigger - Decides when the timeout starts; at once by default
  * @returns A new promise that resolves with the original value or rejects on timeout
  *
  * @throws The error `createError` builds, when the timeout is exceeded before the promise resolves
@@ -55,19 +69,27 @@ export function promiseTimeout<T>(
 	promise: Promise<T>,
 	ms: number,
 	createError: () => Error,
+	trigger: TimeoutTrigger = startAtOnce,
 ): Promise<T> {
 	return new Promise((resolve, reject) => {
-		const timeoutId = setTimeout(() => {
-			reject(createError());
-		}, ms);
+		let timeoutId: ReturnType<typeof setTimeout> | undefined;
+		const stopTrigger = trigger(() => {
+			timeoutId = setTimeout(() => {
+				reject(createError());
+			}, ms);
+		});
+		const cancelTimeout = (): void => {
+			stopTrigger();
+			clearTimeout(timeoutId);
+		};
 
 		promise
 			.then((value) => {
-				clearTimeout(timeoutId);
+				cancelTimeout();
 				resolve(value);
 			})
 			.catch((error) => {
-				clearTimeout(timeoutId);
+				cancelTimeout();
 				reject(error);
 			});
 	});
