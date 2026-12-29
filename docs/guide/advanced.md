@@ -5,7 +5,7 @@ desc: Popup windows, origin security and sandboxing, pre-render checks, and nest
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T05:40:15Z
+updated: 2026-12-29T10:17:58Z
 ---
 
 # Advanced Features
@@ -74,6 +74,8 @@ Browsers do not let one origin resize another origin's window, so resize a cross
 - `instance.resize()` throws a `VALIDATION` error for a cross-origin popup, without emitting `resize`. For a popup that is not open, it does nothing.
 - Popup dimensions are those of the content area, on open and on resize. The title and location bars are added to them.
 - Browsers can ignore resize requests, for example for a popup opened as a tab.
+
+To finish a popup from its own page, report the result and then close: `await props.onDone(result)` followed by `await host.close()`. The `await` also tells the page whether the callback failed. A call made from the popup's `pagehide` listener can be lost; the consumer's `close` event covers that case.
 
 A popup closes with the consumer page. When the user reloads the page, leaves it or closes it, ForgeFrame closes the instance and its popup. It does so even if the browser keeps the page for the Back button, so a restored page shows a closed instance and has already seen its `close` event. If the page ends without running its unload handlers, for example in a crash, the popup stays open and its calls to the consumer reject with `CLOSED`.
 

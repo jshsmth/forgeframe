@@ -173,6 +173,7 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | `dimensions.spec.ts` | The size of the loader and iframe for `dimensions` and `resize()` in percentages, an iframe that follows its container, and a small widget in a page area with a large line height or an indent. |
 | `lazy-loading.spec.ts` | When `initTimeout` starts for a `loading="lazy"` iframe: far down the page, scrolled into view, and loaded early below the fold. |
 | `prerendered-page.spec.ts` | An eager, a lazy and a POST iframe, and a broken host, on a page Chromium prerenders for longer than `initTimeout` before the visitor opens it. Chromium only: the other engines do not prerender. |
+| `popup-finish.spec.ts` | A popup that calls a function and closes itself at once while the page that opened it is busy with its own work. |
 | `page-cleanup.spec.ts` | What the page does without `close()`: leaving or reloading it while a popup is open, removing the iframe, and short removals that keep it. |
 | `slow-network.spec.ts` | An iframe or popup host whose page or script is slow, fails, or is cut off partway, and a browser that goes offline: just before and after `initTimeout`, a retry, an offline update, and an update during a slow reload. |
 | `impatient-visitor.spec.ts` | Double-clicks, quick opening and closing, 200 updates while loading, and closing an iframe or popup in every phase of loading: how each promise settles, which events fire, and that no iframe, popup, timer or listener is left. |

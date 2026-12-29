@@ -749,7 +749,7 @@ describe("Consumer lifecycle behavior", () => {
 		expect(container.querySelector("iframe")?.style.visibility).toBe("visible");
 	});
 
-	it("should route popup close watcher through close()", async () => {
+	it("closes one turn after the popup did, so that its queued messages go first", async () => {
 		const hostWindow = createRecordingWindow();
 		vi.spyOn(hostWindow, "close").mockReturnValue(undefined);
 
@@ -774,7 +774,8 @@ describe("Consumer lifecycle behavior", () => {
 
 		expect(closeCallbackRef.current).toBeTypeOf("function");
 		closeCallbackRef.current?.();
-		expect(closeSpy).toHaveBeenCalledTimes(1);
+		expect(closeSpy).not.toHaveBeenCalled();
+		await vi.waitFor(() => expect(closeSpy).toHaveBeenCalledTimes(1));
 	});
 
 	it("rejects a render started by a close listener as CLOSED", async () => {

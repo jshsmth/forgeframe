@@ -658,7 +658,9 @@ export class ConsumerComponent<
 				buildBodyParams: () => this.buildBodyParams(baseUrl),
 				buildWindowName: () => this.buildWindowName(),
 				onPopupClose: () => {
-					void this.closeFromOutside();
+					// The popup may have called a function just before it closed. When this
+					// page was busy, that message is still queued, so it goes first.
+					setTimeout(() => void this.closeFromOutside());
 				},
 				// Both are this page's own doing, so a pending render is cancelled.
 				onPageHide: () => {
