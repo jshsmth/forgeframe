@@ -419,6 +419,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		const opensDirectly =
 			!supplied && !hasBodyParams && mustOpenPopupDirectly();
 		// Either way the popup is blank at first, so content can be drawn in it.
+		// A supplied one is checked again, because the user may have closed it.
 		const popup = supplied
 			? requireBlankPopup(supplied)
 			: openPopup({

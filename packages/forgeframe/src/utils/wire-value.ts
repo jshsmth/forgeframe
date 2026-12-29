@@ -8,6 +8,7 @@ import { isDate, isPlainObject } from "./realm-values";
 
 interface DateWireValue {
 	__forgeframe_wire_type__: "date";
+	/** `null` stands for an invalid `Date`, so encoding and decoding must agree on it. */
 	__forgeframe_wire_value__: string | null;
 }
 
@@ -192,6 +193,7 @@ export function toJsonValue(value: object, key: string): unknown {
 
 /** Uses native unboxing without probing records through throwing slot checks. */
 function unboxJsonPrimitive(value: object): unknown {
+	// An array from toJSON() stays as it is, so the bridge still encodes its entries.
 	if (Array.isArray(value)) return value;
 	// The dummy encoder returns the value after the native toJSON lookup.
 	// An empty property list skips record fields entirely, while native JSON

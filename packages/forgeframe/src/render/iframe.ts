@@ -132,7 +132,9 @@ export function watchIframeRemoval(
  * @remarks
  * A browser requests a `loading="lazy"` page only when the iframe nears the
  * viewport, and does not say when. Such an iframe is reported when it comes
- * into view or its page has loaded, whichever is first. Any other iframe is
+ * into view or its page has loaded, whichever is first. Both signals are
+ * needed: coming into view covers a page that never answers, and `load` covers
+ * a page the browser requested early, below the fold. Any other iframe is
  * reported at once, as is one opened by POST: a form ignores `loading`.
  *
  * On a page the browser prerenders, the wait starts when the visitor opens the
