@@ -3,13 +3,14 @@
  *
  * Covers domain matching, opener/consumer lookup.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	getConsumer,
 	getOpener,
 	getOrigin,
 	isWindowClosed,
 	matchOrigin,
+	waitForWindowFocus,
 } from "@/window/helpers";
 import { createFrameWindow } from "../frame-window";
 
@@ -174,5 +175,74 @@ describe("getConsumer", () => {
 		const win = crossOriginWindow("parent");
 
 		expect(getConsumer(win)).toBeNull();
+	});
+});
+
+describe("waitForWindowFocus", () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+		vi.unstubAllGlobals();
+		vi.useRealTimers();
+	});
+
+	/** Reports whether the wait is over, without ending it. */
+	function startWait() {
+		const wait = { over: false };
+		void waitForWindowFocus(window, 500).then(() => {
+			wait.over = true;
+		});
+		return wait;
+	}
+
+	it("waits for a focused iframe that still loads to be displayed", async () => {
+		vi.useFakeTimers();
+		vi.spyOn(document, "hasFocus").mockReturnValue(true);
+		vi.stubGlobal("innerWidth", 0);
+		vi.stubGlobal("innerHeight", 0);
+		let onLayout = (): void => undefined;
+		const disconnect = vi.fn();
+		vi.stubGlobal(
+			"ResizeObserver",
+			class {
+				constructor(callback: () => void) {
+					onLayout = callback;
+				}
+				observe = vi.fn();
+				disconnect = disconnect;
+			},
+		);
+
+		const wait = startWait();
+		onLayout();
+		await vi.advanceTimersByTimeAsync(100);
+		expect(wait.over).toBe(false);
+
+		vi.stubGlobal("innerWidth", 320);
+		onLayout();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(wait.over).toBe(true);
+		expect(disconnect).toHaveBeenCalledOnce();
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it("gives up after the timeout when the iframe stays concealed", async () => {
+		vi.useFakeTimers();
+		vi.spyOn(document, "hasFocus").mockReturnValue(true);
+		vi.stubGlobal("innerWidth", 0);
+		vi.stubGlobal("innerHeight", 0);
+
+		const wait = startWait();
+		await vi.advanceTimersByTimeAsync(499);
+		expect(wait.over).toBe(false);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(wait.over).toBe(true);
+	});
+
+	it("does not wait when the window has focus and a layout", async () => {
+		vi.spyOn(document, "hasFocus").mockReturnValue(true);
+		const wait = startWait();
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(wait.over).toBe(true);
 	});
 });

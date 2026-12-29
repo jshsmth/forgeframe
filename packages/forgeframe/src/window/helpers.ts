@@ -150,29 +150,48 @@ export function getConsumer(win: Window): Window | null {
 }
 
 /**
- * Resolves once a window's document has focus, or after `timeoutMs`.
+ * Resolves once a window's document has focus and a layout, or after `timeoutMs`.
  *
  * @remarks
  * A focus request from another window can reach this document after it was
  * acknowledged, and some engines ignore `focus()` inside an unfocused
- * cross-origin frame. Waiting lets the caller focus an element afterwards.
+ * cross-origin frame. An iframe that still loads is not displayed: it can have
+ * focus, but none of its elements can. Waiting lets the caller focus an element
+ * afterwards.
  *
  * @internal
  */
 export function waitForWindowFocus(
-	win: Window,
+	win: Window & typeof globalThis,
 	timeoutMs: number,
 ): Promise<void> {
+	const { document } = win;
+	let focused = document.hasFocus();
+	const isReady = (): boolean =>
+		focused && (win.innerWidth > 0 || win.innerHeight > 0);
 	// A hidden document cannot gain focus, so there is nothing to wait for.
-	if (win.document.hasFocus() || win.document.visibilityState === "hidden")
+	if (isReady() || document.visibilityState === "hidden")
 		return Promise.resolve();
 	return new Promise((resolve) => {
 		const done = (): void => {
-			win.removeEventListener("focus", done);
+			win.removeEventListener("focus", onFocus);
+			layout?.disconnect();
 			clearTimeout(timer);
 			resolve();
 		};
+		const check = (): void => {
+			if (isReady()) done();
+		};
+		const onFocus = (): void => {
+			focused = true;
+			check();
+		};
 		const timer = setTimeout(done, timeoutMs);
-		win.addEventListener("focus", done);
+		win.addEventListener("focus", onFocus);
+		const layout =
+			typeof win.ResizeObserver === "function"
+				? new win.ResizeObserver(check)
+				: undefined;
+		layout?.observe(document.documentElement);
 	});
 }
