@@ -172,6 +172,11 @@ export class ConsumerTransport<
 		return this.activeHostOrigin ?? this.openedHostOrigin;
 	}
 
+	/** Whether the current host page has received its props, so it can call functions. */
+	get hostHasProps(): boolean {
+		return this.#bootstrapSessionId !== null;
+	}
+
 	/**
 	 * Returns true when the host window is connected and not closed.
 	 */
