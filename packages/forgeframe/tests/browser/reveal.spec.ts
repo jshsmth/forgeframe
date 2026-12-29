@@ -54,7 +54,10 @@ interface RevealOptions {
 }
 
 interface Reveal {
-	/** Opacity on each frame after the loader's removal, `at` ms after it. */
+	/**
+	 * Opacity on each frame after the loader's removal, `at` ms after it, without
+	 * the last frame of the fade.
+	 */
 	samples: { at: number; opacity: number }[];
 	/** Lowest opacity on any frame between `show()` and the end of sampling. */
 	lowestSinceShow: number;
@@ -102,6 +105,7 @@ async function sampleReveal(
 			let lowestSinceShow = 1;
 			let shown = false;
 			let removedAt: number | undefined;
+			let lastFading: (typeof samples)[number] | undefined;
 			let sampling = true;
 			// Mutation callbacks run before the next frame, so no frame is missed.
 			new MutationObserver(() => {
@@ -118,8 +122,11 @@ async function sampleReveal(
 				if (iframe) {
 					const opacity = Number(getComputedStyle(iframe).opacity);
 					if (shown) lowestSinceShow = Math.min(lowestSinceShow, opacity);
-					if (removedAt !== undefined)
-						samples.push({ at: performance.now() - removedAt, opacity });
+					if (removedAt !== undefined) {
+						const taken = { at: performance.now() - removedAt, opacity };
+						samples.push(taken);
+						if (iframe.getAnimations().length > 0) lastFading = taken;
+					}
 				}
 				if (sampling) requestAnimationFrame(sample);
 			};
@@ -133,7 +140,13 @@ async function sampleReveal(
 			sampling = false;
 			await instance.close();
 			if (showWhileLoading && !shown) throw new Error("show() was not called");
-			return { samples, lowestSinceShow };
+			// On the last frame of a transition, WebKit can report an early value
+			// again, on any page. That frame is left out by its place, never by its
+			// opacity, so a wrong opacity on any other frame still counts.
+			return {
+				samples: samples.filter((taken) => taken !== lastFading),
+				lowestSinceShow,
+			};
 		},
 		{ hostOrigin, fadeDuration: FADE_MS, ...options },
 	);
