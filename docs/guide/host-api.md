@@ -5,7 +5,7 @@ desc: initHost(), the host handle and its controls, deferred init, and exporting
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T09:00:48Z
+updated: 2026-12-29T10:18:20Z
 ---
 
 # Host Window API
@@ -114,6 +114,8 @@ if (host) {
 
 `init()` returns nothing and is safe to call twice, before `ready` resolves (INIT then waits for it), or after `destroy()`. It sends nothing if `ready` rejects. INIT delivery failures are reported through `host.on('error')`. If the host never calls `init()`, the consumer's `render()` rejects at its `initTimeout` with `INIT_TIMEOUT`. Reading props never sends INIT.
 
+**Do not wait for the page to be drawn before `init()`.** An iframe has no layout until `init()` lets the consumer reveal it, and some browsers draw no frames in it until then. Code that first waits for `requestAnimationFrame()`, an `IntersectionObserver` or the end of an animation can therefore wait until `initTimeout`. Waiting for data, images you preload with `decode()`, or `document.fonts.ready` works. A popup, or an iframe with `loading="lazy"`, is drawn while it loads.
+
 ## Available Methods
 
 ```typescript
@@ -151,7 +153,7 @@ if (host) {
 
 ### Focus
 
-`focus()` resolves once this window has focus, or after a short wait, so the host can then focus its own element. It resolves without waiting when the consumer page has no focus to pass on. WebKit ignores `focus()` on elements in a cross-origin iframe until that frame has user activation, which can arrive a few frames later, so check `document.activeElement` and retry if the focus must land.
+`focus()` resolves once this window has focus and is displayed, or after a short wait, so the host can then focus its own element. It resolves without waiting when the consumer page has no focus to pass on. WebKit ignores `focus()` on elements in a cross-origin iframe until that frame has user activation, which can arrive a few frames later, so check `document.activeElement` and retry if the focus must land.
 
 ### Sizing the iframe to its content
 

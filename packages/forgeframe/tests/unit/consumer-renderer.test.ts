@@ -23,7 +23,7 @@ function createRenderer(
 		normalizedOptions,
 		"renderer-test-uid",
 		() => ({}),
-		() => dimensions,
+		() => (options.dimensions as typeof dimensions) ?? dimensions,
 		{
 			close: vi.fn().mockResolvedValue(undefined),
 			focus: vi.fn().mockResolvedValue(undefined),
@@ -87,6 +87,70 @@ describe("ConsumerRenderer container resolution", () => {
 		expect(createRenderer().resolveContainer("#resolve-container-target")).toBe(
 			container,
 		);
+	});
+});
+
+describe("ConsumerRenderer percentage dimensions", () => {
+	const dimensions = { width: "50%", height: "calc(100% - 20px)" };
+	const size = ({ style }: HTMLElement) => [style.width, style.height];
+
+	it("fills the default wrapper, which already has the percentage", async () => {
+		const { mount, renderer } = await prerenderInto({ dimensions });
+		const wrapper = mount.firstElementChild as HTMLElement;
+		const loader = renderer.prerenderElement as HTMLElement;
+		const frame = renderer.iframe as HTMLIFrameElement;
+
+		expect([wrapper, loader, frame].map(size)).toEqual([
+			["50%", "calc(100% - 20px)"],
+			["100%", "100%"],
+			["100%", "100%"],
+		]);
+
+		renderer.resize({ width: "25%", height: 90 }, null);
+
+		expect([wrapper, loader, frame].map(size)).toEqual([
+			["25%", "90px"],
+			["100%", "90px"],
+			["100%", "90px"],
+		]);
+	});
+
+	it("resizes an iframe the page moved out of the wrapper by the percentage", async () => {
+		const { renderer } = await prerenderInto({ dimensions });
+		const frame = renderer.iframe as HTMLIFrameElement;
+		document.body.append(frame);
+
+		renderer.resize({ width: "25%", height: 90 }, null);
+
+		expect(size(frame)).toEqual(["25%", "90px"]);
+	});
+
+	it("keeps the percentage on an iframe in the caller's own container", async () => {
+		const { renderer } = await prerenderInto({
+			dimensions,
+			containerTemplate: () => null,
+		});
+		const frame = renderer.iframe as HTMLIFrameElement;
+
+		expect(size(frame)).toEqual(["50%", "calc(100% - 20px)"]);
+
+		renderer.resize({ width: "25%", height: 90 }, null);
+
+		expect(size(frame)).toEqual(["25%", "90px"]);
+	});
+});
+
+describe("ConsumerRenderer iframe alignment", () => {
+	const verticalAlign = async (
+		options?: Parameters<typeof createRenderer>[0],
+	) => (await prerenderInto(options)).renderer.iframe?.style.verticalAlign;
+
+	it("aligns the iframe in the default container only, and lets style win", async () => {
+		expect(await verticalAlign()).toBe("top");
+		expect(await verticalAlign({ style: { verticalAlign: "middle" } })).toBe(
+			"middle",
+		);
+		expect(await verticalAlign({ containerTemplate: () => null })).toBe("");
 	});
 });
 

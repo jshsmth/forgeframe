@@ -70,6 +70,8 @@ export function defaultContainerTemplate<P>(
 		width: normalizeDimensionToCSS(dimensions.width),
 		height: normalizeDimensionToCSS(dimensions.height),
 		overflow: "hidden",
+		// An inherited indent would push the iframe out of view.
+		textIndent: "0",
 	});
 
 	return container;

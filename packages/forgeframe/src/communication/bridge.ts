@@ -141,32 +141,35 @@ export function isSafeObjectKey(key: string): boolean {
  * that can be called across domains via postMessage. The bridge maintains
  * mappings of local and remote functions.
  *
+ * Its members are `#private`, as in the consumer transport and the host props
+ * runtime, because the minifier shortens those names but not `private` ones.
+ *
  * @internal
  */
 export class FunctionBridge {
-	private localFunctions = new Map<string, LocalFunctionEntry>();
+	#localFunctions = new Map<string, LocalFunctionEntry>();
 
 	/** A function's IDs: one per set of call checks it was sent under. */
-	private localFunctionIds = new WeakMap<
+	#localFunctionIds = new WeakMap<
 		CallableFunction,
 		Map<FunctionChecks | undefined, string>
 	>();
 
-	private remoteFunctions = new Map<string, RemoteFunctionEntry>();
+	#remoteFunctions = new Map<string, RemoteFunctionEntry>();
 
 	/**
 	 * Tracks function IDs from the current serialization batch.
 	 * Used for cleanup of stale references when props are updated.
 	 * @internal
 	 */
-	private currentBatchIds = new Set<string>();
+	#currentBatchIds = new Set<string>();
 	/** Registrations created by a batch, removable before any delivery attempt. */
-	private newBatchIds = new Set<string>();
-	private batchMode: "replace" | "append" | null = null;
+	#newBatchIds = new Set<string>();
+	#batchMode: "replace" | "append" | null = null;
 	/** Rejection messages for windows whose host session ended. */
-	private endedSessions = new WeakMap<Window, string>();
+	#endedSessions = new WeakMap<Window, string>();
 	/** Windows with pending calls, checked periodically for a listener. */
-	private callWatches = new Map<Window, CallWatch>();
+	#callWatches = new Map<Window, CallWatch>();
 
 	/**
 	 * Creates a new FunctionBridge instance.
@@ -183,7 +186,7 @@ export class FunctionBridge {
 		) => boolean,
 		private callMessageName: string = MESSAGE_NAME.CALL,
 	) {
-		this.setupCallHandler();
+		this.#setupCallHandler();
 	}
 
 	/**
@@ -201,35 +204,35 @@ export class FunctionBridge {
 	serialize(fn: CallableFunction, checks?: FunctionChecks): FunctionRef {
 		return {
 			__type__: "function",
-			__id__: this.retainLocalFunction(fn, checks),
+			__id__: this.#retainLocalFunction(fn, checks),
 			__name__: fn.name || "anonymous",
 		};
 	}
 
 	/** Reconciles the retained identity, capacity and current batch as one registry operation. */
-	private retainLocalFunction(
+	#retainLocalFunction(
 		fn: CallableFunction,
 		checks: FunctionChecks | undefined,
 	): string {
-		const ids = this.localFunctionIds.get(fn) ?? new Map();
+		const ids = this.#localFunctionIds.get(fn) ?? new Map();
 		// A new host session may already have acknowledged queued props using this ID.
 		const id: string = ids.get(checks) ?? generateShortUID();
-		const retained = this.localFunctions.has(id);
-		this.assertLocalCapacity(id, retained);
+		const retained = this.#localFunctions.has(id);
+		this.#assertLocalCapacity(id, retained);
 		if (!retained) {
-			this.localFunctions.set(id, { fn, checks });
-			this.localFunctionIds.set(fn, ids.set(checks, id));
-			if (this.batchMode) this.newBatchIds.add(id);
+			this.#localFunctions.set(id, { fn, checks });
+			this.#localFunctionIds.set(fn, ids.set(checks, id));
+			if (this.#batchMode) this.#newBatchIds.add(id);
 		}
-		this.currentBatchIds.add(id);
+		this.#currentBatchIds.add(id);
 		return id;
 	}
 
 	/** Rejects additions before mutating either registry; retained identities never get evicted. */
-	private assertLocalCapacity(id: string, retained: boolean): void {
+	#assertLocalCapacity(id: string, retained: boolean): void {
 		if (
-			!this.currentBatchIds.has(id) &&
-			this.currentBatchIds.size >= MAX_FUNCTIONS
+			!this.#currentBatchIds.has(id) &&
+			this.#currentBatchIds.size >= MAX_FUNCTIONS
 		) {
 			throw new ForgeFrameError(
 				"CAPACITY",
@@ -238,8 +241,8 @@ export class FunctionBridge {
 		}
 		if (retained) return;
 		const limit =
-			this.batchMode === "replace" ? MAX_RETAINED_FUNCTIONS : MAX_FUNCTIONS;
-		if (this.localFunctions.size >= limit) {
+			this.#batchMode === "replace" ? MAX_RETAINED_FUNCTIONS : MAX_FUNCTIONS;
+		if (this.#localFunctions.size >= limit) {
 			throw new ForgeFrameError(
 				"CAPACITY",
 				limit === MAX_RETAINED_FUNCTIONS
@@ -271,11 +274,11 @@ export class FunctionBridge {
 		checks?: FunctionChecks,
 	): CallableFunction {
 		const wrapper =
-			this.findRemoteWrapper(ref.__id__, targetWin, targetOrigin, checks) ??
-			this.createRemoteWrapper(ref, targetWin, targetOrigin, checks);
+			this.#findRemoteWrapper(ref.__id__, targetWin, targetOrigin, checks) ??
+			this.#createRemoteWrapper(ref, targetWin, targetOrigin, checks);
 		// Stored on every use, so the cache drops the least recently used wrapper.
 		setBounded(
-			this.remoteFunctions,
+			this.#remoteFunctions,
 			ref.__id__,
 			{ wrapper, checks, targetWin, targetOrigin },
 			MAX_FUNCTIONS,
@@ -284,13 +287,13 @@ export class FunctionBridge {
 	}
 
 	/** A remote ID is reusable only for the same browser window and verified origin. */
-	private findRemoteWrapper(
+	#findRemoteWrapper(
 		cacheKey: string,
 		targetWin: Window,
 		targetOrigin: string,
 		checks: FunctionChecks | undefined,
 	): CallableFunction | undefined {
-		const cached = this.remoteFunctions.get(cacheKey);
+		const cached = this.#remoteFunctions.get(cacheKey);
 		return cached &&
 			cached.checks === checks &&
 			cached.targetWin === targetWin &&
@@ -304,17 +307,17 @@ export class FunctionBridge {
 	 * other window, so they settle with its result, reject on teardown, or
 	 * reject when the other window stops answering liveness checks.
 	 */
-	private createRemoteWrapper(
+	#createRemoteWrapper(
 		ref: FunctionRef,
 		targetWin: Window,
 		targetOrigin: string,
 		checks: FunctionChecks | undefined,
 	): CallableFunction {
 		const wrapper = async (...args: unknown[]): Promise<unknown> => {
-			const endedMessage = this.endedSessions.get(targetWin);
+			const endedMessage = this.#endedSessions.get(targetWin);
 			if (endedMessage !== undefined)
 				throw new ForgeFrameError("CLOSED", endedMessage);
-			const unwatch = this.watchRemoteCall(targetWin, targetOrigin);
+			const unwatch = this.#watchRemoteCall(targetWin, targetOrigin);
 			try {
 				const result = await this.messenger.send(
 					targetWin,
@@ -335,25 +338,25 @@ export class FunctionBridge {
 	 * Counts a pending call to a window and checks the window while any are
 	 * pending. The returned function releases the call.
 	 */
-	private watchRemoteCall(targetWin: Window, targetOrigin: string): () => void {
-		let watch = this.callWatches.get(targetWin);
+	#watchRemoteCall(targetWin: Window, targetOrigin: string): () => void {
+		let watch = this.#callWatches.get(targetWin);
 		if (!watch) {
 			watch = { calls: 0, timer: undefined };
-			this.callWatches.set(targetWin, watch);
-			this.scheduleLivenessCheck(targetWin, targetOrigin, watch);
+			this.#callWatches.set(targetWin, watch);
+			this.#scheduleLivenessCheck(targetWin, targetOrigin, watch);
 		}
 		const active = watch;
 		active.calls++;
 		return () => {
 			if (--active.calls > 0) return;
 			clearTimeout(active.timer);
-			if (this.callWatches.get(targetWin) === active)
-				this.callWatches.delete(targetWin);
+			if (this.#callWatches.get(targetWin) === active)
+				this.#callWatches.delete(targetWin);
 		};
 	}
 
 	/** Rejects pending calls to a window that no longer answers a liveness check. */
-	private scheduleLivenessCheck(
+	#scheduleLivenessCheck(
 		targetWin: Window,
 		targetOrigin: string,
 		watch: CallWatch,
@@ -363,18 +366,18 @@ export class FunctionBridge {
 				.send(
 					targetWin,
 					targetOrigin,
-					this.livenessMessageName,
+					this.#livenessMessageName,
 					undefined,
 					CALL_LIVENESS_MS,
 				)
 				.then(
 					() => {
-						if (this.callWatches.get(targetWin) === watch)
-							this.scheduleLivenessCheck(targetWin, targetOrigin, watch);
+						if (this.#callWatches.get(targetWin) === watch)
+							this.#scheduleLivenessCheck(targetWin, targetOrigin, watch);
 					},
 					() => {
 						// Calls that started after this watch ended have checks of their own.
-						if (this.callWatches.get(targetWin) === watch)
+						if (this.#callWatches.get(targetWin) === watch)
 							this.rejectRemoteCalls(
 								targetWin,
 								new ForgeFrameError("CLOSED", UNRESPONSIVE_WINDOW_ERROR),
@@ -385,7 +388,7 @@ export class FunctionBridge {
 	}
 
 	/** Liveness checks use a channel of their own, answered by the same source guard. */
-	private get livenessMessageName(): string {
+	get #livenessMessageName(): string {
 		return `${this.callMessageName}_liveness`;
 	}
 
@@ -413,7 +416,7 @@ export class FunctionBridge {
 	 * Sets up the handler for incoming function call messages.
 	 * @internal
 	 */
-	private setupCallHandler(): void {
+	#setupCallHandler(): void {
 		this.messenger.on<{ id: string; args: unknown[] }>(
 			this.callMessageName,
 			async ({ id, args }, source) => {
@@ -423,7 +426,7 @@ export class FunctionBridge {
 						"Function call rejected from unexpected window",
 					);
 				}
-				const entry = this.localFunctions.get(id);
+				const entry = this.#localFunctions.get(id);
 				if (!entry) {
 					throw new ForgeFrameError(
 						"CLOSED",
@@ -445,7 +448,7 @@ export class FunctionBridge {
 				}
 			},
 		);
-		this.messenger.on(this.livenessMessageName, (_data, source) => {
+		this.messenger.on(this.#livenessMessageName, (_data, source) => {
 			if (!this.isExpectedSource(source)) {
 				throw new ForgeFrameError(
 					"ORIGIN_REJECTED",
@@ -462,9 +465,9 @@ export class FunctionBridge {
 	 * @param id - The function reference ID to remove
 	 */
 	removeLocal(id: string): void {
-		const entry = this.localFunctions.get(id);
-		this.localFunctions.delete(id);
-		if (entry) this.localFunctionIds.get(entry.fn)?.delete(entry.checks);
+		const entry = this.#localFunctions.get(id);
+		this.#localFunctions.delete(id);
+		if (entry) this.#localFunctionIds.get(entry.fn)?.delete(entry.checks);
 	}
 
 	/**
@@ -482,14 +485,14 @@ export class FunctionBridge {
 	 * ```
 	 */
 	startBatch(mode: "replace" | "append" = "replace"): void {
-		if (this.batchMode)
+		if (this.#batchMode)
 			throw new ForgeFrameError(
 				"VALIDATION",
 				"Function serialization batch already active",
 			);
-		this.currentBatchIds.clear();
-		this.newBatchIds.clear();
-		this.batchMode = mode;
+		this.#currentBatchIds.clear();
+		this.#newBatchIds.clear();
+		this.#batchMode = mode;
 	}
 
 	/**
@@ -503,23 +506,23 @@ export class FunctionBridge {
 	 */
 	finishBatch(keepPrevious = false): void {
 		if (!keepPrevious) {
-			for (const id of this.localFunctions.keys())
-				if (!this.currentBatchIds.has(id)) this.removeLocal(id);
+			for (const id of this.#localFunctions.keys())
+				if (!this.#currentBatchIds.has(id)) this.removeLocal(id);
 		}
-		this.clearBatch();
+		this.#clearBatch();
 	}
 
 	/** Rolls back only new registrations when serialization failed before delivery. */
 	abortBatch(): void {
-		for (const id of this.newBatchIds) this.removeLocal(id);
-		this.clearBatch();
+		for (const id of this.#newBatchIds) this.removeLocal(id);
+		this.#clearBatch();
 	}
 
 	/** Settles the serialization transaction without changing retained functions. */
-	private clearBatch(): void {
-		this.currentBatchIds.clear();
-		this.newBatchIds.clear();
-		this.batchMode = null;
+	#clearBatch(): void {
+		this.#currentBatchIds.clear();
+		this.#newBatchIds.clear();
+		this.#batchMode = null;
 	}
 
 	/**
@@ -528,9 +531,9 @@ export class FunctionBridge {
 	 * @param preserveIds - Keep weak callback identities without retaining callable functions.
 	 */
 	clearLocal(preserveIds = false): void {
-		this.localFunctions.clear();
-		if (!preserveIds) this.localFunctionIds = new WeakMap();
-		this.clearBatch();
+		this.#localFunctions.clear();
+		if (!preserveIds) this.#localFunctionIds = new WeakMap();
+		this.#clearBatch();
 	}
 
 	/**
@@ -553,13 +556,13 @@ export class FunctionBridge {
 	 * @param message - The rejection message
 	 */
 	endRemoteSession(targetWin: Window, message: string): void {
-		this.endedSessions.set(targetWin, message);
+		this.#endedSessions.set(targetWin, message);
 		this.rejectRemoteCalls(targetWin, new ForgeFrameError("CLOSED", message));
 	}
 
 	/** Whether a window's session ended and no new one has started. */
 	isRemoteSessionEnded(targetWin: Window): boolean {
-		return this.endedSessions.has(targetWin);
+		return this.#endedSessions.has(targetWin);
 	}
 
 	/**
@@ -568,7 +571,7 @@ export class FunctionBridge {
 	 * @param targetWin - The window that started a new session
 	 */
 	resumeRemoteSession(targetWin: Window): void {
-		this.endedSessions.delete(targetWin);
+		this.#endedSessions.delete(targetWin);
 	}
 
 	/**
@@ -579,7 +582,7 @@ export class FunctionBridge {
 	 * (e.g., closed or navigated away).
 	 */
 	clearRemote(): void {
-		this.remoteFunctions.clear();
+		this.#remoteFunctions.clear();
 	}
 
 	/**
@@ -587,9 +590,9 @@ export class FunctionBridge {
 	 */
 	destroy(): void {
 		this.clearLocal();
-		this.remoteFunctions.clear();
-		for (const watch of this.callWatches.values()) clearTimeout(watch.timer);
-		this.callWatches.clear();
+		this.#remoteFunctions.clear();
+		for (const watch of this.#callWatches.values()) clearTimeout(watch.timer);
+		this.#callWatches.clear();
 	}
 }
 
