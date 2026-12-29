@@ -5,7 +5,7 @@ desc: React wrapper props, the instanceRef handle, prop syncing, server renderin
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-28T10:15:39Z
+updated: 2026-12-29T05:30:10Z
 ---
 
 # React Integration
@@ -19,7 +19,7 @@ The React component accepts your component props alongside these wrapper props:
 | Prop | Type | Description |
 |------|------|-------------|
 | `onRendered` | `() => void` | Called once the instance has rendered, right after `instanceRef` receives it |
-| `onError` | `(err: Error) => void` | The instance's `error` event, plus construction, render, and prop-sync failures. Library failures are [`ForgeFrameError`s](../../README.md#errors); branch on `err.code`, such as `POPUP_BLOCKED` |
+| `onError` | `(err: Error) => void` | The instance's `error` event, plus construction, render, and prop-sync failures. Library failures are [`ForgeFrameError`s](../../README.md#errors); branch on `err.code`, such as `POPUP_BLOCKED`. Without it, each error is logged with `console.error` |
 | `onClose` | `() => void` | The instance's `close` event: the host or the user closed it, the user left the page while its popup was open, the page removed the iframe, `instanceRef.current.close()` was called, or the wrapper unmounted or changed `context` |
 | `context` | `'iframe' \| 'popup'` | Render mode; changing it closes the instance and renders a new one |
 | `instanceRef` | `React.Ref<ReactInstance<Exports>>` | Receives the rendered instance, and `null` when it closes, the wrapper unmounts, `context` changes, or rendering fails. Accepts a ref object or a callback ref |
@@ -36,12 +36,14 @@ These names are reserved: `createReactComponent` throws a `VALIDATION` error for
 - **Removing a prop** from your JSX resets it exactly as `updateProps({ key: undefined })` does. Passing `undefined` counts as leaving the prop out, so `theme={dark ? 'dark' : undefined}` sends no update when it switches between the two.
 - **Props are compared by identity.** An inline function, object or array is a new value on every render, so each parent re-render validates all the component props and sends them to the host. This is cheap for small props. With large props or many frames, keep the values stable with `useCallback`, `useMemo` or a constant outside the component. Wrapper props such as `onRendered` and `style` are never sent.
 - **While the frame is loading,** committed changes are held and reach the host in order once it has started.
-- **If an update fails,** `onError` receives the error. The wrapper retries the same props once, on a later commit; if that fails too, it sends nothing more until a prop changes.
+- **If an update fails,** `onError` receives the error, or the console does when `onError` is omitted. Nothing is shown in the page. The wrapper retries the same props once, on a later commit; if that fails too, it sends nothing more until a prop changes.
 - **After the instance closes,** prop changes are not sent until a new instance renders (change `context` or the React `key`).
 
 ### Failures and recovery
 
 Construction and render failures go to `onError` and are shown inside the wrapper. Sibling React content is unaffected, and the container ref stays attached. To recover, change `context`, which creates a fresh instance, or change the wrapper's React `key` to remount it.
+
+While developing with hot reload, reload the page when a component definition changes; see [Hot reload](advanced.md#hot-reload).
 
 ## Server rendering, React Server Components and Preact
 

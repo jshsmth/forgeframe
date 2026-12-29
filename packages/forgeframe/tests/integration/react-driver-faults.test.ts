@@ -226,6 +226,35 @@ describe("React driver fault injection", () => {
 		expect(container.textContent).toContain("Error: factory failed");
 	});
 
+	it("logs a failed prop update when onError is omitted", async () => {
+		const log = vi.spyOn(console, "error").mockImplementation(() => {});
+		const failure = new Error("update rejected");
+		await commit({ amount: 1 });
+		await settle(() => instance(0).renderTask.resolve());
+		instance(0).updateProps.mockRejectedValueOnce(failure);
+
+		await commit({ amount: 2 });
+
+		expect(log).toHaveBeenCalledExactlyOnceWith(
+			"ForgeFrame React error without an onError handler:",
+			failure,
+		);
+	});
+
+	it("leaves a failed prop update to onError when it is supplied", async () => {
+		const log = vi.spyOn(console, "error").mockImplementation(() => {});
+		const onError = vi.fn();
+		const failure = new Error("update rejected");
+		await commit({ amount: 1, onError });
+		await settle(() => instance(0).renderTask.resolve());
+		instance(0).updateProps.mockRejectedValueOnce(failure);
+
+		await commit({ amount: 2, onError });
+
+		expect(onError).toHaveBeenCalledExactlyOnceWith(failure);
+		expect(log).not.toHaveBeenCalled();
+	});
+
 	it("treats a reserved name declared as undefined as omitted, as create() does", () => {
 		const reservedTag = "react-fault-reserved-undefined";
 		const Component = create({
