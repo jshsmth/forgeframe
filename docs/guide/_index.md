@@ -5,7 +5,7 @@ desc: Reference guides for using ForgeFrame, covering props, the host API, templ
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-28T09:26:46Z
+updated: 2026-12-29T01:33:12Z
 ---
 
 # ForgeFrame user guide
@@ -27,6 +27,8 @@ updated: 2026-12-28T09:26:46Z
 [[guide/props|props]]: Prop schemas, Standard Schema libraries, defaults, URL and body props, updates, and cross-window callback values.
 
 [[guide/react|react]]: React wrapper props, the instanceRef handle, prop syncing, server rendering, Server Components, and Preact.
+
+[[guide/script-tag|script-tag]]: Loading ForgeFrame from a script tag, with integrity hashes and self-hosting.
 
 [[guide/templates|templates]]: Container and prerender templates for custom chrome and loading states.
 

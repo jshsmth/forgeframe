@@ -108,7 +108,7 @@ Which suite to run or extend, and the fixtures and conventions they share. Paths
 
 | Suite | Covers |
 |-------|--------|
-| `package-contract.test.ts` | `package.json` exports and peers, README package claims, bundle size budgets, and the Release workflow's version, tag, and permission rules. |
+| `package-contract.test.ts` | `package.json` exports and peers, README package claims, the build order, bundle size budgets, and the Release workflow's version, tag, and permission rules. |
 | `index-node-smoke.test.ts` | Both entry points without browser globals: exported values, component definitions, and React server rendering. |
 | `index-side-effect-free.test.ts` | That importing either entry point starts nothing. |
 
@@ -176,6 +176,7 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | `moved-frame.spec.ts` | An iframe the page moves to another parent: reconnection, updates in flight, moves while loading, `moveBefore()`, and the reported failure of a POST iframe. |
 | `v2-guarantees.spec.ts` | Sandbox enforcement, a forged message from another origin, a popup the user closes, a blocked popup, and calls to a window that has closed. |
 | `live-widget.spec.ts` | Running widgets: plain HTTP sites, which are not a secure context, a widget inside a widget across three origins, visibility and focus, host errors, the size a popup opens at, `closeAll()`, and waves of concurrent instances. |
+| `script-tag.spec.ts` | The classic script on both pages, under a nonce CSP and an integrity hash: iframe and popup journeys, a refused file, and the one global it adds. Also runs the HTML examples in the script tag guide. |
 | `peer-exports.spec.ts` | Peer discovery and callable peer exports, for same-origin hosts and across host origins. |
 | `react-journey.spec.ts` | React and the production `forgeframe/react` entry, in normal and StrictMode. It uses development React on purpose, because only that build replays effects. |
 
@@ -183,7 +184,7 @@ Shared files:
 
 | File | Provides |
 |------|----------|
-| `library-build.ts` | The production library, built in memory. It maps each entry and shared chunk to the path it is served at (`/library.js` for the root entry), so a spec serves every chunk. |
+| `library-build.ts` | The production library and the classic script, built in memory. It maps each entry and shared chunk to the path it is served at (`/library.js` for the root entry), so a spec serves every chunk. |
 | `servers.ts` | Starts a spec's servers, and closes them after it. |
 | `hold-navigation.ts` | Holds a navigation until the test releases it. |
 | `host-frame.ts` | `hostFrame(page, origin)` waits for a frame at that origin, for `evaluate` calls. For DOM assertions, use `locator(...).contentFrame()`. |
@@ -222,6 +223,7 @@ Compare inferred types with `IsEqual`, not one-way annotations or mutual assigna
 
 - **Root types:** the README **Define a Component** example and a typed consumer compile under strict NodeNext resolution before React is installed, so the root types need no React. They compile again with TypeScript 5.0, the oldest supported version.
 - **Declarations:** a library that exports components can emit its own declaration files.
+- **Classic script:** `forgeframe.global.js` runs outside a module, adds only `ForgeFrame`, and offers the same exports as the root entry.
 - **React entry:** the README React **Basic Usage** example and a typed consumer compile, and the entry exports only `createReactComponent`. React is linked from the repository's own dependencies.
 - **Runtime:** callback defaults and `initHost()` work without browser globals, `require()` loads the root entry, and removed exports are absent.
 - **Documentation:** every TypeScript example in the root README and in `docs/` compiles, except in the v1 migration guide.

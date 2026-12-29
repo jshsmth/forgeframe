@@ -1,9 +1,10 @@
 /**
  * Package contract checks for the public npm artifact shape.
  *
- * These tests keep README/package/build configuration aligned with the
- * decision to ship ESM only, with no public UMD build: the root `forgeframe`
- * entry and the `forgeframe/react` subpath, built together.
+ * These tests keep README/package/build configuration aligned with what ships:
+ * the root `forgeframe` entry and the `forgeframe/react` subpath as ES modules,
+ * built together, and a classic script for pages without a build step. The
+ * script is a file to serve, not a package entry point.
  */
 
 import { spawnSync } from "node:child_process";
@@ -127,6 +128,16 @@ describe("package contract", () => {
 		expect(viteConfig).toMatch(/formats:\s*\[\s*["']es["']\s*,?\s*\]/);
 	});
 
+	it("should build the classic script after the ESM build, which empties dist", () => {
+		const { scripts } = readJson<ForgeFramePackageJson>(
+			resolve(packageRoot, "package.json"),
+		);
+
+		expect(scripts.build).toContain(
+			"vite build && vite build --config vite.config.global.ts",
+		);
+	});
+
 	it("should gate release scripts on the full prepublish check", () => {
 		const rootPackageJson = readJson<RootPackageJson>(
 			resolve(repoRoot, "package.json"),
@@ -157,6 +168,7 @@ describe("package contract", () => {
 			label: "within",
 			shared: 1024,
 			react: 1024,
+			global: 1024,
 			rootImport: `import{a as e}from"./shared-abc.js";`,
 			failing: [],
 		},
@@ -166,6 +178,7 @@ describe("package contract", () => {
 			label: "over",
 			shared: 140 * 1024,
 			react: 1024,
+			global: 1024,
 			rootImport: `import{a as e}from"./shared-abc.js";`,
 			failing: ["forgeframe.js"],
 		},
@@ -173,6 +186,7 @@ describe("package contract", () => {
 			label: "over",
 			shared: 140 * 1024,
 			react: 1024,
+			global: 1024,
 			rootImport: `export*from"./shared-abc.js";`,
 			failing: ["forgeframe.js"],
 		},
@@ -180,12 +194,21 @@ describe("package contract", () => {
 			label: "over",
 			shared: 1024,
 			react: 20 * 1024,
+			global: 1024,
 			rootImport: `import{a as e}from"./shared-abc.js";`,
 			failing: ["react.js"],
 		},
+		{
+			label: "over",
+			shared: 1024,
+			react: 1024,
+			global: 140 * 1024,
+			rootImport: `import{a as e}from"./shared-abc.js";`,
+			failing: ["forgeframe.global.js"],
+		},
 	])(
 		"should check each entry's size budget, with its shared chunks, for a build $label budget ($rootImport)",
-		({ shared, react, rootImport, failing }) => {
+		({ shared, react, global, rootImport, failing }) => {
 			const dir = mkdtempSync(join(tmpdir(), "forgeframe-size-"));
 			try {
 				const filler = (bytes: number) => randomBytes(bytes).toString("base64");
@@ -195,6 +218,10 @@ describe("package contract", () => {
 				writeFileSync(
 					join(dir, "react.js"),
 					`import "./shared-abc.js";\n${filler((react * 3) / 4)}`,
+				);
+				writeFileSync(
+					join(dir, "forgeframe.global.js"),
+					filler((global * 3) / 4),
 				);
 				const result = spawnSync(
 					process.execPath,

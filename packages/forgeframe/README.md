@@ -5,7 +5,7 @@
 
 **Embed payment, sign-in and partner widgets from another origin, with verified origins and validated, typed props.**
 
-ForgeFrame is a TypeScript library for teams whose pages are embedded in other sites. It renders your page in an iframe or popup, passes it data and callbacks, and handles the messaging between the two origins. It has no runtime dependencies and ships as ES modules.
+ForgeFrame is a TypeScript library for teams whose pages are embedded in other sites. It renders your page in an iframe or popup, passes it data and callbacks, and handles the messaging between the two origins. It has no runtime dependencies, and ships as ES modules and as a script tag for pages without a build step.
 
 ## Why ForgeFrame
 
@@ -74,6 +74,8 @@ For example, a payment provider lets merchants embed its checkout form:
 ```bash
 npm install forgeframe
 ```
+
+No build step? From 2.4.0 you can [load ForgeFrame with a script tag](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/script-tag.md).
 
 ---
 
@@ -366,6 +368,7 @@ The reference guides live in the repository's [docs wiki](https://github.com/jsh
 | [Host Window API](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/host-api.md) | `initHost()`, the `host` handle and its controls, deferred init, peer discovery, and exporting data to the consumer |
 | [Templates](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/templates.md) | Container and prerender templates for custom wrappers and loading states |
 | [React Integration](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/react.md) | Wrapper props, the `instanceRef` handle, prop syncing, server rendering, React Server Components and Preact |
+| [Script Tag](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/script-tag.md) | Loading ForgeFrame without a build step, integrity hashes, and self-hosting |
 | [Advanced Features](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/advanced.md) | Popup windows, origin security and the iframe sandbox, pre-render checks, and nested components |
 | [TypeScript](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/typescript.md) | Type inference from schemas, the typing helpers, and typing the host |
 | [API Reference](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/api-reference.md) | Exports, component options, instance methods, instance lifecycle, and iframe styles and loading |
@@ -442,7 +445,7 @@ The [migration guide](https://github.com/jshsmth/forgeframe/blob/main/docs/guide
 
 ## Browser Support
 
-ForgeFrame ships ES2022 output and uses `Object.hasOwn`, so it needs Chrome 93, Firefox 92, Safari 15.4 or later. Transpile and polyfill the package in your build pipeline for older targets. Its type declarations need TypeScript 5.0 or later, with `moduleResolution` set to `bundler`, `node16` or `nodenext`.
+ForgeFrame ships ES2022 output and uses `Object.hasOwn`, so it needs Chrome 93, Firefox 92, Safari 15.4 or later. The script tag needs the same versions. For older targets, transpile and polyfill the npm package in your build pipeline. Its type declarations need TypeScript 5.0 or later, with `moduleResolution` set to `bundler`, `node16` or `nodenext`.
 
 **Note:** Internet Explorer is not supported. If you require IE-era compatibility, use [`@krakenjs/zoid` 10](https://github.com/krakenjs/zoid); zoid 11 dropped it too.
 
