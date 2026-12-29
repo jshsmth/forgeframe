@@ -866,6 +866,42 @@ describe("prop.record()", () => {
 		expect(schema["~standard"].validate(undefined)).toEqual({ value: {} });
 	});
 
+	it.each<[string, PropertyDescriptor]>([
+		["setter", { set: () => expect.unreachable("inherited setter ran") }],
+		["read-only property", { value: "inherited", writable: false }],
+	])(
+		"stores a key as an own field despite an inherited %s",
+		(_, descriptor) => {
+			const input = { inheritedKey: "own" };
+			const schemas = [
+				prop.record(prop.string()),
+				prop.object({ inheritedKey: prop.string() }),
+				prop.object({}),
+			];
+			Object.defineProperty(Object.prototype, "inheritedKey", {
+				configurable: true,
+				...descriptor,
+			});
+			try {
+				for (const schema of schemas) {
+					const { value } = schema["~standard"].validate(input) as {
+						value: object;
+					};
+					expect(
+						Object.getOwnPropertyDescriptor(value, "inheritedKey"),
+					).toEqual({
+						configurable: true,
+						enumerable: true,
+						writable: true,
+						value: "own",
+					});
+				}
+			} finally {
+				Reflect.deleteProperty(Object.prototype, "inheritedKey");
+			}
+		},
+	);
+
 	it("should preserve hostile keys as safe own properties", () => {
 		const schema = prop.record(prop.string());
 		const input = Object.create(null) as Record<string, unknown>;

@@ -71,7 +71,11 @@ export function assertDefinedArrayEntry(value: unknown, path: string[]): void {
 	}
 }
 
-/** Checks array contents without running custom JSON encoders. @internal */
+/**
+ * Checks array contents without running custom JSON encoders. The walk reuses
+ * `path`, restoring it unless an entry is rejected.
+ * @internal
+ */
 export function assertDefinedArrayEntries(
 	value: unknown,
 	path: string[] = [],
@@ -85,15 +89,19 @@ export function assertDefinedArrayEntries(
 	seen.add(value);
 	if (Array.isArray(value)) {
 		for (let index = 0; index < value.length; index++) {
-			assertDefinedArrayEntry(value[index], [...path, String(index)]);
-			assertDefinedArrayEntries(value[index], [...path, String(index)], seen);
+			path.push(String(index));
+			assertDefinedArrayEntry(value[index], path);
+			assertDefinedArrayEntries(value[index], path, seen);
+			path.pop();
 		}
 		return;
 	}
 	for (const [key, entry] of Object.entries(value)) {
 		// Bridge encoding omits this field, so it cannot change a delivered array.
 		if (key === "__proto__") continue;
-		assertDefinedArrayEntries(entry, [...path, key], seen);
+		path.push(key);
+		assertDefinedArrayEntries(entry, path, seen);
+		path.pop();
 	}
 }
 

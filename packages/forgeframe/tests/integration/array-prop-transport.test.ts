@@ -176,6 +176,27 @@ describe("Array prop transport", () => {
 		},
 	);
 
+	it("reports the exact path of a nested entry after walking its siblings", async () => {
+		const definitions = { record: prop.any<Record<string, unknown>>() };
+		const { instance } = await renderWith(definitions, { record: {} });
+		const shared = ["shared"];
+		await expect(
+			instance.updateProps({
+				record: {
+					first: [["a"], { nested: ["b", shared] }, shared],
+					encoded: { toJSON: () => "encoded" },
+					date: new Date(0),
+					second: [{ skipped: [] }, { rows: ["c", ["d"], undefined] }],
+				},
+			}),
+		).rejects.toMatchObject({
+			code: "VALIDATION",
+			message: expect.stringContaining(
+				'Cannot serialize undefined array entry at ["record","second","1","rows","2"]; use null with nullable() or an item default',
+			),
+		});
+	});
+
 	it("delivers nullable entries and item defaults after normalization", async () => {
 		const definitions = {
 			items: prop.array(prop.string().default("fallback")),

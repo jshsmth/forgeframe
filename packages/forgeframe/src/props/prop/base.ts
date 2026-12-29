@@ -52,6 +52,12 @@ export function defineDataProperty(
 	key: string,
 	value: unknown,
 ): void {
+	// Assignment is faster, but only safe when no inherited setter, read-only
+	// property, or `__proto__` can intercept it, so check the prototype chain too.
+	if (!(key in target)) {
+		target[key] = value;
+		return;
+	}
 	Object.defineProperty(target, key, {
 		configurable: true,
 		enumerable: true,
