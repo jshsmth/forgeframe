@@ -777,6 +777,16 @@ describe("Consumer lifecycle behavior", () => {
 		expect(closeSpy).toHaveBeenCalledTimes(1);
 	});
 
+	it("ignores a listener added after closing and returns a harmless unsubscribe", async () => {
+		const consumer = createConsumer();
+		await consumer.close();
+		const onClosed = vi.fn();
+		const stop = consumer.event.on(EVENT.CLOSED, onClosed);
+		await consumer.close();
+		expect(() => stop()).not.toThrow();
+		expect(onClosed).not.toHaveBeenCalled();
+	});
+
 	it("rejects a render started by a close listener as CLOSED", async () => {
 		const container = document.createElement("div");
 		document.body.appendChild(container);

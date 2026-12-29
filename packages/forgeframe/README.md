@@ -11,7 +11,7 @@ ForgeFrame is a TypeScript library for teams whose pages are embedded in other s
 ## Why ForgeFrame
 
 - **The host page chooses who embeds it.** `initHost()` does not start without a list of allowed origins, and it verifies the embedding page's origin before it reads any props.
-- **One contract for both sides.** Define the props once with schemas. TypeScript infers the types, and the consumer and the host each check the values against those schemas at runtime. Zod, Valibot and other [Standard Schema](https://standardschema.dev/) libraries work too.
+- **One contract for both sides.** Define the props once with schemas. TypeScript infers the types, and the consumer and the host each check the prop values against those schemas at runtime. Callback arguments and results are checked too when you [give them schemas](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/props.md#checked-callbacks). Zod, Valibot and other [Standard Schema](https://standardschema.dev/) libraries work too.
 - **Callbacks work across origins.** The host calls `props.onSuccess(...)` and awaits the answer. No `postMessage` code is needed.
 - **Failures have codes.** Handle a blocked popup, a timeout or a version mismatch by its `error.code`.
 - **It recovers from reloads.** When the host page reloads, ForgeFrame reconnects and sends it the latest props.
@@ -221,7 +221,7 @@ if (host) {
 <summary>Explanation</summary>
 
 - **`initHost(LoginForm, { consumerOrigins })`**: starts the host runtime. It validates the incoming props with the component's schemas and infers their types, so the host needs no separate props interface. `consumerOrigins` lists the consumer origins that may embed this page; `'*'` allows any. It returns `null` when the page is not opened by ForgeFrame.
-- **`await host.ready`**: resolves to the consumer's props, and only those. Read props only after it resolves. Call callbacks as `props.onLogin()` instead of saving them in variables: updates change this object in place, and a callback that an update replaces stops working.
+- **`await host.ready`**: resolves to the consumer's props, and only those. Read props only after it resolves. Updates change this object in place, so read values from it when you need them. A top-level callback such as `props.onLogin` always calls the consumer's latest function, even from a saved copy; a callback nested in an object or array [stops working once an update replaces it](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/props.md#saved-callbacks).
 - **`host.export()`**: sends the consumer the methods that the component's `exports` schema describes. The React example below calls `reset`.
 - **`host.close()`**: closes the iframe or popup. Every host control lives on the `host` handle, so a prop may use any name except `then` and `children`.
 - Defining a component with `create()` never starts a host, so importing the shared definition has no side effects.

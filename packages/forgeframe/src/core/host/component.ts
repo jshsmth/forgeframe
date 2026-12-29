@@ -191,7 +191,7 @@ export class HostComponent<P extends Record<string, unknown>> {
 	 */
 	async export(exports: unknown): Promise<void> {
 		validateExports(this.exportsSchema, exports);
-		return this.transport.exportData(exports);
+		return this.transport.exportData(exports, this.exportsSchema);
 	}
 
 	/** Subscribes to committed prop updates; returns the unsubscribe function. */

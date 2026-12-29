@@ -36,8 +36,9 @@ const LOOP_TEST_FRAMES = 60;
  * again.
  *
  * A `ResizeObserver` runs only when the browser draws a frame. WebKit may draw
- * none for content added below the visible part of a small iframe, such as one
- * that shrank to an empty page's margin, so each content change requests one.
+ * none for content added below the visible part of an iframe, above all when
+ * the page has several, so each change to the document requests one. Changes
+ * inside a shadow root or through the CSS object model are not seen.
  *
  * @param report - Sends one height in pixels; a height that failed is sent
  * again at the next observation

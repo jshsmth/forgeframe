@@ -139,7 +139,8 @@ Most of these suites run a consumer and a host in separate jsdom windows, throug
 | `props-sync.test.ts` | Updates after connection: host snapshots, rejection and recovery, withheld or undeclared fields, `undefined`, and `onProps` subscriptions. |
 | `destroyed-host-updates.test.ts` | Updates after `host.destroy()`: nothing is sent, the next host session gets the latest props, and restarts with updates in flight. |
 | `schema-self-acceptance.test.ts` | The rule that a schema accepts its own output, through `create()`, rendering, updates, and the host. |
-| `function-prop-bridge.test.ts` | Remote callbacks: results, errors, long calls, capacity, reconnection, and a host that stops answering. |
+| `function-schemas.test.ts` | `prop.function({ args, returns })`: argument and result checks, nested callbacks, exported methods, and refused definitions. |
+| `function-prop-bridge.test.ts` | Remote callbacks: results, errors, long calls, capacity, reconnection, saved top-level callbacks, and a host that stops answering. |
 | `host-controls-routing.test.ts` | Host controls, export and peer capacity, peer discovery, and spoofed messages. |
 | `exports-schema.test.ts` | The component `exports` schema in both host forms. |
 | `prop-rechecks.test.ts` | Prop values that a callback, validator or transform changes in the middle of a render or an update, and callbacks that close the instance. |
@@ -170,7 +171,7 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 |-------|--------|
 | `navigation.spec.ts` | The production library across origins: GET and POST navigation, redirects, reconnection, teardown, loading layout, and prop and export transport. |
 | `reveal.spec.ts` | The iframe's opacity on each animation frame after the loader is removed: eager and lazy fades, a `show()` during loading, and `fadeDuration: 0`. Also the default loader's animation in the page and in a shadow root. |
-| `dimensions.spec.ts` | The size of the loader and iframe for `dimensions` and `resize()` in percentages, and an iframe that follows its container. |
+| `dimensions.spec.ts` | The size of the loader and iframe for `dimensions` and `resize()` in percentages, an iframe that follows its container, and a small widget in a page area with a large line height or an indent. |
 | `lazy-loading.spec.ts` | When `initTimeout` starts for a `loading="lazy"` iframe: far down the page, scrolled into view, and loaded early below the fold. |
 | `prerendered-page.spec.ts` | An eager, a lazy and a POST iframe, and a broken host, on a page Chromium prerenders for longer than `initTimeout` before the visitor opens it. Chromium only: the other engines do not prerender. |
 | `page-cleanup.spec.ts` | What the page does without `close()`: leaving or reloading it while a popup is open, removing the iframe, and short removals that keep it. |
@@ -188,6 +189,7 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | `visited-popup.spec.ts` | An open popup the visitor reloads during an update, or leaves and returns to, a download from the page behind it, and two popups of one component side by side. |
 | `moved-frame.spec.ts` | An iframe the page moves to another parent: reconnection, updates in flight, moves while loading, `moveBefore()`, and the reported failure of a POST iframe. |
 | `v2-guarantees.spec.ts` | Sandbox enforcement, a forged message from another origin, a popup the user closes, a blocked popup, and calls to a window that has closed. |
+| `start-focus.spec.ts` | A widget that focuses its own field as it starts, while the visitor is in a field of the page. |
 | `live-widget.spec.ts` | Running widgets: plain HTTP sites, which are not a secure context, a widget inside a widget across three origins, visibility and focus, host errors, the size a popup opens at, `closeAll()`, and waves of concurrent instances. |
 | `script-tag.spec.ts` | The classic script on both pages, under a nonce CSP and an integrity hash: iframe and popup journeys, two copies of the script on one page, a refused file, and the one global it adds. Also runs the HTML examples in the script tag guide. |
 | `peer-exports.spec.ts` | Peer discovery and callable peer exports, for same-origin hosts and across host origins. |

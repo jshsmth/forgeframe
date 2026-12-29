@@ -76,11 +76,7 @@ export function matchOrigin(pattern: OriginMatcher, origin: string): boolean {
 		return testRegExpStateless(pattern, origin);
 	}
 
-	if (Array.isArray(pattern)) {
-		return pattern.some((p) => matchOrigin(p, origin));
-	}
-
-	return false;
+	return Array.isArray(pattern) && pattern.some((p) => matchOrigin(p, origin));
 }
 
 /**
@@ -155,24 +151,48 @@ export function getConsumer(win: Window): Window | null {
  * @remarks
  * A focus request from another window can reach this document after it was
  * acknowledged, and some engines ignore `focus()` inside an unfocused
- * cross-origin frame. Waiting lets the caller focus an element afterwards.
+ * cross-origin frame. An iframe that still loads is not displayed: it can have
+ * focus, but none of its elements can. Waiting lets the caller focus an element
+ * afterwards.
+ *
+ * @param win - The window that should get focus
+ * @param timeoutMs - How long to wait at most
+ * @param needsLayout - Whether to wait for the window to be displayed too
  *
  * @internal
  */
 export function waitForWindowFocus(
-	win: Window,
+	win: Window & typeof globalThis,
 	timeoutMs: number,
+	needsLayout: boolean,
 ): Promise<void> {
+	const { document } = win;
+	let focused = document.hasFocus();
+	const isReady = (): boolean =>
+		focused && (!needsLayout || win.innerWidth > 0 || win.innerHeight > 0);
 	// A hidden document cannot gain focus, so there is nothing to wait for.
-	if (win.document.hasFocus() || win.document.visibilityState === "hidden")
+	if (isReady() || document.visibilityState === "hidden")
 		return Promise.resolve();
 	return new Promise((resolve) => {
 		const done = (): void => {
-			win.removeEventListener("focus", done);
+			win.removeEventListener("focus", onFocus);
+			layout?.disconnect();
 			clearTimeout(timer);
 			resolve();
 		};
+		const check = (): void => {
+			if (isReady()) done();
+		};
+		const onFocus = (): void => {
+			focused = true;
+			check();
+		};
 		const timer = setTimeout(done, timeoutMs);
-		win.addEventListener("focus", done);
+		win.addEventListener("focus", onFocus);
+		const layout =
+			typeof win.ResizeObserver === "function"
+				? new win.ResizeObserver(check)
+				: undefined;
+		layout?.observe(document.documentElement);
 	});
 }
