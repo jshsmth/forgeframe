@@ -23,6 +23,7 @@ import {
 	type PropsOf,
 	type PropsPatch,
 	prop,
+	type RenderOptions,
 	type StandardSchemaV1,
 } from "../../src";
 import type { Assert, IsEqual, Simplify } from "./assert";
@@ -792,3 +793,9 @@ declare const readonlyExportsInstance: ComponentInstance<
 >;
 // @ts-expect-error exports is read-only; only the host's export() sets it
 readonlyExportsInstance.exports = { ready: true };
+
+// render() accepts what window.open() returns, and only that.
+void loginInstance.render("#container", "popup", { window: window.open() });
+void loginInstance.render("#container", undefined, {} satisfies RenderOptions);
+// @ts-expect-error A window name is not a window.
+void loginInstance.render("#container", "popup", { window: "popup" });

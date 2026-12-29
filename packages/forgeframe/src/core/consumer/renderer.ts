@@ -19,6 +19,7 @@ import {
 	navigatePopup,
 	openPopup,
 	readBlankPopupDocument,
+	requireBlankPopup,
 	resizePopup,
 	watchPopupClose,
 } from "../../render/popup";
@@ -82,6 +83,9 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 	/** Caller mount retained while templates replace the active container. */
 	private mountContainer: HTMLElement | null = null;
 
+	/** A popup the page opened itself, held while a render may still use it. */
+	private suppliedPopup: Window | null = null;
+
 	/** Explicit visibility requests remain separate from the loading placeholder. */
 	private hidden = false;
 
@@ -108,6 +112,27 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		},
 	) {
 		this.context = this.options.context;
+	}
+
+	/**
+	 * Takes the popup that a render was given, so that teardown closes it.
+	 *
+	 * @throws ForgeFrameError `VALIDATION` outside the popup context, or the
+	 * reason the window cannot be used
+	 */
+	claimPopup(win: Window | null): void {
+		if (this.context !== CONTEXT.POPUP) {
+			throw new ForgeFrameError(
+				"VALIDATION",
+				'The window option of render() requires the "popup" context',
+			);
+		}
+		this.suppliedPopup = requireBlankPopup(win);
+	}
+
+	/** Gives up a supplied popup that no render needs any more. */
+	releasePopup(): void {
+		this.suppliedPopup = null;
 	}
 
 	resolveContainer(container?: string | HTMLElement): HTMLElement {
@@ -362,13 +387,18 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		params.assertActive();
 		const dimensions = this.resolveDimensions();
 		params.assertActive();
-		const opensDirectly = !hasBodyParams && mustOpenPopupDirectly();
-		const popup = openPopup({
-			// Either way the popup is blank at first, so content can be drawn in it.
-			url: opensDirectly ? url : "about:blank",
-			name: windowName,
-			dimensions,
-		});
+		const supplied = this.suppliedPopup;
+		const opensDirectly =
+			!supplied && !hasBodyParams && mustOpenPopupDirectly();
+		// Either way the popup is blank at first, so content can be drawn in it.
+		const popup = supplied
+			? requireBlankPopup(supplied)
+			: openPopup({
+					url: opensDirectly ? url : "about:blank",
+					name: windowName,
+					dimensions,
+				});
+		if (supplied) popup.name = windowName;
 
 		try {
 			params.assertActive();
@@ -397,6 +427,8 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 	private showPopupLoading(popup: Window, dimensions: Dimensions): void {
 		const doc = readBlankPopupDocument(popup);
 		if (!doc?.body) return;
+		// What the page drew in a popup it opened itself.
+		const pageContent = [...doc.body.childNodes];
 		const template = this.options.popupPrerenderTemplate;
 		const context = {
 			...this.createTemplateContext(
@@ -414,7 +446,10 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 					...context,
 					dimensions: { width: "100%", height: "100%" },
 				});
-		if (element && !element.parentNode) doc.body.appendChild(element);
+		if (element && !element.parentNode) {
+			for (const node of pageContent) node.remove();
+			doc.body.appendChild(element);
+		}
 	}
 
 	/**
@@ -553,6 +588,11 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 
 		if (this.context === CONTEXT.POPUP && hostWindow) {
 			closePopup(hostWindow);
+		}
+		// Also covers a render that ends before it reaches the supplied popup.
+		if (this.suppliedPopup) {
+			closePopup(this.suppliedPopup);
+			this.suppliedPopup = null;
 		}
 
 		this.prerenderElement?.remove();

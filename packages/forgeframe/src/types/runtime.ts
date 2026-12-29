@@ -442,6 +442,30 @@ export type PropsPatch<
 };
 
 /**
+ * Settings of one `render()` call.
+ *
+ * @public
+ */
+export interface RenderOptions {
+	/**
+	 * A popup this page already opened, to render into instead of opening one.
+	 *
+	 * @remarks
+	 * Open it in the click handler with `window.open('', '', features)`, before
+	 * any asynchronous work, so that the browser does not block it. It applies
+	 * to the popup context only, must still be blank, and keeps the size it was
+	 * opened at.
+	 *
+	 * `null`, which `window.open()` returns for a blocked popup, rejects with
+	 * `POPUP_BLOCKED`. A popup the user has closed rejects with `CLOSED`.
+	 *
+	 * The instance closes this window as it closes one it opened. A render that
+	 * rejects but leaves the instance open leaves this window open too.
+	 */
+	window?: Window | null | undefined;
+}
+
+/**
  * Instance of a rendered component.
  *
  * @typeParam Props - The normalized props, as the consumer sees them
@@ -494,13 +518,19 @@ export interface ComponentInstance<
 	 *
 	 * @param container - CSS selector or element to render into
 	 * @param context - Override the default context (iframe/popup)
+	 * @param options - Settings of this render, such as a popup the page
+	 * already opened
 	 * @returns Promise that resolves when rendering is complete
 	 * @throws ForgeFrameError `CLOSED` after the instance is closed,
 	 * `VALIDATION` once rendered or for different arguments while rendering,
 	 * `POPUP_BLOCKED`, `INIT_TIMEOUT`, `CANCELLED` when `close()` interrupts it,
 	 * or the host's failure
 	 */
-	render(container: string | HTMLElement, context?: ContextType): Promise<void>;
+	render(
+		container: string | HTMLElement,
+		context?: ContextType,
+		options?: RenderOptions,
+	): Promise<void>;
 
 	/**
 	 * Close and destroy the component.

@@ -5,7 +5,7 @@ desc: Package exports, component options, instance methods, lifecycle, and ifram
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T01:33:12Z
+updated: 2026-12-29T04:00:49Z
 ---
 
 # API Reference
@@ -65,7 +65,7 @@ interface ComponentOptions<P> {
 ```typescript
 const instance = MyComponent(props);
 
-await instance.render(container, context?)   // Render into a container (required)
+await instance.render(container, context?, { window }?) // Render into a container (required); window: a popup you opened
 await instance.close()                       // Close and destroy
 instance.focus()                             // Focus; synchronous
 instance.resize({ width, height })           // Resize; synchronous, throws VALIDATION for a cross-origin popup

@@ -171,6 +171,7 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | `reveal.spec.ts` | The iframe's opacity on each animation frame after the loader is removed: eager and lazy fades, a `show()` during loading, and `fadeDuration: 0`. |
 | `page-cleanup.spec.ts` | What the page does without `close()`: leaving or reloading it while a popup is open, removing the iframe, and short removals that keep it. |
 | `popup-loading.spec.ts` | The spinner or `popupPrerenderTemplate` a popup shows until its host page arrives, also under a nonce CSP and `Cross-Origin-Opener-Policy`, and closing it before then. |
+| `supplied-popup.spec.ts` | A popup the page opens on the click and passes to `render()` after asynchronous work, by GET and POST: closed by the user, showing another page, and under `Cross-Origin-Opener-Policy`. |
 | `self-sizing.spec.ts` | A host that sizes its iframe to its content, with `autoResize` and with the documented `ResizeObserver` pattern, content that animates or follows the iframe's height, with default and custom loading content, for hosts on the same and on another site. |
 | `late-props.spec.ts` | When a host must call `onProps()`: before `ready`, directly after it, late with the live props object, and from a React effect. |
 | `moved-frame.spec.ts` | An iframe the page moves to another parent: reconnection, updates in flight, moves while loading, `moveBefore()`, and the reported failure of a POST iframe. |

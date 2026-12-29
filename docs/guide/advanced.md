@@ -5,7 +5,7 @@ desc: Popup windows, origin security and sandboxing, pre-render checks, and nest
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-28T10:15:39Z
+updated: 2026-12-29T04:00:49Z
 ---
 
 # Advanced Features
@@ -36,6 +36,36 @@ try {
 }
 ```
 
+### Opening the popup before asynchronous work
+
+Browsers allow a popup only right after a user action. If you first need to create an order or fetch a token, open a blank popup in the click handler and pass it to `render()` when you are ready:
+
+```typescript
+button.addEventListener('click', async () => {
+  const popup = window.open('', '', 'width=420,height=560');
+  try {
+    const order = await createOrder();
+    await PaymentForm({ orderId: order.id }).render('#container', 'popup', {
+      window: popup,
+    });
+  } catch (error) {
+    popup?.close();
+    throw error;
+  }
+});
+```
+
+- **Which window:** a blank popup that this page opened and that no other instance uses. Any other window rejects with `VALIDATION`. Leave out `noopener`, which makes `window.open()` return `null`.
+- **Blocked popup:** `window.open()` returned `null`, so `render()` rejects with `POPUP_BLOCKED`, and the iframe fallback above works. An `undefined` window means that ForgeFrame opens the popup itself.
+- **Closed popup:** if the user closed it while you were waiting, `render()` rejects with `CLOSED`.
+- **Loading content:** you can draw your own in `popup.document` while you wait. ForgeFrame replaces it with its loading content when it renders.
+- **Size:** the popup keeps the size you opened it at; `dimensions` does not apply.
+- **Closing:** the instance closes the popup as it closes one that it opened. If your own work fails first, or `render()` rejects and [leaves the instance open](api-reference.md#instance-lifecycle), close it yourself, as above.
+
+The [React component](react.md) renders when it mounts and has no option for this. Call `render()` on an instance instead.
+
+### Popup size and lifetime
+
 After the popup initializes, ForgeFrame removes the loading content, including custom prerender content, and the default loading wrapper from the consumer mount. Caller-owned elements and custom container-template shells stay.
 
 Browsers do not let one origin resize another origin's window, so resize a cross-origin popup from the host:
@@ -49,7 +79,7 @@ A popup closes with the consumer page. When the user reloads the page, leaves it
 
 The popup shows a spinner until the host page arrives. See [Popup loading content](templates.md#popup-loading-content) to replace it.
 
-If your page sends a `Cross-Origin-Opener-Policy` header, use `same-origin-allow-popups`; `same-origin` disconnects popups from another origin in every browser. In Safari, a popup with [`bodyParam`](props.md) props disconnects under both values, because a POST has to start from a blank window.
+If your page sends a `Cross-Origin-Opener-Policy` header, use `same-origin-allow-popups`; `same-origin` disconnects popups from another origin in every browser. In Safari, two kinds of popup disconnect under both values, because they start from a blank window: one with [`bodyParam`](props.md) props, and one you [opened yourself](#opening-the-popup-before-asynchronous-work). `render()` then rejects with `CLOSED`.
 
 ## Origin Security
 

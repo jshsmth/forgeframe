@@ -5,7 +5,7 @@ desc: How ForgeFrame differs from zoid 11, zoid 10, and postMessage libraries, a
 tags: []
 sources: []
 created: 2026-12-28T09:26:46Z
-updated: 2026-12-29T01:33:12Z
+updated: 2026-12-29T04:00:49Z
 ---
 
 # Comparing ForgeFrame with zoid and messaging libraries
@@ -34,7 +34,7 @@ zoid has two maintained packages, and they differ:
 | Vue and Angular | Write your own | Write your own | Drivers |
 | Automatic iframe resizing | [`autoResize`](host-api.md#sizing-the-iframe-to-its-content) in `initHost()`; height only | `autoResize` option | `autoResize` option |
 | Loading content inside the popup window | Yes | Yes | Yes |
-| Render into a window you already opened | No | `window` prop | `window` prop |
+| Render into a window you already opened | [Yes](advanced.md#opening-the-popup-before-asynchronous-work), blank popups, from 2.5.0 | `window` prop | `window` prop |
 | Render into another frame | No | `renderTo()` | `renderTo()` |
 | Closes when the page removes the iframe | Yes | Yes | Yes |
 | Closes its popup when the consumer page navigates away | Yes | Yes | Yes |
@@ -54,7 +54,7 @@ ForgeFrame fits when other sites embed your page and a mistake at the boundary i
 
 ## When to choose something else
 
-- **Choose zoid** if you need `renderTo()`, rendering into a window you already opened, or back/forward cache events. Choose `@krakenjs/zoid` 10 for Vue or Angular drivers or Internet Explorer.
+- **Choose zoid** if you need `renderTo()` or back/forward cache events. Choose `@krakenjs/zoid` 10 for Vue or Angular drivers or Internet Explorer.
 - **Choose a messaging library** such as [Penpal](https://github.com/Aaronius/penpal) if you already create and manage the iframe or popup yourself and only need method calls between the two windows. ForgeFrame also renders, sizes, reveals and closes the window, and delivers and validates its props.
 - **Use neither** if both sides are your own code on one origin. A normal component is faster and simpler than an iframe.
 

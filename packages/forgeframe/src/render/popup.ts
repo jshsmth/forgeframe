@@ -1,7 +1,8 @@
 import { ForgeFrameError } from "../errors";
 import type { Dimensions } from "../types/utility";
 import { normalizeDimensionToNumber } from "../utils/dimension";
-import { isWindowClosed } from "../window/helpers";
+import { getOpener, isWindowClosed } from "../window/helpers";
+import { isForgeFrameWindow } from "../window/name-payload";
 import { buildPopupFeatures, nextPopupPollInterval } from "./popup-layout";
 
 /**
@@ -72,6 +73,55 @@ export function openPopup(options: PopupOptions): Window {
 	}
 
 	return win;
+}
+
+/**
+ * Checks that a popup the page opened itself can take a component.
+ *
+ * @remarks
+ * The host answers its `opener`, so this page must have opened the window. It
+ * must be blank, so that no page is replaced and loading content can be drawn.
+ * A window that already carries a component's metadata belongs to another
+ * instance.
+ *
+ * @param win - The supplied window; `null` when the browser blocked it
+ * @returns The window, open and blank
+ * @throws ForgeFrameError `POPUP_BLOCKED` for `null`, `CLOSED` for a closed
+ * window, or `VALIDATION` for a window that cannot be used
+ *
+ * @internal
+ */
+export function requireBlankPopup(win: Window | null): Window {
+	if (!win) {
+		throw new ForgeFrameError("POPUP_BLOCKED", "Popup blocked by browser");
+	}
+	if (isWindowClosed(win)) {
+		throw new ForgeFrameError(
+			"CLOSED",
+			"The popup passed to render() was closed before rendering started",
+		);
+	}
+	if (
+		!isBlankWindow(win) ||
+		getOpener(win) !== window ||
+		isForgeFrameWindow(win)
+	) {
+		throw new ForgeFrameError(
+			"VALIDATION",
+			"The window passed to render() must be a blank popup that this page opened with window.open() and that no other instance uses",
+		);
+	}
+	return win;
+}
+
+/** Whether a window still shows the blank page it opened with. */
+function isBlankWindow(win: Window): boolean {
+	try {
+		return win.location.href === "about:blank";
+	} catch {
+		// Another origin's page denies access
+		return false;
+	}
 }
 
 /**

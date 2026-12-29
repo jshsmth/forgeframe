@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { create, prop } from "@/index";
 import type { PrerenderTemplate, PropsDefinition } from "@/types";
 import { forgeFrameError } from "../forgeframe-error";
+import { createFrameWindow } from "../frame-window";
 import { createPopupIntegrationHarness } from "./helpers";
 
 type PopupProps = {
@@ -207,6 +208,216 @@ describe("Popup host handshake integration", () => {
 		await instance.close();
 		await expect(fallback).rejects.toThrow(forgeFrameError("CANCELLED"));
 		expect(closed).toHaveBeenCalledOnce();
+	});
+
+	describe("a popup the page opened itself", () => {
+		const createPopupRender = (tag: string, props: { bad?: boolean } = {}) => {
+			const harness = createPopupIntegrationHarness();
+			const container = document.createElement("div");
+			document.body.append(container);
+			const Component = create({
+				tag,
+				url: "https://host.example.com/widget",
+				context: "popup",
+				props: POPUP_PROP_DEFINITIONS,
+				validate: () => {
+					if (props.bad) throw new Error("not yet");
+				},
+			});
+			const instance = Component({ amount: 3, message: "supplied" });
+			const popup = harness.openBlankPopup();
+			const close = vi.spyOn(popup, "close").mockImplementation(() => {});
+			return { harness, container, Component, instance, popup, close };
+		};
+
+		it("renders into it, replaces what the page drew, and closes it", async () => {
+			const { harness, container, instance, popup, close } = createPopupRender(
+				"supplied-popup-render",
+			);
+			popup.document.body.textContent = "Creating your order";
+			const rendering = instance.render(container, "popup", { window: popup });
+			const { hostProps } = await harness.bootstrapSuppliedPopupHost(
+				POPUP_PROP_DEFINITIONS,
+			);
+			await rendering;
+			expect(hostProps).toEqual({ amount: 3, message: "supplied" });
+			expect(harness.getLastPopupOpen()).toBeNull();
+			expect(harness.getLastPopupNavigation()).toBe(
+				"https://host.example.com/widget",
+			);
+			expect(popup.document.body.textContent).not.toContain("Creating");
+			expect(close).not.toHaveBeenCalled();
+			await instance.close();
+			expect(close).toHaveBeenCalledOnce();
+		});
+
+		it("rejects null with POPUP_BLOCKED and can still render an iframe", async () => {
+			const { container, instance } = createPopupRender("supplied-blocked");
+			await expect(
+				instance.render(container, "popup", { window: null }),
+			).rejects.toThrow(forgeFrameError("POPUP_BLOCKED"));
+			const fallback = instance.render(container, "iframe");
+			expect(container.querySelector("iframe")).not.toBeNull();
+			await instance.close();
+			await expect(fallback).rejects.toThrow(forgeFrameError("CANCELLED"));
+		});
+
+		it("opens its own popup when the window is undefined", async () => {
+			const { harness, container, instance } =
+				createPopupRender("supplied-undefined");
+			const rendering = instance.render(container, "popup", {
+				window: undefined,
+			});
+			expect((await harness.waitForPopupOpen()).url).toBe("about:blank");
+			await instance.close();
+			await expect(rendering).rejects.toThrow(forgeFrameError("CANCELLED"));
+		});
+
+		it.each<[string, (popup: Window) => void]>([
+			[
+				"shows a page",
+				(popup) =>
+					Object.defineProperty(popup, "location", {
+						value: { href: "https://other.example.com/" },
+					}),
+			],
+			[
+				"denies access",
+				(popup) =>
+					Object.defineProperty(popup, "location", {
+						get: () => {
+							throw new DOMException("denied", "SecurityError");
+						},
+					}),
+			],
+			[
+				"another page opened",
+				(popup) => Object.defineProperty(popup, "opener", { value: null }),
+			],
+		])("rejects a window that %s and leaves it open", async (_label, spoil) => {
+			const { container, Component } = createPopupRender("supplied-unusable");
+			const frame = createFrameWindow();
+			const close = vi.fn<Window["close"]>();
+			const popup = {
+				closed: false,
+				name: "",
+				opener: window,
+				location: { href: "about:blank" },
+				document: frame.document,
+				close,
+			} as unknown as Window;
+			spoil(popup);
+			const instance = Component({ amount: 1, message: "" });
+			await expect(
+				instance.render(container, "popup", { window: popup }),
+			).rejects.toThrow(forgeFrameError("VALIDATION"));
+			expect(close).not.toHaveBeenCalled();
+			expect(Component.instances).toContain(instance);
+		});
+
+		it("rejects the window for an iframe render", async () => {
+			const { container, instance, popup } = createPopupRender(
+				"supplied-iframe-context",
+			);
+			await expect(
+				instance.render(container, "iframe", { window: popup }),
+			).rejects.toThrow(forgeFrameError("VALIDATION"));
+		});
+
+		it("rejects a window that another instance is loading in", async () => {
+			const { container, Component, instance, popup, close } =
+				createPopupRender("supplied-shared");
+			const first = instance.render(container, "popup", { window: popup });
+			await vi.waitFor(() => expect(popup.name).not.toBe(""));
+			// Its navigation has started, but the window still reads as blank.
+			vi.spyOn(popup.document, "URL", "get").mockReturnValue("about:blank");
+			await expect(
+				Component({ amount: 1, message: "" }).render(container, "popup", {
+					window: popup,
+				}),
+			).rejects.toThrow(forgeFrameError("VALIDATION"));
+			expect(close).not.toHaveBeenCalled();
+			await instance.close();
+			await expect(first).rejects.toThrow(forgeFrameError("CANCELLED"));
+		});
+
+		it("rejects with CLOSED when the user closed it first", async () => {
+			const { container, Component, instance } =
+				createPopupRender("supplied-closed");
+			await expect(
+				instance.render(container, "popup", {
+					window: createFrameWindow({ closed: true }),
+				}),
+			).rejects.toThrow(forgeFrameError("CLOSED"));
+			expect(Component.instances).toContain(instance);
+		});
+
+		it("rejects with CLOSED when the user closes it as rendering starts", async () => {
+			const { harness, container, Component, instance, popup } =
+				createPopupRender("supplied-closed-late");
+			instance.event.on("render", () => {
+				Object.defineProperty(popup, "closed", {
+					configurable: true,
+					value: true,
+				});
+			});
+			await expect(
+				instance.render(container, "popup", { window: popup }),
+			).rejects.toThrow(forgeFrameError("CLOSED"));
+			expect(harness.getLastPopupNavigation()).toBeNull();
+			expect(Component.instances).not.toContain(instance);
+		});
+
+		it("closes it when the instance closes before the popup is used", async () => {
+			const { harness, container, instance, popup, close } =
+				createPopupRender("supplied-cancelled");
+			instance.event.on("render", () => void instance.close());
+			await expect(
+				instance.render(container, "popup", { window: popup }),
+			).rejects.toThrow(forgeFrameError("CANCELLED"));
+			expect(close).toHaveBeenCalled();
+			expect(harness.getLastPopupNavigation()).toBeNull();
+		});
+
+		it("leaves it open for a retry after a failure that keeps the instance", async () => {
+			const props = { bad: true };
+			const { harness, container, instance, popup, close } = createPopupRender(
+				"supplied-retry",
+				props,
+			);
+			await expect(
+				instance.render(container, "popup", { window: popup }),
+			).rejects.toThrow(forgeFrameError("VALIDATION"));
+			expect(close).not.toHaveBeenCalled();
+			props.bad = false;
+			const retry = instance.render(container, "popup", { window: popup });
+			await harness.bootstrapSuppliedPopupHost(POPUP_PROP_DEFINITIONS);
+			await expect(retry).resolves.toBeUndefined();
+		});
+
+		it("no longer closes it once a failed render has given it back", async () => {
+			const { container, instance, popup, close } = createPopupRender(
+				"supplied-given-back",
+				{ bad: true },
+			);
+			await expect(
+				instance.render(container, "popup", { window: popup }),
+			).rejects.toThrow(forgeFrameError("VALIDATION"));
+			await instance.close();
+			expect(close).not.toHaveBeenCalled();
+		});
+
+		it("joins a render in progress only for the same window", async () => {
+			const { harness, container, instance, popup } =
+				createPopupRender("supplied-join");
+			const first = instance.render(container, "popup", { window: popup });
+			const joined = instance.render(container, "popup", { window: popup });
+			await expect(instance.render(container, "popup")).rejects.toThrow(
+				forgeFrameError("VALIDATION"),
+			);
+			await harness.bootstrapSuppliedPopupHost(POPUP_PROP_DEFINITIONS);
+			await Promise.all([first, joined]);
+		});
 	});
 
 	describe("loading content", () => {
