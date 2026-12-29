@@ -11,20 +11,30 @@ import { closeServers, listen } from "./servers";
 /** Longer than the default, so the browser draws enough frames to judge. */
 const FADE_MS = 150;
 
+const NONCE = "loader-nonce";
+
 let consumerOrigin: string;
 let hostOrigin: string;
+let protectedOrigin: string;
+let silentOrigin: string;
 
 test.beforeAll(async () => {
 	const library = await buildLibrary();
-	const serve = (html: string) =>
+	const serve = (html: string, csp?: string) =>
 		listen(
 			createServer((req, res) => {
 				const script = library.get(req.url ?? "/");
 				res.setHeader("Content-Type", script ? "text/javascript" : "text/html");
+				if (csp) res.setHeader("Content-Security-Policy", csp);
 				res.end(script ?? html);
 			}),
 		);
 	consumerOrigin = await serve('<!doctype html><div id="mount"></div>');
+	protectedOrigin = await serve(
+		'<!doctype html><div id="mount"></div>',
+		`style-src 'nonce-${NONCE}'; script-src 'self' 'unsafe-eval'`,
+	);
+	silentOrigin = await serve("<!doctype html><p>No host starts here</p>");
 	hostOrigin = await serve(`<!doctype html><script type="module">
 		import {initHost} from "/library.js";
 		await initHost({props:{}, consumerOrigins:"*"}).ready;
@@ -193,5 +203,53 @@ for (const loading of ["lazy", "eager"] as const) {
 		const { samples } = await sampleReveal(page, { loading, fadeDuration: 0 });
 		expect(samples.length).toBeGreaterThan(0);
 		expect(samples.slice(1).every(({ opacity }) => opacity === 1)).toBe(true);
+	});
+}
+
+for (const place of ["the page", "a shadow root"]) {
+	test(`the default loader spins in ${place} under a nonce CSP and leaves nothing behind`, async ({
+		page,
+	}) => {
+		await page.goto(protectedOrigin);
+		const result = await page.evaluate(
+			async ({ url, nonce, inShadow }) => {
+				const libraryUrl = "/library.js";
+				const { create } = await import(libraryUrl);
+				const outer = document.querySelector("#mount");
+				const mount = document.createElement("div");
+				const root = inShadow ? outer?.attachShadow({ mode: "open" }) : outer;
+				root?.append(mount);
+				const instance = create({
+					tag: "browser-loader",
+					url,
+					cspNonce: nonce,
+				})();
+				const outcome = instance.render(mount).then(
+					() => "rendered",
+					(error: { code: string }) => error.code,
+				);
+				await new Promise(requestAnimationFrame);
+				await new Promise(requestAnimationFrame);
+				const animations = [...mount.querySelectorAll("div")].flatMap((part) =>
+					part.getAnimations(),
+				);
+				const spinning = animations.map((animation) => ({
+					name: (animation as CSSAnimation).animationName,
+					state: animation.playState,
+				}));
+				await instance.close();
+				return {
+					spinning,
+					outcome: await outcome,
+					left: root?.querySelectorAll("*").length,
+				};
+			},
+			{ url: silentOrigin, nonce: NONCE, inShadow: place === "a shadow root" },
+		);
+		expect(result).toEqual({
+			spinning: [{ name: "forgeframe-spin", state: "running" }],
+			outcome: "CANCELLED",
+			left: 1,
+		});
 	});
 }
