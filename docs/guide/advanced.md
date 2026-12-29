@@ -5,7 +5,7 @@ desc: Popup windows, origin security and sandboxing, pre-render checks, and nest
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T05:32:41Z
+updated: 2026-12-29T05:40:15Z
 ---
 
 # Advanced Features
@@ -228,7 +228,7 @@ if (host) {
 }
 ```
 
-This checks the first props only. Repeat the check in a `host.onProps()` handler when later updates matter.
+This checks the first props only. When later updates matter, check them in a `host.onProps()` handler too. The handler runs after the update is applied and cannot reject it, and an error it throws is only logged. If the check fails, stop the protected action yourself, for example with `host.close()`.
 
 ## Nested Components
 
@@ -260,7 +260,7 @@ const host = initHost(CardField, { consumerOrigins: ['https://checkout.example.c
 
 ## Hot Reload
 
-Each tag can be defined once per page. A second `create()` with the same tag throws `VALIDATION` ("already registered"). Development servers with hot module replacement run an edited definition file again while ForgeFrame stays loaded, so the edit triggers this error and the page keeps the old definition.
+Each tag can be defined once per page. A second `create()` with the same tag throws `VALIDATION` ("already registered"). A development server with hot module replacement can run an edited definition file again while ForgeFrame stays loaded. In Vite this happens when a module that imports the definition accepts hot updates, as React components do under Fast Refresh. The edit then triggers this error and the page keeps the old definition.
 
 Keep definitions in their own file and reload the page when that file changes. In Vite, add this to the end of the definition file:
 
@@ -270,4 +270,6 @@ if (import.meta.hot) {
 }
 ```
 
-Vite still logs the error once, just before the reload. `import.meta.hot.invalidate()` does not work here, because it runs the importing modules again without reloading the page. Production builds remove the block. Edits to files that only import a definition hot reload as usual.
+Vite still logs the error once, just before the reload. `import.meta.hot.invalidate()` is not enough: when an importing module accepts hot updates, Vite runs that module again instead of reloading the page. Production builds remove the block. Edits to files that only import a definition hot reload as usual.
+
+The rule also applies on a server. If the error comes from server rendering, restart the development server.
