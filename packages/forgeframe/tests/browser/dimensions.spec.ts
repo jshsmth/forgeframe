@@ -9,8 +9,9 @@ import {
 } from "./widget-fixture";
 
 /**
- * The size a visitor sees for `dimensions` and `resize()` in percentages, which
- * jsdom, without layout, cannot measure.
+ * The size a visitor sees for `dimensions` and `resize()` in percentages, and
+ * for a widget whose page has unusual text settings. jsdom, without layout,
+ * cannot measure either.
  */
 
 declare const window: Window & typeof globalThis & { widget: WidgetPage };
@@ -74,5 +75,34 @@ for (const [name, dimensions, expected] of [
 		});
 		expect(await measure(page, "iframe")).toEqual({ width: 250, height: 200 });
 		await expectUsable(page, hostOrigin, "first");
+	});
+}
+
+for (const css of [
+	"line-height: 80px",
+	"line-height: 120px",
+	"font-size: 60px; line-height: 2",
+	"text-indent: 40px",
+]) {
+	test(`a small widget is wholly visible in a page area with ${css}`, async ({
+		page,
+	}) => {
+		await page.goto(consumerOrigin);
+		await page.locator("#mount").evaluate((mount, css) => {
+			mount.style.cssText = css;
+		}, css);
+		await defineWidget(page, hostOrigin, {
+			dimensions: { width: 200, height: 40 },
+		});
+		expect(await renderWidget(page)).toBe("rendered");
+
+		// The container clips whatever lies outside it.
+		const place = (selector: string) =>
+			page.locator(selector).evaluate((element) => {
+				const { x, y, width, height } = element.getBoundingClientRect();
+				return { x, y, width, height };
+			});
+		expect(await place("iframe")).toEqual(await place("#mount > div"));
+		expect(await measure(page, "iframe")).toEqual({ width: 200, height: 40 });
 	});
 }
