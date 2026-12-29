@@ -373,12 +373,17 @@ export interface ComponentBaseOptions<P = Record<string, unknown>> {
 	/**
 	 * CSS styles to apply to the iframe element.
 	 *
+	 * @remarks
+	 * The default container has the iframe's size and clips a `boxShadow`, and a
+	 * `border` without `boxSizing: 'border-box'`. Put a shadow on the element you
+	 * render into, or on a wrapper from `containerTemplate`.
+	 *
 	 * @example
 	 * ```typescript
 	 * style: {
-	 *   border: 'none',
+	 *   border: '1px solid #ccc',
 	 *   borderRadius: '8px',
-	 *   boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
+	 *   boxSizing: 'border-box',
 	 * }
 	 * ```
 	 */

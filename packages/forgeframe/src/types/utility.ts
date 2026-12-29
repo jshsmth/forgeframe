@@ -77,14 +77,15 @@ export interface IframeAttributes {
  * These styles are applied directly to the iframe's style property.
  * Numeric dimensional values use pixels; unitless CSS values keep their numeric meaning.
  * Custom property names preserve case and their values do not receive automatic units.
- * Common use cases include setting borders, shadows, border-radius, etc.
+ * Common use cases include setting borders, border-radius, etc. The default
+ * container clips a shadow; see the `style` option.
  *
  * @example
  * ```typescript
  * const styles: IframeStyles = {
- *   border: 'none',
+ *   border: '1px solid #ccc',
  *   borderRadius: '8px',
- *   boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
+ *   boxSizing: 'border-box',
  * };
  * ```
  *
