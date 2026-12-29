@@ -5,7 +5,7 @@ desc: Package exports, component options, instance methods, lifecycle, and ifram
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T07:59:48Z
+updated: 2026-12-29T09:48:12Z
 ---
 
 # API Reference
@@ -97,5 +97,7 @@ await closeAll()                             // Close every live instance of eve
 ## Iframe Styles and Loading
 
 Numeric `style` values become pixels, except for unitless CSS properties and custom properties, which stay numbers. Custom property names are case-sensitive.
+
+ForgeFrame wraps the iframe in a container of the same size, which clips what goes past it. A `boxShadow` on the iframe is therefore not visible, and a `border` needs `boxSizing: 'border-box'` so its right and bottom sides show. To give the widget a shadow, style the element you render it into, or return your own wrapper from [`containerTemplate`](templates.md).
 
 While the host loads, ForgeFrame conceals the iframe; lazy iframes stay in layout so they can load. After initialization it restores configured `display`, `visibility`, `opacity`, and `transition` styles without its default fade overriding them. `show()` and `hide()` calls take precedence over configured visibility: `show()` restores a configured `display`, but clears one that would keep the iframe hidden, such as `none` or `contents`.

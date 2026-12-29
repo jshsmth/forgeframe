@@ -5,7 +5,7 @@ desc: initHost(), the host handle and its controls, deferred init, and exporting
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T10:18:20Z
+updated: 2026-12-29T10:41:15Z
 ---
 
 # Host Window API
@@ -115,6 +115,18 @@ if (host) {
 `init()` returns nothing and is safe to call twice, before `ready` resolves (INIT then waits for it), or after `destroy()`. It sends nothing if `ready` rejects. INIT delivery failures are reported through `host.on('error')`. If the host never calls `init()`, the consumer's `render()` rejects at its `initTimeout` with `INIT_TIMEOUT`. Reading props never sends INIT.
 
 **Do not wait for the page to be drawn before `init()`.** An iframe has no layout until `init()` lets the consumer reveal it, and some browsers draw no frames in it until then. Code that first waits for `requestAnimationFrame()`, an `IntersectionObserver` or the end of an animation can therefore wait until `initTimeout`. Waiting for data, images you preload with `decode()`, or `document.fonts.ready` works. A popup, or an iframe with `loading="lazy"`, is drawn while it loads.
+
+This also holds for code that runs before `initHost()`, such as an app that starts ForgeFrame after its first animation frame. When you cannot avoid the wait, show the iframe first. The loading content still covers the page's place until `init()`:
+
+```typescript
+const host = initHost(LoginForm, { consumerOrigins, autoInit: false });
+if (host) {
+  await host.ready;
+  await host.show();
+  await new Promise(requestAnimationFrame);
+  host.init();
+}
+```
 
 ## Available Methods
 
