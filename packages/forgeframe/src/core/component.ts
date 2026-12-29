@@ -29,6 +29,7 @@ import type {
 	InferredComponentOptions,
 } from "../types/runtime";
 import { hasBrowserWindow } from "../utils/browser";
+import { assertKnownOptions } from "../utils/known-options";
 import { assertOriginMatcher } from "../utils/origin-pattern";
 import { hasOwnDeclaredField } from "../utils/own-field";
 import { resolveComponentHostUrl } from "../utils/url";
@@ -58,6 +59,7 @@ import { resolveRenderContext } from "./render-context";
 function validateComponentOptions<P>(options: ComponentOptions<P>): void {
 	// Removed names come first, so a renamed option is reported by its new name.
 	assertNoRemovedComponentOptions(options);
+	assertKnownOptions("create()", options, Object.keys(COMPONENT_OPTIONS));
 	assertComponentFields(options);
 	assertComponentMatchers(options);
 	resolveRenderContext(options.context, CONTEXT.IFRAME, "Component context");
@@ -195,6 +197,28 @@ const REMOVED_COMPONENT_OPTIONS: Readonly<Record<string, string>> = {
 	defaultContext: 'Component option "defaultContext" was renamed. Use context.',
 };
 
+/** Every `create()` option; the compiler rejects a missing or extra name. */
+const COMPONENT_OPTIONS: Readonly<Record<keyof ComponentOptions, true>> = {
+	tag: true,
+	url: true,
+	hostOrigins: true,
+	props: true,
+	exports: true,
+	dimensions: true,
+	context: true,
+	peers: true,
+	sandbox: true,
+	containerTemplate: true,
+	prerenderTemplate: true,
+	popupPrerenderTemplate: true,
+	fadeDuration: true,
+	validate: true,
+	attributes: true,
+	style: true,
+	initTimeout: true,
+	cspNonce: true,
+};
+
 /** Throws a migration error for any removed component option. */
 function assertNoRemovedComponentOptions(options: object): void {
 	for (const [option, message] of Object.entries(REMOVED_COMPONENT_OPTIONS)) {
@@ -270,6 +294,8 @@ type RuntimeProps = Record<string, unknown>;
  * @typeParam S - The `exports` schema, inferred from `exports`
  * @param options - Component configuration options
  * @returns A component factory function
+ * @throws ForgeFrameError `VALIDATION` for a missing, invalid or unknown
+ * option, or a tag that is already registered
  *
  * @example
  * ```typescript

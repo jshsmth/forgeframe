@@ -12,6 +12,7 @@
 import { ForgeFrameError } from "../errors";
 import type { PropDefinition, PropDelivery } from "../types/props";
 import { stringifyForWire } from "../utils/json";
+import { hasOwnDeclaredField } from "../utils/own-field";
 import { isDate, isPlainObject } from "../utils/realm-values";
 import { assertAdmissible } from "../utils/wire-value";
 import { matchOrigin } from "../window/helpers";
@@ -302,13 +303,16 @@ export function getPropSchema(
  * @remarks
  * An omitted prop is validated as `undefined`, so a schema that rejects
  * `undefined` makes the prop required and a schema default supplies its
- * fallback. Undeclared inputs are dropped.
+ * fallback. An undeclared input rejects unless it is `undefined`: a page that
+ * passes one gets no other sign that it has no effect, and a later release can
+ * then reserve a new name without taking it from a page.
  *
  * @param input - Supplied schema inputs
  * @param definitions - Prop definitions
  * @param keys - Keys to normalize; every defined key when omitted
  * @returns Normalized values for the selected keys
- * @throws Error with the schema's "Validation failed" message
+ * @throws ForgeFrameError `VALIDATION` for an undeclared input, or with the
+ * schema's "Validation failed" message
  *
  * @internal
  */
@@ -317,6 +321,15 @@ export function normalizeProps(
 	definitions: object,
 	keys?: ReadonlySet<string>,
 ): Record<string, unknown> {
+	const undeclared = Object.keys(input).find(
+		(key) => input[key] !== undefined && !hasOwnDeclaredField(definitions, key),
+	);
+	if (undeclared !== undefined) {
+		throw new ForgeFrameError(
+			"VALIDATION",
+			`Prop "${undeclared}" is not declared by the component. Add it to the props of create(), or do not pass it.`,
+		);
+	}
 	const result: Record<string, unknown> = {};
 	for (const compiled of getCompiledPropDefinitions(definitions)) {
 		if (keys && !keys.has(compiled.key)) continue;

@@ -2021,11 +2021,14 @@ for (const context of ["iframe", "popup"] as const) {
 				const instance = create({
 					tag: "exports-event-browser",
 					url: `${hostOrigin}/record-props`,
-					props: { record: prop.any() },
+					props: {
+						record: prop.any(),
+						// A prop that happens to share the option's name.
+						cspNonce: { schema: prop.string(), sendToHost: false },
+					},
 					cspNonce: "consumer-nonce",
 				})({
 					record: { label: "sent" },
-					// @ts-expect-error cspNonce is a component option, not a prop; one passed as a prop must not reach the host.
 					cspNonce: "prop-nonce",
 				});
 				const payload = new Promise((resolve) => {

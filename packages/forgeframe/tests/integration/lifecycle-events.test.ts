@@ -139,13 +139,17 @@ describe("Lifecycle events integration", () => {
 
 	it("applies cspNonce to the spinner style and never sends it to the host", async () => {
 		const harness = createIframeIntegrationHarness();
-		const definitions = { label: prop.string() };
+		const definitions = {
+			label: prop.string(),
+			// A prop that happens to share the option's name.
+			cspNonce: { schema: prop.string(), sendToHost: false as const },
+		};
 		const instance = create({
 			tag: "integration-csp-nonce",
 			url: HOST_URL,
 			props: definitions,
 			cspNonce: "consumer-nonce",
-		})({ label: "pay", cspNonce: "prop-nonce" } as { label: string });
+		})({ label: "pay", cspNonce: "prop-nonce" });
 		const { hostProps, iframe } = await harness.renderHost(
 			instance,
 			definitions,

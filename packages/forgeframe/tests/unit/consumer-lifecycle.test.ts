@@ -868,7 +868,9 @@ describe("Consumer lifecycle behavior", () => {
 	});
 
 	it("should establish the render lock before lifecycle callbacks can re-enter", async () => {
-		const consumer = createConsumer();
+		const consumer = createConsumer({
+			props: { value: prop.string().optional() },
+		});
 		const internal = getInternals(consumer);
 		const container = document.createElement("div");
 		document.body.append(container);

@@ -26,10 +26,13 @@ const crossOriginHost = {
 };
 
 describe("Props Normalization", () => {
-	it("omits a prop whose definition is undefined", () => {
+	it("treats a prop whose definition is undefined as undeclared", () => {
 		// The definitions a JavaScript caller can pass; the types reject undefined.
 		const definitions = { timeout: undefined };
-		expect(normalizeProps({ timeout: 1 }, definitions)).toEqual({});
+		expect(normalizeProps({ timeout: undefined }, definitions)).toEqual({});
+		expect(() => normalizeProps({ timeout: 1 }, definitions)).toThrow(
+			forgeFrameError("VALIDATION", 'Prop "timeout" is not declared'),
+		);
 		expect(
 			getPropsForHost({ timeout: 1 }, definitions, crossOriginHost),
 		).toEqual({});
@@ -114,13 +117,15 @@ describe("Props Normalization", () => {
 		);
 	});
 
-	it("should normalize only declared props", () => {
-		expect(
+	it("rejects undeclared props, naming the first one", () => {
+		expect(() =>
 			normalizeProps(
 				{ dimensions: { width: 1, height: 1 }, onClose: vi.fn() },
 				{},
 			),
-		).toEqual({});
+		).toThrow(
+			forgeFrameError("VALIDATION", 'Prop "dimensions" is not declared'),
+		);
 	});
 
 	it.each([

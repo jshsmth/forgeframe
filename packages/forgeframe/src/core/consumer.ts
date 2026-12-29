@@ -23,6 +23,7 @@ import type {
 import type { Dimensions } from "../types/utility";
 import { CleanupManager } from "../utils/cleanup";
 import { normalizeError } from "../utils/error";
+import { assertKnownOptions } from "../utils/known-options";
 import { createDeferred, type Deferred } from "../utils/promise";
 import { generateUID } from "../utils/uid";
 import { appendComponentQuery, resolveComponentHostUrl } from "../utils/url";
@@ -172,6 +173,7 @@ export class ConsumerComponent<
 		options?: RenderOptions,
 	): Promise<void> {
 		this.assertRenderAllowed();
+		if (options) assertKnownOptions("render()", options, ["window"]);
 		const popup = options?.window;
 
 		if (this.activeRenderTask) {

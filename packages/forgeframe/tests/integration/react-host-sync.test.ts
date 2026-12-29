@@ -113,6 +113,22 @@ describe("React commits across the host boundary", () => {
 		expect(Component.instances).toHaveLength(0);
 	});
 
+	it.each(["children", "data-testid", "aria-label"])(
+		"reports the undeclared prop %s to onError and never opens the frame",
+		async (name) => {
+			const { Wrapped } = createTitleComponent(`react-undeclared-${name}`);
+			const onError = vi.fn();
+			const props = { title: "hello", onError, [name]: "extra" };
+			await commit(React.createElement(Wrapped, props));
+			await vi.waitFor(() =>
+				expect(onError).toHaveBeenCalledExactlyOnceWith(
+					forgeFrameError("VALIDATION", `Prop "${name}" is not declared`),
+				),
+			);
+			expect(container.querySelector("iframe")).toBeNull();
+		},
+	);
+
 	it("attaches the forwarded ref before parent layout effects and honors React 19 ref cleanups", async () => {
 		const { Component, Wrapped } = createTitleComponent(
 			"react-driver-commit-phase-ref",

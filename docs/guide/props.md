@@ -5,7 +5,7 @@ desc: Prop schemas, Standard Schema libraries, defaults, URL and body props, upd
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T23:25:20Z
+updated: 2026-12-29T23:28:04Z
 ---
 
 # Props System
@@ -64,6 +64,8 @@ const MyComponent = create({
 A prop is required exactly when its schema rejects `undefined`: `name` is required, `nickname` is optional, and `theme` falls back to `'light'`. The same rule applies to the object form below and on the host, and a missing value always fails with the schema's message, such as `Validation failed: name: Required`.
 
 </details>
+
+Pass only props that the component declares. `render()` and `updateProps()` reject with `VALIDATION` for any other prop, such as `Prop "titel" is not declared by the component`; a key whose value is `undefined` is ignored. A host drops fields it does not declare without an error, so its page and yours can be deployed at different times.
 
 ## Prop Schema Methods
 
@@ -294,7 +296,7 @@ A patch is shallow, and `undefined` means "not supplied", the same as in the fac
 | `undefined`, optional without a default | no value: the host has no `x` key in its props or the `onProps` payload |
 | `undefined`, required | the update rejects with the schema's message, and nothing changes |
 
-In TypeScript, `updateProps()` takes a `PropsPatch`: it accepts declared props only, and `undefined` only for optional and defaulted props, so resetting a required prop with an object literal or a precisely typed patch is a compile-time error, as it is in the factory input. A patch typed `Partial<Input>` still compiles and meets the runtime rejection above, as JavaScript callers do. Generic code that forwards a patch for a generic `I` types it as `PropsPatch<I, Partial<I>>`; a plain `Partial<I>` parameter no longer compiles there.
+In TypeScript, `updateProps()` takes a `PropsPatch`: it accepts declared props only, as the runtime does, and `undefined` only for optional and defaulted props, so resetting a required prop with an object literal or a precisely typed patch is a compile-time error, as it is in the factory input. A patch typed `Partial<Input>` still compiles and meets the runtime rejection above, as JavaScript callers do. Generic code that forwards a patch for a generic `I` types it as `PropsPatch<I, Partial<I>>`; a plain `Partial<I>` parameter no longer compiles there.
 
 Updates run in call order across the whole lifecycle, including updates requested from a schema transform, the component's `validate`, a `url` function or a lifecycle listener:
 

@@ -770,7 +770,7 @@ describe("Component Creation", () => {
 		);
 	});
 
-	it("should ignore undeclared inputs named like removed lifecycle callbacks", async () => {
+	it("rejects undeclared inputs named like removed lifecycle callbacks and never calls them", async () => {
 		const callbacks = {
 			onClose: vi.fn(),
 			onDestroy: vi.fn(),
@@ -786,10 +786,11 @@ describe("Component Creation", () => {
 		});
 
 		const instance = MyComponent(callbacks as Record<string, unknown>);
-		await instance.resize({ width: 1, height: 1 });
+		await expect(instance.render("body")).rejects.toThrow(
+			forgeFrameError("VALIDATION", 'Prop "onClose" is not declared'),
+		);
 		await instance.close();
 
-		expect(getConsumerInternals(instance).propsPipeline.props).toEqual({});
 		for (const callback of Object.values(callbacks)) {
 			if (typeof callback === "function")
 				expect(callback).not.toHaveBeenCalled();
