@@ -114,15 +114,54 @@ describe("watchContentHeight", () => {
 			growWithWindow();
 			const reports = report.mock.calls.length;
 			expect(reports).toBeLessThan(6);
-			vi.advanceTimersByTime(300);
-			expect(report).toHaveBeenCalledTimes(reports + 1);
+			for (const delay of [250, 125, 84]) {
+				expect(console.warn).not.toHaveBeenCalled();
+				vi.advanceTimersByTime(delay);
+				windowHeight = height;
+				height += 16;
+				vi.advanceTimersByTime(16);
+				// The browser also observes the growth that the test found.
+				layOut();
+			}
+			expect(console.warn).toHaveBeenCalledOnce();
+			vi.advanceTimersByTime(3000);
+			layOut();
+			expect(report).toHaveBeenCalledTimes(reports + 3);
+		});
+
+		it("keeps following content that grew by chance as the window did", () => {
+			watchContentHeight(report);
+			growWithWindow();
+			vi.advanceTimersByTime(250);
+			// One frame shows both the new window and unrelated new content.
+			windowHeight = height;
+			height += 200;
+			vi.advanceTimersByTime(16);
+			layOut();
+			vi.advanceTimersByTime(125);
+			expect(report).toHaveBeenLastCalledWith(height);
 
 			windowHeight = height;
-			height += 16;
-			vi.advanceTimersByTime(50);
+			vi.advanceTimersByTime(16);
+			height = 700;
 			layOut();
-			expect(console.warn).toHaveBeenCalledOnce();
-			expect(report).toHaveBeenCalledTimes(reports + 1);
+			expect(report).toHaveBeenLastCalledWith(700);
+			expect(console.warn).not.toHaveBeenCalled();
+		});
+
+		it("does not take content that keeps growing on its own for a loop", () => {
+			watchContentHeight(report);
+			growWithWindow();
+			vi.advanceTimersByTime(250);
+			windowHeight = height;
+			for (let step = 0; step < 100; step++) {
+				height += 5;
+				vi.advanceTimersByTime(16);
+				layOut();
+			}
+			expect(console.warn).not.toHaveBeenCalled();
+			vi.advanceTimersByTime(300);
+			expect(report).toHaveBeenLastCalledWith(height);
 		});
 
 		it("keeps following content that has settled", () => {
@@ -137,6 +176,40 @@ describe("watchContentHeight", () => {
 			layOut();
 			expect(report).toHaveBeenLastCalledWith(400);
 			expect(console.warn).not.toHaveBeenCalled();
+		});
+
+		it.each(["hidden", "empty"])(
+			"does not report a page that is %s when its height is due",
+			(state) => {
+				const width = vi.spyOn(window, "innerWidth", "get");
+				watchContentHeight(report);
+				growWithWindow();
+				const settled = height;
+				report.mockClear();
+				if (state === "hidden") width.mockReturnValue(0);
+				height = 0;
+				vi.advanceTimersByTime(1000);
+				expect(report).not.toHaveBeenCalled();
+
+				width.mockRestore();
+				height = settled;
+				layOut();
+				expect(report).toHaveBeenCalledExactlyOnceWith(settled);
+			},
+		);
+
+		it("reports a height it paused at once a hidden page is drawn again", () => {
+			const width = vi.spyOn(window, "innerWidth", "get");
+			watchContentHeight(report);
+			growWithWindow();
+			report.mockClear();
+			width.mockReturnValue(0);
+			vi.advanceTimersByTime(250);
+			expect(report).not.toHaveBeenCalled();
+
+			width.mockRestore();
+			vi.advanceTimersByTime(50);
+			expect(report).toHaveBeenCalledExactlyOnceWith(height);
 		});
 
 		it("keeps following when the consumer never resizes the iframe", () => {

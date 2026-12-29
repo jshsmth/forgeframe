@@ -391,7 +391,9 @@ export interface ComponentBaseOptions<P = Record<string, unknown>> {
 	 * @remarks
 	 * It bounds only the handshake. Remote callbacks have no timeout. For an
 	 * iframe with `loading="lazy"` it starts when the iframe comes into view or
-	 * its page has loaded, whichever is first.
+	 * its page has loaded, whichever is first. On a page the browser
+	 * prerenders it starts when the visitor opens the page, or when the host
+	 * page has loaded if that is earlier.
 	 * @defaultValue 10000
 	 */
 	initTimeout?: number;
