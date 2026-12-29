@@ -5,7 +5,7 @@ desc: Message admission, request handling, and the function bridge's identity, c
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-29T08:01:25Z
+updated: 2026-12-29T09:00:48Z
 ---
 
 # Messages and remote callbacks
@@ -33,8 +33,9 @@ A messenger drops self-sent and untrusted messages before decoding them. Every i
 
 ## Function bridge
 
-- **Identity.** A local function keeps its ID while it is retained. Remote wrappers are cached by ID, window, and origin, and the cache evicts beyond 500 entries. A local function is never evicted to admit another. The host puts one stable function in front of the wrappers of each top-level callback prop; see [Stable callbacks](props-pipeline.md#host-side).
-- **Capacity.** Each prop or export snapshot admits at most 500 distinct functions.
+- **Identity.** A local function keeps its ID while it is retained, one for each set of call checks it is sent under. Remote wrappers are cached by ID, window, origin, and call checks, and the cache evicts beyond 500 entries. A local function is never evicted to admit another. The host puts one stable function in front of the wrappers of each top-level callback prop; see [Stable callbacks](props-pipeline.md#host-side).
+- **Call checks.** `prop.function({ args, returns })` attaches one `FunctionChecks` object to its schema. The codec walks the local definition beside the value, through objects, arrays, tuples, and records, and hands each function's checks to the bridge. The window that owns the function checks the arguments before it runs; the calling window checks the result before the promise resolves. Checks never cross the wire, so each window enforces only its own definition. Schema validation does not wrap the function, because it runs many times per render and a new wrapper would change the callback's identity and ID.
+- **Capacity.** Each prop or export snapshot admits at most 500 distinct functions. A function sent under several sets of checks counts once for each.
 - **Batches.** New registrations are staged, and callable during delivery. An update batch removes stale references once it is acknowledged; a bootstrap batch completes as soon as serialization finishes.
 - **Failed batches.** A failure before the delivery attempt rolls back only the new registrations. After an attempt, the other window may hold the new functions, so the bridge keeps both old and new references. That pool is capped at 1,000. When it is full, registrations are rejected until an acknowledged retry with retained callbacks, or a new session, frees capacity.
 - **Reconnection.** The reset for a verified new session runs inside queued bootstrap serialization, after earlier updates settle. It releases callable registrations but keeps their weak IDs, so callbacks the new host already acknowledged keep their identity. Teardown clears both.

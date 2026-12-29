@@ -5,7 +5,7 @@ desc: Prop definition, schema, normalization, and serialization callables with t
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-29T05:30:10Z
+updated: 2026-12-29T09:00:48Z
 ---
 
 # Prop schema callables
@@ -41,9 +41,20 @@ The component's `exports` schema validates only, with the same unchanged-output 
 
 Evidence: [consumer](_index.md#evidence-consumer), [host](_index.md#evidence-host), [props](_index.md#evidence-props); typecheck.
 
+### [props/function-checks.ts](../../packages/forgeframe/src/props/function-checks.ts)
+
+`prop.function({ args, returns })` keeps its schemas in one `FunctionChecks`, which the function bridge applies to each remote call. Clones of a schema share the instance, so it also identifies the declaration. `getFunctionChecks` and `getNestedSchema` read the `_functionChecks`, `_item` and `_fields` members of `prop.*` schemas without importing their classes; other libraries' schemas have none, so nothing inside them is checked. `containsFunctionChecks` lets `prop.union()` refuse a function whose branch would be ambiguous.
+
+- **O:** `FunctionChecks.constructor`, `FunctionChecks.trimArguments`, `getFunctionChecks`, `getNestedSchema`, `containsFunctionChecks`.
+- **M:** `FunctionChecks.checkArguments`, `FunctionChecks.checkResult`.
+- **I callbacks:** `FunctionChecks.checkArguments.callback(map)`.
+- **Retained rationale —** `FunctionChecks.checkArguments`, `FunctionChecks.checkResult`: Each skips an undeclared side with one guard and passes the rest to the shared `normalizeValue`; the count check belongs to the argument list it reads.
+
+Evidence: [messaging](_index.md#evidence-messaging), [props](_index.md#evidence-props); typecheck.
+
 ### [props/normalize.ts](../../packages/forgeframe/src/props/normalize.ts)
 
-Each defined prop's schema is the only source of its presence, default, and value: `normalizeProps` runs it on the supplied own value, including `undefined` for an omitted prop, and `assertSelfAccepting` turns a `validateUnchanged` outcome that is not `unchanged` into a definition-mistake error with the migrations. `validateUnchanged` is the one check every trust boundary shares: it runs the prop schema on a normalized value and reports `unchanged`, `changed`, or `rejected` with the schema's issues.
+Each defined prop's schema is the only source of its presence, default, and value: `normalizeProps` runs it through `normalizeValue` on the supplied own value, including `undefined` for an omitted prop, and `assertSelfAccepting` turns a `validateUnchanged` outcome that is not `unchanged` into a definition-mistake error with the migrations. Callback arguments and results use `normalizeValue` too. `getPropSchema` reads one prop's schema for the codec. `validateUnchanged` is the one check every trust boundary shares: it runs the prop schema on a normalized value and reports `unchanged`, `changed`, or `rejected` with the schema's issues.
 
 `revalidatePropInputs` and `validateNormalizedProps` recheck supplied inputs and normalized outputs at trust boundaries, the latter through `validateUnchanged` and `assertValidatesUnchanged`, which keeps the schema's own issue for a rejection and reports a changed value as no longer matching. Output equality is a cohesive cycle-aware algorithm.
 
@@ -51,10 +62,10 @@ Each defined prop's schema is the only source of its presence, default, and valu
 
 `getCompiledPropDefinitions` compiles only the supplied definitions and drops entries set to `undefined`, so undeclared inputs, including names of removed v1 lifecycle callbacks, are never normalized or sent. Its filter and map callbacks are **O**; unit tests cover omitted definitions, and public integration tests cover construction, bootstrap, updates, and close.
 
-- **O:** `schemaOutputMatchesInput`, `getCompiledPropDefinitions`, `readSuppliedProp`, `selectExpectedFields`, `assertSelfAccepting`, `assertValidatesUnchanged`, `createDeliveryTarget`, `isPropDelivered`.
-- **I:** `normalizeProps`, `revalidatePropInputs`, `validateNormalizedProps`, `getDeliveredPropDefinitions`, `getPropsForHost`, `validatePropsForHostTransport`.
+- **O:** `schemaOutputMatchesInput`, `getCompiledPropDefinitions`, `readSuppliedProp`, `selectExpectedFields`, `assertSelfAccepting`, `assertValidatesUnchanged`, `createDeliveryTarget`, `isPropDelivered`, `getPropSchema`.
+- **I:** `normalizeProps`, `normalizeValue`, `revalidatePropInputs`, `validateNormalizedProps`, `getDeliveredPropDefinitions`, `getPropsForHost`, `validatePropsForHostTransport`.
 - **M:** `validateUnchanged`, `propsToRequestParams`, `serializePropParameter`.
-- **O callbacks:** `getCompiledPropDefinitions.callback(map)`, `getCompiledPropDefinitions.callback(filter)`, `getDeliveredPropDefinitions.callback(map)`, `getDeliveredPropDefinitions.callback(filter)`, `selectExpectedFields.callback(filter)`.
+- **O callbacks:** `getCompiledPropDefinitions.callback(map)`, `getCompiledPropDefinitions.callback(filter)`, `getDeliveredPropDefinitions.callback(map)`, `getDeliveredPropDefinitions.callback(filter)`, `selectExpectedFields.callback(filter)`, `getPropSchema.callback(find)`.
 - **Retained rationale —** `validateUnchanged`: It runs the schema and maps the result to one of three outcomes with a single comparison; the outcome is the shared contract every trust boundary reads, so the comparison stays with the run it describes.
 - **Retained rationale —** `propsToRequestParams`: Parameter naming (`true` uses the key, a string names the parameter) is one expression inside the loop that applies delivery policy and encoding; it belongs to that loop.
 - **Retained rationale —** `serializePropParameter`: It picks the encoding by value type and passes an object to the shared `stringifyForWire`, so an unencodable value is a coded `VALIDATION`; each branch is one expression.
@@ -63,19 +74,20 @@ Evidence: [props](_index.md#evidence-props); typecheck.
 
 ### [props/prop/base.ts](../../packages/forgeframe/src/props/prop/base.ts)
 
-Presence selection is separate from running default and nested validation. `copyDefaultValue` copies array, plain-object and `Date` defaults on each use, recursively, so instances never share a default, and defines object keys rather than assigning them, so an own `__proto__` key stays an own key; `assertNestedSchema` is the construction check every composite builder shares.
+`PropSchema._validateInput` decides presence, then runs `_validate` on a supplied value. `copyDefaultValue` copies array, plain-object and `Date` defaults on each use, recursively, so instances never share a default, and defines object keys rather than assigning them, so an own `__proto__` key stays an own key; `assertNestedSchema` is the construction check every composite builder shares.
 
 Callable defaults require factories, including on widened optional and nullable builders; scalar defaults are plain values, and a default removes `undefined` from the output type unless the default can be `undefined`.
 
-Refinements are `SchemaCheck` lists: `addSchemaCheck` appends without replacing earlier checks of the same kind and keeps rank order, and `findFailedSchemaCheck` reports the first failure. Decomposition uses free functions so the exported classes keep their members, and the immutable fluent builders below are the deliberate exceptions. `_delegatesAbsence` marks a schema whose `_validate` decides unhandled `null` and `undefined` itself. Invoking a runtime schema is one validation boundary operation.
+Refinements are `SchemaCheck` lists: `addSchemaCheck` appends without replacing earlier checks of the same kind and keeps rank order, and `findFailedSchemaCheck` reports the first failure. `RefinableSchema` holds that list for the string, number, date and array schemas. `PropSchema._clone` copies every member and rebinds `~standard.validate` to the copy, so a schema class needs no clone method of its own. `_delegatesAbsence` marks a schema whose `_validate` decides unhandled `null` and `undefined` itself. Invoking a runtime schema is one validation boundary operation.
 
-- **O:** `copyDefaultValue`, `assertNestedSchema`, `validateSchemaSync`, `prependIssuePath`, `getValueKind`, `defineDataProperty`, `validateDateBound`, `addSchemaCheck`, `findFailedSchemaCheck`, `selectSchemaPresence`, `PropSchema._copyBaseTo`.
-- **I:** `validateSchemaPresence`, `PropSchema.validate`, `PropSchema._validateInput`.
-- **M:** `PropSchema.optional`, `PropSchema.nullable`, `PropSchema.default`, `PropSchema._getDefaultValue`.
+- **O:** `copyDefaultValue`, `assertNestedSchema`, `validateSchemaSync`, `prependIssuePath`, `getValueKind`, `defineDataProperty`, `validateDateBound`, `addSchemaCheck`, `findFailedSchemaCheck`, `PropSchema._clone`.
+- **I:** `PropSchema.validate`.
+- **M:** `PropSchema._validateInput`, `RefinableSchema._withCheck`, `PropSchema.optional`, `PropSchema.nullable`, `PropSchema.default`, `PropSchema._getDefaultValue`.
 - **O callbacks:** `addSchemaCheck.callback(sort)`, `findFailedSchemaCheck.callback(find)`.
-- **I callbacks:** `prependIssuePath.callback(map)`, `PropSchema._validateInput.callback(default value)`, `PropSchema._validateInput.callback(validate)`.
+- **I callbacks:** `prependIssuePath.callback(map)`, `PropSchema._clone.callback(validate)`.
+- **Retained rationale —** `PropSchema._validateInput`: Presence is a short sequence of guards that each return, ending in one call to `_validate`; a default wins over optionality because its guard comes first.
 - **Retained rationale —** `PropSchema._getDefaultValue`: One ternary picks a factory call or a copy of the literal default; the copy rule is `copyDefaultValue`, so the method only states which kind of default it holds.
-- **Retained rationale —** the fluent builder methods in every `props/prop/` module (`optional`, `nullable`, `default`, constraints, `_clone` and `_withCheck`): Immutable fluent construction stays local: clone existing schema state, set the selected constraint, return the same typed builder contract. One-line shortcuts retain the fluent vocabulary; an extra wrapper would add indirection.
+- **Retained rationale —** the fluent builder methods in every `props/prop/` module (`optional`, `nullable`, `default`, constraints, `_withCheck`): Immutable fluent construction stays local: clone existing schema state, set the selected constraint, return the same typed builder contract. One-line shortcuts retain the fluent vocabulary; an extra wrapper would add indirection.
 
 Evidence: [props](_index.md#evidence-props); typecheck.
 
@@ -87,7 +99,7 @@ Outer shape and length constraints and strict-key selection are separate from ne
 
 - **O:** `ArraySchema.constructor`, `TupleSchema.constructor`, `ObjectSchema.constructor`, `RecordSchema.constructor`, `validateItems`, `findUnknownObjectKey`, `validateObjectFields`, `validateRecordEntries`, `checkArrayConstraints`, `checkTupleConstraints`, `checkRecordInput`, `checkFlattenableObject`.
 - **I:** `ArraySchema._validate`, `TupleSchema._validate`, `ObjectSchema._validate`, `RecordSchema._validate`.
-- **M:** `ArraySchema._clone`, `ArraySchema._withCheck`, `ArraySchema.min`, `ArraySchema.max`, `ArraySchema.nonempty`, `TupleSchema._clone`, `ObjectSchema._clone`, `ObjectSchema.strict`, `RecordSchema._clone`.
+- **M:** `ArraySchema.min`, `ArraySchema.max`, `ArraySchema.nonempty`, `ObjectSchema.strict`.
 - **O callbacks:** `ArraySchema._validate.callback(validateItems)`, `TupleSchema._validate.callback(validateItems)`, `ArraySchema.min.test`, `ArraySchema.max.test`, `findUnknownObjectKey.callback(find)`.
 
 Evidence: [props](_index.md#evidence-props); typecheck.
@@ -104,12 +116,11 @@ Evidence: [props](_index.md#evidence-props); typecheck.
 
 Literal and enum constraint checks and ordered union probing are cohesive validation operations. A union sets `_delegatesAbsence`, so the base presence rule passes `null` and `undefined` on to its branches.
 
-`EnumSchema.constructor` copies indexed positions from the supplied array without calling its iterator, and `UnionSchema.constructor` rejects a missing branch schema in the array `prop.union()` collected from its arguments. Clones and diagnostics are therefore unaffected by later caller mutation. Each constructor is one construction operation.
+`EnumSchema.constructor` copies indexed positions from the supplied array without calling its iterator, and `UnionSchema.constructor` rejects a missing branch schema, and a branch that contains a function with call checks, in the array `prop.union()` collected from its arguments. Clones and diagnostics are therefore unaffected by later caller mutation. Each constructor is one construction operation.
 
 `formatValue` formats primitives as they were given (`NaN` stays `NaN`), or a type label for other values, without serializing objects, so rejected cyclic objects, `BigInt`s, and custom encoders cannot abort later union branches.
 
 - **O:** `formatValue`, `LiteralSchema.constructor`, `LiteralSchema._validate`, `EnumSchema.constructor`, `EnumSchema._validate`, `UnionSchema.constructor`, `UnionSchema._validate`.
-- **M:** `LiteralSchema._clone`, `EnumSchema._clone`, `UnionSchema._clone`.
 
 Evidence: [props](_index.md#evidence-props); typecheck.
 
@@ -119,8 +130,8 @@ Scalar validation is cohesive: string trimming and constraints, number bounds an
 
 Number validation rejects nonfinite values before JSON transport can turn them into `null`. `isHttpUrl` parses absolute HTTP(S) URL syntax. String clones carry this constraint independently of regex patterns, and validation returns the input unchanged.
 
-- **O:** `isHttpUrl`, `StringSchema._validate`, `NumberSchema._validate`, `DateSchema._validate`, `BooleanSchema._validate`, `FunctionSchema._validate`, `AnySchema.constructor`, `AnySchema._validate`.
-- **M:** `StringSchema._clone`, `StringSchema._withCheck`, `StringSchema.min`, `StringSchema.max`, `StringSchema.length`, `StringSchema.pattern`, `StringSchema.email`, `StringSchema.url`, `StringSchema.uuid`, `StringSchema.trim`, `StringSchema.nonempty`, `NumberSchema._clone`, `NumberSchema._withCheck`, `NumberSchema.min`, `NumberSchema.max`, `NumberSchema.int`, `NumberSchema.positive`, `NumberSchema.nonnegative`, `NumberSchema.negative`, `DateSchema._clone`, `DateSchema._withCheck`, `DateSchema.min`, `DateSchema.max`, `BooleanSchema._clone`, `FunctionSchema._clone`, `AnySchema._clone`, `FunctionSchema._validateInput`.
+- **O:** `isHttpUrl`, `StringSchema._validate`, `NumberSchema._validate`, `DateSchema._validate`, `BooleanSchema._validate`, `FunctionSchema.constructor`, `FunctionSchema._validate`, `AnySchema.constructor`, `AnySchema._validate`.
+- **M:** `StringSchema.min`, `StringSchema.max`, `StringSchema.length`, `StringSchema.pattern`, `StringSchema.email`, `StringSchema.url`, `StringSchema.uuid`, `StringSchema.trim`, `StringSchema.nonempty`, `NumberSchema.min`, `NumberSchema.max`, `NumberSchema.int`, `NumberSchema.positive`, `NumberSchema.nonnegative`, `NumberSchema.negative`, `DateSchema.min`, `DateSchema.max`, `FunctionSchema._validateInput`.
 - **O callbacks:** `StringSchema.min.test`, `StringSchema.max.test`, `StringSchema.pattern.test`, `NumberSchema.min.test`, `NumberSchema.max.test`, `NumberSchema.positive.test`, `NumberSchema.negative.test`, `DateSchema.min.test`, `DateSchema.max.test`.
 - **Retained rationale —** `FunctionSchema._validateInput`: A function default is a factory, so for `undefined` input it evaluates the default and validates its result, accepting a `null` or `undefined` fallback the schema allows; other input goes to the base rule. The presence choice is two guards around the shared `_getDefaultValue` and `_validate`.
 
@@ -139,7 +150,7 @@ Evidence: [props](_index.md#evidence-props); typecheck.
 
 ### [props/serialize.ts](../../packages/forgeframe/src/props/serialize.ts)
 
-Prop snapshots use the recursive bridge codec directly, so prop definitions do not affect encoding or decoding. `serializeProps` skips `undefined` values and props whose root `toJSON()` returns `undefined`. `deserializeProps` drops unsafe root keys with the bridge's `isSafeObjectKey` and decodes each value through the bridge, which reconstructs callbacks and `Date` values together inside the transport-owned batch. Decoding needs only the bridge and the consumer window and origin.
+Prop snapshots use the recursive bridge codec directly, and pass it each prop's schema, which only selects the call checks of the functions inside; definitions do not change how values are encoded or decoded. `serializeProps` skips `undefined` values and props whose root `toJSON()` returns `undefined`. `deserializeProps` drops unsafe root keys with the bridge's `isSafeObjectKey` and decodes each value through the bridge, which reconstructs callbacks and `Date` values together inside the transport-owned batch. Decoding needs only the bridge, the consumer window and origin, and the definitions.
 
 - **O:** `deserializeProps`.
 - **M:** `serializeProps`.

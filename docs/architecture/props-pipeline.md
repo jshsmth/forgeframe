@@ -5,7 +5,7 @@ desc: The serialized props update sequence, from patch merge to host delivery an
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-29T08:01:25Z
+updated: 2026-12-29T09:00:48Z
 ---
 
 # Props update pipeline
@@ -54,7 +54,8 @@ A failure in steps 1 to 5 leaves the previous snapshot intact. A transport failu
 - **Synchronous only.** An asynchronous schema or component `validate` is refused with `VALIDATION`. The returned promise is observed, so it cannot cause an unhandled rejection. Detection works across realms and inside composite schemas.
 - **Strings and numbers.** String URL schemas accept absolute HTTP(S) URLs and return the input unchanged. Number schemas accept only finite numbers, so JSON transport cannot turn them into `null`. Refinements accumulate instead of overwriting each other, so `.email().pattern()` and `.min(10).positive()` enforce both rules.
 - **Objects.** `prop.object` validates by copying fields. It rejects values that this would change: `Map`, `Set`, `RegExp`, and promises, and objects that inherit a `toJSON()`, such as `Date` and `URL`.
-- **Composites.** `prop.object`, `prop.record`, `prop.tuple`, `prop.union`, and `prop.array` reject a missing nested schema when they are built.
+- **Composites.** `prop.object`, `prop.record`, `prop.tuple`, `prop.union`, and `prop.array` reject a missing nested schema when they are built. `prop.union` also rejects a function with `args` or `returns` schemas at any depth.
+- **Callbacks.** Validation checks only that a callback is a function. Its `args` and `returns` schemas apply to each remote call; see [Function bridge](messages.md#function-bridge).
 
 ## Declaration checks
 

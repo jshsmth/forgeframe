@@ -14,7 +14,7 @@ import {
 } from "../../communication/bridge";
 import { type MessageHandler, Messenger } from "../../communication/messenger";
 import type { ContextType } from "../../constants";
-import { MESSAGE_NAME } from "../../constants";
+import { MESSAGE_NAME, PROTOCOL_VERSION } from "../../constants";
 import { errorFromWire, ForgeFrameError } from "../../errors";
 import { createDeliveryTarget, getPropsForHost } from "../../props/normalize";
 import { serializeProps } from "../../props/serialize";
@@ -34,10 +34,7 @@ import {
 	type TimeoutTrigger,
 } from "../../utils/promise";
 import { isWindowClosed, matchOrigin } from "../../window/helpers";
-import {
-	buildWindowName,
-	createWindowPayload,
-} from "../../window/name-payload";
+import { buildWindowName } from "../../window/name-payload";
 import type { HostBootstrapData } from "../../window/types";
 import type { ConsumerPeerRequest } from "./peers";
 import type { NormalizedOptions } from "./types";
@@ -179,7 +176,7 @@ export class ConsumerTransport<
 	 * Returns true when the host window is connected and not closed.
 	 */
 	isHostConnected(): boolean {
-		return Boolean(this.hostWindow && !isWindowClosed(this.hostWindow));
+		return !isWindowClosed(this.hostWindow);
 	}
 
 	/**
@@ -188,10 +185,9 @@ export class ConsumerTransport<
 	 */
 	canDeliverProps(): boolean {
 		this.followMovedFrame();
-		return Boolean(
-			this.hostWindow &&
-				!isWindowClosed(this.hostWindow) &&
-				!this.bridge.isRemoteSessionEnded(this.hostWindow),
+		return (
+			this.isHostConnected() &&
+			!this.bridge.isRemoteSessionEnded(this.hostWindow as Window)
 		);
 	}
 
@@ -206,7 +202,11 @@ export class ConsumerTransport<
 		this.bridge.startBatch();
 		const finishBatch = options?.finishBatch ?? true;
 		try {
-			const serialized = serializeProps(propsForHost, this.bridge);
+			const serialized = serializeProps(
+				propsForHost,
+				this.bridge,
+				this.options.props,
+			);
 			// Values the bridge keeps, such as a BigInt, fail here with a cause
 			// rather than in the message that carries them.
 			stringifyForWire(serialized, "the props");
@@ -294,14 +294,13 @@ export class ConsumerTransport<
 	 * receives them through the verified bootstrap.
 	 */
 	buildWindowName(options: { tag: string; context: ContextType }): string {
-		const payload = createWindowPayload({
+		return buildWindowName({
 			uid: this.uid,
 			tag: options.tag,
+			protocolVersion: PROTOCOL_VERSION,
 			context: options.context,
 			consumerDomain: window.location.origin,
 		});
-
-		return buildWindowName(payload);
 	}
 
 	/**
@@ -483,6 +482,7 @@ export class ConsumerTransport<
 						this.bridge,
 						source.window,
 						source.domain,
+						this.options.exportsSchema,
 					) as RemoteValue<Exports>,
 				);
 				return { success: true };

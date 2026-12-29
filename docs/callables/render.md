@@ -5,7 +5,7 @@ desc: Iframe, popup, and template rendering callables with their IOSP classifica
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-29T07:21:18Z
+updated: 2026-12-29T09:00:48Z
 ---
 
 # Render callables
@@ -64,10 +64,10 @@ DOM creation, style insertion, fade scheduling, and dimension writes are cohesiv
 
 **Contract only:** [render/fade-duration.ts](../../packages/forgeframe/src/render/fade-duration.ts).
 
-- **O:** `ensureSpinnerKeyframes`, `defaultContainerTemplate`, `defaultPrerenderTemplate`, `fadeIn`, `fadeOut`, `waitForFade`.
-- **I:** `swapPrerenderContent`.
+- **O:** `ensureSpinnerKeyframes`, `defaultContainerTemplate`, `defaultPrerenderTemplate`, `waitForFade`.
+- **I:** `swapPrerenderContent`, `fadeIn`, `fadeOut`.
 - **M:** `applyDimensions`.
-- **O callbacks:** `fadeIn.callback(Promise)`, `fadeOut.callback(Promise)`, `waitForFade.callback(Promise)`.
+- **O callbacks:** `waitForFade.callback(Promise)`.
 - **Retained rationale —** `applyDimensions`: Keep the two dimension guards beside their style writes; the shared dimension conversion is already isolated.
 
 Evidence: [render](_index.md#evidence-render); typecheck.

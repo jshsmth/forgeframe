@@ -5,7 +5,7 @@ desc: Component factory, registry, instance index, and render-context callables 
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-29T05:44:56Z
+updated: 2026-12-29T09:00:48Z
 ---
 
 # Core component callables
@@ -14,10 +14,9 @@ Classifications use the legend and evidence groups in the [callable reference in
 
 ### [core/component-instance-index.ts](../../packages/forgeframe/src/core/component-instance-index.ts)
 
-Index mutation and snapshots are cohesive state operations over one map keyed by UID; a tag lookup filters it. This module is the only active-instance index. Indexed instances expose their verified and opened host origins and their component's `peers` setting for peer scoping.
+Index mutation and snapshots are cohesive state operations over one map keyed by UID; a peer lookup filters the snapshot by tag. This module is the only active-instance index. Indexed instances expose their verified and opened host origins and their component's `peers` setting for peer scoping.
 
-- **O:** `indexComponentInstance`, `removeIndexedComponentInstance`, `clearIndexedInstances`, `getComponentInstancesByTag`, `getIndexedComponentInstances`.
-- **O callbacks:** `getComponentInstancesByTag.callback(filter)`, `getComponentInstancesByTag.callback(map)`.
+- **O:** `indexComponentInstance`, `removeIndexedComponentInstance`, `clearIndexedInstances`, `getIndexedComponentInstances`.
 
 Evidence: [consumer](_index.md#evidence-consumer); typecheck.
 

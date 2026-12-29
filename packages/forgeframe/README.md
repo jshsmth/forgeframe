@@ -11,7 +11,7 @@ ForgeFrame is a TypeScript library for teams whose pages are embedded in other s
 ## Why ForgeFrame
 
 - **The host page chooses who embeds it.** `initHost()` does not start without a list of allowed origins, and it verifies the embedding page's origin before it reads any props.
-- **One contract for both sides.** Define the props once with schemas. TypeScript infers the types, and the consumer and the host each check the values against those schemas at runtime. Zod, Valibot and other [Standard Schema](https://standardschema.dev/) libraries work too.
+- **One contract for both sides.** Define the props once with schemas. TypeScript infers the types, and the consumer and the host each check the prop values against those schemas at runtime. Callback arguments and results are checked too when you [give them schemas](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/props.md#checked-callbacks). Zod, Valibot and other [Standard Schema](https://standardschema.dev/) libraries work too.
 - **Callbacks work across origins.** The host calls `props.onSuccess(...)` and awaits the answer. No `postMessage` code is needed.
 - **Failures have codes.** Handle a blocked popup, a timeout or a version mismatch by its `error.code`.
 - **It recovers from reloads.** When the host page reloads, ForgeFrame reconnects and sends it the latest props.

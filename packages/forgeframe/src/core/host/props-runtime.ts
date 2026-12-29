@@ -201,6 +201,7 @@ export class HostPropsRuntime<P extends Record<string, unknown>> {
 			this.options.getBridge(),
 			this.options.getConsumerWindow(),
 			this.options.getConsumerOrigin(),
+			this.expectedDefinitions(),
 		) as RemoteValue<P>;
 	}
 

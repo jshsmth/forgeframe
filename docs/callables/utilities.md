@@ -5,7 +5,7 @@ desc: Utility and window-name callables with their IOSP classifications and boun
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-29T07:21:18Z
+updated: 2026-12-29T09:00:48Z
 ---
 
 # Utility and window callables
@@ -134,8 +134,9 @@ Evidence: [utilities](_index.md#evidence-utilities), [url.test](../../packages/f
 
 `assertDefinedArrayEntries` checks normalized container values with cycle-safe traversal and without calling custom JSON encoders. It mirrors the bridge: arrays are read entry by entry, a non-array object with a callable `toJSON` (`hasJsonEncoder`) is deferred to delivery checks after its encoder runs, and `__proto__` fields are skipped because encoding omits them. `assertDefinedArrayEntry` also guards bridge arrays, including holes, before JSON can turn entries into `null`. `hasJsonEncoder` inspects descriptors without invoking computed properties, and a non-callable `toJSON` field is ordinary data.
 
-- **O:** `needsRecordEscape`, `toWrittenJsonValue`, `escapeWireRecord`, `isRecordWireValue`, `assertDefinedArrayEntry`, `assertDefinedArrayEntries`, `hasJsonEncoder`, `isObjectRecord`, `encodeDateWireValue`, `isDateWireValue`, `decodeDateWireValue`, `isRawJsonValue`, `toJsonValue`.
-- **M:** `unboxJsonPrimitive`.
+- **O:** `needsRecordEscape`, `toWrittenJsonValue`, `escapeWireRecord`, `isWireFrame`, `assertDefinedArrayEntry`, `assertDefinedArrayEntries`, `hasJsonEncoder`, `isObjectRecord`, `encodeDateWireValue`, `decodeDateWireValue`, `isRawJsonValue`, `toJsonValue`.
+- **M:** `isRecordWireValue`, `isDateWireValue`, `unboxJsonPrimitive`.
+- **Retained rationale —** `isRecordWireValue`, `isDateWireValue`: Each combines the shared `isWireFrame` shape check with one check of the framed value's type.
 - **Retained rationale —** `unboxJsonPrimitive`: It runs the shared `stringifyForWire` once, so an unencodable boxed `BigInt` is a coded `VALIDATION`, and parses its result only when the encoder unboxed something; the array guard and that one comparison stay with the call they qualify.
 - **O callbacks:** `needsRecordEscape.callback(filter)`, `unboxJsonPrimitive.toJSON`.
 
@@ -154,7 +155,7 @@ Evidence: [utilities](_index.md#evidence-utilities); typecheck.
 
 Envelope framing is separate from protocol classification. `classifyWindowNamePayload` is pure policy over a decoded value: current protocol 3 metadata (copied without unknown fields), a payload from another protocol with its protocol and package version, or invalid. An older payload is recognised only when it carries the channel fields every older consumer wrote (uid, tag, context, consumer origin); a newer one needs only its tag. Reading never writes `window.name`; a name that throws or lacks the prefix yields null, and an undecodable or oversized one is invalid.
 
-- **O:** `isObjectRecord`, `isNonEmptyString`, `isContext`, `classifyWindowNamePayload`, `encodePayload`, `decodePayload`, `createWindowPayload`.
+- **O:** `isObjectRecord`, `isNonEmptyString`, `isContext`, `classifyWindowNamePayload`, `encodePayload`, `decodePayload`.
 - **M:** `buildWindowName`, `readWindowNamePayload`, `isForgeFrameWindow`.
 - **Retained rationale —** `buildWindowName`: It prefixes the result of `encodePayload`; the prefix is the only rule, one template literal.
 - **Retained rationale —** `readWindowNamePayload`: It reads `window.name` defensively and checks the prefix before handing the rest to `decodePayload` and `classifyWindowNamePayload`; both guards protect the reads it makes.

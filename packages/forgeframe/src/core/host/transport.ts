@@ -16,6 +16,7 @@ import {
 import { Messenger } from "../../communication/messenger";
 import { CONTEXT, EVENT, MESSAGE_NAME } from "../../constants";
 import { ForgeFrameError, hasErrorCode, wireErrorCode } from "../../errors";
+import type { StandardSchemaV1 } from "../../props/schema";
 import type { SerializedProps } from "../../props/types";
 import { resizePopup } from "../../render/popup";
 import type { GetPeerInstancesOptions, PeerInfo } from "../../types/runtime";
@@ -163,19 +164,29 @@ export class HostTransport {
 		}).catch(() => undefined);
 	}
 
-	exportData<T>(exports: T): Promise<void> {
+	/** Queues an export; `schema` declares the call checks of its functions. */
+	exportData<T>(exports: T, schema?: StandardSchemaV1): Promise<void> {
 		const operation = this.exportQueue.then(() =>
-			this.sendExportBatch(exports),
+			this.sendExportBatch(exports, schema),
 		);
 		this.exportQueue = operation.catch(() => undefined);
 		return operation;
 	}
 
-	private async sendExportBatch<T>(exports: T): Promise<void> {
+	private async sendExportBatch<T>(
+		exports: T,
+		schema: StandardSchemaV1 | undefined,
+	): Promise<void> {
 		this.bridge.startBatch();
 		let deliveryAttempted = false;
 		try {
-			const serialized = serializeFunctions(exports, this.bridge);
+			const serialized = serializeFunctions(
+				exports,
+				this.bridge,
+				undefined,
+				undefined,
+				schema,
+			);
 			await this.sendMessage(MESSAGE_NAME.EXPORT, serialized, () => {
 				deliveryAttempted = true;
 			});

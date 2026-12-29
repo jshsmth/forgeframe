@@ -12,13 +12,13 @@ import type {
 	InferTupleShape,
 } from "./base";
 import {
-	addSchemaCheck,
 	assertNestedSchema,
 	defineDataProperty,
 	findFailedSchemaCheck,
 	getValueKind,
 	PropSchema,
 	prependIssuePath,
+	RefinableSchema,
 	type SchemaCheck,
 	validateSchemaSync,
 } from "./base";
@@ -39,9 +39,13 @@ const ARRAY_MAX_LENGTH_RANK = 1;
  *
  * @public
  */
-export class ArraySchema<T = unknown, I = T> extends PropSchema<T[], I[]> {
-	private _itemSchema: PropSchema<T, I>;
-	private _checks: readonly SchemaCheck<number>[] = [];
+export class ArraySchema<T = unknown, I = T> extends RefinableSchema<
+	T[],
+	I[],
+	number
+> {
+	/** @internal */
+	readonly _item: PropSchema<T, I>;
 
 	constructor(item: PropSchema<T, I>) {
 		super();
@@ -49,7 +53,7 @@ export class ArraySchema<T = unknown, I = T> extends PropSchema<T[], I[]> {
 			item,
 			"prop.array(item) requires an item schema. Use prop.any<T[]>() for an array whose items are deliberately unchecked.",
 		);
-		this._itemSchema = item;
+		this._item = item;
 	}
 
 	/** @internal */
@@ -57,20 +61,7 @@ export class ArraySchema<T = unknown, I = T> extends PropSchema<T[], I[]> {
 		const issues = checkArrayConstraints(value, this._checks);
 		if (issues) return { issues };
 
-		return validateItems(value as unknown[], () => this._itemSchema);
-	}
-
-	/** @internal */
-	protected _clone(): ArraySchema<T, I> {
-		const clone = this._copyBaseTo(new ArraySchema<T, I>(this._itemSchema));
-		clone._checks = this._checks;
-		return clone;
-	}
-
-	private _withCheck(check: SchemaCheck<number>): ArraySchema<T, I> {
-		const clone = this._clone();
-		clone._checks = addSchemaCheck(this._checks, check);
-		return clone;
+		return validateItems(value as unknown[], () => this._item);
 	}
 
 	/**
@@ -124,7 +115,8 @@ export class ArraySchema<T = unknown, I = T> extends PropSchema<T[], I[]> {
 export class TupleSchema<
 	S extends readonly PropSchema<unknown, unknown>[] = [],
 > extends PropSchema<InferTupleShape<S>, InferTupleInputShape<S>> {
-	private _itemSchemas: S;
+	/** @internal */
+	readonly _fields: S;
 
 	constructor(schemas: S) {
 		super();
@@ -134,25 +126,20 @@ export class TupleSchema<
 				`prop.tuple() requires a schema at position ${index}. Use prop.any() for a value that is deliberately unchecked.`,
 			);
 		}
-		this._itemSchemas = schemas;
+		this._fields = schemas;
 	}
 
 	/** @internal */
 	protected _validate(
 		value: unknown,
 	): StandardSchemaV1Result<InferTupleShape<S>> {
-		const issues = checkTupleConstraints(value, this._itemSchemas.length);
+		const issues = checkTupleConstraints(value, this._fields.length);
 		if (issues) return { issues };
 
 		return validateItems(
 			value as unknown[],
-			(index) => this._itemSchemas[index] as S[number],
+			(index) => this._fields[index] as S[number],
 		) as StandardSchemaV1Result<InferTupleShape<S>>;
-	}
-
-	/** @internal */
-	protected _clone(): TupleSchema<S> {
-		return this._copyBaseTo(new TupleSchema(this._itemSchemas));
 	}
 }
 
@@ -227,7 +214,8 @@ export class ObjectSchema<
 	T extends object = Record<string, unknown>,
 	I extends object = T,
 > extends PropSchema<T, I> {
-	private _shape: Record<string, PropSchema<unknown, unknown>>;
+	/** @internal */
+	readonly _fields: Record<string, PropSchema<unknown, unknown>>;
 	private _strict = false;
 
 	constructor(shape: Record<string, PropSchema<unknown, unknown>>) {
@@ -244,7 +232,7 @@ export class ObjectSchema<
 				`prop.object(shape) requires a schema for "${field}". Use prop.any() for a field that is deliberately unchecked.`,
 			);
 		}
-		this._shape = { ...shape };
+		this._fields = { ...shape };
 	}
 
 	/** @internal */
@@ -259,23 +247,16 @@ export class ObjectSchema<
 			};
 		}
 
-		const issue = checkFlattenableObject(value, this._shape);
+		const issue = checkFlattenableObject(value, this._fields);
 		if (issue) return { issues: [issue] };
 
 		const obj = value as Record<string, unknown>;
-		const unknownKey = findUnknownObjectKey(obj, this._shape, this._strict);
+		const unknownKey = findUnknownObjectKey(obj, this._fields, this._strict);
 		if (unknownKey !== undefined)
 			return {
 				issues: [{ message: `Unknown key: ${unknownKey}`, path: [unknownKey] }],
 			};
-		return validateObjectFields<T>(obj, {}, this._shape);
-	}
-
-	/** @internal */
-	protected _clone(): ObjectSchema<T, I> {
-		const clone = this._copyBaseTo(new ObjectSchema<T, I>(this._shape));
-		clone._strict = this._strict;
-		return clone;
+		return validateObjectFields<T>(obj, {}, this._fields);
 	}
 
 	/**
@@ -306,7 +287,8 @@ export class RecordSchema<T = unknown, I = T> extends PropSchema<
 	Record<string, T>,
 	Record<string, I>
 > {
-	private _valueSchema: PropSchema<T, I>;
+	/** @internal */
+	readonly _item: PropSchema<T, I>;
 
 	constructor(schema: PropSchema<T, I>) {
 		super();
@@ -314,7 +296,7 @@ export class RecordSchema<T = unknown, I = T> extends PropSchema<
 			schema,
 			"prop.record(value) requires a value schema. Use prop.any<Record<string, T>>() for a record whose values are deliberately unchecked.",
 		);
-		this._valueSchema = schema;
+		this._item = schema;
 	}
 
 	/** @internal */
@@ -324,15 +306,7 @@ export class RecordSchema<T = unknown, I = T> extends PropSchema<
 		const issues = checkRecordInput(value);
 		if (issues) return { issues };
 
-		return validateRecordEntries(
-			value as Record<string, unknown>,
-			this._valueSchema,
-		);
-	}
-
-	/** @internal */
-	protected _clone(): RecordSchema<T, I> {
-		return this._copyBaseTo(new RecordSchema(this._valueSchema));
+		return validateRecordEntries(value as Record<string, unknown>, this._item);
 	}
 }
 

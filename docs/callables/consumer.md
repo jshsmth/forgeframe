@@ -5,7 +5,7 @@ desc: Consumer runtime callables for rendering, props, peers, and transport with
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-29T07:21:18Z
+updated: 2026-12-29T09:00:48Z
 ---
 
 # Consumer runtime callables
@@ -132,7 +132,7 @@ Index lookup supplies identities, and `observePeerCandidate` reads each instance
 
 - **O:** `assertPeersEnabled`, `observePeerCandidate`, `selectPeerInstances`.
 - **I:** `getPeerInstances`.
-- **O callbacks:** `getPeerInstances.callback(map by tag)`.
+- **O callbacks:** `getPeerInstances.callback(filter by tag)`.
 - **I callbacks:** `getPeerInstances.callback(map to peer)`.
 
 Evidence: [consumer](_index.md#evidence-consumer), [consumer-peers.test](../../packages/forgeframe/tests/unit/consumer-peers.test.ts); typecheck.

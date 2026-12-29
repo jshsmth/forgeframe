@@ -1,12 +1,11 @@
 /**
  * Unit tests for the internal component instance index in `@/core/component-instance-index`.
  *
- * Covers per-tag lookups, removal by UID, and clearing.
+ * Covers tagged entries, removal by UID, and clearing.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	clearIndexedInstances,
-	getComponentInstancesByTag,
 	getIndexedComponentInstances,
 	type IndexedComponentInstance,
 	indexComponentInstance,
@@ -29,10 +28,6 @@ describe("component-instance-index", () => {
 		indexComponentInstance("payments-widget", alpha);
 		indexComponentInstance("payments-widget", beta);
 
-		expect(getComponentInstancesByTag("payments-widget")).toEqual([
-			alpha,
-			beta,
-		]);
 		expect(getIndexedComponentInstances()).toEqual([
 			{ tag: "payments-widget", instance: alpha },
 			{ tag: "payments-widget", instance: beta },
@@ -47,16 +42,14 @@ describe("component-instance-index", () => {
 		indexComponentInstance("shared-tag", second);
 		removeIndexedComponentInstance("first");
 
-		expect(getComponentInstancesByTag("shared-tag")).toEqual([second]);
 		expect(getIndexedComponentInstances()).toEqual([
 			{ tag: "shared-tag", instance: second },
 		]);
 	});
 
-	it("should return an empty array for unknown tags and ignore missing uids", () => {
+	it("should ignore missing uids", () => {
 		removeIndexedComponentInstance("missing-uid");
 
-		expect(getComponentInstancesByTag("missing-tag")).toEqual([]);
 		expect(getIndexedComponentInstances()).toEqual([]);
 	});
 
@@ -66,8 +59,6 @@ describe("component-instance-index", () => {
 
 		clearIndexedInstances();
 
-		expect(getComponentInstancesByTag("tag-a")).toEqual([]);
-		expect(getComponentInstancesByTag("tag-b")).toEqual([]);
 		expect(getIndexedComponentInstances()).toEqual([]);
 	});
 });
