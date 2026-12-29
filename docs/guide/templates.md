@@ -5,7 +5,7 @@ desc: Container and prerender templates for custom chrome and loading states.
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T08:55:14Z
+updated: 2026-12-29T09:13:02Z
 ---
 
 # Templates
@@ -59,21 +59,18 @@ const ModalComponent = create({
 `prerenderTemplate` builds the placeholder shown while the host loads.
 
 ```typescript
-const toCssSize = (value?: string | number) =>
-  typeof value === 'number' ? `${value}px` : (value ?? '');
-
 const MyComponent = create({
   tag: 'my-component',
   url: 'https://widgets.example.com/component',
 
-  prerenderTemplate: ({ doc, dimensions }) => {
+  prerenderTemplate: ({ doc }) => {
     const loader = doc.createElement('div');
     Object.assign(loader.style, {
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
-      width: toCssSize(dimensions.width),
-      height: toCssSize(dimensions.height),
+      width: '100%',
+      height: '100%',
       background: '#f5f5f5',
     });
     loader.textContent = 'Loading...';

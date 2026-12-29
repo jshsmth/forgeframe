@@ -115,6 +115,16 @@ describe("ConsumerRenderer percentage dimensions", () => {
 		]);
 	});
 
+	it("resizes an iframe the page moved out of the wrapper by the percentage", async () => {
+		const { renderer } = await prerenderInto({ dimensions });
+		const frame = renderer.iframe as HTMLIFrameElement;
+		document.body.append(frame);
+
+		renderer.resize({ width: "25%", height: 90 }, null);
+
+		expect(size(frame)).toEqual(["25%", "90px"]);
+	});
+
 	it("keeps the percentage on an iframe in the caller's own container", async () => {
 		const { renderer } = await prerenderInto({
 			dimensions,

@@ -588,7 +588,9 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 	resize(dimensions: Dimensions, hostWindow: Window | null): ResizeOutcome {
 		if (this.context === CONTEXT.IFRAME && this.iframe) {
 			const contentDimensions = this.contentDimensions(dimensions);
-			applyDimensions(this.iframe, contentDimensions);
+			// The page may have moved the iframe out of the wrapper.
+			const wrapped = this.iframe.parentNode === this.ownedContainer;
+			applyDimensions(this.iframe, wrapped ? contentDimensions : dimensions);
 			if (this.ownedContainer && !this.options.containerTemplate) {
 				applyDimensions(this.ownedContainer, dimensions);
 			}
