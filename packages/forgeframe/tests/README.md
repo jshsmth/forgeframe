@@ -112,17 +112,6 @@ Which suite to run or extend, and the fixtures and conventions they share. Paths
 | `index-node-smoke.test.ts` | Both entry points without browser globals: exported values, component definitions, and React server rendering. |
 | `index-side-effect-free.test.ts` | That importing either entry point starts nothing. |
 
-### Playground
-
-| Suite | Covers |
-|-------|--------|
-| `company-demo-landing-focus.test.ts` | The payment host's focus retries. The regression check against the real engine is the WebKit run of `browser/company-demo.spec.ts`, because WebKit refuses focus in a cross-origin frame before user activation. |
-| `company-demo-payment-policy.test.ts` | Payment acceptance and provider simulation rules, without a browser. |
-| `playground-code-generator.test.ts` | The generated iframe, popup, and modal examples, which the suite executes. |
-| `playground-props-bar.test.ts` | The prop editor: typed edits, invalid drafts, and reserved names. |
-| `playground-test-lab.test.ts` | The test lab after a scenario fails. |
-| `playground-text-rendering.test.ts` | Host displays and logs that show markup as text. |
-
 ## Integration tests (`integration/`)
 
 Most of these suites run a consumer and a host in separate jsdom windows, through public APIs.
@@ -156,7 +145,6 @@ Most of these suites run a consumer and a host in separate jsdom windows, throug
 | `array-prop-transport.test.ts` | Missing array entries: where they are rejected, and which props are exempt. |
 | `object-prop-roundtrip.test.ts` | Records that look like wire markers, `toJSON()` output, boxed values, and values JSON cannot encode. |
 | `cross-realm-props.test.ts` | `Date`s, records, arrays, and raw JSON from other windows. |
-| `company-demo-payment-contract.test.ts` | The demo's payment amount schema on both sides. |
 
 ### React wrapper
 
@@ -190,8 +178,6 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | `live-widget.spec.ts` | Running widgets: plain HTTP sites, which are not a secure context, a widget inside a widget across three origins, visibility and focus, host errors, the size a popup opens at, `closeAll()`, and waves of concurrent instances. |
 | `peer-exports.spec.ts` | Peer discovery and callable peer exports, for same-origin hosts and across host origins. |
 | `react-journey.spec.ts` | React and the production `forgeframe/react` entry, in normal and StrictMode. It uses development React on purpose, because only that build replays effects. |
-| `company-demo.spec.ts` | The production company demo: payment journeys, malformed results, view switching, focus, and responsive layout. |
-| `playground-text.spec.ts` | The diagnostic playground and its `/tests` runner. The runner skips POST in production builds; `navigation.spec.ts` and `integration/body-param-bootstrap.test.ts` cover it. |
 
 Shared files:
 

@@ -143,11 +143,10 @@ describe("package contract", () => {
 			"npm run release:check --prefix ../..",
 		);
 		expect(typecheck).toContain("npm run typecheck -w forgeframe");
-		expect(typecheck).toContain("npm run typecheck -w @forgeframe/playground");
+		expect(typecheck).toContain("tsc -p dev");
 		expect(releaseCheck).toContain("npm run lint");
 		expect(releaseCheck).toContain("npm run typecheck");
 		expect(releaseCheck).toContain("npm run test:coverage");
-		expect(releaseCheck).toContain("npm run build:playground");
 		expect(releaseCheck).toContain("npm audit");
 		expect(releaseCheck).not.toContain("npm audit --omit=dev");
 		expect(releaseCheck).toMatch(/npm run build && npm run size/);

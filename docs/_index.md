@@ -5,7 +5,7 @@ desc: User guides, plus the contributor architecture, callable responsibilities,
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-26T23:11:39Z
+updated: 2026-12-29T01:10:58Z
 ---
 
 # ForgeFrame wiki
@@ -14,7 +14,7 @@ updated: 2026-12-26T23:11:39Z
 
 [[callables/_index|callables/]]: Runtime callable responsibilities, IOSP classifications, and boundary test evidence.
 
-[[developing|developing]]: Local setup, the playground, wiki maintenance, checks, and the release workflow.
+[[developing|developing]]: Local setup, the dev page, wiki maintenance, checks, and the release workflow.
 
 [[guide/_index|guide/]]: Reference guides for using ForgeFrame, covering props, the host API, templates, React, security, TypeScript, and migration.
 

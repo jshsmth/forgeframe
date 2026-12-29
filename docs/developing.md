@@ -1,11 +1,11 @@
 ---
 name: developing
 title: Developing ForgeFrame
-desc: Local setup, the playground, wiki maintenance, checks, and the release workflow.
+desc: Local setup, the dev page, wiki maintenance, checks, and the release workflow.
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-28T12:45:40Z
+updated: 2026-12-29T01:10:58Z
 ---
 
 # Developing ForgeFrame
@@ -17,31 +17,9 @@ npm ci
 npm run dev
 ```
 
-The playground serves the consumer at `https://localhost:5173` and the host at `https://localhost:5174`. Both import the library source, so no library build is needed. HTTPS uses `vite-plugin-mkcert`, which may ask you to trust its local certificate authority on first run.
+Then open `http://localhost:5173`, a small page for trying changes by hand. It opens a widget from `http://localhost:5174` in an iframe or a popup, updates a prop, calls a callback, and logs the lifecycle events. The two ports are separate origins, so messages pass the real origin checks. Both sides import the library source, so no library build is needed.
 
-To run over HTTP without certificates:
-
-```bash
-FORGEFRAME_SKIP_MKCERT=1 FORGEFRAME_PLAYGROUND_OPEN=0 npm run dev
-```
-
-Then open `http://localhost:5173`. The `/tests` page runs browser scenarios for iframe and popup handshakes, prop updates, callbacks, and lifecycle behavior. `npm run dev:consumer` and `npm run dev:host` start the two servers separately; set `VITE_HOST_URL` when the host runs at another address.
-
-### Company demo
-
-The **Company demo** button opens `/company`, a fictional invoice portal (Pip Veterinary) that takes payment through a fictional provider (Harbor Pay) on the host's `/payment.html`. Everything is simulated, and there is no backend.
-
-1. Pick one of the three AUD invoices.
-2. Choose an outcome: approve at once, or decline the first attempt and approve the retry.
-3. Pay in a modal iframe or a popup with the prepared demo card details. Closing the payment window leaves the invoice unpaid.
-4. Select **Technical** to see the origins, live props, lifecycle events, callbacks and source of the running app. **Experience** returns to the payment journey.
-5. Select **Reset demo**, or refresh the page, to restore the sample invoices.
-
-The [playground architecture page](architecture/playground.md) describes how the demo is built.
-
-### Custom deployment
-
-Set `VITE_HOST_URL` in the consumer build and `VITE_CONSUMER_URL` in the host build. The payment host allows only that consumer origin. The diagnostic host allows it and its own origin, for nested components. By default `VITE_CONSUMER_URL` allows port 5173 on localhost with the host page's protocol. Consumer builds generate a static `/company/index.html`; host builds include `/payment.html`.
+The files are in `dev/`; edit them to try something else. The [ForgeFrame website](https://forgeframe--encrypted.kody.run/) has the full demo, and its source is outside this repository.
 
 ## Architecture and Ownership
 
@@ -96,13 +74,12 @@ The Documentation workflow runs `docs:check` with the same pinned version and fa
 | `npm run check:ci` | Non-writing Biome checks for CI |
 | `npm run docs:check` | Pinned Plasma Wiki version, generated-index freshness, and wiki lint |
 | `npm run docs:update` | Regenerate wiki metadata and indexes after documentation edits |
-| `npm run typecheck` | Library source, compile-time API contracts, test and playground types, and the Vite, Vitest, and Playwright configs |
+| `npm run typecheck` | Library source, compile-time API contracts, test and dev page types, and the Vite, Vitest, and Playwright configs |
 | `npm run test:run` | Unit and integration tests in jsdom, plus Node-specific suites |
 | `npm run test:coverage` | The same tests with coverage thresholds enforced |
 | `npm run test:browser` | Cross-origin iframe and popup regressions in Chromium, Firefox, and WebKit |
 | `npm run build && npm run typecheck:package` | ESM output and both entries' emitted declarations under NodeNext resolution |
 | `npm run size` | Raw and gzipped size of each published entry against its budgets; run after `npm run build` |
-| `npm run build:playground` | Consumer and host production builds |
 | `npm run test:package` | The packed library installed in an isolated project, and the documentation examples; run after `npm run build` |
 | `npm run release:check` | Lint, types, tests once with coverage, builds, bundle size, dependency audit, and installed-package checks; does not publish |
 
@@ -145,7 +122,7 @@ Each entry (`forgeframe` and `forgeframe/react`) is measured with the shared chu
 - **Public types:** the library sets `isolatedDeclarations`, so write out every exported type. Its published declarations then cannot change by accident. The compile-time API contracts also run without `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`, so the public types work under both settings.
 - **Biome:** it uses the default formatting and recommended lint rules, and fails on warnings. It skips generated builds, coverage, `package-lock.json` and `skills-lock.json`. It leaves Markdown unformatted so it cannot rewrite the wiki's `***` and `[[` syntax.
 - **Suppressions:** add a `biome-ignore`, with its reason, only where the code must break a rule. Use `@ts-expect-error` only where a test asserts that the types reject an input.
-- **Guards:** tests and playground bindings use explicit value guards, so a missing fixture or element fails instead of silently skipping an assertion or action.
+- **Guards:** tests and the dev page use explicit value guards, so a missing fixture or element fails instead of silently skipping an assertion or action.
 
 ### Generated files
 

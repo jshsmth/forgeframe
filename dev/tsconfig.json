@@ -1,12 +1,11 @@
 {
-	"extends": "../forgeframe/tsconfig.json",
+	"extends": "../packages/forgeframe/tsconfig.json",
 	"compilerOptions": {
-		"types": ["vite/client"],
 		"allowImportingTsExtensions": true,
 		"noEmit": true,
 		"rootDir": "..",
 		"declaration": false,
 		"isolatedDeclarations": false
 	},
-	"include": ["consumer", "host"]
+	"include": ["*.ts"]
 }

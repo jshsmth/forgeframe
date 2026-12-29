@@ -1,7 +1,4 @@
 {
-	"references": [
-		{ "path": "packages/forgeframe" },
-		{ "path": "packages/playground" }
-	],
+	"references": [{ "path": "packages/forgeframe" }, { "path": "dev" }],
 	"files": []
 }
