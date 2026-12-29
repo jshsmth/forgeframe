@@ -116,6 +116,18 @@ if (host) {
 
 **Do not wait for the page to be drawn before `init()`.** An iframe has no layout until `init()` lets the consumer reveal it, and some browsers draw no frames in it until then. Code that first waits for `requestAnimationFrame()`, an `IntersectionObserver` or the end of an animation can therefore wait until `initTimeout`. Waiting for data, images you preload with `decode()`, or `document.fonts.ready` works. A popup, or an iframe with `loading="lazy"`, is drawn while it loads.
 
+This also holds for code that runs before `initHost()`, such as an app that starts ForgeFrame after its first animation frame. When you cannot avoid the wait, show the iframe first. The loading content still covers the page's place until `init()`:
+
+```typescript
+const host = initHost(LoginForm, { consumerOrigins, autoInit: false });
+if (host) {
+  await host.ready;
+  await host.show();
+  await new Promise(requestAnimationFrame);
+  host.init();
+}
+```
+
 ## Available Methods
 
 ```typescript

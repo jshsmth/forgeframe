@@ -5,7 +5,7 @@ desc: React wrapper props, the instanceRef handle, prop syncing, server renderin
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T05:44:56Z
+updated: 2026-12-29T09:48:12Z
 ---
 
 # React Integration
@@ -24,7 +24,7 @@ The React component accepts your component props alongside these wrapper props:
 | `context` | `'iframe' \| 'popup'` | Render mode; changing it closes the instance and renders a new one |
 | `instanceRef` | `React.Ref<ReactInstance<Exports>>` | Receives the rendered instance, and `null` when it closes, the wrapper unmounts, `context` changes, or rendering fails. Accepts a ref object or a callback ref |
 | `className` | `string` | Container CSS class |
-| `style` | `React.CSSProperties` | Container inline styles |
+| `style` | `React.CSSProperties` | Container inline styles. The container is an `inline-block`, so it takes its width from the iframe. For a component whose `dimensions.width` is a percentage, pass `style={{ width: '100%' }}`; otherwise the iframe is only 300px wide |
 | `ref` | `React.Ref<HTMLDivElement>` | Access the wrapper's container element. It is attached during React's commit, so a parent's `useLayoutEffect` can read it, and React 19 callback-ref cleanups run on unmount |
 
 The handle `instanceRef` receives (`ReactInstance<Exports>`) has the instance's `uid`, `exports`, `event` (`on` and `once`, including the `exports` event), `resize()`, `focus()`, `show()`, `hide()` and `close()`. It has no `render()` or `updateProps()`: the wrapper renders the instance and sends prop changes itself. It is set only after `render()` resolves, so every method works on it; while the frame loads it is `null`.
