@@ -233,7 +233,9 @@ export class FunctionBridge {
 	/**
 	 * Stores a wrapper as the most recently used entry. Map order is insertion
 	 * order, so removing and re-adding the key moves it to the newest end, and a
-	 * full cache drops its first, least recently used, entry.
+	 * full cache drops its first, least recently used, entry. A callback the
+	 * other side keeps sending therefore keeps its identity, however many
+	 * short-lived callbacks arrive around it.
 	 */
 	private storeRemote(cacheKey: string, entry: RemoteFunctionEntry): void {
 		this.remoteFunctions.delete(cacheKey);

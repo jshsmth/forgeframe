@@ -3,7 +3,11 @@ import type { StandardSchemaV1Issue, StandardSchemaV1Result } from "../schema";
 import type { InferSchemaInput, InferSchemaValue } from "./base";
 import { assertNestedSchema, PropSchema, validateSchemaSync } from "./base";
 
-/** Formats a value for a message without invoking user serialization code. */
+/**
+ * Formats a value for a message without invoking user serialization code, so a
+ * rejected cyclic object, `BigInt` or custom encoder cannot throw and stop a
+ * union from trying its later branches.
+ */
 function formatValue(value: unknown): string {
 	if (typeof value === "string") return JSON.stringify(value);
 	// Not JSON, which writes NaN and Infinity as null.
@@ -135,6 +139,7 @@ export class UnionSchema<
 				`prop.union() requires a schema at position ${index}`,
 			);
 		}
+		// Not copied: prop.union() collects its arguments into a new array.
 		this._schemas = schemas;
 	}
 

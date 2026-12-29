@@ -1,6 +1,8 @@
 /**
  * @packageDocumentation
- * The one error class ForgeFrame raises, and its codes.
+ * The one error class ForgeFrame raises, and its codes. Codes cross windows only
+ * through `wireErrorCode()` and `errorFromWire()`, and policy tests a code only
+ * with `hasErrorCode()`.
  */
 
 /**
