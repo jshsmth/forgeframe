@@ -399,6 +399,10 @@ export interface ComponentBaseOptions<P = Record<string, unknown>> {
 	 * its page has loaded, whichever is first. On a page the browser
 	 * prerenders it starts when the visitor opens the page, or when the host
 	 * page has loaded if that is earlier.
+	 *
+	 * When it ends more than a second late, because the device slept, the tab was
+	 * suspended or a dialog held the page, the host gets one extension: the same
+	 * time again, at most 5 seconds.
 	 * @defaultValue 10000
 	 */
 	initTimeout?: number;
