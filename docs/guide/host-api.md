@@ -5,7 +5,7 @@ desc: initHost(), the host handle and its controls, deferred init, and exporting
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T09:48:12Z
+updated: 2026-12-29T10:05:48Z
 ---
 
 # Host Window API
@@ -119,11 +119,13 @@ if (host) {
 This also holds for code that runs before `initHost()`, such as an app that starts ForgeFrame after its first animation frame. When you cannot avoid the wait, show the iframe first. The loading content still covers the page's place until `init()`:
 
 ```typescript
-const host = initHost({ props, consumerOrigins, autoInit: false });
-await host.ready;
-await host.show();
-await new Promise(requestAnimationFrame);
-host.init();
+const host = initHost(LoginForm, { consumerOrigins, autoInit: false });
+if (host) {
+  await host.ready;
+  await host.show();
+  await new Promise(requestAnimationFrame);
+  host.init();
+}
 ```
 
 ## Available Methods
