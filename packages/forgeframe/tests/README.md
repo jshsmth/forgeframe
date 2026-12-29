@@ -170,6 +170,7 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 |-------|--------|
 | `navigation.spec.ts` | The production library across origins: GET and POST navigation, redirects, reconnection, teardown, loading layout, and prop and export transport. |
 | `reveal.spec.ts` | The iframe's opacity on each animation frame after the loader is removed: eager and lazy fades, a `show()` during loading, and `fadeDuration: 0`. |
+| `dimensions.spec.ts` | The size of the loader and iframe for `dimensions` and `resize()` in percentages, and an iframe that follows its container. |
 | `lazy-loading.spec.ts` | When `initTimeout` starts for a `loading="lazy"` iframe: far down the page, scrolled into view, and loaded early below the fold. |
 | `page-cleanup.spec.ts` | What the page does without `close()`: leaving or reloading it while a popup is open, removing the iframe, and short removals that keep it. |
 | `slow-network.spec.ts` | An iframe or popup host whose page or script is slow, fails, or is cut off partway, and a browser that goes offline: just before and after `initTimeout`, a retry, an offline update, and an update during a slow reload. |

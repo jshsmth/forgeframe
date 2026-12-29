@@ -5,7 +5,7 @@ desc: The render sequence, verified host bootstrap, loading, and visibility.
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-29T07:21:18Z
+updated: 2026-12-29T08:55:14Z
 ---
 
 # Render and verified bootstrap
@@ -119,4 +119,4 @@ Browsers do not let a page resize another origin's window:
 - **Attributes.** `attributes` cannot set `sandbox`, `name`, `src`, or `srcdoc`, in any letter case. `create()` checks static attributes, and the element factory checks computed ones before an element exists.
 - **CSS.** Encoding keeps case-sensitive custom property names and unitless numeric values. Other numeric styles are pixels.
 - **Popup dimensions** mean the content area. Numbers, numeric strings, and `px` strings are pixels. Other units fall back to 500 pixels when opening, or to the current content size when resizing.
-- **Iframe dimensions** pass CSS units through.
+- **Iframe dimensions** pass CSS units through. A percentage is a share of the element passed to `render()`. The default container takes it, and the iframe and default loader inside get `100%`, so that the share counts once. With a `containerTemplate`, the iframe keeps the percentage.

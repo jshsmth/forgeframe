@@ -5,7 +5,7 @@ desc: Container and prerender templates for custom chrome and loading states.
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T04:23:31Z
+updated: 2026-12-29T08:55:14Z
 ---
 
 # Templates
@@ -111,7 +111,7 @@ Every template receives one context object, typed as `TemplateContext`:
 |---|---|
 | `uid`, `tag` | The instance's ID and the component's tag |
 | `context` | `'iframe'` or `'popup'` |
-| `dimensions` | The resolved component dimensions |
+| `dimensions` | The resolved component dimensions. The default container already has them, so size its content with `100%` instead of repeating a percentage |
 | `props` | The consumer's current props |
 | `doc` | The consumer page's document, or the popup's in `popupPrerenderTemplate`; use it to create elements |
 | `container` | The element passed to `render()`, or the popup's `body` in `popupPrerenderTemplate` |
