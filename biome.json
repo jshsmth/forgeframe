@@ -6,7 +6,7 @@
 		"useIgnoreFile": true
 	},
 	"files": {
-		"includes": ["**", "!!**/package-lock.json", "!!skills-lock.json"]
+		"includes": ["**", "!!**/package-lock.json"]
 	},
 	"html": {
 		"formatter": {

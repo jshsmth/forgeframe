@@ -5,7 +5,7 @@ desc: Local setup, the dev page, wiki maintenance, checks, and the release workf
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T02:10:54Z
+updated: 2026-12-29T05:21:55Z
 ---
 
 # Developing ForgeFrame
@@ -120,7 +120,7 @@ Each entry (`forgeframe` and `forgeframe/react`) is measured with the shared chu
 
 - **Strictness:** TypeScript runs in strict mode with `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`, and `noImplicitReturns`, and checks library declarations.
 - **Public types:** the library sets `isolatedDeclarations`, so write out every exported type. Its published declarations then cannot change by accident. The compile-time API contracts also run without `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`, so the public types work under both settings.
-- **Biome:** it uses the default formatting and recommended lint rules, and fails on warnings. It skips generated builds, coverage, `package-lock.json` and `skills-lock.json`. It leaves Markdown unformatted so it cannot rewrite the wiki's `***` and `[[` syntax.
+- **Biome:** it uses the default formatting and recommended lint rules, and fails on warnings. It skips generated builds, coverage and `package-lock.json`. It leaves Markdown unformatted so it cannot rewrite the wiki's `***` and `[[` syntax.
 - **Suppressions:** add a `biome-ignore`, with its reason, only where the code must break a rule. Use `@ts-expect-error` only where a test asserts that the types reject an input.
 - **Guards:** tests and the dev page use explicit value guards, so a missing fixture or element fails instead of silently skipping an assertion or action.
 
