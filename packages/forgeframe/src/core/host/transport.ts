@@ -188,13 +188,7 @@ export class HostTransport {
 		this.bridge.startBatch();
 		let deliveryAttempted = false;
 		try {
-			const serialized = serializeFunctions(
-				exports,
-				this.bridge,
-				undefined,
-				undefined,
-				schema,
-			);
+			const serialized = serializeFunctions(exports, this.bridge, schema);
 			await this.sendMessage(MESSAGE_NAME.EXPORT, serialized, () => {
 				deliveryAttempted = true;
 			});

@@ -5,7 +5,7 @@ desc: The serialized props update sequence, from patch merge to host delivery an
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-29T23:17:42Z
+updated: 2026-12-29T23:25:20Z
 ---
 
 # Props update pipeline
@@ -85,6 +85,8 @@ Which host is observed depends on the step:
 | The host's own check | Its own origin and the verified consumer origin |
 
 **Parameters.** `queryParam` and `bodyParam` name the parameter (`true` for the prop key). Dates become ISO strings and other objects JSON. Functions, `undefined`, `null`, invalid dates, and objects that JSON encodes as `undefined` are omitted.
+
+**Values that cannot cross.** Delivered props reject values that JSON would change, such as a `Map` or `NaN`, at the same point; see [Serialization](serialization.md#rejected-values).
 
 **Arrays.** Arrays in delivered props reject `undefined` entries and sparse holes before render resources are created or an update is committed. Item defaults apply first, and props that are not delivered are exempt. Custom JSON encoders run at delivery, so the arrays they return are checked then. Without these checks, JSON would turn the missing entries into `null`.
 

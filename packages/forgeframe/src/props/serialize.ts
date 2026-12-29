@@ -34,9 +34,8 @@ export function serializeProps<P extends Record<string, unknown>>(
 		const serializedValue = serializeFunctions(
 			value,
 			bridge,
-			undefined,
-			undefined,
 			getPropSchema(definitions, key),
+			[key],
 		);
 		if (serializedValue !== undefined) result[key] = serializedValue;
 	}

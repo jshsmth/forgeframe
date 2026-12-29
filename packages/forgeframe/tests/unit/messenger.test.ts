@@ -421,7 +421,7 @@ describe("Messenger", () => {
 		it("rejects a remote call after one second and leaves no timers", async () => {
 			const bridge = new FunctionBridge(messenger, () => true);
 			const remote = bridge.deserialize(
-				{ __type__: "function", __id__: "remote", __name__: "remote" },
+				{ __forgeframe_wire_type__: "function", id: "remote", name: "remote" },
 				closedWindow,
 				TARGET_ORIGIN,
 			);

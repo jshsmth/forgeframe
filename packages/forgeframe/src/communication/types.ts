@@ -8,12 +8,12 @@
  * @internal
  */
 export interface FunctionRef {
-	/** Type marker */
-	__type__: "function";
+	/** Type marker; see `utils/wire-value.ts` */
+	__forgeframe_wire_type__: "function";
 	/** Unique function ID */
-	__id__: string;
+	id: string;
 	/** Function name for debugging */
-	__name__: string;
+	name: string;
 }
 
 /**

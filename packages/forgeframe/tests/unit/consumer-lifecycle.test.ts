@@ -325,17 +325,17 @@ describe("Consumer lifecycle behavior", () => {
 		expect(sendSpy).toHaveBeenCalledTimes(1);
 
 		const latestPayload = (await bootstrapPromise).props as {
-			onReady: { __id__: string };
+			onReady: { id: string };
 			count: number;
 			secret: string;
 		};
 
 		expect(latestPayload.count).toBe(2);
 		expect(latestPayload.secret).toBe("same-origin-only");
-		expect(latestPayload.onReady.__id__).toEqual(expect.any(String));
+		expect(latestPayload.onReady.id).toEqual(expect.any(String));
 		await expect(
 			requireValue(callHandler)(
-				{ id: latestPayload.onReady.__id__, args: [] },
+				{ id: latestPayload.onReady.id, args: [] },
 				createMessageSource(
 					requireValue(internal.transport.hostWindow),
 					window.location.origin,

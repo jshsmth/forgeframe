@@ -139,6 +139,7 @@ Most of these suites run a consumer and a host in separate jsdom windows, throug
 | Suite | Covers |
 |-------|--------|
 | `props-sync.test.ts` | Updates after connection: host snapshots, rejection and recovery, withheld or undeclared fields, `undefined`, and `onProps` subscriptions. |
+| `rejected-values.test.ts` | Values that JSON would change, from this window or another, in props and exports, and user data with the reserved marker field. |
 | `destroyed-host-updates.test.ts` | Updates after `host.destroy()`: nothing is sent, the next host session gets the latest props, and restarts with updates in flight. |
 | `schema-self-acceptance.test.ts` | The rule that a schema accepts its own output, through `create()`, rendering, updates, and the host. |
 | `function-schemas.test.ts` | `prop.function({ args, returns })`: argument and result checks, nested callbacks, exported methods, and refused definitions. |

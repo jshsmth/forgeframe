@@ -519,9 +519,9 @@ describe("HostTransport", () => {
 			await expect(transport.exportData({ exported })).rejects.toBe(error);
 
 			const sent = requireValue(sendSpy.mock.calls[0])[3] as {
-				exported: { __id__: string };
+				exported: { id: string };
 			};
-			const id = sent.exported.__id__;
+			const id = sent.exported.id;
 			const call = requireValue(getHandler(transport, MESSAGE_NAME.CALL));
 			// The CALL handler throws synchronously for a released callback.
 			const answer = Promise.resolve().then(() =>

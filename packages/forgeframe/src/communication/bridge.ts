@@ -20,12 +20,11 @@ import { isDate } from "../utils/realm-values";
 import { generateShortUID } from "../utils/uid";
 import {
 	assertDefinedArrayEntry,
-	decodeDateWireValue,
+	assertSendable,
 	encodeDateWireValue,
 	escapeWireRecord,
-	isDateWireValue,
 	isRawJsonValue,
-	isRecordWireValue,
+	readWireMarker,
 	toJsonValue,
 } from "../utils/wire-value";
 import type { MessageHandler, Messenger } from "./messenger";
@@ -203,9 +202,9 @@ export class FunctionBridge {
 	 */
 	serialize(fn: CallableFunction, checks?: FunctionChecks): FunctionRef {
 		return {
-			__type__: "function",
-			__id__: this.#retainLocalFunction(fn, checks),
-			__name__: fn.name || "anonymous",
+			__forgeframe_wire_type__: "function",
+			id: this.#retainLocalFunction(fn, checks),
+			name: fn.name || "anonymous",
 		};
 	}
 
@@ -274,12 +273,12 @@ export class FunctionBridge {
 		checks?: FunctionChecks,
 	): CallableFunction {
 		const wrapper =
-			this.#findRemoteWrapper(ref.__id__, targetWin, targetOrigin, checks) ??
+			this.#findRemoteWrapper(ref.id, targetWin, targetOrigin, checks) ??
 			this.#createRemoteWrapper(ref, targetWin, targetOrigin, checks);
 		// Stored on every use, so the cache drops the least recently used wrapper.
 		setBounded(
 			this.#remoteFunctions,
-			ref.__id__,
+			ref.id,
 			{ wrapper, checks, targetWin, targetOrigin },
 			MAX_FUNCTIONS,
 		);
@@ -323,7 +322,7 @@ export class FunctionBridge {
 					targetWin,
 					targetOrigin,
 					this.callMessageName,
-					{ id: ref.__id__, args: checks ? checks.trimArguments(args) : args },
+					{ id: ref.id, args: checks ? checks.trimArguments(args) : args },
 					null,
 				);
 				return checks ? checks.checkResult(result) : result;
@@ -331,7 +330,7 @@ export class FunctionBridge {
 				unwatch();
 			}
 		};
-		return registerRemoteWrapper(wrapper, ref.__name__);
+		return registerRemoteWrapper(wrapper, ref.name);
 	}
 
 	/**
@@ -390,26 +389,6 @@ export class FunctionBridge {
 	/** Liveness checks use a channel of their own, answered by the same source guard. */
 	get #livenessMessageName(): string {
 		return `${this.callMessageName}_liveness`;
-	}
-
-	/**
-	 * Type guard to check if a value is a function reference.
-	 *
-	 * @param value - The value to check
-	 * @returns True if the value is a FunctionRef
-	 */
-	static isFunctionRef(value: unknown): value is FunctionRef {
-		return (
-			typeof value === "object" &&
-			value !== null &&
-			Reflect.ownKeys(value).length === 3 &&
-			Object.hasOwn(value, "__type__") &&
-			Object.hasOwn(value, "__id__") &&
-			Object.hasOwn(value, "__name__") &&
-			(value as FunctionRef).__type__ === "function" &&
-			typeof (value as FunctionRef).__id__ === "string" &&
-			typeof (value as FunctionRef).__name__ === "string"
-		);
 	}
 
 	/**
@@ -597,217 +576,222 @@ export class FunctionBridge {
 	}
 }
 
+/** One encoding walk: where functions register, and where the walk is. */
+interface EncodeWalk {
+	bridge: FunctionBridge;
+	/** Containers on the current path, for cycle detection. */
+	ancestors: WeakSet<object>;
+	/** The current value's position, for error messages. */
+	path: string[];
+}
+
 /**
- * Recursively serializes all functions in an object.
+ * Encodes a value for the other window.
  *
  * @remarks
- * Objects other than arrays and dates convert through `toJSON(key)` and
+ * Functions become references, `Date`s and records with the reserved marker
+ * field become markers, and values that JSON would change without an error
+ * reject. Objects other than arrays and dates convert through `toJSON(key)` and
  * primitive-wrapper unboxing once, as native JSON does. Arrays encode their
  * indexed entries without calling caller-controlled methods. Native raw JSON
  * stays as is, so the message's JSON encoding writes its text.
  *
- * @param obj - The object to process
- * @param bridge - The function bridge to use for serialization
- * @param stack - Internal set for cycle detection (do not pass manually)
- * @param key - Property name passed to `toJSON()`; the root uses `""`
+ * @param value - The value to encode
+ * @param bridge - The function bridge that registers its functions
  * @param schema - The local schema of this value, which declares the checks of
  * the functions in it
- * @returns A new object with all functions replaced by references
+ * @param path - The value's position, for error messages
+ * @returns A JSON-safe copy
+ * @throws ForgeFrameError `VALIDATION` for a value that cannot cross
  *
  * @internal
  */
 export function serializeFunctions(
-	obj: unknown,
+	value: unknown,
 	bridge: FunctionBridge,
-	stack: WeakSet<object> = new WeakSet(),
-	key = "",
 	schema?: StandardSchemaV1,
+	path: readonly string[] = [],
+): unknown {
+	const walk = { bridge, ancestors: new WeakSet<object>(), path: [...path] };
+	return encodeValue(walk, value, "", schema);
+}
+
+/** Encodes one value; `key` is passed to its `toJSON()`. */
+function encodeValue(
+	walk: EncodeWalk,
+	value: unknown,
+	key: string,
+	schema: StandardSchemaV1 | undefined,
 ): unknown {
 	// Arrays keep their captured indexed entries and dates keep their framing;
 	// other objects convert like JSON before encoding.
 	if (
-		typeof obj !== "object" ||
-		obj === null ||
-		Array.isArray(obj) ||
-		isDate(obj)
-	) {
-		return serializeConvertedValue(obj, bridge, stack, schema);
-	}
-	const converted = toJsonValue(obj, key);
-	if (converted === obj) return serializeRecord(obj, bridge, stack, schema);
-	// Keep the source on the stack, so a toJSON() result that contains it is a cycle.
-	return withinStack(obj, stack, () =>
-		serializeConvertedValue(converted, bridge, stack, schema),
+		typeof value !== "object" ||
+		value === null ||
+		Array.isArray(value) ||
+		isDate(value)
+	)
+		return encodeConvertedValue(walk, value, schema);
+	const converted = toJsonValue(value, key);
+	if (converted === value) return encodeConvertedValue(walk, value, schema);
+	// Keep the source on the path, so a toJSON() result that contains it is a cycle.
+	return withinAncestors(walk, value, () =>
+		encodeConvertedValue(walk, converted, schema),
 	);
 }
 
+/** Encodes one field or entry with its key on the path. */
+function encodeNested(
+	walk: EncodeWalk,
+	value: unknown,
+	key: string,
+	schema: StandardSchemaV1 | undefined,
+): unknown {
+	walk.path.push(key);
+	const encoded = encodeValue(walk, value, key, getNestedSchema(schema, key));
+	walk.path.pop();
+	return encoded;
+}
+
 /**
- * Encodes a container while it is on the traversal stack, rejecting one that is
+ * Encodes a container while it is on the traversal path, rejecting one that is
  * already on it.
  */
-function withinStack<T>(
+function withinAncestors<T>(
+	{ ancestors, path }: EncodeWalk,
 	value: object,
-	stack: WeakSet<object>,
 	encode: () => T,
 ): T {
-	if (stack.has(value))
+	if (ancestors.has(value))
 		throw new ForgeFrameError(
 			"VALIDATION",
-			`Circular reference detected in props - ${Array.isArray(value) ? "arrays" : "objects"} cannot contain circular references`,
+			`Circular reference detected at ${path.join(".")} - ${Array.isArray(value) ? "arrays" : "objects"} cannot contain circular references`,
 		);
-	stack.add(value);
+	ancestors.add(value);
 	try {
 		return encode();
 	} finally {
-		stack.delete(value);
+		ancestors.delete(value);
 	}
 }
 
 /**
- * Serializes a value that has already passed native JSON conversion.
- * Nested values still convert through {@link serializeFunctions}.
+ * Encodes a value that has already passed native JSON conversion.
+ * Nested values still convert through {@link encodeValue}.
  */
-function serializeConvertedValue(
+function encodeConvertedValue(
+	walk: EncodeWalk,
 	value: unknown,
-	bridge: FunctionBridge,
-	stack: WeakSet<object>,
 	schema: StandardSchemaV1 | undefined,
 ): unknown {
 	if (typeof value === "function") {
-		return bridge.serialize(
+		return walk.bridge.serialize(
 			value as CallableFunction,
 			getFunctionChecks(schema),
 		);
 	}
+	assertSendable(value, walk.path);
 	if (typeof value !== "object" || value === null) return value;
 	// Arrays are checked first: they never carry the Date brand.
-	if (Array.isArray(value)) return serializeArray(value, bridge, stack, schema);
+	if (Array.isArray(value)) return encodeArray(walk, value, schema);
 	if (isDate(value)) return encodeDateWireValue(value);
-	return serializeRecord(value, bridge, stack, schema);
+	return encodeRecord(walk, value, schema);
 }
 
 /** Captures indexed entries once, then encodes them, rejecting undefined entries. */
-function serializeArray(
+function encodeArray(
+	walk: EncodeWalk,
 	value: unknown[],
-	bridge: FunctionBridge,
-	stack: WeakSet<object>,
 	schema: StandardSchemaV1 | undefined,
 ): unknown[] {
-	return withinStack(value, stack, () => {
+	return withinAncestors(walk, value, () => {
 		const entries: unknown[] = [];
 		const length = value.length;
 		for (let index = 0; index < length; index++) {
 			const entry = value[index];
-			assertDefinedArrayEntry(entry, [String(index)]);
+			assertDefinedArrayEntry(entry, [...walk.path, String(index)]);
 			entries.push(entry);
 		}
 		return entries.map((entry, index) => {
 			const key = String(index);
-			const encoded = serializeFunctions(
-				entry,
-				bridge,
-				stack,
-				key,
-				getNestedSchema(schema, key),
-			);
+			const encoded = encodeNested(walk, entry, key, schema);
 			// toJSON() can return undefined, which JSON would turn into null.
-			assertDefinedArrayEntry(encoded, [key]);
+			assertDefinedArrayEntry(encoded, [...walk.path, key]);
 			return encoded;
 		});
 	});
 }
 
 /**
- * Encodes own enumerable fields, skipping unsafe keys and escaping marker
- * shapes. Native raw JSON keeps its brand and is returned unchanged.
+ * Encodes own enumerable fields, skipping unsafe keys and escaping records with
+ * the reserved field. Native raw JSON keeps its brand and is returned unchanged.
  */
-function serializeRecord(
+function encodeRecord(
+	walk: EncodeWalk,
 	value: object,
-	bridge: FunctionBridge,
-	stack: WeakSet<object>,
 	schema: StandardSchemaV1 | undefined,
 ): unknown {
 	if (isRawJsonValue(value)) return value;
-	return withinStack(value, stack, () => {
+	return withinAncestors(walk, value, () => {
 		const result: Record<string, unknown> = {};
-		for (const [key, entry] of Object.entries(value)) {
-			if (!isSafeObjectKey(key)) continue;
-			result[key] = serializeFunctions(
-				entry,
-				bridge,
-				stack,
-				key,
-				getNestedSchema(schema, key),
-			);
-		}
+		for (const [key, entry] of Object.entries(value))
+			if (isSafeObjectKey(key))
+				result[key] = encodeNested(walk, entry, key, schema);
 		return escapeWireRecord(result);
 	});
 }
 
 /**
- * Recursively deserializes all function references in an object.
+ * Decodes a value the other window encoded, replacing function references with
+ * callable wrappers.
  *
  * @remarks
  * Input always comes from parsed message data, so it cannot contain
  * cycles.
  *
- * @param obj - The object to process
+ * @param value - The value to decode
  * @param bridge - The function bridge to use for deserialization
  * @param targetWin - The window containing the original functions
  * @param targetOrigin - The origin of the target window
  * @param schema - The local schema of this value, which declares the checks of
  * the functions in it
- * @returns A new object with all references replaced by callable wrappers
+ * @returns A decoded copy
+ * @throws ForgeFrameError `VALIDATION` for a marker this version cannot read
  *
  * @internal
  */
 export function deserializeFunctions(
-	obj: unknown,
+	value: unknown,
 	bridge: FunctionBridge,
 	targetWin: Window,
 	targetOrigin: string,
 	schema?: StandardSchemaV1,
 ): unknown {
-	if (FunctionBridge.isFunctionRef(obj)) {
+	const decodeNested = (entry: unknown, key: string): unknown =>
+		deserializeFunctions(
+			entry,
+			bridge,
+			targetWin,
+			targetOrigin,
+			getNestedSchema(schema, key),
+		);
+
+	if (typeof value !== "object" || value === null) return value;
+	if (Array.isArray(value))
+		return value.map((item, index) => decodeNested(item, String(index)));
+
+	const marker = readWireMarker(value);
+	if (marker?.type === "function")
 		return bridge.deserialize(
-			obj,
+			marker.value,
 			targetWin,
 			targetOrigin,
 			getFunctionChecks(schema),
 		);
-	}
+	if (marker?.type === "date") return marker.value;
 
-	if (isDateWireValue(obj)) {
-		return decodeDateWireValue(obj);
-	}
-
-	if (Array.isArray(obj)) {
-		return obj.map((item, index) =>
-			deserializeFunctions(
-				item,
-				bridge,
-				targetWin,
-				targetOrigin,
-				getNestedSchema(schema, String(index)),
-			),
-		);
-	}
-
-	if (typeof obj === "object" && obj !== null) {
-		const result: Record<string, unknown> = {};
-		const record = isRecordWireValue(obj) ? obj.__forgeframe_wire_value__ : obj;
-		for (const [key, value] of Object.entries(record)) {
-			if (!isSafeObjectKey(key)) continue;
-			result[key] = deserializeFunctions(
-				value,
-				bridge,
-				targetWin,
-				targetOrigin,
-				getNestedSchema(schema, key),
-			);
-		}
-		return result;
-	}
-
-	return obj;
+	const result: Record<string, unknown> = {};
+	for (const [key, entry] of Object.entries(marker?.value ?? value))
+		if (isSafeObjectKey(key)) result[key] = decodeNested(entry, key);
+	return result;
 }

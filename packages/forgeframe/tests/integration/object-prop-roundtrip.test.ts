@@ -62,12 +62,12 @@ describe("Ordinary object prop round trips", () => {
 			__forgeframe_wire_value__: "2026-01-01T00:00:00.000Z",
 		},
 	])(
-		"preserves ordinary marker records when JSON drops symbol metadata: %j",
+		"preserves ordinary marker records when JSON drops undefined metadata: %j",
 		async (expected) => {
 			const definitions = {
 				record: prop.any<Record<string, unknown>>(),
 			};
-			const record = { ...expected, metadata: Symbol("local metadata") };
+			const record = { ...expected, metadata: undefined };
 			const { instance, host, hostProps } = await renderWith(definitions, {
 				record,
 			});

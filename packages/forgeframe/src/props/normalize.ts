@@ -13,7 +13,7 @@ import { ForgeFrameError } from "../errors";
 import type { PropDefinition, PropDelivery } from "../types/props";
 import { stringifyForWire } from "../utils/json";
 import { isDate, isPlainObject } from "../utils/realm-values";
-import { assertDefinedArrayEntries } from "../utils/wire-value";
+import { assertAdmissible } from "../utils/wire-value";
 import { matchOrigin } from "../window/helpers";
 import { SELF_ACCEPTANCE_MIGRATIONS } from "./definition-checks";
 import {
@@ -442,7 +442,8 @@ export function getDeliveredPropDefinitions<D extends object>(
 /**
  * Selects the normalized props delivered to a host.
  *
- * @throws Error when a delivered array has an `undefined` entry or a hole
+ * @throws ForgeFrameError `VALIDATION` for a delivered value that JSON would
+ * change, such as a `Map` or an array with an `undefined` entry or a hole
  *
  * @internal
  */
@@ -454,14 +455,14 @@ export function getPropsForHost(
 	const result: Record<string, unknown> = {};
 	for (const { key, definition } of getCompiledPropDefinitions(definitions)) {
 		if (!isPropDelivered(definition, target)) continue;
-		assertDefinedArrayEntries(props[key], [key]);
+		assertAdmissible(props[key], [key]);
 		result[key] = props[key];
 	}
 	return result;
 }
 
 /**
- * Checks delivered arrays before render resources exist or an update commits.
+ * Checks delivered values before render resources exist or an update commits.
  *
  * @internal
  */

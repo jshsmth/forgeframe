@@ -5,7 +5,7 @@ desc: Prop schemas, Standard Schema libraries, defaults, URL and body props, upd
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T23:17:42Z
+updated: 2026-12-29T23:25:20Z
 ---
 
 # Props System
@@ -227,10 +227,30 @@ Transport notes:
 
 - Props always cross as JSON through the function bridge. Callbacks at any depth arrive as remote functions and `Date` values arrive as `Date`s, at bootstrap, on every update, and in `host.export(...)`.
 - A value JSON cannot encode, such as a `BigInt` or a cycle, rejects with a `VALIDATION` error; for a `BigInt` its `cause` is the encoder's `TypeError`. In the first render's props, `render()` rejects with that error as soon as the host asks for its props, instead of waiting for `initTimeout`. An error your own `toJSON()` throws reaches you unchanged.
+- A value that JSON would change without an error also rejects with `VALIDATION` and its path, such as `Cannot send a value at filters.tags: Set does not survive JSON`. See [Values that cannot cross](#values-that-cannot-cross).
 - Ordinary objects that contain transport marker fields stay ordinary data.
 - An object's `toJSON()` result is delivered instead of its fields, as native JSON does, so a class can hide fields such as tokens. A root `toJSON()` that returns `undefined` omits the prop. A `URL` arrives as its `href`, and boxed primitives such as `new String('ab')` arrive unboxed. A boxed primitive whose prototype was set to `null` is not unboxed: it is sent as an ordinary record of its own fields.
 - Arrays are read entry by entry, and an array's `toJSON()` is not called.
 - A `JSON.rawJSON()` value arrives as the value its text represents, as `JSON.stringify` writes it. Consumer schemas validate the raw value itself, so return it from a custom `toJSON()` or pass it under a schema that accepts it, such as `prop.any()`.
+
+### Values that cannot cross
+
+These values reject in props and exports, at any depth, even under `prop.any()` and when they come from another window. A prop with `sendToHost: false` may hold any of them.
+
+| Value | Send instead |
+|-------|--------------|
+| `Map`, `URLSearchParams`, `Headers`, `FormData` | `Object.fromEntries(value)`; copy a file's fields separately |
+| `Set` | An array, `[...value]` |
+| `Error`, `DOMException` | `{ name: error.name, message: error.message }` |
+| `RegExp` | Its `source` and `flags` |
+| `Promise` | The awaited value, or a callback that returns it |
+| `Blob`, `File`, `ArrayBuffer`, `SharedArrayBuffer`, typed arrays, `DataView` | A Base64 string, or a URL the other window can fetch |
+| `Request`, `Response`, `ReadableStream` and other streams | The data you read from it |
+| `NaN`, `Infinity`, `-Infinity` | `null` or a string, with a schema that accepts it |
+| A symbol | A string |
+| `WeakMap`, `WeakSet`, `WeakRef`, a DOM node | The data the other window needs from it |
+
+An object with a `toJSON()` method sends that method's result, so a class that extends one of these can choose what it sends. An `undefined` object field is left out. Other class instances cross by their own enumerable fields.
 
 ## Passing Props via URL or POST Body (Advanced)
 

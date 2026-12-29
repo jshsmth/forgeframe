@@ -245,12 +245,12 @@ describe("ConsumerTransport", () => {
 		);
 		expectRecoveryPoolFull(transport);
 		await expect(
-			callConsumerCallback(transport, requireValue(retained[0]).__id__, source),
+			callConsumerCallback(transport, requireValue(retained[0]).id, source),
 		).resolves.toBe(0);
 		rejectBootstrap = false;
 		await bootstrap({ sessionId: "second" }, source);
 		await expect(
-			callConsumerCallback(transport, requireValue(retained[0]).__id__, source),
+			callConsumerCallback(transport, requireValue(retained[0]).id, source),
 		).rejects.toThrow(forgeFrameError("CLOSED", "not found"));
 		transport.bridge.startBatch();
 		expect(() => transport.bridge.serialize(() => "admitted")).not.toThrow();
@@ -515,7 +515,7 @@ describe("ConsumerTransport", () => {
 
 		const serialized = transport.serializePropsForHost({
 			onReady: () => "retained",
-		}) as { onReady: { __id__: string } };
+		}) as { onReady: { id: string } };
 
 		expect(() =>
 			transport.serializePropsForHost({
@@ -525,18 +525,18 @@ describe("ConsumerTransport", () => {
 		).toThrow(
 			forgeFrameError(
 				"VALIDATION",
-				"Circular reference detected in props - arrays cannot contain circular references",
+				"Circular reference detected at payload.circular.0 - arrays cannot contain circular references",
 			),
 		);
 
 		const rolledBack = requireValue(serializeSpy.mock.results[1]).value as {
-			__id__: string;
+			id: string;
 		};
 		await expect(
-			callConsumerCallback(transport, serialized.onReady.__id__, source),
+			callConsumerCallback(transport, serialized.onReady.id, source),
 		).resolves.toBe("retained");
 		await expect(
-			callConsumerCallback(transport, rolledBack.__id__, source),
+			callConsumerCallback(transport, rolledBack.id, source),
 		).rejects.toThrow(forgeFrameError("CLOSED", "not found"));
 	});
 
@@ -643,9 +643,9 @@ describe("ConsumerTransport", () => {
 			MESSAGE_NAME.EXPORT,
 		);
 		const exportedFunction = {
-			__type__: "function",
-			__id__: "shared-host-ping",
-			__name__: "ping",
+			__forgeframe_wire_type__: "function",
+			id: "shared-host-ping",
+			name: "ping",
 		};
 
 		await exportHandler?.(
