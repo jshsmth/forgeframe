@@ -79,6 +79,8 @@ export interface WidgetOptions {
 	initTimeout?: number;
 	loading?: "eager" | "lazy";
 	dimensions?: { width: number | string; height: number | string };
+	/** The iframe's `allow` attribute. */
+	allow?: string;
 }
 
 /**
@@ -133,7 +135,10 @@ export async function defineWidget(
 				context: options.context ?? "iframe",
 				initTimeout: options.initTimeout ?? 10_000,
 				dimensions: options.dimensions ?? { width: 320, height: 160 },
-				attributes: { loading: options.loading ?? "eager" },
+				attributes: {
+					loading: options.loading ?? "eager",
+					...(options.allow && { allow: options.allow }),
+				},
 				props: { label: prop.string(), onSave: prop.function() },
 			});
 			const events: string[] = [];

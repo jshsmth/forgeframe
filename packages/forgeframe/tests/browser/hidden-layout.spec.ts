@@ -4,6 +4,7 @@ import {
 	defineWidget,
 	expectNothingLeft,
 	expectUsable,
+	HOST_SCRIPT,
 	hostPage,
 	renderWidget,
 	startWidgetServers,
@@ -13,8 +14,9 @@ import {
 
 /**
  * Widgets in parts of a page that are hidden, scrolled away or nested: tabs,
- * accordions, dialogs, scrolling areas and shadow roots. Every widget uses
- * `autoResize`, whose height must be right once the visitor sees it.
+ * accordions, dialogs, scrolling areas and shadow roots, and widgets that are
+ * hidden, copied or shown full screen. Every widget uses `autoResize`, whose
+ * height must be right once the visitor sees it.
  */
 
 declare const window: Window & typeof globalThis & { widget: WidgetPage };
@@ -39,6 +41,18 @@ test.beforeAll(async () => {
 		{
 			"/held": (_req, res) => {
 				heldAnswers.push(() => res.end(hostPage()));
+			},
+			"/controls": (_req, res) => {
+				res.end(
+					hostPage(`<button id="full">Full screen</button>
+						<script type="module">${HOST_SCRIPT}
+						window.host = host;
+						document.querySelector("#full").addEventListener("click", () =>
+							document.fullscreenElement
+								? document.exitFullscreen()
+								: document.documentElement.requestFullscreen());
+						</script>`),
+				);
 			},
 		},
 	));
@@ -298,5 +312,125 @@ for (const mode of ["open", "closed"] as const) {
 			),
 		).toBe(0);
 		await expectNothingLeft(page);
+	});
+}
+
+for (const side of ["consumer", "host"] as const) {
+	test(`a widget that the ${side} hides and shows fits what changed meanwhile`, async ({
+		page,
+	}) => {
+		await openPage(page, '<div id="mount"></div>');
+		await defineWidget(page, hostOrigin, {
+			path: "/controls?autoResize",
+			dimensions: { width: WIDTH, height: 50 },
+		});
+		expect(await renderWidget(page)).toBe("rendered");
+		await setContentHeight(page, 100);
+		await expectFits(page, "first", 100);
+		const widget = await widgetDocument(page, hostOrigin);
+		const control = (name: "hide" | "show") =>
+			side === "consumer"
+				? page.evaluate((name) => window.widget.instance[name](), name)
+				: widget.evaluate(
+						(name) =>
+							(
+								window as unknown as {
+									host: Record<string, () => Promise<void>>;
+								}
+							).host[name]?.(),
+						name,
+					);
+
+		for (const height of [400, 60]) {
+			await control("hide");
+			await expect(page.locator("iframe")).toBeHidden();
+			await setContentHeight(page, height);
+			await control("show");
+			await expectFits(page, "first", height);
+		}
+	});
+}
+
+test("a widget the visitor shows full screen has its own height again after", async ({
+	page,
+}) => {
+	await openPage(page, '<div id="mount"></div>');
+	await defineWidget(page, hostOrigin, {
+		path: "/controls?autoResize",
+		dimensions: { width: WIDTH, height: 50 },
+		allow: "fullscreen",
+	});
+	expect(await renderWidget(page)).toBe("rendered");
+	await setContentHeight(page, 200);
+	await expectFits(page, "first", 200);
+	const widget = await widgetDocument(page, hostOrigin);
+	const isFull = () =>
+		page.evaluate(() => document.fullscreenElement?.tagName === "IFRAME");
+
+	await widget.locator("#full").click();
+	await expect.poll(isFull).toBe(true);
+	// The condition itself: the widget fills the screen, not its own box.
+	await expect
+		.poll(() => widget.evaluate(() => innerWidth))
+		.toBeGreaterThan(WIDTH);
+	await setContentHeight(page, 260);
+
+	await widget.locator("#full").click();
+	await expect.poll(isFull).toBe(false);
+	await expectFits(page, "first", 260);
+});
+
+for (const phase of ["while it loads", "after it rendered"] as const) {
+	test(`a carousel that copies the widget's slide ${phase} leaves the widget working`, async ({
+		page,
+	}) => {
+		// Routing turns the HTTP cache off. With it, a browser holds the copy's
+		// request back until the original's has an answer.
+		await page.route("**/held*", (route) => route.continue());
+		await openPage(page, '<div id="mount"></div><div id="copies"></div>');
+		await defineWidget(page, hostOrigin, {
+			path: phase === "while it loads" ? "/held?autoResize" : "/?autoResize",
+			dimensions: { width: WIDTH, height: 50 },
+		});
+		const outcome = renderWidget(page);
+		if (phase === "while it loads")
+			await expect.poll(() => heldAnswers.length).toBe(1);
+		else expect(await outcome).toBe("rendered");
+
+		// A copy has the original's name, so its page tries to join the instance.
+		await page.evaluate(() => {
+			const slide = document.querySelector("#mount");
+			const copy = slide?.cloneNode(true) as HTMLElement;
+			copy.removeAttribute("id");
+			document.querySelector("#copies")?.append(copy);
+		});
+		const copy = page.locator("#copies iframe");
+		await expect(copy).toHaveCount(1);
+		if (phase === "while it loads") {
+			await expect.poll(() => heldAnswers.length).toBe(2);
+			// The copy's page answers first, and must not take the original's place.
+			heldAnswers.pop()?.();
+			await expect(copy.contentFrame().locator("#save")).toBeAttached();
+			heldAnswers.pop()?.();
+		} else {
+			await expect(copy.contentFrame().locator("#save")).toBeAttached();
+		}
+
+		expect(await outcome).toBe("rendered");
+		await page.evaluate(() =>
+			window.widget.instance.updateProps({ label: "after the copy" }),
+		);
+		const original = page.locator("#mount iframe").contentFrame();
+		await expect(original.locator("#label")).toHaveText("after the copy");
+		await original.locator("#field").fill("from the original");
+		await original.locator("#save").click();
+		await expect
+			.poll(() => page.evaluate(() => window.widget.saved))
+			.toEqual(["from the original"]);
+		await expect(copy.contentFrame().locator("#label")).toHaveText("");
+		expect(await page.evaluate(() => window.widget.events)).toEqual([
+			"render",
+			"rendered",
+		]);
 	});
 }
