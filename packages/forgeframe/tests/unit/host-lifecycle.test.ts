@@ -5,6 +5,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FunctionBridge } from "@/communication/bridge";
 import { type MessageHandler, Messenger } from "@/communication/messenger";
 import { MESSAGE_NAME } from "@/constants";
 import { isHost } from "@/core/host";
@@ -363,5 +364,49 @@ describe("Host lifecycle behavior", () => {
 			expect.any(Error),
 		);
 		typedHost.destroy();
+	});
+
+	it("should ignore repeated destroy calls after first cleanup", () => {
+		const host = createHost();
+		const messengerDestroySpy = vi.spyOn(Messenger.prototype, "destroy");
+		const bridgeDestroySpy = vi.spyOn(FunctionBridge.prototype, "destroy");
+
+		host.destroy();
+		host.destroy();
+
+		expect(messengerDestroySpy).toHaveBeenCalledTimes(1);
+		// The host's function bridge and its peer bridge, each destroyed once.
+		expect(bridgeDestroySpy).toHaveBeenCalledTimes(2);
+		expect(new Set(bridgeDestroySpy.mock.contexts).size).toBe(2);
+	});
+
+	it("should return null when initHost is called outside ForgeFrame context", () => {
+		window.name = "standalone-window";
+
+		const host = initHost({ consumerOrigins: "*" });
+
+		expect(host).toBeNull();
+	});
+
+	it("should fail soft when consumer window cannot be resolved", () => {
+		window.name = buildWindowName(createPayload());
+		const addEventListenerSpy = vi.spyOn(window, "addEventListener");
+		// The test page has neither a parent nor an opener, so it has no consumer.
+		const resolveConsumerWindow = vi.spyOn(
+			hostSecurity,
+			"resolveConsumerWindow",
+		);
+
+		const host = initHost({ consumerOrigins: "*" });
+		const messageAddCount = addEventListenerSpy.mock.calls.filter(
+			([eventName]) => eventName === "message",
+		).length;
+
+		expect(resolveConsumerWindow).toHaveBeenCalledOnce();
+		// jsdom's missing opener reads as undefined; browsers give null.
+		expect(resolveConsumerWindow.mock.results[0]?.value ?? null).toBeNull();
+		expect(host).toBeNull();
+		expect(getHost()).toBeNull();
+		expect(messageAddCount).toBe(0);
 	});
 });

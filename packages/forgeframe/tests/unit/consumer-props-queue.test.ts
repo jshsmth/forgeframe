@@ -9,6 +9,7 @@ import { forgeFrameError } from "../forgeframe-error";
 import { requireValue } from "../require-value";
 
 const consumers: ConsumerComponent<Record<string, unknown>>[] = [];
+const committed = new WeakMap<object, Record<string, unknown>>();
 function consumerWith(
 	options: Partial<ComponentBaseOptions<Record<string, unknown>>>,
 	props: Record<string, unknown>,
@@ -22,13 +23,16 @@ function consumerWith(
 		props,
 	);
 	consumers.push(consumer);
+	consumer.event.on("props", (next) => {
+		committed.set(consumer, { ...next });
+	});
 	return consumer;
 }
-/** The props the consumer's pipeline holds. */
+/** The last props the consumer announced as committed on its `props` event. */
 function committedProps(
 	consumer: ConsumerComponent<Record<string, unknown>>,
 ): Record<string, unknown> {
-	return consumer["propsPipeline"].props;
+	return requireValue(committed.get(consumer));
 }
 afterEach(async () => {
 	for (const consumer of consumers.splice(0)) await consumer.close();

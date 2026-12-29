@@ -23,6 +23,7 @@ import { EventEmitter } from "@/events/emitter";
 import { create } from "@/index";
 import type { AnyComponent, ComponentEvents, ComponentInstance } from "@/types";
 import { createDeferred } from "@/utils/promise";
+import { forgeFrameError } from "../forgeframe-error";
 
 /** A stand-in instance with the members the wrapper uses. */
 function createFakeInstance(uid: string) {
@@ -224,6 +225,63 @@ describe("React driver fault injection", () => {
 			"Other application content",
 		);
 		expect(container.textContent).toContain("Error: factory failed");
+	});
+
+	it("replaces the default error message with renderError, given the error", async () => {
+		const failure = new Error("internal detail");
+		const onError = vi.fn();
+		Wrapped = createReactComponent(factory, {
+			renderError: (error) =>
+				React.createElement(
+					"p",
+					{ role: "alert" },
+					error === failure ? "Payment is unavailable" : "unexpected error",
+				),
+		});
+		await commit({ amount: 1, onError });
+		await settle(() => instance(0).renderTask.reject(failure));
+
+		expect(container.querySelector("[role=alert]")?.textContent).toBe(
+			"Payment is unavailable",
+		);
+		expect(container.textContent).not.toContain("internal detail");
+		expect(onError).toHaveBeenCalledExactlyOnceWith(failure);
+		// The red default presentation belongs to the default message only.
+		const wrapper = container.firstElementChild as HTMLElement;
+		expect(wrapper.style.color).toBe("");
+	});
+
+	it("keeps a new instance's iframe when a string from renderError is cleared", async () => {
+		Wrapped = createReactComponent(factory, { renderError: () => "Try again" });
+		await commit({ amount: 1, context: "popup", onError: vi.fn() });
+		await settle(() => instance(0).renderTask.reject(new Error("blocked")));
+		expect(container.textContent).toBe("Try again");
+
+		vi.mocked(factory).mockImplementationOnce(() => {
+			const next = createFakeInstance("recovered");
+			next.render.mockImplementation((mount) => {
+				mount.append(document.createElement("iframe"));
+				return next.renderTask.promise;
+			});
+			instances.push(next);
+			return next;
+		});
+		await commit({ amount: 1, context: "iframe", onError: vi.fn() });
+
+		expect(container.textContent).toBe("");
+		expect(container.querySelector("iframe")).not.toBeNull();
+	});
+
+	it.each([
+		["null options", [null]],
+		["a non-function renderError", [{ renderError: "text" }]],
+		["an unknown option", [{ onFailure: () => null }]],
+		["a third argument", [{}, {}]],
+	])("rejects %s", (_label, extraArguments) => {
+		const callLoosely = createReactComponent as (...args: unknown[]) => unknown;
+		expect(() => callLoosely(factory, ...extraArguments)).toThrow(
+			forgeFrameError("VALIDATION", "{ renderError }"),
+		);
 	});
 
 	it("logs a failed prop update when onError is omitted", async () => {

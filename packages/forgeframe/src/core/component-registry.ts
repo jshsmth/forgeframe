@@ -1,6 +1,6 @@
 import type { Component, ComponentOptions } from "../types/runtime";
 
-const componentRegistry = new Map<string, Component>();
+const registeredTags = new Set<string>();
 
 const INTERNAL_COMPONENT_OPTIONS = Symbol("forgeframe.component.options");
 
@@ -14,15 +14,11 @@ export function registerComponent(
 ): void {
 	(component as InternalForgeFrameComponent)[INTERNAL_COMPONENT_OPTIONS] =
 		options;
-	componentRegistry.set(options.tag, component);
+	registeredTags.add(options.tag);
 }
 
 export function hasRegisteredComponent(tag: string): boolean {
-	return componentRegistry.has(tag);
-}
-
-export function getRegisteredComponent(tag: string): Component | undefined {
-	return componentRegistry.get(tag);
+	return registeredTags.has(tag);
 }
 
 export function getComponentOptions(
@@ -33,5 +29,5 @@ export function getComponentOptions(
 }
 
 export function clearRegisteredComponents(): void {
-	componentRegistry.clear();
+	registeredTags.clear();
 }

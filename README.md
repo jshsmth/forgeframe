@@ -1,6 +1,7 @@
 # ForgeFrame
 
 [![npm version](https://img.shields.io/npm/v/forgeframe.svg)](https://www.npmjs.com/package/forgeframe)
+[![Test](https://github.com/jshsmth/forgeframe/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/jshsmth/forgeframe/actions/workflows/test.yml)
 [![GitHub Release](https://img.shields.io/github/v/release/jshsmth/forgeframe)](https://github.com/jshsmth/forgeframe/releases)
 
 **Embed payment, sign-in and partner widgets from another origin, with verified origins and validated, typed props.**
@@ -346,7 +347,7 @@ function App() {
 }
 ```
 
-`createReactComponent(Component)` takes only the component. React DevTools shows the wrapper as `ForgeFrame(<tag>)`, here `ForgeFrame(login-form)`. Annotate a wrapper with `ReactComponentOf<typeof LoginForm>`.
+`createReactComponent(Component)` takes an optional second argument, `{ renderError }`, to replace the default error message. React DevTools shows the wrapper as `ForgeFrame(<tag>)`, here `ForgeFrame(login-form)`. Annotate a wrapper with `ReactComponentOf<typeof LoginForm>`.
 
 The [React guide](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/react.md) covers the wrapper props, the `instanceRef` handle, how prop changes reach the host, error recovery, server rendering, React Server Components and Preact.
 

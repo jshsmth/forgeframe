@@ -23,6 +23,11 @@ import {
 } from "../consumer-bridge";
 import { forgeFrameError } from "../forgeframe-error";
 import { createFrameWindow } from "../frame-window";
+import {
+	createRecordingWindow,
+	dispatchRequest,
+	waitForReply,
+} from "../posted-messages";
 import { requireValue } from "../require-value";
 
 type TestProps = {
@@ -320,6 +325,43 @@ describe("ConsumerTransport", () => {
 		expect(removeSpy).toHaveBeenCalledWith("https://host.example.com");
 		expect(transport.staticUrlTrustedOrigin).toBe("https://moved.example.com");
 	});
+
+	it.each([
+		["match a RegExp", /^https:\/\/.*\.trusted\.example\.com$/],
+		[
+			"are in a mixed list",
+			["https://exact.example.com", /^https:\/\/.*\.trusted\.example\.com$/],
+		],
+	])(
+		"receives messages only from origins that %s in hostOrigins",
+		async (_label, hostOrigins) => {
+			const transport = createTransport({
+				options: createOptions({ hostOrigins }),
+			});
+			const received: string[] = [];
+			transport.messenger.on("probe", (_data, source) => {
+				received.push(source.domain);
+			});
+			transport.messenger.listen();
+			const send = (origin: string) => {
+				const sender = createRecordingWindow();
+				dispatchRequest("probe", sender, {
+					origin,
+					claimedUid: "consumer-transport-uid",
+				});
+				return sender;
+			};
+
+			send("https://untrusted.example.net");
+			send("https://exact.example.com");
+			await waitForReply(send("https://api.trusted.example.com"));
+
+			expect(received).toEqual([
+				...(Array.isArray(hostOrigins) ? ["https://exact.example.com"] : []),
+				"https://api.trusted.example.com",
+			]);
+		},
+	);
 
 	it("should rely exclusively on an explicit hostOrigins policy when configured", () => {
 		const transport = createTransport({

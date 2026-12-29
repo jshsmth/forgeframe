@@ -34,7 +34,8 @@ Which suite to run or extend, and the fixtures and conventions they share. Paths
 | `component-instance-index.test.ts` | The internal index of active instances. |
 | `component-node-runtime-transition.test.ts` | A component defined in Node with a relative URL, whose origin check waits for a browser. |
 | `consumer-lifecycle.test.ts` | Handshake admission, spoofed messages from other windows, render and close guards, cancellation at each render stage, and teardown order. |
-| `consumer-branch-coverage.test.ts` | Consumer edge paths that no focused suite owns, such as `RegExp` origins and resizing a popup that is not open. Prefer a focused suite for a new test. |
+| `consumer-window-controls.test.ts` | Focusing, resizing and closing the iframe or popup, including a popup that is not open, and the controls loading templates receive. |
+| `consumer-prop-callbacks.test.ts` | Callback props across updates: the previous callback stays callable until the host acknowledges the next, and updates send one at a time. |
 | `consumer-navigation.test.ts` | Relative URLs and the document base: which origin is checked, and that navigation stays pinned when the base changes. |
 | `consumer-peers.test.ts` | The pure peer discovery policy: who may ask, who is listed, and opaque or still-loading peers. |
 | `consumer-props-queue.test.ts` | The update queue before a host connects: order, reentrant updates, failure recovery, and cancellation. |
@@ -45,11 +46,11 @@ Which suite to run or extend, and the fixtures and conventions they share. Paths
 
 | Suite | Covers |
 |-------|--------|
-| `host-lifecycle.test.ts` | Host props with a stubbed bootstrap response: updates, subscribers, reserved names, and withheld props. |
+| `host-lifecycle.test.ts` | Host props with a stubbed bootstrap response: updates, subscribers, reserved names, and withheld props. Also start-up guards and repeated `destroy()`. |
 | `host-security.test.ts` | `consumerOrigins` enforcement, selection of the consumer origin, and a same-page retry after a rejected origin. |
 | `consumer-origin-policy.test.ts` | The host's allowlist decision over a supplied consumer origin, without a browser. `host-security.test.ts` covers how the host obtains that origin. |
 | `host-transport.test.ts` | INIT, exports, focus, peer requests, and teardown at the host's messaging boundary. |
-| `host-branch-coverage.test.ts` | Host edge paths: failed BOOTSTRAP and INIT exchanges reported once on the `error` event, and start-up guards. |
+| `host-handshake-errors.test.ts` | Failed BOOTSTRAP and INIT exchanges, each reported once on the `error` event. |
 | `handshake-failure.test.ts` | The error code a failed handshake gets. |
 
 ### Messaging

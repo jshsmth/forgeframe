@@ -5,7 +5,7 @@ desc: Type inference from schemas, typing helpers, and typing the host.
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-27T02:44:44Z
+updated: 2026-12-29T05:44:56Z
 ---
 
 # TypeScript
@@ -62,6 +62,7 @@ import {
   createReactComponent,
   type ReactComponentOf,     // ReactComponentOf<typeof C>: the wrapper's React type
   type ReactComponentProps,  // The wrapper's own props
+  type ReactComponentOptions, // The second argument: { renderError }
   type ReactInstance,        // What instanceRef receives
 } from 'forgeframe/react';
 ```

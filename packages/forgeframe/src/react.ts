@@ -20,6 +20,7 @@
 export {
 	createReactComponent,
 	type ReactComponentOf,
+	type ReactComponentOptions,
 	type ReactComponentProps,
 	type ReactInstance,
 } from "./drivers/react";
