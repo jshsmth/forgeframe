@@ -46,7 +46,7 @@ function createOptions(
 		tag: "consumer-transport-component",
 		url: "https://host.example.com/widget",
 		props: {
-			onReady: { schema: prop.function().optional() },
+			onReady: { schema: prop.function.unchecked().optional() },
 			payload: { schema: prop.any<Record<string, unknown>>().optional() },
 		},
 		context: CONTEXT.IFRAME,

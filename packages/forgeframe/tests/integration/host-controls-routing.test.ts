@@ -361,7 +361,7 @@ describe("Host controls and routing integration", () => {
 		const Component = create({
 			tag: "integration-export-message-encoding",
 			url: "https://host.example.com/widget",
-			exports: prop.record(prop.function<() => number>()),
+			exports: prop.record(prop.function({ args: [], returns: prop.number() })),
 		});
 		const instance = Component();
 		const { host } = await harness.renderHost(instance);

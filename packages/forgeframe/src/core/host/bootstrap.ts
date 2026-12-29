@@ -78,8 +78,9 @@ function describeUnsupportedPayload(
 	if (protocolVersion !== undefined && protocolVersion > PROTOCOL_VERSION) {
 		return `${prefix} the consumer uses a newer ForgeFrame protocol (${evidence}). Upgrade the host to the consumer's ForgeFrame version.`;
 	}
-	const line = protocolVersion === 2 ? "1.x" : "0.x";
-	return `${prefix} the consumer uses ForgeFrame ${line} (${evidence}). Upgrade the consumer and host to ForgeFrame 2 together.`;
+	// Protocol 1 and a missing protocol are both 0.x.
+	const line = `${Math.max((protocolVersion ?? 1) - 1, 0)}.x`;
+	return `${prefix} the consumer uses ForgeFrame ${line} (${evidence}). Upgrade the consumer and host to ForgeFrame 3 together.`;
 }
 
 const HOST_ALREADY_ACTIVE_ERROR =
@@ -128,8 +129,8 @@ export function initHost<C extends AnyComponent>(
  *
  * @remarks
  * For hosts that serve many components. `props` validates the consumer's
- * props, and their types are inferred from it; without it, delivered props
- * are not validated and are typed `Record<string, unknown>`. This form has no
+ * props, and their types are inferred from it. Pass `props: 'unchecked'` to
+ * accept every field without validation, typed `Record<string, unknown>`. This form has no
  * exports schema, so `export()` sends any value and the consumer validates
  * it. It
  * otherwise behaves like `initHost(Component, options)`: await `ready` before
@@ -157,7 +158,7 @@ export function initHost<C extends AnyComponent>(
  */
 export function initHost<const D extends InferablePropsDefinition = never>(
 	options: Omit<InitHostOptions, "props"> & {
-		props?: D & CheckedPropsDefinition<D>;
+		props: (D & CheckedPropsDefinition<D>) | "unchecked";
 	},
 ): Host<
 	[D] extends [never] ? Record<string, unknown> : InferHostProps<D>

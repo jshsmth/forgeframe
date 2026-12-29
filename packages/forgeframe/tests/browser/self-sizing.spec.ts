@@ -73,7 +73,7 @@ test.beforeAll(async () => {
 		<body><div id="box"></div><script type="module">
 		import {initHost, prop} from "/library.js";
 		const host = initHost({
-			props: {onPaused: prop.function()}, consumerOrigins:"*", autoResize: true,
+			props: {onPaused: prop.function.unchecked()}, consumerOrigins:"*", autoResize: true,
 		});
 		const props = await host.ready;
 		// Grows as soon as each growth is applied, until one is not: autoResize
@@ -246,7 +246,7 @@ for (const site of ["the same site", "another site"]) {
 						tag: "browser-self-sizing",
 						url,
 						dimensions: { width: "100%", height: 50 },
-						props: { onPaused: prop.function() },
+						props: { onPaused: prop.function.unchecked() },
 					})({
 						// Runs before the settled height is due, as a visitor's click can.
 						onPaused: (reported: number) => {
@@ -325,7 +325,7 @@ test("autoResize keeps following content that grows once as the iframe does", as
 			tag: "browser-self-sizing",
 			url,
 			dimensions: { width: "100%", height: 50 },
-			props: { onPaused: prop.function() },
+			props: { onPaused: prop.function.unchecked() },
 		})({ onPaused: () => undefined }).render("#mount");
 	}, steppedOrigin);
 	const host = await hostFrame(page, steppedOrigin);

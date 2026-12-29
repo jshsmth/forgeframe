@@ -34,7 +34,9 @@ type CallbackBridgeProps = {
 const CALLBACK_PROP_DEFINITIONS: PropsDefinition<CallbackBridgeProps> = {
 	onApprove: {
 		schema:
-			prop.function<(payload: CallbackPayload) => Promise<CallbackResult>>(),
+			prop.function.unchecked<
+				(payload: CallbackPayload) => Promise<CallbackResult>
+			>(),
 	},
 };
 
@@ -62,7 +64,9 @@ async function renderPendingExport(tag: string) {
 	const instance = create({
 		tag,
 		url: HOST_URL,
-		exports: prop.object({ wait: prop.function<() => Promise<string>>() }),
+		exports: prop.object({
+			wait: prop.function({ args: [], returns: prop.string() }),
+		}),
 	})();
 	const { host } = await harness.renderHost(instance);
 	await harness.withHostGlobalsAsync(() =>
@@ -92,7 +96,7 @@ describe("Function prop bridge integration", () => {
 
 	it("waits for a consumer callback that runs longer than the messaging timeout", async () => {
 		const definitions = {
-			confirm: prop.function<() => Promise<string>>(),
+			confirm: prop.function({ args: [], returns: prop.string() }),
 		};
 		let calls = 0;
 		const { hostProps } = await renderWithHost(
@@ -130,7 +134,7 @@ describe("Function prop bridge integration", () => {
 	])(
 		"rejects a remote call whose error message is %s",
 		async (_kind, message, expected) => {
-			const definitions = { onSave: prop.function<() => Promise<void>>() };
+			const definitions = { onSave: prop.function({ args: [] }) };
 			const { hostProps } = await renderWithHost(
 				"integration-non-string-error-message",
 				definitions,
@@ -257,7 +261,9 @@ describe("Function prop bridge integration", () => {
 
 	it("enforces callback capacity atomically across updates", async () => {
 		const definitions = {
-			callbacks: prop.record(prop.function<() => number>()),
+			callbacks: prop.record(
+				prop.function({ args: [], returns: prop.number() }),
+			),
 		};
 		const { instance, hostProps } = await renderWithHost(
 			"integration-callback-capacity",
@@ -286,7 +292,9 @@ describe("Function prop bridge integration", () => {
 
 	it("recovers callback capacity after final props message encoding fails", async () => {
 		const definitions = {
-			callbacks: prop.record(prop.function<() => number>()),
+			callbacks: prop.record(
+				prop.function({ args: [], returns: prop.number() }),
+			),
 			metadata: prop.any().optional(),
 		};
 		const { instance, hostProps } = await renderWithHost(
@@ -332,7 +340,7 @@ describe("Function prop bridge integration", () => {
 			if (shouldThrow) throw thrown;
 			return 42;
 		};
-		const definitions = { run: prop.function<typeof run>() };
+		const definitions = { run: prop.function.unchecked<typeof run>() };
 		const Component = create({
 			tag: "integration-uncoercible-callback",
 			url: HOST_URL,
@@ -353,7 +361,9 @@ describe("Function prop bridge integration", () => {
 
 	it("preserves installed callbacks after a dropped acknowledgement and recovers a full pool", async () => {
 		const definitions = {
-			callbacks: prop.record(prop.function<() => number>()),
+			callbacks: prop.record(
+				prop.function({ args: [], returns: prop.number() }),
+			),
 		};
 		const { harness, instance, hostProps } = await renderWithHost(
 			"integration-dropped-callback-ack",
@@ -401,8 +411,8 @@ describe("Function prop bridge integration", () => {
 	it("bridges nested callbacks and Dates across bootstrap and updates", async () => {
 		const definitions = {
 			config: prop.object({
-				onComplete: prop.function<() => number>(),
-				list: prop.array(prop.function<() => number>()),
+				onComplete: prop.function({ args: [], returns: prop.number() }),
+				list: prop.array(prop.function({ args: [], returns: prop.number() })),
 				date: prop.date(),
 			}),
 			label: prop.string().optional(),
@@ -440,7 +450,7 @@ describe("Function prop bridge integration", () => {
 	});
 
 	it("should report unserializable callback results without waiting for a message timeout", async () => {
-		const definitions = { getResult: prop.function<() => unknown>() };
+		const definitions = { getResult: prop.function.unchecked<() => unknown>() };
 		const cyclic: Record<string, unknown> = {};
 		cyclic.self = cyclic;
 		let result: unknown = cyclic;
@@ -487,7 +497,10 @@ describe("Function prop bridge integration", () => {
 
 	describe("a top-level callback the host saved", () => {
 		const definitions = {
-			onSave: prop.function<() => string>().optional().nullable(),
+			onSave: prop
+				.function({ args: [], returns: prop.string() })
+				.optional()
+				.nullable(),
 			label: prop.string().max(10).optional(),
 		};
 
@@ -589,7 +602,7 @@ describe("Function prop bridge integration", () => {
 		it("settles a call in flight with the callback it started on", async () => {
 			let finish = (_value: string) => {};
 			const slow = {
-				onSave: prop.function<() => Promise<string>>().optional(),
+				onSave: prop.function({ args: [], returns: prop.string() }).optional(),
 			};
 			const { harness, instance, hostProps } = await renderWithHost(
 				"integration-saved-callback-in-flight",
@@ -635,7 +648,9 @@ describe("Function prop bridge integration", () => {
 				tag: "integration-saved-callback-relay",
 				url: HOST_URL,
 				props: definitions,
-				exports: prop.object({ save: prop.function<() => string>() }),
+				exports: prop.object({
+					save: prop.function({ args: [], returns: prop.string() }),
+				}),
 			})({ onSave: () => "v0" });
 			const { host, hostProps } = await harness.renderHost(
 				instance,
@@ -654,8 +669,10 @@ describe("Function prop bridge integration", () => {
 
 		it("differs from callbacks nested in objects and arrays, which stop when replaced", async () => {
 			const nested = {
-				config: prop.object({ onSave: prop.function<() => string>() }),
-				list: prop.array(prop.function<() => string>()),
+				config: prop.object({
+					onSave: prop.function({ args: [], returns: prop.string() }),
+				}),
+				list: prop.array(prop.function({ args: [], returns: prop.string() })),
 			};
 			const { instance, hostProps } = await renderWithHost(
 				"integration-saved-nested-callback",

@@ -280,9 +280,9 @@ type RuntimeProps = Record<string, unknown>;
  *   url: 'https://auth.example.com/login',
  *   props: {
  *     email: prop.string(),
- *     onLogin: prop.function<(user: { id: string }) => void>(),
+ *     onLogin: prop.function({ args: [prop.object({ id: prop.string() })] }),
  *   },
- *   exports: prop.object({ reset: prop.function<() => void>() }),
+ *   exports: prop.object({ reset: prop.function({ args: [] }) }),
  * });
  *
  * const instance = LoginComponent({ email: 'user@example.com', onLogin: () => {} });

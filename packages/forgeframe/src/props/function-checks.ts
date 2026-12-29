@@ -14,9 +14,13 @@ import { isStandardSchema, type StandardSchemaV1 } from "./schema";
 
 /** The schemas `prop.function()` accepts, before their types are inferred. @internal */
 export interface FunctionSchemas {
-	args?: readonly StandardSchemaV1[] | undefined;
+	args: readonly StandardSchemaV1[];
 	returns?: StandardSchemaV1 | undefined;
 }
+
+/** Plain JavaScript callers see only this error, so it names both replacements. */
+const MISSING_ARGS_ERROR =
+	"prop.function() needs an args list. To check calls, use prop.function({ args: [...schemas], returns: schema }), with args: [] for no arguments. To accept any call without checks, use prop.function.unchecked().";
 
 /**
  * Checks one declared function's calls. Clones of a schema share the instance,
@@ -24,22 +28,24 @@ export interface FunctionSchemas {
  * @internal
  */
 export class FunctionChecks {
-	private readonly args: readonly StandardSchemaV1[] | undefined;
+	private readonly args: readonly StandardSchemaV1[];
 	private readonly returns: StandardSchemaV1 | undefined;
 
-	constructor(schemas: FunctionSchemas) {
+	constructor(schemas: Partial<FunctionSchemas> = {}) {
 		const { args, returns, ...unknown } = schemas;
+		const hasUnknown = Object.keys(unknown).length > 0;
+		if (args === undefined && !hasUnknown)
+			throw new ForgeFrameError("VALIDATION", MISSING_ARGS_ERROR);
 		if (
-			Object.keys(unknown).length > 0 ||
-			(args !== undefined &&
-				!(Array.isArray(args) && [...args].every(isStandardSchema))) ||
+			hasUnknown ||
+			!(Array.isArray(args) && [...args].every(isStandardSchema)) ||
 			(returns !== undefined && !isStandardSchema(returns))
 		)
 			throw new ForgeFrameError(
 				"VALIDATION",
 				"prop.function() takes { args: [...schemas], returns: schema }",
 			);
-		this.args = args && [...args];
+		this.args = [...args];
 		this.returns = returns;
 	}
 
@@ -48,8 +54,7 @@ export class FunctionChecks {
 	 * from the caller's own array.
 	 */
 	trimArguments(args: unknown[]): unknown[] {
-		while (this.args && args.length > 0 && args.at(-1) === undefined)
-			args.pop();
+		while (args.length > 0 && args.at(-1) === undefined) args.pop();
 		return args;
 	}
 
@@ -58,7 +63,6 @@ export class FunctionChecks {
 	 * @throws ForgeFrameError `VALIDATION` for a bad, missing or extra argument
 	 */
 	checkArguments(args: unknown[]): unknown[] {
-		if (!this.args) return args;
 		if (args.length > this.args.length)
 			throw new ForgeFrameError(
 				"VALIDATION",
@@ -69,11 +73,21 @@ export class FunctionChecks {
 		);
 	}
 
-	/** Returns the result as its schema outputs it, or throws `VALIDATION`. */
+	/**
+	 * What the window that owns the function sends back: a callback without a
+	 * `returns` schema gives no result, so its value never leaves the window.
+	 */
+	resultToSend(result: unknown): unknown {
+		return this.returns && result;
+	}
+
+	/**
+	 * Returns the result as its schema outputs it, or `undefined` without a
+	 * schema, whatever the other window sent.
+	 * @throws ForgeFrameError `VALIDATION` for a bad result
+	 */
 	checkResult(result: unknown): unknown {
-		return this.returns
-			? normalizeValue(this.returns, result, "result")
-			: result;
+		return this.returns && normalizeValue(this.returns, result, "result");
 	}
 }
 

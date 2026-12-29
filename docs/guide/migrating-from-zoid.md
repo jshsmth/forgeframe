@@ -5,7 +5,7 @@ desc: How zoid 10 and 11 options, props, events, and xprops map to ForgeFrame, a
 tags: []
 sources: []
 created: 2026-12-28T09:26:46Z
-updated: 2026-12-29T04:00:49Z
+updated: 2026-12-29T23:17:42Z
 ---
 
 # Migrating from zoid
@@ -53,7 +53,7 @@ export const SignInForm = create({
   dimensions: { width: 400, height: 350 },
   props: {
     email: prop.string().optional(),
-    onLogin: prop.function<(email: string) => void>(),
+    onLogin: prop.function({ args: [prop.string()] }),
   },
 });
 ```

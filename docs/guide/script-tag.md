@@ -3,7 +3,7 @@ name: guide/script-tag
 title: Script tag
 desc: Loading ForgeFrame from a script tag, with integrity hashes and self-hosting.
 created: 2026-12-29T01:33:12Z
-updated: 2026-12-29T13:17:05Z
+updated: 2026-12-29T23:17:42Z
 ---
 
 # Script tag
@@ -40,7 +40,9 @@ On the consumer page:
     url: 'https://pay.example.com/checkout',
     props: {
       amount: ForgeFrame.prop.number(),
-      onSuccess: ForgeFrame.prop.function(),
+      onSuccess: ForgeFrame.prop.function({
+        args: [ForgeFrame.prop.object({ transactionId: ForgeFrame.prop.string() })],
+      }),
     },
   });
 
@@ -68,7 +70,9 @@ On the host page, load the same file, then start the host. `REPLACE_WITH_THE_HAS
   const host = ForgeFrame.initHost({
     props: {
       amount: ForgeFrame.prop.number(),
-      onSuccess: ForgeFrame.prop.function(),
+      onSuccess: ForgeFrame.prop.function({
+        args: [ForgeFrame.prop.object({ transactionId: ForgeFrame.prop.string() })],
+      }),
     },
     consumerOrigins: ['https://shop.example.com'],
   });
@@ -135,7 +139,7 @@ Every 2.x release has this file. On the consumer page:
     url: 'https://pay.example.com/checkout',
     props: {
       amount: prop.number(),
-      onSuccess: prop.function(),
+      onSuccess: prop.function({ args: [prop.object({ transactionId: prop.string() })] }),
     },
   });
 
@@ -158,7 +162,7 @@ On the host page:
   const host = initHost({
     props: {
       amount: prop.number(),
-      onSuccess: prop.function(),
+      onSuccess: prop.function({ args: [prop.object({ transactionId: prop.string() })] }),
     },
     consumerOrigins: ['https://shop.example.com'],
   });
@@ -190,7 +194,7 @@ window.PaymentForm = create({
   url: 'https://pay.example.com/checkout',
   props: {
     amount: prop.number(),
-    onSuccess: prop.function(),
+    onSuccess: prop.function({ args: [prop.object({ transactionId: prop.string() })] }),
   },
 });
 ```

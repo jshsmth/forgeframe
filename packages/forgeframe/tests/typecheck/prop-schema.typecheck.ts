@@ -73,8 +73,8 @@ export const assertDefaultedRecordOutput: Assert<
 > = true;
 
 const _optionalDefaultedSchema = prop.number().optional().default(0);
-const _optionalUndefinedDefaultSchema = prop
-	.function<() => void>()
+const _optionalUndefinedDefaultSchema = prop.function
+	.unchecked<() => void>()
 	.optional()
 	.default(() => undefined);
 
@@ -188,25 +188,27 @@ prop.array(prop.string()).of(prop.number());
 
 // Callable outputs always use factories, including widened fluent builders.
 const callback = (value: number): string => String(value);
-const callbackSchema = prop.function<typeof callback>().default(() => callback);
+const callbackSchema = prop.function
+	.unchecked<typeof callback>()
+	.default(() => callback);
 const nestedCallbacks = prop.object({ callback: callbackSchema });
 const callbackInput: InferInput<typeof nestedCallbacks> = {};
 const callbackOutput: InferOutput<typeof nestedCallbacks> = { callback };
 const callbackResult: string = callbackOutput.callback(1);
-prop
-	.function<typeof callback>()
+prop.function
+	.unchecked<typeof callback>()
 	.optional()
 	.nullable()
 	.default(() => callback);
-prop.function<typeof callback>().nullable().default(null);
+prop.function.unchecked<typeof callback>().nullable().default(null);
 // @ts-expect-error A callback value is not a default factory.
-prop.function<typeof callback>().default(callback);
+prop.function.unchecked<typeof callback>().default(callback);
 // @ts-expect-error A direct no-op callback returns void rather than a callback.
-prop.function<() => void>().default(() => {});
+prop.function.unchecked<() => void>().default(() => {});
 // @ts-expect-error Optional chaining does not admit direct callback values.
-prop.function<typeof callback>().optional().default(callback);
+prop.function.unchecked<typeof callback>().optional().default(callback);
 // @ts-expect-error Nullable chaining does not admit direct callback values.
-prop.function<typeof callback>().nullable().default(callback);
+prop.function.unchecked<typeof callback>().nullable().default(callback);
 // @ts-expect-error Chaining after a default retains the factory requirement.
 callbackSchema.optional().nullable().default(callback);
 // @ts-expect-error Defaults do not change the callback's return type.
@@ -215,10 +217,10 @@ void callbackInput;
 void callbackResult;
 void invalidCallbackResult;
 
-// An untyped prop.function() keeps its documented default: any arguments and
+// An untyped prop.function.unchecked() keeps its documented default: any arguments and
 // any result. Narrowing the default (to unknown or never parameters) breaks
 // callers that call it with arguments or use its result, so it fails here.
-const untypedCallbackSchema = prop.function();
+const untypedCallbackSchema = prop.function.unchecked();
 declare const untypedCallback: InferOutput<typeof untypedCallbackSchema>;
 const untypedResultAsNumber: number = untypedCallback(1, "two", { three: 3 });
 const untypedResultAsString: string = untypedCallback();

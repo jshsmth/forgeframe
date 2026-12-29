@@ -5,7 +5,7 @@ desc: The serialized props update sequence, from patch merge to host delivery an
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-29T09:00:48Z
+updated: 2026-12-29T23:17:42Z
 ---
 
 # Props update pipeline
@@ -100,7 +100,7 @@ Which host is observed depends on the step:
 
 - Schemas see the decoded wrapper, and the switch happens only after validation, so a rejected snapshot changes nothing.
 - The switch happens before the acknowledgement that lets the consumer retire old IDs. A call the host sends before the switch is posted before that acknowledgement, so it still finds its function.
-- Entries outlive a removed prop, so a saved copy works again when the prop returns. Declared props bound their number; a tag-agnostic host without `props` keeps one entry per callback name it has received.
+- Entries outlive a removed prop, so a saved copy works again when the prop returns. Declared props bound their number; a host with `props: 'unchecked'` keeps one entry per callback name it has received.
 - Callbacks nested in objects and arrays have no stable path, so the host gets their wrappers directly.
 
 **Subscribers.** Registrations are snapshotted after commitment. A new or re-registered observer waits for the next update, and a cancelled one is skipped. Notification does not wait for a subscriber, so a slow one cannot delay the acknowledgement. `onProps` returns an unsubscribe function.

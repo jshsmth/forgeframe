@@ -216,6 +216,19 @@ describe("Explicit host start-up", () => {
 				message: "initHost() takes a component and one options object",
 			},
 			{
+				label: "a tag-agnostic call without props",
+				call: () => callInitHost({ consumerOrigins: "*" }),
+				message:
+					"initHost() needs props. Pass your prop definitions, or props: 'unchecked' to accept every field without validation.",
+				namesCallShape: false,
+			},
+			{
+				label: "props that are another string",
+				call: () => callInitHost({ consumerOrigins: "*", props: "any" }),
+				message:
+					"initHost() props must be a prop definitions object or 'unchecked'.",
+			},
+			{
 				label: "props that are not a definitions object",
 				call: () =>
 					callInitHost({
@@ -223,7 +236,7 @@ describe("Explicit host start-up", () => {
 						props: [prop.number()],
 					}),
 				message:
-					"initHost() props must be a prop definitions object. Use initHost(Component, { consumerOrigins })",
+					"initHost() props must be a prop definitions object or 'unchecked'. Use initHost(Component, { consumerOrigins })",
 			},
 			{
 				label: "props that define a reserved name",
@@ -231,7 +244,7 @@ describe("Explicit host start-up", () => {
 					callInitHost({
 						consumerOrigins: "*",
 						// biome-ignore lint/suspicious/noThenProperty: checks the reserved name
-						props: { then: prop.function() },
+						props: { then: prop.function.unchecked() },
 					}),
 				message:
 					'Prop "then" is reserved by ForgeFrame and cannot be defined as a custom prop',

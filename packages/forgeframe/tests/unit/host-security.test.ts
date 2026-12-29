@@ -58,7 +58,7 @@ async function startBootstrappedHost(
 		.mockResolvedValue(undefined);
 	await requireValue(
 		initHost({
-			...(propDefinitions === undefined ? {} : { props: propDefinitions }),
+			props: propDefinitions ?? "unchecked",
 			consumerOrigins: "*",
 			autoInit: false,
 		}),
@@ -295,7 +295,11 @@ describe("Host security", () => {
 
 		window.name = buildWindowName(payload);
 
-		const host = initHost({ consumerOrigins: "*", autoInit: false });
+		const host = initHost({
+			props: "unchecked",
+			consumerOrigins: "*",
+			autoInit: false,
+		});
 
 		expect(host?.consumerOrigin).toBe("https://verified.example.com");
 	});

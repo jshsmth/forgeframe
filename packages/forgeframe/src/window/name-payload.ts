@@ -73,7 +73,7 @@ function isContext(value: unknown): value is ContextType {
  *
  * @remarks
  * A payload counts as another protocol only when its `protocolVersion` is
- * missing or a positive integer. An older payload (no protocol, 1 or 2) must
+ * missing or a positive integer. An older payload (no protocol, or 1 to 3) must
  * also carry the channel fields every older consumer wrote: a non-empty `uid`
  * and `tag`, a valid `context`, and a non-empty `consumerDomain`. A newer
  * payload needs only a non-empty `tag`, because its other fields are unknown.

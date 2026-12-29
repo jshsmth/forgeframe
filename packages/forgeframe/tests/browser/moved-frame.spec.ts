@@ -55,7 +55,7 @@ test.beforeAll(async () => {
 		import {initHost,prop} from "/library.js";
 		window.documentId = Math.random();
 		const host = initHost({
-			props: {count:prop.number(), label:prop.string().optional(), onPing:prop.function()},
+			props: {count:prop.number(), label:prop.string().optional(), onPing:prop.function({args:[],returns:prop.number()})},
 			consumerOrigins: "${consumerOrigin}",
 		});
 		const props = await host.ready;
@@ -92,7 +92,7 @@ async function startRender(
 						schema: prop.string().optional(),
 						...(method === "POST" ? { bodyParam: true } : {}),
 					},
-					onPing: prop.function(),
+					onPing: prop.function({ args: [], returns: prop.number() }),
 				},
 			})({ count: 1, label: "first", onPing: () => ++pings });
 			for (const name of ["rendered", "close", "closed"] as const)

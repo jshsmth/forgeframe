@@ -43,7 +43,7 @@ test.beforeAll(async () => {
 				url: search.get("host"),
 				dimensions: {width: 320, height: 200},
 				...(search.has("sandbox") && {sandbox: search.get("sandbox")}),
-				props: {onOpen: prop.function()},
+				props: {onOpen: prop.function({args:[]})},
 			});
 			await Widget({onOpen() {
 				const clicked = navigator.userActivation.isActive;
@@ -63,7 +63,7 @@ test.beforeAll(async () => {
 					<button id="open">Open</button>
 					<script type="module">
 						import {initHost} from "/library.js";
-						const props = await initHost({consumerOrigins: "*"}).ready;
+						const props = await initHost({props: "unchecked", consumerOrigins: "*"}).ready;
 						const search = new URLSearchParams(location.search);
 						const open = () =>
 							setTimeout(() => props.onOpen(), Number(search.get("wait")));

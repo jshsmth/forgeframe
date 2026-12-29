@@ -27,7 +27,7 @@ const RequiredComponent = create({
 	props: { label: prop.string() },
 	exports: prop.object({
 		ready: prop.boolean(),
-		total: prop.function<() => number>(),
+		total: prop.function.unchecked<() => number>(),
 	}),
 });
 const RequiredReact = createReactComponent(RequiredComponent);

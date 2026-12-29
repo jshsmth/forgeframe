@@ -5,7 +5,7 @@ desc: Popup windows, origin security and sandboxing, pre-render checks, and nest
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T11:34:33Z
+updated: 2026-12-29T23:17:42Z
 ---
 
 # Advanced Features
@@ -107,7 +107,7 @@ export const SecureComponent = create({
   url: 'https://secure.example.com/widget',
   props: {
     accountId: prop.string(),
-    onComplete: prop.function<(result: { ok: true }) => void>(),
+    onComplete: prop.function({ args: [prop.object({ ok: prop.literal(true) })] }),
   },
   hostOrigins: 'https://secure.example.com',
 });

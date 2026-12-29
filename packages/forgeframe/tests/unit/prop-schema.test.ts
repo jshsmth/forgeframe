@@ -417,7 +417,7 @@ describe("prop.function()", () => {
 	it("evaluates default factories once without invoking the returned callback", () => {
 		const callback = vi.fn(() => 42);
 		const factory = vi.fn(() => callback);
-		const original = prop.function<() => number>();
+		const original = prop.function({ args: [], returns: prop.number() });
 		const defaulted = original.default(factory);
 		expect(defaulted["~standard"].validate(undefined)).toEqual({
 			value: callback,
@@ -429,26 +429,30 @@ describe("prop.function()", () => {
 
 	it("rejects invalid callback factory results and permits declared presence values", () => {
 		// @ts-expect-error Invalid JavaScript default factories must still fail at runtime.
-		const invalid = prop.function<() => void>().default(() => 42);
+		const invalid = prop.function({ args: [] }).default(() => 42);
 		expect(invalid["~standard"].validate(undefined)).toEqual({
 			issues: [{ message: "Expected function, got number" }],
 		});
 		// @ts-expect-error A required callback cannot default to undefined.
-		const missing = prop.function<() => void>().default(() => undefined);
+		const missing = prop.function({ args: [] }).default(() => undefined);
 		expect(missing["~standard"].validate(undefined)).toHaveProperty("issues");
 		expect(
 			prop
-				.function()
+				.function({ args: [] })
 				.optional()
 				.default(() => undefined)
 				["~standard"].validate(undefined),
 		).toEqual({ value: undefined });
 		expect(
-			prop.function().nullable().default(null)["~standard"].validate(undefined),
+			prop.function
+				.unchecked()
+				.nullable()
+				.default(null)
+				["~standard"].validate(undefined),
 		).toEqual({ value: null });
 		expect(
 			prop
-				.function()
+				.function({ args: [] })
 				.nullable()
 				.default(() => null)
 				["~standard"].validate(undefined),
@@ -458,7 +462,7 @@ describe("prop.function()", () => {
 	it("preserves callback defaults through fluent clones and nested shapes", () => {
 		const callback = () => 42;
 		const schema = prop
-			.function<() => number>()
+			.function({ args: [], returns: prop.number() })
 			.default(() => callback)
 			.optional()
 			.nullable();
@@ -473,12 +477,12 @@ describe("prop.function()", () => {
 
 	it("should validate functions", () => {
 		const fn = () => {};
-		const schema = prop.function();
+		const schema = prop.function.unchecked();
 		expect(schema["~standard"].validate(fn)).toEqual({ value: fn });
 	});
 
 	it("should reject non-functions", () => {
-		const schema = prop.function();
+		const schema = prop.function.unchecked();
 		expect(schema["~standard"].validate("not a function")).toHaveProperty(
 			"issues",
 		);

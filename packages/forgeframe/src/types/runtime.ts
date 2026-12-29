@@ -274,7 +274,7 @@ export interface ComponentBaseOptions<P = Record<string, unknown>> {
 	 * @example
 	 * ```typescript
 	 * exports: prop.object({
-	 *   validate: prop.function<() => boolean>(),
+	 *   validate: prop.function({ args: [], returns: prop.boolean() }),
 	 *   ready: prop.boolean(),
 	 * }),
 	 * ```
@@ -865,10 +865,10 @@ export interface InitHostOptions<P = Record<string, unknown>> {
 	 * @remarks
 	 * Only for the tag-agnostic `initHost({ props, consumerOrigins })` form.
 	 * `initHost(Component, options)` uses the component's definitions and
-	 * throws when this is passed. Without definitions, delivered props are not
-	 * validated.
+	 * throws when this is passed. Pass `"unchecked"` to accept every field
+	 * without validation.
 	 */
-	props?: PropsDefinition<P>;
+	props: PropsDefinition<P> | "unchecked";
 }
 
 /**

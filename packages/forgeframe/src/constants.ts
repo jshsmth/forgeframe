@@ -55,11 +55,12 @@ export * as MESSAGE_NAME from "./message-names";
  *
  * @remarks
  * A missing protocol or protocol 1 identifies ForgeFrame 0.x, protocol 2
- * identifies 1.x, and protocol 3 identifies 2.x. Hosts accept only this version.
+ * identifies 1.x, protocol 3 identifies 2.x, and protocol 4 identifies 3.x.
+ * Hosts accept only this version. Every 3.x release keeps protocol 4.
  *
  * @internal
  */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 /**
  * Window name prefix for identifying ForgeFrame host windows.

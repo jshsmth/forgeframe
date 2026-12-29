@@ -1,5 +1,5 @@
 import { isDate } from "../../utils/realm-values";
-import { FunctionChecks, type FunctionSchemas } from "../function-checks";
+import type { FunctionChecks } from "../function-checks";
 import type { StandardSchemaV1Result } from "../schema";
 import {
 	findFailedSchemaCheck,
@@ -370,10 +370,9 @@ export class FunctionSchema<
 	/** @internal */
 	readonly _functionChecks: FunctionChecks | undefined;
 
-	constructor(schemas?: FunctionSchemas) {
+	constructor(checks?: FunctionChecks) {
 		super();
-		this._functionChecks =
-			schemas === undefined ? undefined : new FunctionChecks(schemas);
+		this._functionChecks = checks;
 	}
 
 	/** Checks factory outputs without invoking the returned callback or applying the default again. */

@@ -306,7 +306,7 @@ describe("prop schema API", () => {
 			callback: () => void;
 		}> = {
 			user: { schema: customSchema },
-			callback: prop.function(),
+			callback: prop.function.unchecked(),
 		};
 
 		const callback = vi.fn();

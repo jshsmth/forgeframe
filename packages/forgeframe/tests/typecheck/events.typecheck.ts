@@ -102,7 +102,7 @@ const Checkout = create({
 	url: "https://example.com/checkout",
 	props: { amount: prop.number(), note: prop.string().optional() },
 	exports: prop.object({
-		submit: prop.function<() => string>(),
+		submit: prop.function.unchecked<() => string>(),
 		createdAt: prop.date(),
 	}),
 });

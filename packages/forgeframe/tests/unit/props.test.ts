@@ -71,7 +71,9 @@ describe("Props Normalization", () => {
 	it("calls a callback default as a factory", () => {
 		const onCancel = vi.fn();
 		const factory = vi.fn(() => onCancel);
-		const definitions = { onCancel: prop.function().default(factory) };
+		const definitions = {
+			onCancel: prop.function.unchecked().default(factory),
+		};
 
 		expect(normalizeProps({}, definitions).onCancel).toBe(onCancel);
 		expect(onCancel).not.toHaveBeenCalled();
@@ -124,7 +126,7 @@ describe("Props Normalization", () => {
 	it.each([
 		["string", prop.string(), "valid", 123],
 		["boolean", prop.boolean(), true, "yes"],
-		["function", prop.function(), () => {}, "not a function"],
+		["function", prop.function.unchecked(), () => {}, "not a function"],
 		["array", prop.array(prop.string()), ["a", "b"], "not an array"],
 		["object", prop.object({ key: prop.string() }), { key: "v" }, [1, 2, 3]],
 		["number", prop.number(), 1, "not a number"],
@@ -477,7 +479,7 @@ describe.each(["queryParam", "bodyParam"] as const)(
 				empty: string | null;
 				invalid: Date;
 			}> = {
-				callback: { schema: prop.function(), [option]: true },
+				callback: { schema: prop.function.unchecked(), [option]: true },
 				optional: { schema: prop.string().optional(), [option]: true },
 				empty: { schema: prop.string().nullable(), [option]: true },
 				invalid: { schema: prop.any<Date>(), [option]: true },

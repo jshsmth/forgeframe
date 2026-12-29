@@ -60,7 +60,7 @@ describe("Index node smoke", () => {
 				consumerOrigins: "https://consumer.example.com",
 			}),
 		).toBeNull();
-		expect(initHost({ consumerOrigins: "*" })).toBeNull();
+		expect(initHost({ props: "unchecked", consumerOrigins: "*" })).toBeNull();
 		// Argument checks run before the environment check.
 		expect(() => (initHost as () => unknown)()).toThrow(
 			codedError("VALIDATION", "initHost(Component, { consumerOrigins })"),

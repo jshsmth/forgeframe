@@ -128,7 +128,7 @@ describe("prop.function schemas", () => {
 		expect(error).not.toHaveProperty("code");
 	});
 
-	const loose = { onPaid: prop.function() };
+	const loose = { onPaid: prop.function.unchecked() };
 
 	it("checks arguments and not the result when only the consumer declares schemas", async () => {
 		const onPaid = vi.fn(() => "yes" as unknown as boolean);
@@ -183,25 +183,96 @@ describe("prop.function schemas", () => {
 		expect(onSave).not.toHaveBeenCalled();
 	});
 
-	it("checks only what is declared when args or returns is left out", async () => {
+	it("takes no arguments when args is empty", async () => {
+		const onDone = vi.fn();
 		const { call } = await renderWithHost(
-			{
-				argsOnly: prop.function({ args: [] }),
-				returnsOnly: prop.function({ returns: prop.string() }),
-			},
-			{
-				argsOnly: () => 1,
-				returnsOnly: (...args) => JSON.stringify(args),
-			},
+			{ onDone: prop.function({ args: [] }) },
+			{ onDone },
 		);
-		await expect(call("argsOnly")).resolves.toBe(1);
-		await expect(call("argsOnly", 1)).rejects.toThrow(
+		await expect(call("onDone", 1)).rejects.toThrow(
 			forgeFrameError("VALIDATION", "Expected at most 0 arguments, got 1"),
 		);
-		// Unchecked arguments cross exactly as they do without schemas.
-		await expect(call("returnsOnly", "a", undefined)).resolves.toBe(
-			'["a",null]',
+		expect(onDone).not.toHaveBeenCalled();
+		await expect(call("onDone")).resolves.toBeUndefined();
+	});
+
+	describe("without a returns schema", () => {
+		const silent = { onDone: prop.function({ args: [] }) };
+		const unchecked = { onDone: prop.function.unchecked() };
+		const cyclic: { self?: unknown } = {};
+		cyclic.self = cyclic;
+
+		it.each([
+			["a value", () => "secret"],
+			["a promised value", async () => "secret"],
+			["a value that cannot be encoded", () => 1n],
+			["a cycle", () => cyclic],
+		])("the owner drops %s before it is encoded", async (_kind, onDone) => {
+			// The unchecked host would deliver whatever the consumer sent.
+			const { call, harness } = await renderWithHost(
+				silent,
+				{ onDone },
+				unchecked,
+			);
+			const posted = vi.spyOn(harness.hostWindow, "postMessage");
+			await expect(call("onDone")).resolves.toBeUndefined();
+			expect(JSON.stringify(posted.mock.calls)).not.toContain("secret");
+		});
+
+		it("the caller ignores a value from an owner that declares none", async () => {
+			const { call } = await renderWithHost(
+				unchecked,
+				{ onDone: () => "value" },
+				silent,
+			);
+			await expect(call("onDone")).resolves.toBeUndefined();
+		});
+
+		it("waits for a returned promise and passes its rejection on", async () => {
+			let finish = (_error?: Error): void => {};
+			const { call } = await renderWithHost(silent, {
+				onDone: () =>
+					new Promise<void>((resolve, reject) => {
+						finish = (error) => (error ? reject(error) : resolve());
+					}),
+			});
+			const settled = vi.fn();
+			const first = call("onDone");
+			void first?.then(settled);
+			await vi.waitFor(() => expect(finish).not.toHaveLength(0));
+			await new Promise((resolve) => setTimeout(resolve, 20));
+			expect(settled).not.toHaveBeenCalled();
+			finish();
+			await first;
+			const second = call("onDone");
+			await new Promise((resolve) => setTimeout(resolve, 20));
+			finish(new Error("card declined"));
+			await expect(second).rejects.toThrow("card declined");
+		});
+	});
+
+	it("leaves an unchecked function's arguments and result unchecked", async () => {
+		const onAnything = vi.fn((...args: unknown[]) => args.length);
+		const { call } = await renderWithHost(
+			{ onAnything: prop.function.unchecked() },
+			{ onAnything },
 		);
+		await expect(call("onAnything", 1, "two", { three: 3 })).resolves.toBe(3);
+		expect(onAnything).toHaveBeenCalledExactlyOnceWith(1, "two", { three: 3 });
+	});
+
+	it.each([
+		["no options", undefined],
+		["options without args", { returns: prop.string() }],
+		["args set to undefined", { args: undefined }],
+	])("refuses %s and names both replacements", (_kind, options) => {
+		const build = () => prop.function(options as never);
+		for (const replacement of [
+			"prop.function({ args: [...schemas], returns: schema })",
+			"args: []",
+			"prop.function.unchecked()",
+		])
+			expect(build).toThrow(forgeFrameError("VALIDATION", replacement));
 	});
 
 	it("keeps checking replaced callbacks through optional, nullable and default", async () => {
@@ -224,12 +295,19 @@ describe("prop.function schemas", () => {
 	});
 
 	it("applies each prop's schemas when one function is passed for several props", async () => {
-		const shared = vi.fn((value: unknown) => value);
+		// biome-ignore lint/suspicious/noExplicitAny: One function serves differently typed props.
+		const shared = vi.fn((value: any) => value);
 		const { call } = await renderWithHost(
 			{
-				onText: prop.function({ args: [prop.string()] }),
-				onNumber: prop.function({ args: [prop.number()] }),
-				onAnything: prop.function(),
+				onText: prop.function({
+					args: [prop.string()],
+					returns: prop.string(),
+				}),
+				onNumber: prop.function({
+					args: [prop.number()],
+					returns: prop.number(),
+				}),
+				onAnything: prop.function.unchecked(),
 			},
 			{ onText: shared, onNumber: shared, onAnything: shared },
 		);
@@ -335,10 +413,10 @@ describe("prop.function schemas", () => {
 	});
 
 	it.each([
-		["an unknown option", { arguments: [] }],
+		["an unknown option", { args: [], arguments: [] }],
 		["args that are not an array", { args: prop.string() }],
 		["an args entry that is not a schema", { args: [String] }],
-		["returns that is not a schema", { returns: "boolean" }],
+		["returns that is not a schema", { args: [], returns: "boolean" }],
 		["options that are not an object", "string"],
 	])("refuses %s", (_kind, options) => {
 		expect(() => prop.function(options as never)).toThrow(

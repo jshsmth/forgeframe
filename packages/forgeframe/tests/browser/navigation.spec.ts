@@ -205,7 +205,7 @@ test.beforeAll(async () => {
 					res,
 					`<!doctype html><script type="module">
 			import {initHost,prop} from '/library.js';
-			const host = initHost({props:{config:prop.object({onComplete:prop.function(),list:prop.array(prop.function()),date:prop.date()}),label:prop.string().optional()}, consumerOrigins:['${consumerOrigin}']});
+			const host = initHost({props:{config:prop.object({onComplete:prop.function({args:[],returns:prop.number()}),list:prop.array(prop.function.unchecked()),date:prop.date()}),label:prop.string().optional()}, consumerOrigins:['${consumerOrigin}']});
 			window.received = await host.ready; window.host = host; window.ready = true;
 			</script>`,
 				);
@@ -226,7 +226,7 @@ test.beforeAll(async () => {
 					res,
 					`<!doctype html><script type="module">
 				import {initHost} from '/library.js';
-				const host = initHost({consumerOrigins:['${consumerOrigin}']});
+				const host = initHost({props:"unchecked",consumerOrigins:['${consumerOrigin}']});
 				await host.ready;
 				await host.export({ready:true});
 				try { await host.export({ready:'yes'}); window.rejection = 'none'; }
@@ -240,7 +240,7 @@ test.beforeAll(async () => {
 					res,
 					`<!doctype html><script type="module">
 				import {initHost} from '/library.js';
-				const host = initHost({consumerOrigins:['${consumerOrigin}'], autoInit:false});
+				const host = initHost({props:"unchecked",consumerOrigins:['${consumerOrigin}'], autoInit:false});
 				await host.ready;
 				await host.hide();
 				host.init();
@@ -264,7 +264,7 @@ test.beforeAll(async () => {
 					`<!doctype html><script type="module">
 				import {initHost,prop} from '/library.js';
 				(window.opener || window.parent).postMessage('forgeframe-test-host-started', '${consumerOrigin}');
-				const host = initHost({props:{count:prop.number(),secret:prop.string(),onComplete:prop.function()}, consumerOrigins:['${consumerOrigin}']});
+				const host = initHost({props:{count:prop.number(),secret:prop.string(),onComplete:prop.function({args:[],returns:prop.number()})}, consumerOrigins:['${consumerOrigin}']});
 				window.received = await host.ready; window.host = host; window.ready = true;
 				</script>`,
 				);
@@ -275,7 +275,7 @@ test.beforeAll(async () => {
 					`<!doctype html><script type="module">
 				import {initHost,prop} from '/library.js';
 				window.calls = 0;
-				const host = initHost({props:{count:prop.number(),secret:prop.string(),onComplete:prop.function()}, consumerOrigins:['${consumerOrigin}']});
+				const host = initHost({props:{count:prop.number(),secret:prop.string(),onComplete:prop.function({args:[],returns:prop.number()})}, consumerOrigins:['${consumerOrigin}']});
 				await host.ready;
 				await host.export({
 					destroy: () => { host.destroy(); },
@@ -291,7 +291,7 @@ test.beforeAll(async () => {
 					`<!doctype html><script type="module">
 				import {initHost,prop} from '/library.js';
 				const start = async () => {
-					const host = initHost({props:{count:prop.number(),secret:prop.string(),onComplete:prop.function()}, consumerOrigins:['${consumerOrigin}']});
+					const host = initHost({props:{count:prop.number(),secret:prop.string(),onComplete:prop.function({args:[],returns:prop.number()})}, consumerOrigins:['${consumerOrigin}']});
 					window.received = await host.ready;
 					await host.export({ restart: () => { host.destroy(); window.ready = false; void start(); } });
 					window.ready = true;
@@ -308,7 +308,7 @@ test.beforeAll(async () => {
 				window.resizeCalls = [];
 				const resizeTo = window.resizeTo.bind(window);
 				window.resizeTo = (width, height) => { window.resizeCalls.push([width, height]); resizeTo(width, height); };
-				const host = initHost({props:{count:prop.number(),secret:prop.string(),onComplete:prop.function()}, consumerOrigins:['${consumerOrigin}']});
+				const host = initHost({props:{count:prop.number(),secret:prop.string(),onComplete:prop.function({args:[],returns:prop.number()})}, consumerOrigins:['${consumerOrigin}']});
 				window.received = await host.ready; window.host = host; window.ready = true;
 				</script>`,
 				);
@@ -320,7 +320,7 @@ test.beforeAll(async () => {
 				import {initHost,prop} from '/library.js';
 				const failed = initHost({props:{count:prop.string()}, consumerOrigins:['${consumerOrigin}']});
 				try { await failed.ready; } catch(error) { window.firstError = error.message; }
-				const host = initHost({props:{count:prop.number(),secret:prop.string(),onComplete:prop.function()}, consumerOrigins:['${consumerOrigin}']});
+				const host = initHost({props:{count:prop.number(),secret:prop.string(),onComplete:prop.function({args:[],returns:prop.number()})}, consumerOrigins:['${consumerOrigin}']});
 				window.reusedFailedHost = host === failed;
 				window.received = await host.ready; window.host = host; window.ready = true;
 				</script>`,
@@ -346,7 +346,7 @@ test.beforeAll(async () => {
 				const count = {'~standard': {version:1,vendor:'retry-fixture',validate(value) {
 					return reject ? {issues:[{message:'temporary rejection'}]} : prop.number()['~standard'].validate(value);
 				}}};
-				const Component = create({tag:'browser-navigation-review',url:location.href,props:{count,secret:prop.string(),onComplete:prop.function()}});
+				const Component = create({tag:'browser-navigation-review',url:location.href,props:{count,secret:prop.string(),onComplete:prop.function({args:[],returns:prop.number()})}});
 				const options = {consumerOrigins:['${consumerOrigin}']};
 				const failed = initHost(Component, options);
 				try { await failed.ready; } catch(error) { window.firstError = error.message; }
@@ -362,7 +362,7 @@ test.beforeAll(async () => {
 				`<!doctype html><button id="complete" style="position:absolute;top:400px">Complete payment</button>
 		<script type="module">
 		import {initHost,prop} from '/library.js';
-		const host = initHost({props:{count:prop.number(),secret:prop.string(),onComplete:prop.function()}, consumerOrigins:['${consumerOrigin}']});
+		const host = initHost({props:{count:prop.number(),secret:prop.string(),onComplete:prop.function({args:[],returns:prop.number()})}, consumerOrigins:['${consumerOrigin}']});
 		window.received = await host.ready; window.host = host; window.ready = true;
 		</script>`,
 			);
@@ -416,7 +416,7 @@ test.beforeAll(async () => {
 					res,
 					`<!doctype html><script type="module">
 				import {initHost} from "/library.js";
-				const host = initHost({consumerOrigins:["${consumerOrigin}"]});
+				const host = initHost({props:"unchecked",consumerOrigins:["${consumerOrigin}"]});
 				window.received = await host.ready; window.host = host; window.ready = true;
 				</script>`,
 				);
@@ -453,7 +453,7 @@ async function mount(
 				props: {
 					count: prop.number(),
 					secret: { schema: prop.string(), deliverTo: hostOrigin },
-					onComplete: prop.function(),
+					onComplete: prop.function({ args: [], returns: prop.number() }),
 				},
 			})({
 				count: 1,
@@ -1477,7 +1477,7 @@ test("concurrent widgets isolate props and callbacks and survive a peer closing"
 			props: {
 				count: prop.number(),
 				secret: prop.string(),
-				onComplete: prop.function(),
+				onComplete: prop.function({ args: [], returns: prop.number() }),
 			},
 		});
 		for (const id of ["first", "second"]) {
@@ -1629,7 +1629,7 @@ test("a v2 host refuses a 1.x consumer's payload without contacting it", async (
 		window.messages.includes("v2-host-finished"),
 	);
 	expect(await host.evaluate(() => window.outcome)).toBe(
-		'ForgeFrame host for "v1-consumer-widget" cannot start: the consumer uses ForgeFrame 1.x (protocol 2, package 1.1.0). Upgrade the consumer and host to ForgeFrame 2 together.',
+		'ForgeFrame host for "v1-consumer-widget" cannot start: the consumer uses ForgeFrame 1.x (protocol 2, package 1.1.0). Upgrade the consumer and host to ForgeFrame 3 together.',
 	);
 	expect(await page.evaluate(() => window.messages)).toEqual([
 		"v2-host-finished",
@@ -1880,7 +1880,7 @@ for (const context of ["iframe", "popup"] as const) {
 						// an update while the reconnect bootstrap is being serialized.
 						trigger: prop.any(),
 						secret: prop.string(),
-						onComplete: prop.function(),
+						onComplete: prop.function({ args: [], returns: prop.number() }),
 					},
 				})({
 					count: 1,

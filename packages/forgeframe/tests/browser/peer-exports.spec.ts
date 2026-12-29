@@ -40,7 +40,7 @@ test.beforeAll(async () => {
 				res,
 				`<!doctype html><script type="module">
 				import {initHost,prop} from '/library.js';
-				const host = initHost({props:{callbacks:prop.record(prop.function()),onDefault:prop.function()}, consumerOrigins:['${consumerOrigin}']});
+				const host = initHost({props:{callbacks:prop.record(prop.function.unchecked()),onDefault:prop.function.unchecked()}, consumerOrigins:['${consumerOrigin}']});
 				window.props = await host.ready;
 				</script>`,
 			);
@@ -49,7 +49,7 @@ test.beforeAll(async () => {
 			res,
 			`<!doctype html><script type="module">
 		import {initHost,prop} from '/library.js';
-		const host = initHost({props:{label:prop.string(),onRun:prop.function()}, consumerOrigins:['${consumerOrigin}']});
+		const host = initHost({props:{label:prop.string(),onRun:prop.function({args:[prop.string()],returns:prop.string()})}, consumerOrigins:['${consumerOrigin}']});
 		const props = await host.ready;
 		window.host = host;
 		await host.export({
@@ -145,7 +145,10 @@ test("peer exports retain callable methods and dates across independent prop upd
 				url: `${hostOrigin}/host`,
 				props: {
 					label: prop.string(),
-					onRun: prop.function<(value: string) => string>(),
+					onRun: prop.function({
+						args: [prop.string()],
+						returns: prop.string(),
+					}),
 				},
 			});
 			const requester = Component({
@@ -162,7 +165,10 @@ test("peer exports retain callable methods and dates across independent prop upd
 				url: `${hostOrigin}/host`,
 				props: {
 					label: prop.string(),
-					onRun: prop.function<(value: string) => string>(),
+					onRun: prop.function({
+						args: [prop.string()],
+						returns: prop.string(),
+					}),
 				},
 			});
 			const other = Other({
@@ -250,7 +256,7 @@ test("a peers matcher admits a named host origin to discover a component's peers
 			const { create, prop } = library;
 			const props = {
 				label: prop.string(),
-				onRun: prop.function<(value: string) => string>(),
+				onRun: prop.function({ args: [prop.string()], returns: prop.string() }),
 			};
 			const Local = create({
 				tag: "browser-peer-domains-local",
@@ -314,7 +320,7 @@ test("components without peers neither discover nor appear to others", async ({
 			const { create, prop } = library;
 			const props = {
 				label: prop.string(),
-				onRun: prop.function<(value: string) => string>(),
+				onRun: prop.function({ args: [prop.string()], returns: prop.string() }),
 			};
 			const Shared = create({
 				tag: "browser-peers-opted-in",
@@ -378,9 +384,11 @@ test("callback defaults and atomic capacity recovery", async ({ page }) => {
 				tag: "browser-callback-capacity",
 				url: `${hostOrigin}/capacity`,
 				props: {
-					callbacks: library.prop.record(library.prop.function<() => number>()),
+					callbacks: library.prop.record(
+						library.prop.function({ args: [], returns: library.prop.number() }),
+					),
 					onDefault: library.prop
-						.function<() => number>()
+						.function({ args: [], returns: library.prop.number() })
 						.default(() => callback),
 				},
 			});

@@ -69,6 +69,7 @@ describe("Origin naming and error codes", () => {
 		expect(() =>
 			initHost({
 				...{ allowedConsumerDomains: "*" },
+				props: "unchecked",
 				consumerOrigins: "*",
 			}),
 		).toThrow(forgeFrameError("VALIDATION", "renamed to consumerOrigins"));
@@ -245,8 +246,8 @@ describe("Origin naming and error codes", () => {
 			tag: "callback-error-code",
 			url: HOST_URL,
 			props: {
-				onPlain: prop.function<() => void>(),
-				onCoded: prop.function<() => void>(),
+				onPlain: prop.function({ args: [] }),
+				onCoded: prop.function({ args: [] }),
 			},
 		});
 		const { hostProps } = await harness.renderHost(

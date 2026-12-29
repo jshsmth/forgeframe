@@ -294,7 +294,7 @@ describe("Component Creation", () => {
 			url: "https://example.com/component",
 			props: {
 				email: { schema: prop.string() },
-				onLogin: prop.function(),
+				onLogin: prop.function.unchecked(),
 			},
 		});
 		const onLogin = vi.fn();
@@ -732,7 +732,7 @@ describe("Component Creation", () => {
 				props: {
 					// @ts-expect-error then is a reserved prop name
 					// biome-ignore lint/suspicious/noThenProperty: checks the reserved name
-					then: prop.function(),
+					then: prop.function.unchecked(),
 				},
 			}),
 		).toThrow(
@@ -746,7 +746,7 @@ describe("Component Creation", () => {
 				tag: "control-named-props",
 				url: "https://example.com",
 				props: {
-					close: prop.function(),
+					close: prop.function.unchecked(),
 					resize: prop.string(),
 					consumerOrigin: prop.string(),
 				},

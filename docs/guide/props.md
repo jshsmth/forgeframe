@@ -5,7 +5,7 @@ desc: Prop schemas, Standard Schema libraries, defaults, URL and body props, upd
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T11:34:33Z
+updated: 2026-12-29T23:17:42Z
 ---
 
 # Props System
@@ -28,7 +28,7 @@ const MyComponent = create({
     config: prop.object({ locale: prop.string() }),
     items: prop.array(prop.string()),
     position: prop.tuple(prop.number(), prop.number()),
-    onSubmit: prop.function<(data: { email: string }) => void>(),
+    onSubmit: prop.function({ args: [prop.object({ email: prop.string() })] }),
     nickname: prop.string().optional(),
     theme: prop.string().default('light'),
     email: prop.string().email(),
@@ -81,7 +81,7 @@ A default replaces `undefined` input, so the output type of `.optional().default
 
 ```typescript
 const onCancel = () => console.log('Cancelled');
-const callbackSchema = prop.function<() => void>().default(() => onCancel);
+const callbackSchema = prop.function({ args: [] }).default(() => onCancel);
 ```
 
 ## Schema Types
@@ -92,7 +92,7 @@ const callbackSchema = prop.function<() => void>().default(() => onCancel);
 | Finite number | `prop.number()` | `.min()`, `.max()`, `.int()`, `.positive()`, `.negative()`, `.nonnegative()` |
 | Date | `prop.date()` | `.min()`, `.max()` |
 | Boolean | `prop.boolean()` | - |
-| Function | `prop.function<T>()`, or `prop.function({ args, returns })` to [check calls](#checked-callbacks) | - |
+| Function | `prop.function({ args, returns })`, which [checks calls](#checked-callbacks), or `prop.function.unchecked<T>()` | - |
 | Array | `prop.array(itemSchema)` | `.min()`, `.max()`, `.nonempty()` |
 | Tuple | `prop.tuple(...schemas)` | - |
 | Object | `prop.object({...})` | `.strict()` |
@@ -219,7 +219,7 @@ A host evaluates `sendToHost` and `deliverTo` itself, with its own origin and th
 
 - Props it is not meant to receive are not required, so a cross-origin host can share definitions that include a required `'same-origin'` secret.
 - Fields for those props, and fields the host does not declare (including entries set to `undefined`), are discarded before decoding or validation, even if a stale or misconfigured consumer sends them. They never reach `await host.ready` or prop notifications.
-- Only a tag-agnostic `initHost({ consumerOrigins })` host without `props` keeps every field, unvalidated.
+- Only a tag-agnostic `initHost({ props: 'unchecked', consumerOrigins })` host keeps every field, unvalidated.
 
 Component and React-wrapper types are inferred from the schemas. The factory input can be wider than the host props, because defaults make keys optional and coercions accept more types; read it with `InputOf<typeof C>` and the props with `PropsOf<typeof C>` (see [TypeScript](typescript.md)). Definition types such as `PropsDefinition<P>` are typed by the props alone, so a defaulted schema fits without an input type.
 
@@ -343,7 +343,7 @@ If the host asks for a value at startup, the consumer's callback can return it i
 
 Subscribers run in registration order after props are committed. A subscriber added or re-registered during a notification waits for the next update, and a subscription cancelled before its turn is skipped. A stale cancellation handle cannot cancel a later registration of the same callback. Thrown errors and rejected promises are caught and logged. Async subscribers are not awaited, so they do not delay other subscribers or the update acknowledgement.
 
-Two prop names are reserved, and `create()` and `initHost()` reject them (a definition with either name also fails to compile): `then`, because a props object with a `then` function would make `await host.ready` treat it as a promise and never settle, and `children`, so React JSX children never reach a host. A host without `props` drops fields with these names. Every other name except `__proto__`, whose value JavaScript would lose, is free, including `close` or `resize`, because host controls live on the `host` handle.
+Two prop names are reserved, and `create()` and `initHost()` reject them (a definition with either name also fails to compile): `then`, because a props object with a `then` function would make `await host.ready` treat it as a promise and never settle, and `children`, so React JSX children never reach a host. A host with `props: 'unchecked'` drops fields with these names. Every other name except `__proto__`, whose value JavaScript would lose, is free, including `close` or `resize`, because host controls live on the `host` handle.
 
 ## Cross-Window Callback Values
 
@@ -356,7 +356,7 @@ Declare every signature of a generic or overloaded callback with a `Promise` ret
 const Counter = create({
   tag: 'counter',
   url: 'https://widgets.example.com/counter',
-  props: { getCount: prop.function<() => number>() },
+  props: { getCount: prop.function({ args: [], returns: prop.number() }) },
 });
 const counter = Counter({ getCount: () => 42 });
 await counter.render('#container');
@@ -375,7 +375,7 @@ Callback arguments and results are JSON-serialized. Pass plain objects, arrays, 
 
 ### Checked callbacks
 
-`prop.function<T>()` only types a callback. At runtime ForgeFrame checks that the prop is a function, and does not check what the other window passes to it or what it returns. To check them, pass schemas instead of a type:
+`prop.function({ args, returns })` declares what a callback takes and returns. The types come from the schemas, and every call from the other window is checked:
 
 ```typescript
 import { create, initHost, prop } from 'forgeframe';
@@ -402,19 +402,23 @@ if (host) {
 }
 ```
 
+- **`args` is required.** Use `args: []` for a callback without arguments.
+- **Without `returns`** the callback gives no result. Whatever it returns is dropped before it leaves its window, and the call resolves to `undefined`. A returned promise is still awaited, and an error still rejects the call.
 - **Arguments** are checked in the window that owns the callback, before it runs. A wrong, missing or extra argument rejects the call with `VALIDATION`, and the callback never runs. An argument can be left out when its schema accepts `undefined`.
 - **The result** is checked in the calling window, before its promise resolves. A bad result rejects the call with `VALIDATION`, but the callback has already run. Do not retry a payment or another one-time action because of this error.
 - **A callback that throws** rejects the call with its own error, as without schemas.
 - **Each window uses its own definition**, never one from a message. A window that declares no schemas checks nothing, so give both windows the same component definition.
 - **Changing a callback later:** a page that still runs the old definition, such as a tab opened before you deployed, rejects a call with one more argument, even an optional one. Add an optional field to an argument that is a `prop.object()` instead, which keeps fields it does not know unless it is `strict()`.
 
-Each `args` entry and `returns` accepts any synchronous [Standard Schema](#using-standard-schema-libraries), and the types are inferred from them. You can declare only one of the two; the other stays unchecked. The receiving side gets the schema's output, so defaults and `.trim()` apply. As for props, a schema must accept its own output unchanged.
+Each `args` entry and `returns` accepts any synchronous [Standard Schema](#using-standard-schema-libraries), and the types are inferred from them. The receiving side gets the schema's output, so defaults and `.trim()` apply. As for props, a schema must accept its own output unchanged.
 
 Arguments and results cross as JSON, so check a date as an ISO string rather than with `prop.date()`. Trailing `undefined` arguments are left out of the message. An `undefined` between other arguments arrives as `null`.
 
 **Nested callbacks** are checked inside `prop.object()`, `prop.array()`, `prop.tuple()` and `prop.record()`. `prop.union()` refuses a function with `args` or `returns` when the schema is created, because the branch that a function belongs to can be ambiguous. Callbacks inside another library's object schema are not checked.
 
-**Exported methods** work the same way with the roles swapped: declare them in the component's `exports` schema, and the host checks the arguments while the consumer checks the results. A host started without its component, `initHost({ consumerOrigins })`, has no exports schema, so it does not check arguments.
+**Unchecked callbacks** use `prop.function.unchecked<T>()`, which types a callback without checking its calls. ForgeFrame then checks only that the prop is a function, so treat the arguments and the result as untrusted input. `prop.function()` without `args` does not compile, and throws `VALIDATION` in plain JavaScript.
+
+**Exported methods** work the same way with the roles swapped: declare them in the component's `exports` schema, and the host checks the arguments while the consumer checks the results. A host started without its component, `initHost({ props, consumerOrigins })`, has no exports schema, so it does not check arguments.
 
 ### Saved callbacks
 
@@ -426,7 +430,7 @@ import { create, initHost, prop } from 'forgeframe';
 const Checkout = create({
   tag: 'checkout',
   url: 'https://widgets.example.com/checkout',
-  props: { onSuccess: prop.function<(id: string) => void>() },
+  props: { onSuccess: prop.function({ args: [prop.string()] }) },
 });
 
 const host = initHost(Checkout, { consumerOrigins: ['https://shop.example.com'] });

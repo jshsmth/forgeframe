@@ -467,7 +467,10 @@ describe("Prop rechecks while updating", () => {
 			// The host accepts any plan, so only the consumer can refuse it.
 			const definitions = {
 				plan: prop.any<{ name: string }>(),
-				onPick: prop.function<(value: string) => Promise<string>>(),
+				onPick: prop.function({
+					args: [prop.string()],
+					returns: prop.string(),
+				}),
 				step: prop.number(),
 			};
 			const change = (

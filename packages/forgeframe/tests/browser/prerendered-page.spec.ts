@@ -62,7 +62,7 @@ async function visitPrerenderedPage(options: {
 					? "<!doctype html><p>No host starts here</p>"
 					: `<!doctype html><script type="module">
 						import {initHost} from "/library.js";
-						await initHost({consumerOrigins:"*"}).ready;
+						await initHost({props:"unchecked",consumerOrigins:"*"}).ready;
 						</script>`,
 			);
 		}),

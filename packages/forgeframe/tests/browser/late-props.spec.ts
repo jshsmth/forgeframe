@@ -85,7 +85,7 @@ test.beforeAll(async () => {
 		(name) => `<!doctype html><body><script type="module">
 		import {initHost,prop} from "/library.js";
 		const log = window.log = [];
-		const host = initHost({props:{count:prop.number(), onStart:prop.function()}, consumerOrigins:"*"});
+		const host = initHost({props:{count:prop.number(), onStart:prop.function({args:[],returns:prop.number()})}, consumerOrigins:"*"});
 		${HOST_SCRIPTS[name as keyof typeof HOST_SCRIPTS] ?? ""}
 		</script>`,
 	);
@@ -104,7 +104,10 @@ async function renderHost(
 		const instance = create({
 			tag: "browser-late-props",
 			url,
-			props: { count: prop.number(), onStart: prop.function() },
+			props: {
+				count: prop.number(),
+				onStart: prop.function({ args: [], returns: prop.number() }),
+			},
 		})({
 			count: 1,
 			onStart: () => {

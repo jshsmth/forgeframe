@@ -43,7 +43,7 @@ test.beforeAll(async () => {
 				script ??
 					`<!doctype html><title>host ${req.method}</title><script type="module">
 			import {initHost, prop} from "/library.js";
-			const host = initHost({props:{order:prop.string(), onPaid:prop.function()}, consumerOrigins:"*"});
+			const host = initHost({props:{order:prop.string(), onPaid:prop.function({args:[prop.string()]})}, consumerOrigins:"*"});
 			const props = await host.ready;
 			await props.onPaid(props.order);
 			</script>`,
@@ -74,7 +74,7 @@ async function clickPay(
 						schema: prop.string(),
 						...(method === "POST" ? { bodyParam: true } : {}),
 					},
-					onPaid: prop.function(),
+					onPaid: prop.function({ args: [prop.string()] }),
 				},
 			});
 			window.received = [];

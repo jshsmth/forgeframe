@@ -34,7 +34,7 @@ const PaymentForm = create({
 	url: "https://pay.example.com/form",
 	props: {
 		amount: prop.number(),
-		onSuccess: prop.function<(id: string) => void>(),
+		onSuccess: prop.function.unchecked<(id: string) => void>(),
 	},
 });
 
@@ -120,9 +120,16 @@ export const tagAgnosticReady: IsEqual<
 	Simplify<Awaited<NonNullable<typeof tagAgnosticHost>["ready"]>>,
 	{ label: string }
 > = true;
-const untypedHost: Host | null = initHost({ consumerOrigins: "*" });
+const untypedHost: Host | null = initHost({
+	props: "unchecked",
+	consumerOrigins: "*",
+});
 void untypedHost;
-// Without definitions, props are untyped and exports accept any value.
+// @ts-expect-error a tag-agnostic host must say that its props are unchecked.
+initHost({ consumerOrigins: "*" });
+// @ts-expect-error "unchecked" is the only string props accepts.
+initHost({ props: "any", consumerOrigins: "*" });
+// An unchecked host's props are untyped and exports accept any value.
 void untypedHost?.export({ anything: true });
 
 // HostPropsOf and initHost(Component) share one contract with the consumer.
@@ -131,7 +138,7 @@ const ExportingForm = create({
 	url: "https://pay.example.com/exporting",
 	props: { amount: prop.number() },
 	exports: prop.object({
-		submit: prop.function<() => string>(),
+		submit: prop.function.unchecked<() => string>(),
 		valid: prop.boolean(),
 	}),
 });
@@ -204,7 +211,7 @@ const WithheldForm = create({
 	props: {
 		amount: prop.number(),
 		onClose: {
-			schema: prop.function<() => void>(),
+			schema: prop.function.unchecked<() => void>(),
 			sendToHost: false,
 		},
 		secret: { schema: prop.string(), deliverTo: "same-origin" },
@@ -307,7 +314,7 @@ interface CheckoutProps {
 }
 const checkoutEntries = {
 	amount: prop.number(),
-	onClose: { schema: prop.function<() => void>(), sendToHost: false },
+	onClose: { schema: prop.function.unchecked<() => void>(), sendToHost: false },
 } satisfies PropsDefinition<CheckoutProps>;
 const annotatedCheckoutEntries: PropsDefinition<CheckoutProps> =
 	checkoutEntries;

@@ -30,7 +30,7 @@ function createConnectedConsumer(): Consumer {
 		{
 			tag: "consumer-prop-callbacks",
 			url: "https://host.example.com/widget",
-			props: { onSubmit: prop.function().optional() },
+			props: { onSubmit: prop.function.unchecked().optional() },
 		},
 		{ onSubmit: vi.fn() },
 	);

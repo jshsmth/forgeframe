@@ -36,9 +36,11 @@ const Component = create({
 		label: prop.string(),
 		count: prop.number().min(0),
 		theme: prop.string().default("light"),
-		onAction: prop.function<(message: string) => string>(),
+		onAction: prop.function({ args: [prop.string()], returns: prop.string() }),
 	},
-	exports: prop.object({ greet: prop.function<(name: string) => string>() }),
+	exports: prop.object({
+		greet: prop.function({ args: [prop.string()], returns: prop.string() }),
+	}),
 });
 const Wrapped = createReactComponent(Component);
 const root = createRoot(mount);

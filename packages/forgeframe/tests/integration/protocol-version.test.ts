@@ -1,7 +1,7 @@
 /**
  * Integration tests for the bootstrap protocol version across two windows.
  *
- * Covers the channel metadata a v2 consumer writes into `window.name`, the
+ * Covers the channel metadata a v3 consumer writes into `window.name`, the
  * INIT and GET_PEERS wire fields, the host's refusal of payloads from
  * other ForgeFrame major versions, and what `isHost()` reports for each.
  */
@@ -93,24 +93,30 @@ describe("Bootstrap protocol version", () => {
 			label: "a 0.x payload without a protocol",
 			fields: { version: "0.9.0" },
 			message:
-				'ForgeFrame host for "protocol-version-legacy" cannot start: the consumer uses ForgeFrame 0.x (no protocol version, package 0.9.0). Upgrade the consumer and host to ForgeFrame 2 together.',
+				'ForgeFrame host for "protocol-version-legacy" cannot start: the consumer uses ForgeFrame 0.x (no protocol version, package 0.9.0). Upgrade the consumer and host to ForgeFrame 3 together.',
 		},
 		{
 			label: "a 0.x payload with protocol 1",
 			fields: { protocolVersion: 1 },
 			message:
-				'ForgeFrame host for "protocol-version-legacy" cannot start: the consumer uses ForgeFrame 0.x (protocol 1). Upgrade the consumer and host to ForgeFrame 2 together.',
+				'ForgeFrame host for "protocol-version-legacy" cannot start: the consumer uses ForgeFrame 0.x (protocol 1). Upgrade the consumer and host to ForgeFrame 3 together.',
 		},
 		{
 			label: "a 1.x payload",
 			fields: { version: "1.1.0", protocolVersion: 2 },
 			message:
-				'ForgeFrame host for "protocol-version-legacy" cannot start: the consumer uses ForgeFrame 1.x (protocol 2, package 1.1.0). Upgrade the consumer and host to ForgeFrame 2 together.',
+				'ForgeFrame host for "protocol-version-legacy" cannot start: the consumer uses ForgeFrame 1.x (protocol 2, package 1.1.0). Upgrade the consumer and host to ForgeFrame 3 together.',
+		},
+		{
+			label: "a 2.x payload",
+			fields: { protocolVersion: 3 },
+			message:
+				'ForgeFrame host for "protocol-version-legacy" cannot start: the consumer uses ForgeFrame 2.x (protocol 3). Upgrade the consumer and host to ForgeFrame 3 together.',
 		},
 		{
 			label: "a payload from a newer protocol",
-			fields: { version: "3.0.0", protocolVersion: PROTOCOL_VERSION + 1 },
-			message: `ForgeFrame host for "protocol-version-legacy" cannot start: the consumer uses a newer ForgeFrame protocol (protocol ${PROTOCOL_VERSION + 1}, package 3.0.0). Upgrade the host to the consumer's ForgeFrame version.`,
+			fields: { version: "4.0.0", protocolVersion: PROTOCOL_VERSION + 1 },
+			message: `ForgeFrame host for "protocol-version-legacy" cannot start: the consumer uses a newer ForgeFrame protocol (protocol ${PROTOCOL_VERSION + 1}, package 4.0.0). Upgrade the host to the consumer's ForgeFrame version.`,
 		},
 	])(
 		"refuses $label without contacting the consumer",

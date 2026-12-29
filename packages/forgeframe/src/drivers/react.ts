@@ -362,7 +362,7 @@ function reportReactError(
  *   tag: 'login-component',
  *   url: 'https://auth.example.com/login',
  *   props: {
- *     onLogin: prop.function<(user: { id: string }) => void>(),
+ *     onLogin: prop.function({ args: [prop.object({ id: prop.string() })] }),
  *   },
  * });
  *

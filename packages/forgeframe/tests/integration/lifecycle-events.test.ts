@@ -113,9 +113,9 @@ describe("Lifecycle events integration", () => {
 	it("sends declared props named like removed callbacks and never calls them itself", async () => {
 		const harness = createIframeIntegrationHarness();
 		const definitions = {
-			onClose: prop.function<() => void>(),
-			onError: prop.function<(message: string) => void>(),
-			onRendered: prop.function<() => void>(),
+			onClose: prop.function({ args: [] }),
+			onError: prop.function({ args: [prop.string()] }),
+			onRendered: prop.function({ args: [] }),
 		};
 		const callbacks = {
 			onClose: vi.fn(),

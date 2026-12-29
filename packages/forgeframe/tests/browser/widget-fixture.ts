@@ -23,7 +23,7 @@ export const HOST_SCRIPT = `
 	import {initHost, prop} from "/library.js";
 	window.updates = [];
 	const host = initHost({
-		props: {label: prop.string(), onSave: prop.function()},
+		props: {label: prop.string(), onSave: prop.function({args:[prop.string()]})},
 		consumerOrigins: "*",
 		autoResize: new URLSearchParams(location.search).has("autoResize"),
 	});
@@ -139,7 +139,10 @@ export async function defineWidget(
 					loading: options.loading ?? "eager",
 					...(options.allow && { allow: options.allow }),
 				},
-				props: { label: prop.string(), onSave: prop.function() },
+				props: {
+					label: prop.string(),
+					onSave: prop.function({ args: [prop.string()] }),
+				},
 			});
 			const events: string[] = [];
 			const saved: string[] = [];

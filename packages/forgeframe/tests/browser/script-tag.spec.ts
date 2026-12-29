@@ -49,7 +49,7 @@ test.beforeAll(async () => {
 			<p id="amount"></p><button id="pay">Pay</button>
 			<script nonce="${NONCE}">
 			const host = ForgeFrame.initHost({
-				props: { amount: ForgeFrame.prop.number(), onPaid: ForgeFrame.prop.function() },
+				props: { amount: ForgeFrame.prop.number(), onPaid: ForgeFrame.prop.function({ args: [ForgeFrame.prop.string()] }) },
 				consumerOrigins: ["${consumerOrigin}"],
 			});
 			const show = ({ amount }) => {
@@ -81,7 +81,7 @@ test.beforeAll(async () => {
 				const Payment = ForgeFrame.create({
 					tag: "browser-script-tag",
 					url: "${hostOrigin}/",
-					props: { amount: ForgeFrame.prop.number(), onPaid: ForgeFrame.prop.function() },
+					props: { amount: ForgeFrame.prop.number(), onPaid: ForgeFrame.prop.function({ args: [ForgeFrame.prop.string()] }) },
 				});
 				let payment;
 				document.querySelector("#open").onclick = () => {
@@ -155,7 +155,10 @@ test("two copies of the script on one page run the same component apart", async 
 		const instance = create({
 			tag: "browser-script-tag",
 			url: `${url}/`,
-			props: { amount: prop.number(), onPaid: prop.function() },
+			props: {
+				amount: prop.number(),
+				onPaid: prop.function({ args: [prop.string()] }),
+			},
 		})({ amount: 7, onPaid: () => undefined });
 		Object.assign(window, { secondInstance: instance });
 		await instance.render("#second");

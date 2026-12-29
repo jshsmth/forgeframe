@@ -92,7 +92,7 @@ test.beforeAll(async () => {
 					: url === "/calls-host"
 						? `<!doctype html><script type="module">
 				import {initHost,prop} from "/library.js";
-				const host = initHost({props:{label:prop.string(),onRun:prop.function()}, consumerOrigins:"*"});
+				const host = initHost({props:{label:prop.string(),onRun:prop.function({args:[],returns:prop.string()})}, consumerOrigins:"*"});
 				const props = await host.ready;
 				await host.export({ ping: () => "pong" });
 				window.callsHost = { host, props };
@@ -129,7 +129,9 @@ async function renderHost(
 					url: `${hostOrigin}${path}`,
 					props: {
 						label: prop.string(),
-						onRun: prop.function().optional(),
+						onRun: prop
+							.function({ args: [], returns: prop.string() })
+							.optional(),
 					},
 					initTimeout: 5000,
 					...(sandbox === undefined ? {} : { sandbox }),

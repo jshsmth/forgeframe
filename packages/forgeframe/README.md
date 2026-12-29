@@ -96,7 +96,9 @@ export const PaymentForm = create({
   dimensions: { width: 400, height: 300 },
   props: {
     amount: prop.number(),
-    onSuccess: prop.function<(txn: { transactionId: string }) => void>(),
+    onSuccess: prop.function({
+      args: [prop.object({ transactionId: prop.string() })],
+    }),
   },
 });
 ```
@@ -155,11 +157,13 @@ export const LoginForm = create({
   dimensions: { width: 400, height: 350 },
   props: {
     email: prop.string().optional(),
-    onLogin: prop.function<(user: { id: number; name: string }) => void>(),
-    onCancel: prop.function<() => void>().optional(),
+    onLogin: prop.function({
+      args: [prop.object({ id: prop.number(), name: prop.string() })],
+    }),
+    onCancel: prop.function({ args: [] }).optional(),
   },
   exports: prop.object({
-    reset: prop.function<() => void>(),
+    reset: prop.function({ args: [] }),
   }),
 });
 
@@ -316,10 +320,12 @@ const LoginForm = create({
   dimensions: { width: 400, height: 350 },
   props: {
     email: prop.string().optional(),
-    onLogin: prop.function<(user: { id: number; name: string }) => void>(),
-    onCancel: prop.function<() => void>().optional(),
+    onLogin: prop.function({
+      args: [prop.object({ id: prop.number(), name: prop.string() })],
+    }),
+    onCancel: prop.function({ args: [] }).optional(),
   },
-  exports: prop.object({ reset: prop.function<() => void>() }),
+  exports: prop.object({ reset: prop.function({ args: [] }) }),
 });
 
 const Login = createReactComponent(LoginForm);

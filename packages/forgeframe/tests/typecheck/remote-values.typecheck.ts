@@ -31,16 +31,18 @@ const Component = create({
 	tag: "remote-value-types",
 	url: "https://example.com/widget",
 	props: {
-		count: prop.function<() => number>(),
+		count: prop.function.unchecked<() => number>(),
 		nested: prop.object({
-			callbacks: prop.tuple(prop.function<(value: number) => boolean>()),
+			callbacks: prop.tuple(
+				prop.function.unchecked<(value: number) => boolean>(),
+			),
 		}),
 		createdAt: prop.date(),
 	},
 	exports: prop.object({
-		getCount: prop.function<() => number>(),
+		getCount: prop.function.unchecked<() => number>(),
 		createdAt: prop.date(),
-		nested: prop.object({ reset: prop.function<() => void>() }),
+		nested: prop.object({ reset: prop.function.unchecked<() => void>() }),
 	}),
 });
 // ExportsOf is the exports schema's output; instance.exports is its remote form.
@@ -95,7 +97,7 @@ void remoteIsoArgument({ at: new Date().toISOString(), label: "example" });
 type IsAny<T> = 0 extends 1 & T ? true : false;
 type ReturnsAnyPromise<T extends (...args: never[]) => unknown> =
 	IsAny<ReturnType<T>> extends true ? false : IsAny<Awaited<ReturnType<T>>>;
-const untypedCallback = prop.function();
+const untypedCallback = prop.function.unchecked();
 type UntypedCallback = RemoteValue<
 	StandardSchemaV1.InferOutput<typeof untypedCallback>
 >;

@@ -6,7 +6,7 @@
  * This internal module checks `initHost()` arguments without reading the
  * browser environment, so a v1 call shape fails closed everywhere. It resolves
  * the component form's tag and definitions from the registry. Every error
- * names the v2 call shape, except the shared prop-definition errors, which name
+ * names the current call shape, except the shared prop-definition errors, which name
  * the prop.
  */
 
@@ -21,7 +21,7 @@ import { getComponentOptions } from "../component-registry";
 import { assertPropDefinitionsObject } from "./reserved-props";
 import type { HostPropDefinitions } from "./types";
 
-/** The v2 call shapes that argument errors name. */
+/** The call shapes that argument errors name. */
 const INIT_HOST_CALL_SHAPE =
 	"initHost(Component, { consumerOrigins }) or initHost({ props, consumerOrigins })";
 
@@ -60,7 +60,7 @@ export interface HostStartOptions {
 	autoResize: boolean;
 }
 
-/** Builds an argument error that ends with the v2 call shapes. */
+/** Builds an argument error that ends with the call shapes. */
 function callShapeError(message: string): ForgeFrameError {
 	return new ForgeFrameError(
 		"VALIDATION",
@@ -154,21 +154,30 @@ function readInitHostOptions(
 	if (autoResize !== undefined && typeof autoResize !== "boolean") {
 		throw callShapeError("initHost() autoResize must be a boolean.");
 	}
-	if (props !== undefined) {
-		if (typeof props !== "object" || props === null || Array.isArray(props)) {
-			throw callShapeError(
-				"initHost() props must be a prop definitions object.",
-			);
-		}
-		assertPropDefinitionsObject(props);
-	}
+	if (acceptsProps) assertHostProps(props);
 	return {
 		consumerOrigins: consumerOrigins as OriginMatcher,
 		autoInit: autoInit ?? true,
 		autoResize: autoResize ?? false,
-		// A tag-agnostic host without props keeps every field unchecked.
-		props:
-			(props as PropsDefinition<Record<string, unknown>> | undefined) ??
-			"unchecked",
+		// The component form replaces this with the component's own definitions.
+		props: props as HostPropDefinitions<Record<string, unknown>>,
 	};
+}
+
+/**
+ * Checks the `props` of the tag-agnostic form, which must say what it accepts:
+ * definitions, or `"unchecked"` for every field.
+ */
+function assertHostProps(props: unknown): void {
+	if (props === undefined)
+		throw new ForgeFrameError(
+			"VALIDATION",
+			"initHost() needs props. Pass your prop definitions, or props: 'unchecked' to accept every field without validation.",
+		);
+	if (props === "unchecked") return;
+	if (typeof props !== "object" || props === null || Array.isArray(props))
+		throw callShapeError(
+			"initHost() props must be a prop definitions object or 'unchecked'.",
+		);
+	assertPropDefinitionsObject(props);
 }

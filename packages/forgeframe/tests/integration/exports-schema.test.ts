@@ -48,7 +48,7 @@ describe("Exports schema integration", () => {
 				`exports-schema-valid-${hostForm}`,
 				prop.object({
 					ready: prop.boolean(),
-					total: prop.function<() => number>(),
+					total: prop.function({ args: [], returns: prop.number() }),
 					createdAt: prop.date(),
 				}),
 				hostForm,

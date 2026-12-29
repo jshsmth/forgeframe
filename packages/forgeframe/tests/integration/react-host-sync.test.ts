@@ -496,7 +496,9 @@ describe("React commits across the host boundary", () => {
 	it("resets a removed callback prop to its default through React", async () => {
 		const fallback = () => "fallback";
 		const definitions = {
-			label: prop.function<() => string>().default(() => fallback),
+			label: prop
+				.function({ args: [], returns: prop.string() })
+				.default(() => fallback),
 		};
 		const Component = create({
 			tag: "react-host-callback-reset",
@@ -573,7 +575,7 @@ describe("React commits across the host boundary", () => {
 			props: definitions,
 			exports: prop.object({
 				ready: prop.boolean(),
-				total: prop.function<() => number>(),
+				total: prop.function({ args: [], returns: prop.number() }),
 			}),
 		});
 		const Wrapped = createReactComponent(Component);
@@ -780,7 +782,7 @@ describe("React commits across the host boundary", () => {
 			tag: "react-reserved-props",
 			url: "https://host.example.com/widget",
 			props: {
-				onClose: prop.function<() => void>().optional(),
+				onClose: prop.function({ args: [] }).optional(),
 				instanceRef: prop.string().optional(),
 			},
 		});
@@ -799,7 +801,9 @@ describe("React commits across the host boundary", () => {
 	});
 
 	it("lets the host keep one copy of an inline callback across parent re-renders", async () => {
-		const callbackDefinitions = { onPaid: prop.function<() => number>() };
+		const callbackDefinitions = {
+			onPaid: prop.function({ args: [], returns: prop.number() }),
+		};
 		const Wrapped = createReactComponent(
 			create({
 				tag: "react-inline-callback",

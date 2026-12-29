@@ -5,7 +5,7 @@ desc: Type inference from schemas, typing helpers, and typing the host.
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T05:44:56Z
+updated: 2026-12-29T23:17:42Z
 ---
 
 # TypeScript
@@ -101,7 +101,7 @@ interface LoginProps {
 const loginProps = {
   email: prop.string().email(),
   rememberMe: prop.boolean().default(false),
-  onLogin: prop.function<(user: { id: string }) => void>(),
+  onLogin: prop.function({ args: [prop.object({ id: prop.string() })] }),
 } satisfies PropsDefinition<LoginProps>; // A missing or mistyped entry is a compile error
 
 export const LoginForm = create({

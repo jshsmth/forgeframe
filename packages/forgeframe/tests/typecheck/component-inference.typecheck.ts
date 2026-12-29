@@ -35,7 +35,7 @@ const InferredComponent = create({
 		label: prop.string(),
 		count: prop.number().default(0),
 		description: prop.string().optional(),
-		onSubmit: prop.function<(value: string) => void>(),
+		onSubmit: prop.function.unchecked<(value: string) => void>(),
 	},
 });
 
@@ -104,7 +104,7 @@ const loginDefinitions = {
 	email: prop.string().email(),
 	rememberMe: prop.boolean().default(false),
 	ref: { schema: prop.string().optional(), queryParam: true },
-	onLogin: prop.function<(user: { id: string }) => void>(),
+	onLogin: prop.function.unchecked<(user: { id: string }) => void>(),
 } satisfies PropsDefinition<LoginProps>;
 const LoginForm = create({
 	tag: "satisfies-login-component",
@@ -128,7 +128,7 @@ const mismatchedDefinition = {
 	email: prop.number(),
 	rememberMe: prop.boolean(),
 	ref: prop.string().optional(),
-	onLogin: prop.function<(user: { id: string }) => void>(),
+	onLogin: prop.function.unchecked<(user: { id: string }) => void>(),
 } satisfies PropsDefinition<LoginProps>;
 void mismatchedDefinition;
 
@@ -137,7 +137,7 @@ const optionalForRequired = {
 	email: prop.string().optional(),
 	rememberMe: prop.boolean(),
 	ref: prop.string().optional(),
-	onLogin: prop.function<(user: { id: string }) => void>(),
+	onLogin: prop.function.unchecked<(user: { id: string }) => void>(),
 } satisfies PropsDefinition<LoginProps>;
 void optionalForRequired;
 
@@ -152,7 +152,7 @@ const thirdPartyDefinitions = {
 	email: z.string().email(),
 	rememberMe: v.optional(v.boolean(), false),
 	ref: { schema: z.string().optional(), bodyParam: "ref" },
-	onLogin: prop.function<(user: { id: string }) => void>(),
+	onLogin: prop.function.unchecked<(user: { id: string }) => void>(),
 } satisfies PropsDefinition<LoginProps>;
 void thirdPartyDefinitions;
 
@@ -162,7 +162,7 @@ const thirdPartyMismatch = {
 	// @ts-expect-error a Valibot schema whose output does not match is reported
 	rememberMe: v.string(),
 	ref: z.string().optional(),
-	onLogin: prop.function<(user: { id: string }) => void>(),
+	onLogin: prop.function.unchecked<(user: { id: string }) => void>(),
 } satisfies PropsDefinition<LoginProps>;
 void thirdPartyMismatch;
 
@@ -198,7 +198,7 @@ const ExportingComponent = create({
 	tag: "exporting-component",
 	url: "https://example.com/exporting",
 	exports: prop.object({
-		validate: prop.function<() => boolean>(),
+		validate: prop.function.unchecked<() => boolean>(),
 		ready: prop.boolean(),
 	}),
 });
@@ -593,9 +593,9 @@ const CallbackDefaultComponent = create({
 	tag: "callback-default-component",
 	url: "https://example.com/callback-default",
 	props: {
-		onCancel: prop.function<() => void>().default(() => onCancel),
+		onCancel: prop.function.unchecked<() => void>().default(() => onCancel),
 		onClose: {
-			schema: prop.function<() => void>().default(() => onCancel),
+			schema: prop.function.unchecked<() => void>().default(() => onCancel),
 			sendToHost: false,
 		},
 	},

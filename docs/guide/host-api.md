@@ -5,7 +5,7 @@ desc: initHost(), the host handle and its controls, deferred init, and exporting
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T10:42:08Z
+updated: 2026-12-29T23:17:42Z
 ---
 
 # Host Window API
@@ -21,7 +21,7 @@ The consumer component's `sandbox` option decides the iframe's sandbox attribute
 `initHost()` is the only way to start the host runtime; `create()` never starts one, even in a window opened for its tag. `initHost()` reads channel metadata from `window.name`, checks the consumer origin against `consumerOrigins`, requests the initial props through origin-checked messaging, and validates them. It has two forms:
 
 - `initHost(Component, { consumerOrigins, autoInit?, autoResize? })` takes the component returned by `create()`. It validates props with the component's schemas, infers their types, and throws if the window was opened for another component's tag.
-- `initHost({ props?, consumerOrigins, autoInit?, autoResize? })` accepts a window opened for any tag, for hosts that serve many components. `props` are host prop definitions, and the host receives only the props they declare; without them, every delivered field is kept, unvalidated. With shared prop definitions, this form also keeps `create()` and the consumer runtime out of a size-sensitive host bundle.
+- `initHost({ props, consumerOrigins, autoInit?, autoResize? })` accepts a window opened for any tag, for hosts that serve many components. `props` are host prop definitions, and the host receives only the props they declare. `props` is required; pass `props: 'unchecked'` to keep every delivered field, unvalidated. With shared prop definitions, this form also keeps `create()` and the consumer runtime out of a size-sensitive host bundle.
 
 `consumerOrigins` is required in both forms. It takes a string, a `RegExp`, or an array of them; see [Origin Security](advanced.md#origin-security).
 
@@ -63,7 +63,7 @@ const host = initHost({ props: amountProps, consumerOrigins });
 - for malformed channel metadata
 - when the page has no parent or opener to talk to
 
-Arguments are checked first, in every environment. A missing `consumerOrigins`, an unknown option, a v1 call shape such as `initHost(definitions, origins)`, or a bare `initHost()` throws, even on a standalone page or the server.
+Arguments are checked first, in every environment. A missing `consumerOrigins`, a tag-agnostic call without `props`, an unknown option, a v1 call shape such as `initHost(definitions, origins)`, or a bare `initHost()` throws, even on a standalone page or the server.
 
 In a window opened by a consumer on another ForgeFrame major version, `initHost()` throws a `VERSION_MISMATCH` error that names the consumer's version and sends that consumer nothing. Upgrade consumer and host together.
 
@@ -237,8 +237,11 @@ export const MyComponent = create({
   tag: 'my-component',
   url: 'https://widgets.example.com/form',
   exports: prop.object({
-    validate: prop.function<() => boolean>(),
-    getFormData: prop.function<() => { email: string }>(),
+    validate: prop.function({ args: [], returns: prop.boolean() }),
+    getFormData: prop.function({
+      args: [],
+      returns: prop.object({ email: prop.string() }),
+    }),
   }),
 });
 ```
@@ -277,6 +280,6 @@ Do not read `instance.exports` just after `render()`: the host exports after `re
 
 The consumer validates each export against `exports` before it replaces `instance.exports` and emits `exports`. An invalid export keeps the previous exports, rejects the host's `export()` with a `VALIDATION` error carrying the schema's message, and emits that error on the consumer. The host releases the callbacks of the rejected export.
 
-A host started with `initHost(MyComponent, ...)` checks its exports before sending them, so an invalid export rejects there and never reaches the consumer. The tag-agnostic `initHost({ consumerOrigins })` has no exports schema and leaves the check to the consumer.
+A host started with `initHost(MyComponent, ...)` checks its exports before sending them, so an invalid export rejects there and never reaches the consumer. The tag-agnostic `initHost({ props, consumerOrigins })` has no exports schema and leaves the check to the consumer.
 
-The schema validates only: like a prop schema, it must return a valid value unchanged, so transforms are rejected. Describe methods with `prop.function()`, which can also [check their arguments and results](props.md#checked-callbacks), because Zod's `z.function()` returns a wrapper rather than the exported function. Keep unknown keys; Zod objects strip them unless declared loose. Without `exports`, exports are `unknown` and not validated.
+The schema validates only: like a prop schema, it must return a valid value unchanged, so transforms are rejected. Describe methods with `prop.function({ args, returns })`, which [checks their arguments and results](props.md#checked-callbacks), because Zod's `z.function()` returns a wrapper rather than the exported function. Keep unknown keys; Zod objects strip them unless declared loose. Without `exports`, exports are `unknown` and not validated.

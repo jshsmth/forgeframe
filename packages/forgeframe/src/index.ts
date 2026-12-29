@@ -17,7 +17,7 @@
  *   props: {
  *     email: prop.string().email(),
  *     rememberMe: prop.boolean().default(false),
- *     onLogin: prop.function<(user: { id: string }) => void>(),
+ *     onLogin: prop.function({ args: [prop.object({ id: prop.string() })] }),
  *   },
  * });
  *

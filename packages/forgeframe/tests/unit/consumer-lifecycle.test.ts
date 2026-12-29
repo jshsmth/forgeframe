@@ -266,7 +266,7 @@ describe("Consumer lifecycle behavior", () => {
 				props: {
 					count: { schema: prop.number() },
 					secret: { schema: prop.string(), deliverTo: "same-origin" },
-					onReady: prop.function<() => void>(),
+					onReady: prop.function({ args: [] }),
 				},
 			},
 			{

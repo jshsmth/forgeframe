@@ -437,7 +437,8 @@ export class FunctionBridge {
 				// Outside the try: a rejected argument is ForgeFrame's failure.
 				const checkedArgs = checks ? checks.checkArguments(args) : args;
 				try {
-					return await fn(...checkedArgs);
+					const result = await fn(...checkedArgs);
+					return checks ? checks.resultToSend(result) : result;
 				} catch (error) {
 					// An application callback's failure is its own, so it never
 					// carries a ForgeFrame code to the caller. A relayed remote

@@ -87,7 +87,7 @@ test.beforeAll(async () => {
 		<button id="invoke">Call consumer</button><output id="result"></output>
 		<script type="module">
 		import {initHost,prop} from '/library.js';
-		const host = initHost({props:{label:prop.string(), count:prop.number().min(0), theme:prop.string(), onAction:prop.function()}, consumerOrigins:['${consumerOrigin}']});
+		const host = initHost({props:{label:prop.string(), count:prop.number().min(0), theme:prop.string(), onAction:prop.function({args:[prop.string()],returns:prop.string()})}, consumerOrigins:['${consumerOrigin}']});
 		const props = await host.ready;
 		await host.export({ greet: (name) => 'hello ' + name + ' from ' + props.label });
 		const history = [];
