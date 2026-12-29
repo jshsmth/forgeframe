@@ -5,7 +5,7 @@ desc: Consumer runtime callables for rendering, props, peers, and transport with
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-29T05:30:10Z
+updated: 2026-12-29T06:38:10Z
 ---
 
 # Consumer runtime callables
@@ -32,7 +32,7 @@ The component `validate` runs through `ConsumerPropsPipeline.validateComponent`,
 
 **Wiring.** Hook proxies wire the props, renderer, and transport runtimes; response construction and browser reads are local operations.
 
-`buildWindowName` rechecks schema values before the host window is created, because dimension and URL functions can mutate prop values after the previous check; the payload it builds carries channel metadata only. No user code receives instance controls during construction, so construction has no deferred action queue.
+`buildWindowName` rechecks schema values before the host window is created, because dimension and URL functions and `render` listeners can mutate prop values after the previous check. For an iframe with static dimensions it is the only check between the `render` event and the first user code that reads the props. The payload it builds carries channel metadata only. No user code receives instance controls during construction, so construction has no deferred action queue.
 
 Array admission before render and before an update commits passes the URL's origin and the consumer's own origin to the pure `createDeliveryTarget`, so a host on the consumer's origin counts as a possible same-origin recipient and arrays of `deliverTo: 'same-origin'` props it may receive are checked before anything is committed. Bootstrap uses the verified source origin the same way.
 
@@ -53,8 +53,8 @@ A close requested by the host's `close()` or by the user closing the popup goes 
 - **Retained rationale —** `ConsumerComponent.assertPropsUpdateActive`: One shared cancellation check guards the one throw, which names the recorded render failure as its `cause`.
 - **Retained rationale —** `ConsumerComponent.closeFromOutside`: Recording that the host or the user closed the window and starting the shared close are one request; the guard keeps an earlier close's reason, and `createRenderCancellationError` reads the flag to choose `CLOSED` over `CANCELLED`.
 - **Retained rationale —** `ConsumerComponent.beginDestroy`: Marking the instance destroyed and asking the transport to reject its pending handshake are one transition, so no caller can observe a destroyed instance with a live handshake.
-- **Retained rationale —** `ConsumerComponent.resolveUrl`: It rechecks schema values when it reads the current props (`revalidateSchemaValues`), then calls a function `url` with the props or returns the static one; the choice is one `typeof` on the option it owns.
-- **Retained rationale —** `ConsumerComponent.resolveDimensions`: It rechecks schema values (`revalidateSchemaValues`), then calls a dimensions function with the props or returns the static value; the choice is one `typeof` on the option it owns.
+- **Retained rationale —** `ConsumerComponent.resolveUrl`: When it reads the current props for a function `url` or a component with a `validate`, it rechecks schema values (`revalidateSchemaValues`); a static `url` without a `validate` skips this, because `validateForRender` has just checked them. It then calls a function `url` with the props or returns the static one; both choices read only options it owns.
+- **Retained rationale —** `ConsumerComponent.resolveDimensions`: It rechecks schema values (`revalidateSchemaValues`) for a dimensions function or a popup, then calls a dimensions function with the props or returns the static value. Static dimensions of an iframe skip the recheck, because `buildWindowName` rechecks before any user code reads the props; a popup's templates run before its name is built.
 - **Retained rationale —** `ConsumerComponent.resize`: It selects the next action from the renderer's outcome: nothing, one throw, or the `resize` event; each branch is one statement.
 
 Evidence: [consumer](_index.md#evidence-consumer); typecheck.

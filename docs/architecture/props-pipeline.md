@@ -5,7 +5,7 @@ desc: The serialized props update sequence, from patch merge to host delivery an
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-28T09:28:26Z
+updated: 2026-12-29T06:38:10Z
 ---
 
 # Props update pipeline
@@ -47,6 +47,10 @@ A failure in steps 1 to 5 leaves the previous snapshot intact. A transport failu
 - **Self-acceptance.** Each normalized value must pass its own schema unchanged (`validateUnchanged`, shared by normalization, the consumer's rechecks, and the host). Normalization reports a violation as a definition mistake.
 - **Rechecks.** Trust boundaries recheck supplied inputs and normalized outputs, so a mutated value is caught before it is used. In step 3, an update skips the keys it has just normalized.
 - **Rechecks after callbacks.** The component `validate` and a `url` function receive the candidate's own props and can change them, so an update rechecks every input and output after each one, as a render does. A change that the schema accepts unchanged is kept. A component with neither option skips these rechecks, because each one runs every schema twice more. Such an update therefore does not catch a schema that changes another prop of the same patch.
+- **Rechecks in a render.** A render checks the props before the component `validate`, and again before user code receives them. It skips a check that nothing could have invalidated or that another check covers:
+  - Resolving a static `url` rechecks only when the component has a `validate`.
+  - Resolving static `dimensions` for an iframe does not recheck, because the recheck that precedes the frame's name also precedes `attributes`, `style`, and the templates. That recheck catches a change by a `url` function or a `render` listener.
+  - A popup builds its name only after its templates ran, so resolving its `dimensions` always rechecks. The context that `render()` chose decides this, not the component's `context` option.
 - **Synchronous only.** An asynchronous schema or component `validate` is refused with `VALIDATION`. The returned promise is observed, so it cannot cause an unhandled rejection. Detection works across realms and inside composite schemas.
 - **Strings and numbers.** String URL schemas accept absolute HTTP(S) URLs and return the input unchanged. Number schemas accept only finite numbers, so JSON transport cannot turn them into `null`. Refinements accumulate instead of overwriting each other, so `.email().pattern()` and `.min(10).positive()` enforce both rules.
 - **Objects.** `prop.object` validates by copying fields. It rejects values that this would change: `Map`, `Set`, `RegExp`, and promises, and objects that inherit a `toJSON()`, such as `Date` and `URL`.

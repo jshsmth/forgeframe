@@ -576,10 +576,18 @@ export class ConsumerComponent<
 
 	/**
 	 * Resolves the host URL from static or function options.
+	 *
+	 * @remarks
+	 * A render has just checked the current props. They are checked again only
+	 * when the component `validate` may have changed them since, or a `url`
+	 * function is about to read them.
 	 * @internal
 	 */
 	private resolveUrl(props?: P): string {
-		if (props === undefined) {
+		if (
+			props === undefined &&
+			(typeof this.options.url === "function" || this.options.validate)
+		) {
 			this.propsPipeline.revalidateSchemaValues();
 		}
 		const resolvedProps = props ?? this.propsPipeline.props;
@@ -590,10 +598,20 @@ export class ConsumerComponent<
 
 	/**
 	 * Resolves dimensions from static or function options.
+	 *
+	 * @remarks
+	 * An iframe with static dimensions skips the check, because
+	 * `buildWindowName()` checks the props before any user code reads them. A
+	 * popup runs its templates without that later check, so it keeps this one.
 	 * @internal
 	 */
 	private resolveDimensions(): Dimensions {
-		this.propsPipeline.revalidateSchemaValues();
+		if (
+			typeof this.options.dimensions === "function" ||
+			this.renderer.context !== CONTEXT.IFRAME
+		) {
+			this.propsPipeline.revalidateSchemaValues();
+		}
 		return typeof this.options.dimensions === "function"
 			? this.options.dimensions(this.propsPipeline.props)
 			: this.options.dimensions;
