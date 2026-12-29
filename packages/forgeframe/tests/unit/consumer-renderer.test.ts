@@ -140,6 +140,20 @@ describe("ConsumerRenderer percentage dimensions", () => {
 	});
 });
 
+describe("ConsumerRenderer iframe alignment", () => {
+	const verticalAlign = async (
+		options?: Parameters<typeof createRenderer>[0],
+	) => (await prerenderInto(options)).renderer.iframe?.style.verticalAlign;
+
+	it("aligns the iframe in the default container only, and lets style win", async () => {
+		expect(await verticalAlign()).toBe("top");
+		expect(await verticalAlign({ style: { verticalAlign: "middle" } })).toBe(
+			"middle",
+		);
+		expect(await verticalAlign({ containerTemplate: () => null })).toBe("");
+	});
+});
+
 describe("ConsumerRenderer resize", () => {
 	const size = ({ style }: HTMLElement) => [style.width, style.height];
 	const resized = { width: 400, height: 220 };

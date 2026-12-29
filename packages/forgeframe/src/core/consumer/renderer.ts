@@ -360,7 +360,11 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 			name: windowName,
 			dimensions,
 			attributes,
-			style,
+			// On the text baseline, a large inherited line height would push the
+			// iframe down in the default container, which clips it.
+			style: this.options.containerTemplate
+				? style
+				: { verticalAlign: "top", ...style },
 			sandbox: resolveIframeSandbox(this.options.sandbox),
 		});
 	}
