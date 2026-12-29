@@ -38,13 +38,20 @@ export function serializeMessage(message: Message): string {
  * Deserializes a message from postMessage data.
  *
  * @param data - The raw data received from postMessage
+ * @param encodedUid - A channel UID as JSON text, without its quotes. Data that
+ * does not contain it is dropped unparsed; a match can still come from the
+ * payload, so the caller checks the parsed `source.uid`
  * @returns The parsed message, or null if not a valid ForgeFrame message
  *
  * @internal
  */
-export function deserializeMessage(data: unknown): Message | null {
+export function deserializeMessage(
+	data: unknown,
+	encodedUid = "",
+): Message | null {
 	if (typeof data !== "string") return null;
 	if (!data.startsWith(PROTOCOL_PREFIX)) return null;
+	if (!data.includes(encodedUid)) return null;
 
 	try {
 		const json = data.slice(PROTOCOL_PREFIX.length);
