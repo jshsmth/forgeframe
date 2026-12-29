@@ -32,6 +32,7 @@ import {
 } from "../../render/templates";
 import type { TemplateContext } from "../../types/templates";
 import type { Dimensions } from "../../types/utility";
+import { dimensionsInsideWrapper } from "../../utils/dimension";
 import type { NormalizedOptions } from "./types";
 
 const DETACHED_IFRAME_CONTAINER_ERROR =
@@ -211,7 +212,9 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 
 		const prerenderContext = this.createTemplateContext(
 			props,
-			dimensions,
+			this.options.prerenderTemplate
+				? dimensions
+				: this.contentDimensions(dimensions),
 			mountContainer,
 			null,
 		);
@@ -283,6 +286,13 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		this.loadingFrameStyles = null;
 	}
 
+	/** The dimensions for what goes into the container, which may have them too. */
+	private contentDimensions(dimensions: Dimensions): Dimensions {
+		return this.options.containerTemplate
+			? dimensions
+			: dimensionsInsideWrapper(dimensions);
+	}
+
 	/** Constructs template data without invoking user templates. */
 	private createTemplateContext(
 		props: P,
@@ -335,7 +345,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 	 * Creates an iframe element without setting src (for prerender phase).
 	 */
 	createIframeElement(windowName: string): HTMLIFrameElement {
-		const dimensions = this.resolveDimensions();
+		const dimensions = this.contentDimensions(this.resolveDimensions());
 		const props = this.getProps();
 		const attributes =
 			typeof this.options.attributes === "function"
@@ -577,12 +587,15 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 
 	resize(dimensions: Dimensions, hostWindow: Window | null): ResizeOutcome {
 		if (this.context === CONTEXT.IFRAME && this.iframe) {
-			applyDimensions(this.iframe, dimensions);
+			const contentDimensions = this.contentDimensions(dimensions);
+			// The page may have moved the iframe out of the wrapper.
+			const wrapped = this.iframe.parentNode === this.ownedContainer;
+			applyDimensions(this.iframe, wrapped ? contentDimensions : dimensions);
 			if (this.ownedContainer && !this.options.containerTemplate) {
 				applyDimensions(this.ownedContainer, dimensions);
 			}
 			if (this.prerenderElement && !this.options.prerenderTemplate) {
-				applyDimensions(this.prerenderElement, dimensions);
+				applyDimensions(this.prerenderElement, contentDimensions);
 			}
 			return "resized";
 		}
