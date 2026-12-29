@@ -12,7 +12,14 @@
 /** Serialized form shared by every opaque origin. */
 const OPAQUE_ORIGIN = "null";
 
-/** Whether a serialized origin is opaque and therefore cannot identify a peer. @internal */
+/**
+ * Whether a serialized origin is opaque and therefore cannot identify a peer.
+ *
+ * @remarks
+ * Use it wherever a live origin is trusted. The declaration checks in
+ * `origin-pattern.ts` and `createDeliveryTarget()` compare with `"null"` directly.
+ * @internal
+ */
 export function isOpaqueOrigin(origin: string | null): boolean {
 	return origin === OPAQUE_ORIGIN;
 }
