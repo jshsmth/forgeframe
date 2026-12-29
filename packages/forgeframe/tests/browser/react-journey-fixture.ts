@@ -70,31 +70,45 @@ function EffectProbe(): React.ReactElement {
 	return React.createElement("span", { "data-effect-probe": true });
 }
 
+/** Data the widget's sibling waits for, so React hides both behind a fallback. */
+let pendingData: Promise<void> | undefined;
+let resolveData: (() => void) | undefined;
+
+function DataReader(): null {
+	if (pendingData) React.use(pendingData);
+	return null;
+}
+
 function render(label: string, count: number, theme?: string): void {
 	const content = React.createElement(
 		React.Fragment,
 		null,
 		React.createElement(EffectProbe),
 		React.createElement(CommitProbe, { label }),
-		React.createElement(Wrapped, {
-			label,
-			count,
-			theme,
-			ref,
-			instanceRef,
-			onAction: (message: string) => {
-				const result = `${label}:${message}`;
-				const output = document.getElementById("callback");
-				if (output) output.textContent = result;
-				return result;
-			},
-			onRendered: () => {
-				rendered += 1;
-			},
-			onError: (error: Error) => {
-				errors.push(error.message);
-			},
-		}),
+		React.createElement(
+			React.Suspense,
+			{ fallback: React.createElement("p", { id: "waiting" }, "Waiting") },
+			React.createElement(DataReader),
+			React.createElement(Wrapped, {
+				label,
+				count,
+				theme,
+				ref,
+				instanceRef,
+				onAction: (message: string) => {
+					const result = `${label}:${message}`;
+					const output = document.getElementById("callback");
+					if (output) output.textContent = result;
+					return result;
+				},
+				onRendered: () => {
+					rendered += 1;
+				},
+				onError: (error: Error) => {
+					errors.push(error.message);
+				},
+			}),
+		),
 	);
 	root.render(
 		params.get("strict") === "true"
@@ -103,6 +117,17 @@ function render(label: string, count: number, theme?: string): void {
 	);
 }
 
+document.getElementById("suspend")?.addEventListener("click", () => {
+	pendingData = new Promise((resolve) => {
+		resolveData = resolve;
+	});
+	render("suspended", 4, "dark");
+});
+document.getElementById("resume")?.addEventListener("click", () => {
+	pendingData = undefined;
+	resolveData?.();
+	render("resumed", 5, "dark");
+});
 document
 	.getElementById("start")
 	?.addEventListener("click", () => render("initial", 1, "dark"));

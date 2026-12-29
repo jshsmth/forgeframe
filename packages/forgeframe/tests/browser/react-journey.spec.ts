@@ -68,6 +68,7 @@ test.beforeAll(async () => {
 		<button id="invalid">Invalid</button><button id="recover">Recover</button>
 		<button id="default-theme">Default theme</button>
 		<button id="use-instance">Use instance</button><output id="instance-result"></output>
+		<button id="suspend">Suspend</button><button id="resume">Resume</button>
 		<button id="unmount">Unmount</button><output id="callback"></output>
 		<div id="mount"></div><script type="module" src="/journey.js"></script>`);
 		}),
@@ -222,5 +223,50 @@ for (const strict of [false, true]) {
 			.poll(() => page.evaluate(() => window.reactJourney.snapshot()))
 			.toMatchObject({ rendered: 1, errors: [] });
 		expect(pageErrors).toEqual([]);
+	});
+}
+
+for (const strict of [false, true]) {
+	test(`React ${strict ? "StrictMode" : "normal"} keeps a widget that Suspense hides behind a fallback`, async ({
+		page,
+	}) => {
+		await page.goto(
+			`${consumerOrigin}/?host=${encodeURIComponent(hostOrigin)}&strict=${strict}`,
+		);
+		await page.locator("#start").click();
+		const iframe = page.locator("#mount iframe");
+		const frame = iframe.contentFrame();
+		await expect(frame.locator("#snapshot")).toHaveText("initial:1:dark");
+		// A mark in the host's document shows whether it reloads.
+		await frame.locator("body").evaluate((body) => {
+			body.dataset.sameDocument = "true";
+		});
+
+		await page.locator("#suspend").click();
+		// The condition itself: React shows the fallback and hides the widget.
+		await expect(page.locator("#waiting")).toBeVisible();
+		await expect(iframe).toBeHidden();
+
+		await page.locator("#resume").click();
+		await expect(page.locator("#waiting")).toHaveCount(0);
+		await expect(iframe).toBeVisible();
+		await expect(frame.locator("#snapshot")).toHaveText("resumed:5:dark");
+		// In development, StrictMode runs every effect again when Suspense reveals
+		// a component, so the widget is closed and rendered anew. Without
+		// StrictMode, as in production, the widget must stay as the visitor left it.
+		await expect(frame.locator('[data-same-document="true"]')).toHaveCount(
+			strict ? 0 : 1,
+		);
+		await frame.locator("#invoke").click();
+		await expect(page.locator("#callback")).toHaveText("resumed:host-click-1");
+		expect(
+			await page.evaluate(() => window.reactJourney.snapshot()),
+		).toMatchObject({
+			instances: 1,
+			rendered: strict ? 2 : 1,
+			errors: [],
+			hasRef: true,
+			hasInstance: true,
+		});
 	});
 }
