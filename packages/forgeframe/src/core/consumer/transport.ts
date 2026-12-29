@@ -13,6 +13,7 @@ import {
 	serializeFunctions,
 } from "../../communication/bridge";
 import { type MessageHandler, Messenger } from "../../communication/messenger";
+import { LOCAL_RELEASE, RemoteRelease } from "../../communication/release";
 import type { ContextType } from "../../constants";
 import { MESSAGE_NAME, PROTOCOL_VERSION } from "../../constants";
 import { errorFromWire, ForgeFrameError } from "../../errors";
@@ -97,6 +98,9 @@ export class ConsumerTransport<
 
 	/** Deferred host initialization handshake promise. */
 	public initPromise: ReturnType<typeof createDeferred<void>> | null = null;
+
+	/** The connected host's version and features, from its BOOTSTRAP request. */
+	public hostRelease: RemoteRelease = new RemoteRelease();
 
 	/** Whether host initialization handshake has completed. */
 	public hostInitialized = false;
@@ -361,50 +365,52 @@ export class ConsumerTransport<
 	 * Sets up host message handlers.
 	 */
 	setupMessageHandlers(handlers: ConsumerTransportHandlers<Exports>): void {
-		this.#onHostControl<{ sessionId: string }>(
-			MESSAGE_NAME.BOOTSTRAP,
-			async (data, source) => {
-				if (!data || typeof data.sessionId !== "string" || !data.sessionId) {
-					throw new ForgeFrameError(
-						"VALIDATION",
-						"Invalid host bootstrap request",
-					);
-				}
-				const resetLocalReferences =
-					this.#localReferenceSessionId !== null &&
-					this.#localReferenceSessionId !== data.sessionId;
-				this.hostInitialized = false;
-				this.#hostLoss = null;
-				this.#bootstrapSessionId = null;
-				this.bridge.resumeRemoteSession(source.window);
-				if (resetLocalReferences) {
-					// Calls into the replaced host session can never be answered.
-					this.bridge.rejectRemoteCalls(
-						source.window,
-						new ForgeFrameError(
-							"CLOSED",
-							"Host reconnected before the call completed",
-						),
-					);
-					// A props update still waiting may never be answered either, but the
-					// bootstrap snapshot this request reads already carries it, so it
-					// counts as delivered and the snapshot no longer waits behind it.
-					this.messenger.resolvePending(MESSAGE_NAME.PROPS, { success: true });
-				}
-				const snapshot = await this.#readBootstrapSnapshot(
-					handlers,
-					source,
-					resetLocalReferences,
+		this.#onHostControl<{
+			sessionId: string;
+			version?: unknown;
+			features?: unknown;
+		}>(MESSAGE_NAME.BOOTSTRAP, async (data, source) => {
+			if (!data || typeof data.sessionId !== "string" || !data.sessionId) {
+				throw new ForgeFrameError(
+					"VALIDATION",
+					"Invalid host bootstrap request",
 				);
-				this.activeHostOrigin = source.domain;
-				this.#bootstrapSessionId = data.sessionId;
-				this.#localReferenceSessionId = data.sessionId;
-				this.bridge.clearRemote();
-				this.#peerBridge.clearLocal();
-				handlers.onReconnect();
-				return snapshot;
-			},
-		);
+			}
+			const resetLocalReferences =
+				this.#localReferenceSessionId !== null &&
+				this.#localReferenceSessionId !== data.sessionId;
+			this.hostInitialized = false;
+			this.#hostLoss = null;
+			this.#bootstrapSessionId = null;
+			this.hostRelease = new RemoteRelease(data);
+			this.bridge.resumeRemoteSession(source.window);
+			if (resetLocalReferences) {
+				// Calls into the replaced host session can never be answered.
+				this.bridge.rejectRemoteCalls(
+					source.window,
+					new ForgeFrameError(
+						"CLOSED",
+						"Host reconnected before the call completed",
+					),
+				);
+				// A props update still waiting may never be answered either, but the
+				// bootstrap snapshot this request reads already carries it, so it
+				// counts as delivered and the snapshot no longer waits behind it.
+				this.messenger.resolvePending(MESSAGE_NAME.PROPS, { success: true });
+			}
+			const snapshot = await this.#readBootstrapSnapshot(
+				handlers,
+				source,
+				resetLocalReferences,
+			);
+			this.activeHostOrigin = source.domain;
+			this.#bootstrapSessionId = data.sessionId;
+			this.#localReferenceSessionId = data.sessionId;
+			this.bridge.clearRemote();
+			this.#peerBridge.clearLocal();
+			handlers.onReconnect();
+			return { ...snapshot, ...LOCAL_RELEASE };
+		});
 		this.#onHostControl<{ sessionId?: string }>(
 			MESSAGE_NAME.INIT,
 			(data, source) => {
@@ -583,6 +589,7 @@ export class ConsumerTransport<
 		this.hostWindow = frameWindow;
 		this.activeHostOrigin = null;
 		this.hostInitialized = false;
+		this.hostRelease = new RemoteRelease();
 		this.#bootstrapSessionId = null;
 	}
 
@@ -628,6 +635,7 @@ export class ConsumerTransport<
 		this.hostWindow = null;
 		this.openedHostOrigin = null;
 		this.activeHostOrigin = null;
+		this.hostRelease = new RemoteRelease();
 		// staticUrlTrustedOrigin stays: it mirrors the messenger's trust, which
 		// the next render's syncTrustedOriginForUrl() replaces.
 	}

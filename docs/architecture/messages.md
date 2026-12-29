@@ -5,7 +5,7 @@ desc: Message admission, request handling, and the function bridge's identity, c
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-29T09:00:48Z
+updated: 2026-12-29T23:20:20Z
 ---
 
 # Messages and remote callbacks
@@ -30,6 +30,12 @@ A messenger drops self-sent and untrusted messages before decoding them. Every i
 - Moving an iframe gives it a new window. The consumer then rejects its calls to the old window at once, as after a TEARDOWN. See [Moved iframes](render-bootstrap.md#moved-iframes).
 - Host teardown posts a one-way TEARDOWN notice. The consumer then rejects its calls to that window, including calls the host never dispatched, and rejects later calls until the host starts a new session with BOOTSTRAP or INIT. Until then, props updates commit without being posted. The notice does not settle a PROPS request that is already pending: the host may already have rejected it, and resolving it would hide that error. A BOOTSTRAP resolves it, or its timeout rejects it.
 - While calls to a window are pending, the bridge checks every 10 s, on a separate liveness channel, that the window still answers. An unanswered check rejects the calls. This covers documents that go away without teardown, such as a navigated iframe or an unloaded consumer page. The check is itself a request, so a window that closed during a call is found within about 11 s, and a page that navigated away within about 20 s.
+
+## Versions and features
+
+- **One protocol for 3.x.** Every 3.x release keeps protocol 4, and a window refuses any other protocol before it sends anything. A 3.x release can add message fields and features, but it cannot change what the existing ones mean.
+- **Release handshake.** The BOOTSTRAP request and response each carry the sender's package version and the list of optional features it supports, which is empty in 3.0. They travel only in these verified messages, never in `window.name`. The receiver ignores unknown fields, unknown features, and malformed values.
+- **Asking.** Each transport keeps the other window's `RemoteRelease` for the current session, and replaces it when the host reconnects. Before code uses a feature, it calls `require(feature)`. That throws `VERSION_MISMATCH` with both versions, before anything is registered or sent.
 
 ## Function bridge
 

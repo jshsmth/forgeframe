@@ -14,6 +14,7 @@ import {
 	serializeFunctions,
 } from "../../communication/bridge";
 import { Messenger } from "../../communication/messenger";
+import { LOCAL_RELEASE, RemoteRelease } from "../../communication/release";
 import { CONTEXT, EVENT, MESSAGE_NAME } from "../../constants";
 import { ForgeFrameError, hasErrorCode, wireErrorCode } from "../../errors";
 import type { StandardSchemaV1 } from "../../props/schema";
@@ -40,6 +41,9 @@ export class HostTransport {
 	public bridge: FunctionBridge;
 
 	private peerBridge: FunctionBridge;
+
+	/** The consumer's version and features, from its BOOTSTRAP response. */
+	public consumerRelease: RemoteRelease = new RemoteRelease();
 
 	private destroyed = false;
 
@@ -94,9 +98,12 @@ export class HostTransport {
 	}
 
 	async requestBootstrap(): Promise<HostBootstrapData> {
-		return this.sendMessage<HostBootstrapData>(MESSAGE_NAME.BOOTSTRAP, {
-			sessionId: this.sessionId,
-		});
+		const response = await this.sendMessage<HostBootstrapData>(
+			MESSAGE_NAME.BOOTSTRAP,
+			{ sessionId: this.sessionId, ...LOCAL_RELEASE },
+		);
+		this.consumerRelease = new RemoteRelease(response);
+		return response;
 	}
 
 	async close(): Promise<void> {

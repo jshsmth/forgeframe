@@ -8,7 +8,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MessageHandler } from "@/communication/messenger";
-import { CONTEXT, MESSAGE_NAME } from "@/constants";
+import { CONTEXT, MESSAGE_NAME, VERSION } from "@/constants";
 import type { ConsumerTransportHandlers } from "@/core/consumer/transport";
 import { ConsumerTransport } from "@/core/consumer/transport";
 import type { NormalizedOptions } from "@/core/consumer/types";
@@ -147,6 +147,8 @@ describe("ConsumerTransport", () => {
 		expect(onBootstrap).not.toHaveBeenCalled();
 		expect(await handler(request, hostSource(hostWindow))).toEqual({
 			props: { secret: "private" },
+			version: VERSION,
+			features: [],
 		});
 	});
 
@@ -193,7 +195,7 @@ describe("ConsumerTransport", () => {
 			{ success: false },
 		);
 		expect(await bootstrap({ sessionId: "second" }, hostSource(moved))).toEqual(
-			{ props: {} },
+			{ props: {}, version: VERSION, features: [] },
 		);
 		expect(transport.activeHostOrigin).toBe(HOST_ORIGIN);
 	});
@@ -284,6 +286,35 @@ describe("ConsumerTransport", () => {
 			expect(onBootstrap).not.toHaveBeenCalled();
 		},
 	);
+
+	it("keeps the host's release for its session only", async () => {
+		const transport = createTransport();
+		const hostWindow = createFrameWindow();
+		transport.attachHostWindow(hostWindow, HOST_ORIGIN);
+		const bootstrap = requireValue(
+			setupHandlers(transport, createHandlers()).get(MESSAGE_NAME.BOOTSTRAP),
+		);
+		const source = hostSource(hostWindow);
+		const response = await bootstrap(
+			{
+				sessionId: "first",
+				version: "3.4.0",
+				features: ["streams"],
+				unknownField: true,
+			},
+			source,
+		);
+		expect(response).toMatchObject({ version: VERSION, features: [] });
+		expect(transport.hostRelease.version).toBe("3.4.0");
+		expect(transport.hostRelease.supports("streams")).toBe(true);
+
+		await bootstrap({ sessionId: "second", version: "3.0.0" }, source);
+		expect(transport.hostRelease.version).toBe("3.0.0");
+		expect(transport.hostRelease.supports("streams")).toBe(false);
+
+		transport.resetHostWindow();
+		expect(transport.hostRelease.version).toBeUndefined();
+	});
 
 	it("requires INIT to match the latest verified bootstrap session", async () => {
 		const transport = createTransport();

@@ -24,7 +24,15 @@ export interface WindowNamePayload {
 	consumerDomain: string;
 }
 
-/** Props delivered only over verified messaging. @internal */
+/**
+ * The consumer's BOOTSTRAP response, delivered only over verified messaging.
+ * Its release fields come from another version, so their types are unchecked.
+ * @internal
+ */
 export interface HostBootstrapData {
 	props: SerializedProps;
+	/** The consumer's package version */
+	version?: unknown;
+	/** The optional features the consumer supports */
+	features?: unknown;
 }

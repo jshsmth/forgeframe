@@ -60,6 +60,7 @@ Which suite to run or extend, and the fixtures and conventions they share. Paths
 | `bridge.test.ts` | The function bridge: callback identity, the 500-callback limit, batches and rollback, liveness checks, and encoding. Callback behavior through real props belongs in `integration/function-prop-bridge.test.ts`. |
 | `messenger.test.ts` | One messenger: requests and responses, timeouts for open and closed windows, origin trust, target normalization, and teardown. |
 | `messenger-routing.test.ts` | Several component channels that share a window and origin. |
+| `release.test.ts` | The other window's version and features, read from a complete or malformed handshake. |
 | `protocol.test.ts` | Message envelopes, serialization, and malformed input. |
 
 ### Props and schemas
@@ -126,6 +127,7 @@ Most of these suites run a consumer and a host in separate jsdom windows, throug
 | `body-param-bootstrap.test.ts` | `bodyParam` POST navigation, which updates the initial request includes, and the failure reported when the iframe moves. |
 | `host-startup.test.ts` | `initHost()`: arguments, the allowlist, the component form, one active host, `autoInit: false`, and the `Host` handle. |
 | `protocol-version.test.ts` | `window.name` metadata, `isHost()`, and errors between different ForgeFrame versions. |
+| `release-handshake.test.ts` | The version and features exchanged in BOOTSTRAP, and a later 3.x release that sends an extra field and an unknown feature. |
 | `naming-and-errors.test.ts` | Option names end to end, and the error code and `cause` of each kind of failure. |
 | `secure-defaults.test.ts` | Default origin and sandbox behavior: a `'*'` host, function URLs, and each `sandbox` value. |
 | `lifecycle-events.test.ts` | Event order across a real host, the `exports` event, and `cspNonce`. |
