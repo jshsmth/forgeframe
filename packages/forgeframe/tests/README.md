@@ -171,6 +171,7 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | `navigation.spec.ts` | The production library across origins: GET and POST navigation, redirects, reconnection, teardown, loading layout, and prop and export transport. |
 | `reveal.spec.ts` | The iframe's opacity on each animation frame after the loader is removed: eager and lazy fades, a `show()` during loading, and `fadeDuration: 0`. |
 | `lazy-loading.spec.ts` | When `initTimeout` starts for a `loading="lazy"` iframe: far down the page, scrolled into view, and loaded early below the fold. |
+| `prerendered-page.spec.ts` | An eager, a lazy and a POST iframe, and a broken host, on a page Chromium prerenders for longer than `initTimeout` before the visitor opens it. Chromium only: the other engines do not prerender. |
 | `page-cleanup.spec.ts` | What the page does without `close()`: leaving or reloading it while a popup is open, removing the iframe, and short removals that keep it. |
 | `slow-network.spec.ts` | An iframe or popup host whose page or script is slow, fails, or is cut off partway, and a browser that goes offline: just before and after `initTimeout`, a retry, an offline update, and an update during a slow reload. |
 | `impatient-visitor.spec.ts` | Double-clicks, quick opening and closing, 200 updates while loading, and closing an iframe or popup in every phase of loading: how each promise settles, which events fire, and that no iframe, popup, timer or listener is left. |
@@ -191,6 +192,7 @@ Shared files:
 |------|----------|
 | `library-build.ts` | The production library and the classic script, built in memory. It maps each entry and shared chunk to the path it is served at (`/library.js` for the root entry), so a spec serves every chunk. |
 | `servers.ts` | Starts a spec's servers, and closes them after it. |
+| `chromium-process.ts` | Starts Chromium outside Playwright, whose pages are never hidden, frozen, restored from the back/forward cache or prerendered. |
 | `hold-navigation.ts` | Holds a navigation until the test releases it. |
 | `host-frame.ts` | `hostFrame(page, origin)` waits for a frame at that origin, for `evaluate` calls. For DOM assertions, use `locator(...).contentFrame()`. |
 | `widget-fixture.ts` | A consumer page, a widget with a text, a field and a Save button on another site, and checks for what a visitor notices: the widget is usable, or nothing of it is left. |
