@@ -5,7 +5,7 @@ desc: Prop definition, schema, normalization, and serialization callables with t
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-28T09:28:26Z
+updated: 2026-12-29T05:30:10Z
 ---
 
 # Prop schema callables
@@ -22,7 +22,7 @@ Prop-definition admission is pure declaration policy over a supplied definitions
 
 - **O:** `isDataField`, `readDeclaredField`, `assertWrappedPropDefinition`, `readParameterName`.
 - **M:** `assertPropDefinitions`.
-- **O callbacks:** `assertWrappedPropDefinition.callback@161`.
+- **O callbacks:** `assertWrappedPropDefinition.callback(find)`.
 - **Retained rationale —** `assertPropDefinitions`: It walks the entries once, applying `assertWrappedPropDefinition` and recording each parameter name in the same pass; the clash rule needs every earlier entry, so a separate pass would read the definitions twice.
 
 Evidence: [props](_index.md#evidence-props); typecheck.
@@ -54,7 +54,7 @@ Each defined prop's schema is the only source of its presence, default, and valu
 - **O:** `schemaOutputMatchesInput`, `getCompiledPropDefinitions`, `readSuppliedProp`, `selectExpectedFields`, `assertSelfAccepting`, `assertValidatesUnchanged`, `createDeliveryTarget`, `isPropDelivered`.
 - **I:** `normalizeProps`, `revalidatePropInputs`, `validateNormalizedProps`, `getDeliveredPropDefinitions`, `getPropsForHost`, `validatePropsForHostTransport`.
 - **M:** `validateUnchanged`, `propsToRequestParams`, `serializePropParameter`.
-- **O callbacks:** `getCompiledPropDefinitions.callback@153`, `getCompiledPropDefinitions.callback@152`, `getDeliveredPropDefinitions.callback@415`, `getDeliveredPropDefinitions.callback@414`, `selectExpectedFields.callback@183`.
+- **O callbacks:** `getCompiledPropDefinitions.callback(map)`, `getCompiledPropDefinitions.callback(filter)`, `getDeliveredPropDefinitions.callback(map)`, `getDeliveredPropDefinitions.callback(filter)`, `selectExpectedFields.callback(filter)`.
 - **Retained rationale —** `validateUnchanged`: It runs the schema and maps the result to one of three outcomes with a single comparison; the outcome is the shared contract every trust boundary reads, so the comparison stays with the run it describes.
 - **Retained rationale —** `propsToRequestParams`: Parameter naming (`true` uses the key, a string names the parameter) is one expression inside the loop that applies delivery policy and encoding; it belongs to that loop.
 - **Retained rationale —** `serializePropParameter`: It picks the encoding by value type and passes an object to the shared `stringifyForWire`, so an unencodable value is a coded `VALIDATION`; each branch is one expression.
@@ -72,8 +72,8 @@ Refinements are `SchemaCheck` lists: `addSchemaCheck` appends without replacing 
 - **O:** `copyDefaultValue`, `assertNestedSchema`, `validateSchemaSync`, `prependIssuePath`, `getValueKind`, `defineDataProperty`, `validateDateBound`, `addSchemaCheck`, `findFailedSchemaCheck`, `selectSchemaPresence`, `PropSchema._copyBaseTo`.
 - **I:** `validateSchemaPresence`, `PropSchema.validate`, `PropSchema._validateInput`.
 - **M:** `PropSchema.optional`, `PropSchema.nullable`, `PropSchema.default`, `PropSchema._getDefaultValue`.
-- **O callbacks:** `addSchemaCheck.callback@92`, `findFailedSchemaCheck.callback@100`.
-- **I callbacks:** `prependIssuePath.callback@32`, `PropSchema._validateInput.callback@280`, `PropSchema._validateInput.callback@281`.
+- **O callbacks:** `addSchemaCheck.callback(sort)`, `findFailedSchemaCheck.callback(find)`.
+- **I callbacks:** `prependIssuePath.callback(map)`, `PropSchema._validateInput.callback(default value)`, `PropSchema._validateInput.callback(validate)`.
 - **Retained rationale —** `PropSchema._getDefaultValue`: One ternary picks a factory call or a copy of the literal default; the copy rule is `copyDefaultValue`, so the method only states which kind of default it holds.
 - **Retained rationale —** the fluent builder methods in every `props/prop/` module (`optional`, `nullable`, `default`, constraints, `_clone` and `_withCheck`): Immutable fluent construction stays local: clone existing schema state, set the selected constraint, return the same typed builder contract. One-line shortcuts retain the fluent vocabulary; an extra wrapper would add indirection.
 
@@ -88,7 +88,7 @@ Outer shape and length constraints and strict-key selection are separate from ne
 - **O:** `ArraySchema.constructor`, `TupleSchema.constructor`, `ObjectSchema.constructor`, `RecordSchema.constructor`, `validateItems`, `findUnknownObjectKey`, `validateObjectFields`, `validateRecordEntries`, `checkArrayConstraints`, `checkTupleConstraints`, `checkRecordInput`, `checkFlattenableObject`.
 - **I:** `ArraySchema._validate`, `TupleSchema._validate`, `ObjectSchema._validate`, `RecordSchema._validate`.
 - **M:** `ArraySchema._clone`, `ArraySchema._withCheck`, `ArraySchema.min`, `ArraySchema.max`, `ArraySchema.nonempty`, `TupleSchema._clone`, `ObjectSchema._clone`, `ObjectSchema.strict`, `RecordSchema._clone`.
-- **O callbacks:** `ArraySchema._validate.callback@60`, `TupleSchema._validate.callback@149`, `ArraySchema.min.test`, `ArraySchema.max.test`, `findUnknownObjectKey.callback@398`.
+- **O callbacks:** `ArraySchema._validate.callback(validateItems)`, `TupleSchema._validate.callback(validateItems)`, `ArraySchema.min.test`, `ArraySchema.max.test`, `findUnknownObjectKey.callback(find)`.
 
 Evidence: [props](_index.md#evidence-props); typecheck.
 
@@ -132,7 +132,7 @@ Standard Schema detection (including callable schemas such as ArkType types), is
 
 - **O:** `isStandardSchema`, `isAsyncSchemaResult`, `runSchema`, `formatIssuePath`.
 - **M:** `validateWithSchema`.
-- **O callbacks:** `runSchema.callback@258`, `formatIssuePath.callback@284`.
+- **O callbacks:** `runSchema.callback(map)`, `formatIssuePath.callback(map)`.
 - **Retained rationale —** `validateWithSchema`: It runs `runSchema` and turns its issues into the thrown "Validation failed" error with one branch, the same shape as `validateUnchanged`; the throw belongs to the run it reports.
 
 Evidence: [props](_index.md#evidence-props); typecheck.

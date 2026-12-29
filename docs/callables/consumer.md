@@ -5,7 +5,7 @@ desc: Consumer runtime callables for rendering, props, peers, and transport with
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-29T04:23:31Z
+updated: 2026-12-29T05:30:10Z
 ---
 
 # Consumer runtime callables
@@ -47,8 +47,8 @@ A close requested by the host's `close()` or by the user closing the popup goes 
 - **O:** `hostResizeApplied`, `ConsumerComponent.uid`, `ConsumerComponent.setupMessageHandlers.onReconnect`, `ConsumerComponent.assertRenderAllowed`, `ConsumerComponent.assertSameRenderArguments`, `ConsumerComponent.cancelActiveRender`, `ConsumerComponent.assertStableRenderedOrigin`, `ConsumerComponent.getVerifiedHostOrigin`, `ConsumerComponent.getOpenedHostOrigin`, `ConsumerComponent.getPeers`, `ConsumerComponent.normalizeOptions`, `ConsumerComponent.applyPropsUpdate.emitPropsUpdated`, `ConsumerComponent.setupMessageHandlers.onError`, `ConsumerComponent.createRenderCancellationError`, `ConsumerComponent.isRenderCancelled`.
 - **I:** `ConsumerComponent.constructor`, `ConsumerComponent.constructor.close`, `ConsumerComponent.constructor.focus`, `ConsumerComponent.render`, `ConsumerComponent.performRender`, `ConsumerComponent.validateForRender`, `ConsumerComponent.close`, `ConsumerComponent.performClose`, `ConsumerComponent.focus`, `ConsumerComponent.resizeForHost`, `ConsumerComponent.show`, `ConsumerComponent.hide`, `ConsumerComponent.updateProps`, `ConsumerComponent.applyPropsUpdate`, `ConsumerComponent.applyPropsUpdate.assertActive`, `ConsumerComponent.applyPropsUpdate.resolveUrl`, `ConsumerComponent.applyPropsUpdate.resolveUrlOrigin`, `ConsumerComponent.applyPropsUpdate.assertStableRenderedOrigin`, `ConsumerComponent.applyPropsUpdate.validateTransportProps`, `ConsumerComponent.applyPropsUpdate.shouldSendPropsToHost`, `ConsumerComponent.applyPropsUpdate.sendPropsUpdateToHost`, `ConsumerComponent.resolveUrlOrigin`, `ConsumerComponent.prerender`, `ConsumerComponent.open`, `ConsumerComponent.open.assertActive`, `ConsumerComponent.open.buildUrl`, `ConsumerComponent.open.buildBodyParams`, `ConsumerComponent.open.buildWindowName`, `ConsumerComponent.open.onPopupClose`, `ConsumerComponent.open.onPageHide`, `ConsumerComponent.open.onIframeRemoved`, `ConsumerComponent.open.onPostFrameLost`, `ConsumerComponent.reportPostFrameLost`, `ConsumerComponent.open.registerCleanup`, `ConsumerComponent.buildUrl`, `ConsumerComponent.buildBodyParams`, `ConsumerComponent.buildWindowName`, `ConsumerComponent.waitForHost`, `ConsumerComponent.setupMessageHandlers`, `ConsumerComponent.setupMessageHandlers.onBootstrap`, `ConsumerComponent.setupMessageHandlers.onClose`, `ConsumerComponent.setupMessageHandlers.onResize`, `ConsumerComponent.setupMessageHandlers.onFocus`, `ConsumerComponent.setupMessageHandlers.onShow`, `ConsumerComponent.setupMessageHandlers.onHide`, `ConsumerComponent.setupMessageHandlers.onExport`, `ConsumerComponent.setupMessageHandlers.onGetPeers`, `ConsumerComponent.acceptExports`, `ConsumerComponent.teardownRenderResources`, `ConsumerComponent.destroy`, `ConsumerComponent.performDestroy`.
 - **M:** `ConsumerComponent.assertRenderActive`, `ConsumerComponent.assertPropsUpdateActive`, `ConsumerComponent.beginDestroy`, `ConsumerComponent.closeFromOutside`, `ConsumerComponent.resolveUrl`, `ConsumerComponent.resolveDimensions`, `ConsumerComponent.resize`.
-- **O callbacks:** `ConsumerComponent.constructor.callback@148`, `ConsumerComponent.performRender.callback@311`, `ConsumerComponent.waitForHost.callback@722`.
-- **I callbacks:** `ConsumerComponent.constructor.callback@158`, `ConsumerComponent.constructor.callback@149`, `ConsumerComponent.constructor.callback@163`, `ConsumerComponent.prerender.callback@620`, `ConsumerComponent.prerender.callback@621`, `ConsumerComponent.open.callback@654`, `ConsumerComponent.reportPostFrameLost.callback@666`, `ConsumerComponent.setupMessageHandlers.onBootstrap.callback@767`.
+- **O callbacks:** `ConsumerComponent.constructor.callback(ConsumerRenderer getProps)`, `ConsumerComponent.performRender.callback(catch)`, `ConsumerComponent.waitForHost.callback(waitForHost)`.
+- **I callbacks:** `ConsumerComponent.constructor.callback(ConsumerTransport)`, `ConsumerComponent.constructor.callback(ConsumerRenderer resolveDimensions)`, `ConsumerComponent.constructor.callback(register)`, `ConsumerComponent.prerender.callback(buildWindowName)`, `ConsumerComponent.prerender.callback(assertActive)`, `ConsumerComponent.open.callback(attachHostWindow)`, `ConsumerComponent.reportPostFrameLost.callback(failHost)`, `ConsumerComponent.setupMessageHandlers.onBootstrap.callback(readCurrentProps)`.
 - **Retained rationale —** `ConsumerComponent.assertRenderActive`: A cancellation guard, `teardownRenderResources()` and the throw stay together, so every one of its call sites releases render resources before reporting cancellation.
 - **Retained rationale —** `ConsumerComponent.assertPropsUpdateActive`: One shared cancellation check guards the one throw, which names the recorded render failure as its `cause`.
 - **Retained rationale —** `ConsumerComponent.closeFromOutside`: Recording that the host or the user closed the window and starting the shared close are one request; the guard keeps an earlier close's reason, and `createRenderCancellationError` reads the flag to choose `CLOSED` over `CANCELLED`.
@@ -72,7 +72,7 @@ Evidence: [consumer](_index.md#evidence-consumer), [component-events.test](../..
 The update policy operates on explicit snapshots and observed facts and constructs no runtime: the keys an update normalizes, the defined inputs to revalidate, and the origin an update is delivered to.
 
 - **O:** `selectNormalizationKeys`, `definedInputKeys`, `selectUpdateDeliveryOrigin`.
-- **O callbacks:** `definedInputKeys.callback@24`.
+- **O callbacks:** `definedInputKeys.callback(filter)`.
 
 Evidence: [consumer](_index.md#evidence-consumer), [prop-update.test](../../packages/forgeframe/tests/unit/prop-update.test.ts); typecheck.
 
@@ -89,8 +89,8 @@ Update admission checks deliverable array values after URL/origin policy and bef
 - **O:** `ConsumerPropsPipeline.validateComponent`, `ConsumerPropsPipeline.commitCandidate`, `ConsumerPropsPipeline.appendOwnWork`, `ConsumerPropsPipeline.appendOwnWork.settle`, `ConsumerPropsPipeline.releaseRenderHold`, `ConsumerPropsPipeline.abandonPending`.
 - **I:** `ConsumerPropsPipeline.constructor`, `ConsumerPropsPipeline.revalidateSchemaValues`, `ConsumerPropsPipeline.buildCandidate`, `ConsumerPropsPipeline.validateSnapshot`, `ConsumerPropsPipeline.updateProps`, `ConsumerPropsPipeline.recheckCandidate`, `ConsumerPropsPipeline.readCurrentProps`, `ConsumerPropsPipeline.readCurrentProps.readSnapshot`, `ConsumerPropsPipeline.holdForRender.release`, `ConsumerPropsPipeline.queuePropsUpdate`, `ConsumerPropsPipeline.trackPendingUpdate`.
 - **M:** `ConsumerPropsPipeline.holdForRender`.
-- **O callbacks:** `ConsumerPropsPipeline.holdForRender.callback@273`, `ConsumerPropsPipeline.trackPendingUpdate.callback@340`, `ConsumerPropsPipeline.trackPendingUpdate.callback@341`, `ConsumerPropsPipeline.trackPendingUpdate.callback@346`.
-- **I callbacks:** `ConsumerPropsPipeline.updateProps.callback@190`.
+- **O callbacks:** `ConsumerPropsPipeline.holdForRender.callback(then)`, `ConsumerPropsPipeline.trackPendingUpdate.callback(then fulfilled)`, `ConsumerPropsPipeline.trackPendingUpdate.callback(then rejected)`, `ConsumerPropsPipeline.trackPendingUpdate.callback(finally)`.
+- **I callbacks:** `ConsumerPropsPipeline.updateProps.callback(queuePropsUpdate)`.
 - **Retained rationale —** `ConsumerPropsPipeline.holdForRender`: Building the hold record, installing it as the active hold and tracking its queue tail are one placement; each step reads what the previous one created, and a separate builder would only pass the half-built hold back.
 
 Evidence: [consumer](_index.md#evidence-consumer); typecheck.
@@ -114,7 +114,7 @@ After the loader fades, `restoreLoadingFrameStyles` restores the saved styles, a
 - **O:** `ConsumerRenderer.constructor`, `ConsumerRenderer.releasePopup`, `ConsumerRenderer.resolveContainer`, `ConsumerRenderer.createTemplateContext`, `ConsumerRenderer.concealLoadingFrame`, `ConsumerRenderer.restoreLoadingFrameStyles`, `ConsumerRenderer.submitBodyForm`, `watchPostFrame`, `watchPostFrame.onLoad`.
 - **I:** `ConsumerRenderer.claimPopup`, `ConsumerRenderer.prerender`, `ConsumerRenderer.createTemplateContext.close`, `ConsumerRenderer.createTemplateContext.focus`, `ConsumerRenderer.createIframeElement`, `ConsumerRenderer.open`, `ConsumerRenderer.openPopup`, `ConsumerRenderer.showPopupLoading`, `ConsumerRenderer.focus`, `ConsumerRenderer.resize`, `ConsumerRenderer.show`, `ConsumerRenderer.hide`, `ConsumerRenderer.destroy`.
 - **M:** `ConsumerRenderer.mountPrerenderContent`, `ConsumerRenderer.openIframe`, `ConsumerRenderer.completePrerender`.
-- **O callbacks:** `ConsumerRenderer.concealLoadingFrame.capture`, `ConsumerRenderer.openPopup.callback@434`, `ConsumerRenderer.completePrerender.callback@483`, `ConsumerRenderer.completePrerender.callback@483.callback@486`.
+- **O callbacks:** `ConsumerRenderer.concealLoadingFrame.capture`, `ConsumerRenderer.openPopup.callback(registerCleanup)`, `ConsumerRenderer.completePrerender.callback(swapPrerenderContent)`, `ConsumerRenderer.completePrerender.callback(swapPrerenderContent).callback(every)`.
 - **Retained rationale —** `ConsumerRenderer.mountPrerenderContent`: Ownership checks, DOM attachment and cancellation assertions must stay adjacent: cancellation can occur inside DOM/template actions. This short mounting adapter makes those boundaries visible.
 - **Retained rationale —** `ConsumerRenderer.openIframe`: It guards that the prerendered iframe is still attached, then navigates it by POST (`submitBodyForm`, then `watchPostFrame`) or by `src`, and watches it for removal; the guard protects the one navigation it performs.
 - **Retained rationale —** `ConsumerRenderer.completePrerender`: It branches on the context it owns: for an iframe it calls `swapPrerenderContent` and restores the loading styles; for a popup it removes the loading content and its owned container. Each branch is a short cleanup of renderer state.
@@ -131,8 +131,8 @@ Index lookup supplies identities, and `observePeerCandidate` reads each instance
 
 - **O:** `assertPeersEnabled`, `observePeerCandidate`, `selectPeerInstances`.
 - **I:** `getPeerInstances`.
-- **O callbacks:** `getPeerInstances.callback@65`.
-- **I callbacks:** `getPeerInstances.callback@70`.
+- **O callbacks:** `getPeerInstances.callback(map by tag)`.
+- **I callbacks:** `getPeerInstances.callback(map to peer)`.
 
 Evidence: [consumer](_index.md#evidence-consumer), [consumer-peers.test](../../packages/forgeframe/tests/unit/consumer-peers.test.ts); typecheck.
 
@@ -163,8 +163,8 @@ A peer append commits only after the response passes native JSON encoding. If fi
 - **Retained rationale —** `ConsumerTransport.canDeliverProps`: One delivery predicate joins the window it owns with the bridge's record of whether that window's session ended; the bridge keeps that record, so a copy here could disagree with it.
 - **Retained rationale —** `ConsumerTransport.isHostControlSource`: The one source guard refreshes the window it compares, so no caller can check a message against a window the iframe no longer has.
 - **Retained rationale —** `ConsumerTransport.followMovedFrame`, `ConsumerTransport.failHost`: Each is one state transition of the host session; the bridge call and the report belong to that transition and must not be skipped.
-- **O callbacks:** `ConsumerTransport.waitForHost.callback@322`, `ConsumerTransport.sendPropsUpdateToHost.callback@273`.
-- **I callbacks:** `ConsumerTransport.constructor.callback@135`, `ConsumerTransport.constructor.callback@140`, `ConsumerTransport.setupMessageHandlers.callback@350`, `ConsumerTransport.setupMessageHandlers.callback@394`, `ConsumerTransport.setupMessageHandlers.callback@423`, `ConsumerTransport.setupMessageHandlers.callback@414`, `ConsumerTransport.setupMessageHandlers.callback@430`, `ConsumerTransport.setupMessageHandlers.callback@433`, `ConsumerTransport.setupMessageHandlers.callback@439`, `ConsumerTransport.setupMessageHandlers.callback@453`, `ConsumerTransport.setupMessageHandlers.callback@444`, `ConsumerTransport.setupMessageHandlers.callback@470`, `ConsumerTransport.setupMessageHandlers.callback@486`, `ConsumerTransport.onHostControl.callback@521`.
+- **O callbacks:** `ConsumerTransport.waitForHost.callback(promiseTimeout)`, `ConsumerTransport.sendPropsUpdateToHost.callback(send)`.
+- **I callbacks:** `ConsumerTransport.constructor.callback(bridge source)`, `ConsumerTransport.constructor.callback(peerBridge source)`, `ConsumerTransport.setupMessageHandlers.callback(on BOOTSTRAP)`, `ConsumerTransport.setupMessageHandlers.callback(on INIT)`, `ConsumerTransport.setupMessageHandlers.callback(on CLOSE)`, `ConsumerTransport.setupMessageHandlers.callback(on TEARDOWN)`, `ConsumerTransport.setupMessageHandlers.callback(on RESIZE)`, `ConsumerTransport.setupMessageHandlers.callback(on FOCUS)`, `ConsumerTransport.setupMessageHandlers.callback(on SHOW)`, `ConsumerTransport.setupMessageHandlers.callback(on ERROR)`, `ConsumerTransport.setupMessageHandlers.callback(on HIDE)`, `ConsumerTransport.setupMessageHandlers.callback(on EXPORT)`, `ConsumerTransport.setupMessageHandlers.callback(on GET_PEERS)`, `ConsumerTransport.onHostControl.callback(on)`.
 
 Evidence: [consumer](_index.md#evidence-consumer); typecheck.
 

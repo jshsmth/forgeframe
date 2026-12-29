@@ -5,7 +5,7 @@ desc: Host runtime callables for bootstrap, origin policy, props, and transport 
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-28T10:15:39Z
+updated: 2026-12-29T05:30:10Z
 ---
 
 # Host runtime callables
@@ -34,7 +34,7 @@ Evidence: [host](_index.md#evidence-host); typecheck.
 - **I:** `readInitialPayload`, `startHostRuntime`, `createHost`, `createHost.close`, `createHost.focus`, `createHost.resize`, `createHost.show`, `createHost.hide`, `createHost.export`, `createHost.onProps`, `createHost.reportError`, `createHost.getPeerInstances`, `createHost.init`, `createHost.destroy`.
 - **M:** `initHost`.
 - **O callbacks:** `startHostRuntime.onDestroy`.
-- **I callbacks:** `startHostRuntime.callback@209`.
+- **I callbacks:** `startHostRuntime.callback(catch)`.
 - **Retained rationale —** `initHost`: The component form's tag check is one comparison and throw between the payload read and the runtime start; it reads the payload this integration just obtained, so it stays inline.
 
 Evidence: [host](_index.md#evidence-host); typecheck.
@@ -64,8 +64,8 @@ When host schemas reject the bootstrap snapshot, the props runtime reports the `
 
 - **O:** `assertBootstrapResponse`, `HostComponent.constructor.getConsumerOrigin`, `HostComponent.constructor.beforeInit`, `HostComponent.constructor.getConsumerWindow`, `HostComponent.constructor.getBridge`.
 - **I:** `HostComponent.constructor`, `HostComponent.constructor.applySerializedProps`, `HostComponent.initializeFromConsumer`, `HostComponent.receiveBootstrap`, `HostComponent.export`, `HostComponent.onProps`, `HostComponent.init`, `HostComponent.startAutoResize`, `HostComponent.destroy`.
-- **O callbacks:** `HostComponent.constructor.callback@117`, `HostComponent.constructor.callback@126`.
-- **I callbacks:** `HostComponent.constructor.callback@125`, `HostComponent.startAutoResize.callback@133`.
+- **O callbacks:** `HostComponent.constructor.callback(catch)`, `HostComponent.constructor.callback(then rejected)`.
+- **I callbacks:** `HostComponent.constructor.callback(then fulfilled)`, `HostComponent.startAutoResize.callback(watchContentHeight)`.
 
 Evidence: [host](_index.md#evidence-host); typecheck.
 
@@ -125,7 +125,7 @@ Evidence: [host](_index.md#evidence-host); typecheck.
 `getPeerInstances()` argument policy, kept apart from the transport like `init-host-arguments.ts`: `assertPeerInstancesOptions` rejects a non-object or an array, the renamed `anyConsumer`, any other unknown option and a non-boolean `allTags` with `VALIDATION` before anything is sent.
 
 - **O:** `assertPeerInstancesOptions`.
-- **O callbacks:** `assertPeerInstancesOptions.callback@37`.
+- **O callbacks:** `assertPeerInstancesOptions.callback(find)`.
 
 Evidence: [host](_index.md#evidence-host); typecheck.
 
@@ -145,10 +145,10 @@ A rejected snapshot goes through `toValidationFailure` (in `handshake-failure.ts
 
 Handlers are stored with registration tokens, and notification walks a snapshot of both. New registrations and cancel-and-register replacements wait for the next notification; cancellation or destruction skips pending delivery. Duplicate registrations keep their original token, and cancellation removes only the registration whose token it captured, so an old or duplicate handle cannot cancel a later registration of the same callback. `onProps` and the unsubscribe function it returns are **O** state operations, covered through public update delivery. The rejection callback in `HostPropsRuntime.notifyPropsHandlers` is an **O** callback boundary: it logs one observer failure and leaves prop state alone.
 
-- **O:** `omitReservedPropNames`, `HostPropsRuntime.constructor`, `HostPropsRuntime.commitProps`, `HostPropsRuntime.notifyPropsHandlers`, `HostPropsRuntime.destroy`, `HostPropsRuntime.onProps`, `HostPropsRuntime.onProps.callback@153`.
+- **O:** `omitReservedPropNames`, `HostPropsRuntime.constructor`, `HostPropsRuntime.commitProps`, `HostPropsRuntime.notifyPropsHandlers`, `HostPropsRuntime.destroy`, `HostPropsRuntime.onProps`, `HostPropsRuntime.onProps.callback(returned)`.
 - **I:** `HostPropsRuntime.applySerializedProps`, `HostPropsRuntime.commitSerializedProps`, `HostPropsRuntime.deserialize`, `HostPropsRuntime.filterUndeliveredProps`.
 - **M:** `HostPropsRuntime.applyBootstrap`, `HostPropsRuntime.expectedDefinitions`.
-- **O callbacks:** `HostPropsRuntime.notifyPropsHandlers.callback@135`.
+- **O callbacks:** `HostPropsRuntime.notifyPropsHandlers.callback(catch)`.
 - **Retained rationale —** `HostPropsRuntime.applyBootstrap`: It picks the newer acknowledged snapshot over the bootstrap one, commits it through `commitSerializedProps`, then sets the initialized flag and notifies once; the choice is one `??` on state it owns, and the flag must change between commit and notification.
 - **Retained rationale —** `HostPropsRuntime.expectedDefinitions`: It caches one call of the shared delivery policy and picks its input, the declared definitions or the shared empty ones for the `"unchecked"` mode; the choice is one conditional on the mode it already reads.
 
@@ -181,8 +181,8 @@ Outbound export batches share a FIFO queue. Both bridges and the PROPS handler a
 - **O:** `HostTransport.emitInitFailure`, `HostTransport.isConsumerSource`, `exportMayBeStored`.
 - **I:** `HostTransport.constructor`, `HostTransport.registerPropsHandler`, `HostTransport.requestBootstrap`, `HostTransport.close`, `HostTransport.focus`, `HostTransport.resize`, `HostTransport.show`, `HostTransport.hide`, `HostTransport.reportError`, `HostTransport.reportInitFailure`, `HostTransport.exportData`, `HostTransport.sendExportBatch`, `HostTransport.getPeerInstances`, `HostTransport.destroy`, `HostTransport.sendInit`, `HostTransport.sendMessage`.
 - **M:** `HostTransport.sendInitOnce`.
-- **O callbacks:** `HostTransport.reportInitFailure.callback@163`, `HostTransport.exportData.callback@170`, `HostTransport.sendExportBatch.callback@179`.
-- **I callbacks:** `HostTransport.constructor.callback@57`, `HostTransport.constructor.callback@62`, `HostTransport.registerPropsHandler.callback@78`, `HostTransport.exportData.callback@167`.
+- **O callbacks:** `HostTransport.reportInitFailure.callback(catch)`, `HostTransport.exportData.callback(catch)`, `HostTransport.sendExportBatch.callback(sendMessage)`.
+- **I callbacks:** `HostTransport.constructor.callback(bridge source)`, `HostTransport.constructor.callback(peerBridge source)`, `HostTransport.registerPropsHandler.callback(on PROPS)`, `HostTransport.exportData.callback(then)`.
 - **Retained rationale —** `HostTransport.sendInitOnce`: The idempotent guard, flag transition and launch of sendInit are a short atomic adapter.
 
 Evidence: [host](_index.md#evidence-host); typecheck.
