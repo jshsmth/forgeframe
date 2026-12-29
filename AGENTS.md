@@ -18,7 +18,8 @@ and `wiki read --path docs`; use `wiki match --path docs` for regex searches.
   [architecture](docs/architecture/_index.md).
 - IOSP review, or which tests to run for an area:
   [callable reference](docs/callables/_index.md). Its pages say why some
-  functions stay mixed. Update a page only when a reason or constraint changes.
+  functions stay mixed. Update a page only when a reason, constraint, or
+  test map changes.
 - Test selection and fixture conventions:
   [test index](packages/forgeframe/tests/README.md).
 

@@ -5,7 +5,7 @@ desc: Deliberately mixed helpers and boundary tests for the consumer runtime.
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-29T08:06:17Z
+updated: 2026-12-29T08:10:18Z
 ---
 
 # Consumer runtime callables
@@ -22,7 +22,7 @@ Covers `core/consumer.ts` and `core/consumer/`. These architecture pages hold th
 | `assertPropsUpdateActive` | It is one shared check and one throw, which names the render failure as `cause`. |
 | `closeFromOutside` | Recording who closed the window and starting the close are one request. The guard keeps the reason of an earlier close, which decides between `CLOSED` and `CANCELLED`. |
 | `beginDestroy` | Marking the instance destroyed and rejecting the handshake are one transition, so no caller sees a destroyed instance with a live handshake. |
-| `resolveUrl`, `resolveDimensions` | Whether to recheck the props depends on the same options that decide how to read the value. |
+| `resolveUrl`, `resolveDimensions` | Each decides whether to recheck the props, then reads the value. The recheck must come before any user function receives the props. |
 | `resize` | It picks one action from the renderer's outcome, and each branch is one statement. |
 
 ### Props (`ConsumerPropsPipeline`)
@@ -46,7 +46,7 @@ Covers `core/consumer.ts` and `core/consumer/`. These architecture pages hold th
 | --- | --- |
 | `constructor` | Choosing the first trusted origin is one conditional over the options it passes to the messenger. |
 | `canDeliverProps` | It joins the window it owns with the bridge's record of whether that window's session ended. A copy of that record here could disagree with the bridge. |
-| `isHostControlSource` | The guard refreshes the window it compares, so no caller can check a message against a window the iframe no longer has. |
+| `isHostControlSource` | The guard refreshes the window before it refuses a message, so no caller can forget to follow a moved iframe. |
 | `followMovedFrame`, `failHost` | Each is one transition of the host session. The bridge call and the report belong to it and must not be skipped. |
 
 ## Tests
