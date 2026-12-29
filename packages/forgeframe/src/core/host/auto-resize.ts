@@ -7,8 +7,10 @@
 const MAX_CLOSE_GROWTHS = 3;
 /** How soon after a report the window's own resize can cause the next growth. */
 const CLOSE_GROWTH_MS = 500;
-/** How long doubted content must keep its height before it is tested. */
+/** How long doubted content must keep its height before it is first tested. */
 const LOOP_TEST_DELAY_MS = 250;
+/** How many tests in a row must find a loop, so that a coincidence is not one. */
+const LOOP_TESTS = 3;
 /** How many frames the consumer gets to resize the iframe during the test. */
 const LOOP_TEST_FRAMES = 60;
 
@@ -26,7 +28,10 @@ const LOOP_TEST_FRAMES = 60;
  * margin, would grow with every report. After a few growths, each following a
  * resize closely, reports wait until the height has settled, which an animation
  * also reaches. One more report then tests it: content that grows in the same
- * frame as the window is a loop, and watching stops. A page hidden or emptied by
+ * frame as the window may be a loop. Other content can grow in that frame too,
+ * above all in a page that is rarely drawn, such as a hidden tab. So the test is
+ * repeated, each time sooner, which also tells regular growth apart, and
+ * watching stops when every test found the same. A page hidden or emptied by
  * then is not reported, because an iframe without a height may never be drawn
  * again.
  *
@@ -42,15 +47,18 @@ export function watchContentHeight(
 	const root = document.documentElement;
 	let reported = 0;
 	let reportedAt = 0;
+	let doubted = 0;
 	let windowHeight = 0;
 	let closeGrowths = 0;
 	let testing = false;
+	let loopsFound = 0;
 	let testDelay: ReturnType<typeof setTimeout> | undefined;
 	let testFrame = 0;
 
 	const measure = (): number => Math.ceil(root.getBoundingClientRect().height);
 	const send = (height: number): void => {
 		reported = height;
+		doubted = 0;
 		reportedAt = performance.now();
 		report(height).catch(() => {
 			if (reported === height) reported = 0;
@@ -59,7 +67,7 @@ export function watchContentHeight(
 	const observe = (): void => {
 		if (testing || window.innerWidth === 0) return;
 		const height = measure();
-		if (height === 0 || height === reported) return;
+		if (height === 0 || height === reported || height === doubted) return;
 		clearTimeout(testDelay);
 		const followsResize =
 			height > reported &&
@@ -67,14 +75,22 @@ export function watchContentHeight(
 			performance.now() - reportedAt < CLOSE_GROWTH_MS;
 		windowHeight = window.innerHeight;
 		closeGrowths = followsResize ? closeGrowths + 1 : 0;
+		if (!followsResize) loopsFound = 0;
 		if (closeGrowths <= MAX_CLOSE_GROWTHS) send(height);
-		else testDelay = setTimeout(testForLoop, LOOP_TEST_DELAY_MS);
+		else {
+			doubted = height;
+			testDelay = setTimeout(
+				testForLoop,
+				LOOP_TEST_DELAY_MS / (loopsFound + 1),
+			);
+		}
 	};
 	const testForLoop = (): void => {
 		const heightBefore = measure();
 		if (window.innerWidth === 0 || heightBefore === 0) {
 			// Hidden or emptied while it settled. A hidden page draws no frame, so
 			// this measures it again once it is shown at the size it had.
+			doubted = 0;
 			closeGrowths = 0;
 			testFrame = requestAnimationFrame(observe);
 			return;
@@ -83,18 +99,22 @@ export function watchContentHeight(
 		let framesLeft = LOOP_TEST_FRAMES;
 		const checkFrame = (): void => {
 			const resized = window.innerHeight !== windowBefore;
-			if (resized && measure() > heightBefore) {
+			if (!resized && framesLeft-- > 0) {
+				testFrame = requestAnimationFrame(checkFrame);
+				return;
+			}
+			const follows = resized && measure() > heightBefore;
+			loopsFound = follows ? loopsFound + 1 : 0;
+			if (loopsFound === LOOP_TESTS) {
 				stop();
 				console.warn(
 					"ForgeFrame autoResize stopped: the content's height follows the iframe's. Remove heights taken from the viewport, such as 100vh.",
 				);
-			} else if (resized || framesLeft-- === 0) {
-				testing = false;
-				closeGrowths = 0;
-				observe();
-			} else {
-				testFrame = requestAnimationFrame(checkFrame);
+				return;
 			}
+			testing = false;
+			if (!follows) closeGrowths = 0;
+			observe();
 		};
 		testing = true;
 		send(heightBefore);

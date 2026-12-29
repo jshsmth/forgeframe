@@ -5,7 +5,7 @@ desc: Host runtime callables for bootstrap, origin policy, props, and transport 
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-29T08:05:32Z
+updated: 2026-12-29T08:14:48Z
 ---
 
 # Host runtime callables
@@ -71,7 +71,7 @@ Evidence: [host](_index.md#evidence-host); typecheck.
 
 ### [core/host/auto-resize.ts](../../packages/forgeframe/src/core/host/auto-resize.ts)
 
-`watchContentHeight` observes the root element for `autoResize` and reports each new content height through a supplied callback. It skips a window without a width, an empty page and a repeated height, and forgets a height whose report failed. After several growths that each follow a window resize closely, it waits for the height to settle and tests it with one report: content that grows in the same frame as the window is a loop, so watching stops with a warning. A page that is hidden or empty when the test is due reports nothing and is measured again at its next frame. Every nested callable reads or advances this one measuring state.
+`watchContentHeight` observes the root element for `autoResize` and reports each new content height through a supplied callback. It skips a window without a width, an empty page and a repeated height, and forgets a height whose report failed. After several growths that each follow a window resize closely, it waits for the height to settle and tests it with one report: content that grows in the same frame as the window may be a loop. Unrelated content can grow in that frame too, above all in a hidden tab or an iframe out of view, where frames are rare. So the test repeats after ever shorter waits, and only three loops in a row stop watching with a warning. A page that is hidden or empty when the test is due reports nothing and is measured again at its next frame. Every nested callable reads or advances this one measuring state.
 
 - **O:** `watchContentHeight`, `watchContentHeight.measure`, `watchContentHeight.send`, `watchContentHeight.observe`, `watchContentHeight.testForLoop`, `watchContentHeight.testForLoop.checkFrame`, `watchContentHeight.stop`.
 

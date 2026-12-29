@@ -295,3 +295,47 @@ for (const site of ["the same site", "another site"]) {
 		});
 	}
 }
+
+test("autoResize keeps following content that grows once as the iframe does", async ({
+	page,
+}) => {
+	const warnings: string[] = [];
+	page.on("console", (message) => {
+		if (message.text().includes("autoResize")) warnings.push(message.text());
+	});
+	await page.goto(consumerOrigin);
+	await page.evaluate(async (url) => {
+		const libraryUrl = "/library.js";
+		const { create, prop } = await import(libraryUrl);
+		await create({
+			tag: "browser-self-sizing",
+			url,
+			dimensions: { width: "100%", height: 50 },
+			props: { onPaused: prop.function() },
+		})({ onPaused: () => {} }).render("#mount");
+	}, steppedOrigin);
+	const host = await hostFrame(page, steppedOrigin);
+	// autoResize has paused, and tests with its next report whether the content
+	// follows the iframe. New content arrives in the frame that applies it.
+	const grownAt = await host.evaluate(async () => {
+		const box = document.querySelector<HTMLElement>("#box");
+		const { growUntilPaused } = window as unknown as {
+			growUntilPaused(): Promise<number>;
+		};
+		await growUntilPaused();
+		await new Promise<void>((resolve) => {
+			window.addEventListener("resize", () => resolve(), { once: true });
+		});
+		if (box) box.style.height = "400px";
+		return window.innerHeight;
+	});
+	expect(grownAt).toBeLessThan(400);
+	await expect.poll(() => iframeHeight(page)).toBe(416);
+
+	await host.evaluate(() => {
+		const box = document.querySelector<HTMLElement>("#box");
+		if (box) box.style.height = "700px";
+	});
+	await expect.poll(() => iframeHeight(page)).toBe(716);
+	expect(warnings).toEqual([]);
+});
