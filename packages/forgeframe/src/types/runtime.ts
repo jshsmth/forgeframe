@@ -930,8 +930,8 @@ export interface Host<P = Record<string, unknown>, Exports = unknown> {
 	 * Focuses the component window.
 	 *
 	 * @remarks
-	 * Resolves once this window has focus, or after a short wait, so the host
-	 * can then focus one of its own elements.
+	 * Resolves once this window has focus and is displayed, or after a short
+	 * wait, so the host can then focus one of its own elements.
 	 */
 	focus(): Promise<void>;
 

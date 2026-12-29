@@ -364,7 +364,7 @@ test("autoResize follows content that arrives late in widgets that start empty",
 	await page.setViewportSize({ width: 800, height: 2000 });
 	await page.goto(consumerOrigin);
 	// WebKit may draw no more frames in such an iframe, which had shrunk to the
-	// page's margin. That does not happen every time, so this renders several.
+	// page's margin. That happens above all when the page has several.
 	const heights = await page.evaluate(async (url) => {
 		const libraryUrl = "/library.js";
 		const { create } = await import(libraryUrl);

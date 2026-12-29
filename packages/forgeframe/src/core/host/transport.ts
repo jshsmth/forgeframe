@@ -111,7 +111,8 @@ export class HostTransport {
 		// Focus never arrives from a consumer page without focus. Otherwise its
 		// frame focus can arrive after this acknowledgement.
 		if (ack?.focused === false) return;
-		await waitForWindowFocus(window, FRAME_FOCUS_WAIT_MS);
+		// Before INIT the consumer keeps the iframe concealed, however long this waits.
+		await waitForWindowFocus(window, FRAME_FOCUS_WAIT_MS, this.initSent);
 	}
 
 	async resize(dimensions: {
