@@ -185,6 +185,7 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | `late-props.spec.ts` | When a host must call `onProps()`: before `ready`, directly after it, late with the live props object, and from a React effect. |
 | `background-tab.spec.ts` | A visitor in another tab: rendering, updating, a timeout, closing the popup and growing content while the page is really hidden, a page suspended longer than `initTimeout`, and one restored from the back/forward cache. Chromium only: Playwright cannot produce these states in the other engines. |
 | `page-history.spec.ts` | History length, Back inside an iframe or popup host, and route changes while a widget loads. |
+| `widget-clicks.spec.ts` | Clicks inside an iframe widget: a download, `confirm()`, a `_top` link and a new tab that downloads, each blocked by the default sandbox and allowed by its token, and a page callback that opens a window while the click still counts. |
 | `bank-visit.spec.ts` | An iframe and a popup whose host page goes to a third origin and comes back on another page of the host, with an update sent meanwhile. |
 | `visited-popup.spec.ts` | An open popup the visitor reloads during an update, or leaves and returns to, a download from the page behind it, and two popups of one component side by side. |
 | `moved-frame.spec.ts` | An iframe the page moves to another parent: reconnection, updates in flight, moves while loading, `moveBefore()`, and the reported failure of a POST iframe. |

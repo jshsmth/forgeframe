@@ -5,7 +5,7 @@ desc: Prop schemas, Standard Schema libraries, defaults, URL and body props, upd
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T10:18:00Z
+updated: 2026-12-29T11:34:33Z
 ---
 
 # Props System
@@ -406,6 +406,7 @@ if (host) {
 - **The result** is checked in the calling window, before its promise resolves. A bad result rejects the call with `VALIDATION`, but the callback has already run. Do not retry a payment or another one-time action because of this error.
 - **A callback that throws** rejects the call with its own error, as without schemas.
 - **Each window uses its own definition**, never one from a message. A window that declares no schemas checks nothing, so give both windows the same component definition.
+- **Changing a callback later:** a page that still runs the old definition, such as a tab opened before you deployed, rejects a call with one more argument, even an optional one. Add an optional field to an argument that is a `prop.object()` instead, which keeps fields it does not know unless it is `strict()`.
 
 Each `args` entry and `returns` accepts any synchronous [Standard Schema](#using-standard-schema-libraries), and the types are inferred from them. You can declare only one of the two; the other stays unchecked. The receiving side gets the schema's output, so defaults and `.trim()` apply. As for props, a schema must accept its own output unchanged.
 
