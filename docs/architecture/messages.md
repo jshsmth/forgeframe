@@ -5,14 +5,14 @@ desc: Message admission, request handling, and the function bridge's identity, c
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-27T05:14:04Z
+updated: 2026-12-29T06:18:51Z
 ---
 
 # Messages and remote callbacks
 
 ## Admission
 
-A messenger drops self-sent and untrusted messages before decoding them, then checks the channel identity and that the event has a usable source. A response must also come from the pending request's target window and expected origin. Request handlers receive source metadata verified by the browser, not the metadata claimed in the envelope.
+A messenger drops self-sent and untrusted messages before decoding them. Every instance on a page listens on the same window, so it also drops, unparsed, a message whose text does not contain its channel UID as JSON encodes it. That check only saves work, because a payload can contain the UID too: after parsing, the messenger still compares the envelope's channel identity exactly and checks that the event has a usable source. A response must also come from the pending request's target window and expected origin. Request handlers receive source metadata verified by the browser, not the metadata claimed in the envelope.
 
 ## Requests and responses
 

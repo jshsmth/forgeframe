@@ -147,6 +147,9 @@ export class Messenger {
 
 	private allowedOriginPatterns: RegExp[] = [];
 
+	/** The channel UID as it appears inside a serialized message. */
+	private encodedUid: string;
+
 	/**
 	 * Creates a new Messenger instance.
 	 *
@@ -168,6 +171,7 @@ export class Messenger {
 		trustedOrigins?: OriginMatcher,
 		listenImmediately = true,
 	) {
+		this.encodedUid = JSON.stringify(channelUid).slice(1, -1);
 		if (!isOpaqueOrigin(origin)) this.allowedOrigins.add(origin);
 
 		if (trustedOrigins) {
@@ -360,13 +364,17 @@ export class Messenger {
 		this.handlers.set(name, handler as MessageHandler);
 	}
 
-	/** Admission ordering prevents parsing or dispatching traffic from untrusted origins. */
+	/**
+	 * Admission ordering prevents parsing or dispatching traffic from untrusted
+	 * origins. Every instance on a page sees every message, so another channel's
+	 * traffic is dropped before parsing where its text already rules it out.
+	 */
 	private readTrustedMessage(
 		event: MessageEvent,
 	): { message: Message; sourceWin: Window } | null {
 		if (event.source === this.win) return null;
 		if (!this.isOriginTrusted(event.origin)) return null;
-		const message = deserializeMessage(event.data);
+		const message = deserializeMessage(event.data, this.encodedUid);
 		if (!message || message.source.uid !== this.channelUid) return null;
 		const sourceWin = event.source;
 		if (

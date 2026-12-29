@@ -5,7 +5,7 @@ desc: Bridge, messenger, and wire protocol callables with their IOSP classificat
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-29T05:30:10Z
+updated: 2026-12-29T06:18:51Z
 ---
 
 # Communication callables
@@ -68,7 +68,7 @@ Timeouts and teardown reject with `CLOSED`; `createAcknowledgementTimeout` marks
 - **I:** `Messenger.rejectPending`, `Messenger.resolvePending`, `Messenger.constructor`, `Messenger.listen`, `Messenger.listen.this.listener`, `Messenger.post`, `Messenger.handleMessage`, `Messenger.destroy`.
 - **I callbacks:** `Messenger.send.callback(setTimeout)`.
 - **Retained rationale —** `Messenger.send`: It resolves the target, builds and encodes the envelope, reads whether the target is closed for `resolveRequestTimeout`, then installs the pending entry with its timer before posting; the timer and the pending entry are one transition that must exist before the post.
-- **Retained rationale —** `Messenger.readTrustedMessage`: Each admission rule (own window, trusted origin, decoded envelope, channel, usable source) is one guard in the order that keeps untrusted traffic from being parsed; naming them would only move the guards.
+- **Retained rationale —** `Messenger.readTrustedMessage`: Each admission rule (own window, trusted origin, decoded envelope, channel, usable source) is one guard in the order that keeps untrusted traffic from being parsed, and `deserializeMessage` drops text without the channel UID before parsing it; naming them would only move the guards.
 
 Evidence: [messaging](_index.md#evidence-messaging); typecheck.
 

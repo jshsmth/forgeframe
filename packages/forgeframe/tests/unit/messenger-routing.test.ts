@@ -109,6 +109,21 @@ describe("Messenger instance routing", () => {
 		return messenger;
 	}
 
+	/** Delivers a trusted `routed` request on a channel; returns the sender's `postMessage`. */
+	function dispatchRequest(uid: string, data: unknown): PostMessage {
+		const { win: sourceWindow, postMessage } = createRecordingWindow();
+		dispatchWindowMessage(
+			window,
+			createRequestMessage("routed-request", "routed", data, {
+				uid,
+				domain: HOST_ORIGIN,
+			}),
+			HOST_ORIGIN,
+			sourceWindow,
+		);
+		return postMessage;
+	}
+
 	it("should serialize the component channel UID on outgoing messages", () => {
 		const messenger = createMessenger("intended-instance");
 		const { win: targetWindow, postMessage } = createRecordingWindow();
@@ -147,6 +162,51 @@ describe("Messenger instance routing", () => {
 		expect(intendedHandler).toHaveBeenCalledOnce();
 		expect(unrelatedHandler).not.toHaveBeenCalled();
 		expect(readMessage(postMessage).data).toEqual({ result: "intended" });
+	});
+
+	it("drops another channel's message without parsing it", () => {
+		const messenger = createMessenger("unrelated-instance");
+		const handler = vi.fn();
+		messenger.on("routed", handler);
+		const parse = vi.spyOn(JSON, "parse");
+
+		dispatchRequest("intended-instance", {});
+		const foreignParses = parse.mock.calls.length;
+		dispatchRequest("unrelated-instance", {});
+		const ownParses = parse.mock.calls.length - foreignParses;
+		parse.mockRestore();
+
+		expect(foreignParses).toBe(0);
+		expect(ownParses).toBe(1);
+		expect(handler).toHaveBeenCalledOnce();
+	});
+
+	it("rejects another channel's message whose data contains this channel's UID", () => {
+		const messenger = createMessenger("unrelated-instance");
+		const handler = vi.fn();
+		messenger.on("routed", handler);
+
+		const postMessage = dispatchRequest("intended-instance", {
+			uid: "unrelated-instance",
+			source: { uid: "unrelated-instance", domain: HOST_ORIGIN },
+		});
+
+		expect(handler).not.toHaveBeenCalled();
+		expect(postMessage).not.toHaveBeenCalled();
+	});
+
+	it("admits messages for a channel UID that JSON escapes", () => {
+		const uid = 'quote" slash\\ line\n lone\ud800 é';
+		const messenger = createMessenger(uid);
+		const handler = vi.fn();
+		messenger.on("routed", handler);
+
+		dispatchRequest(uid, { value: 1 });
+
+		expect(handler).toHaveBeenCalledExactlyOnceWith(
+			{ value: 1 },
+			expect.objectContaining({ uid }),
+		);
 	});
 
 	it("should resolve one intended callback round trip when bridges share a window and origin", async () => {
