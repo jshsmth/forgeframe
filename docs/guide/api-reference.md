@@ -5,7 +5,7 @@ desc: Package exports, component options, instance methods, lifecycle, and ifram
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-28T09:41:54Z
+updated: 2026-12-29T01:33:12Z
 ---
 
 # API Reference
@@ -14,7 +14,7 @@ A summary of the package's exports, component options and instance methods. Erro
 
 ## Exports
 
-ForgeFrame 2 has named exports only. Use `import * as ForgeFrame from 'forgeframe'` if you prefer a namespace.
+ForgeFrame 2 has named exports only. Use `import * as ForgeFrame from 'forgeframe'` if you prefer a namespace. The [script tag](script-tag.md) puts the root exports on `window.ForgeFrame`.
 
 ```typescript
 import {

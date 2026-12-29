@@ -84,6 +84,22 @@ assert.equal(typeof require('forgeframe').create, 'function');
 `,
 	);
 	run(process.execPath, ["require.cjs"]);
+	// Pages without a build step load this file with a script tag, so it must
+	// run as a classic script and offer what the root entry exports.
+	writeFileSync(
+		resolve(directory, "global.mjs"),
+		`import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createContext, runInContext } from 'node:vm';
+import * as entrypoint from 'forgeframe';
+const context = createContext({});
+runInContext(readFileSync('node_modules/forgeframe/dist/forgeframe.global.js', 'utf8'), context);
+assert.deepEqual(Object.keys(context), ['ForgeFrame']);
+assert.deepEqual(Object.keys(context.ForgeFrame).sort(), Object.keys(entrypoint).sort());
+assert.equal(context.ForgeFrame.VERSION, entrypoint.VERSION);
+`,
+	);
+	run(process.execPath, ["global.mjs"]);
 	writeFileSync(
 		resolve(directory, "consumer.mts"),
 		`import { create, initHost, prop, type ExportsOf, type HostOf, type HostPropsOf, type PropsOf, type RemoteValue, type StandardSchemaV1, type StringSchema } from 'forgeframe';

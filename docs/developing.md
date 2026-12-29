@@ -5,7 +5,7 @@ desc: Local setup, the dev page, wiki maintenance, checks, and the release workf
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T01:10:58Z
+updated: 2026-12-29T01:33:12Z
 ---
 
 # Developing ForgeFrame
@@ -79,7 +79,7 @@ The Documentation workflow runs `docs:check` with the same pinned version and fa
 | `npm run test:coverage` | The same tests with coverage thresholds enforced |
 | `npm run test:browser` | Cross-origin iframe and popup regressions in Chromium, Firefox, and WebKit |
 | `npm run build && npm run typecheck:package` | ESM output and both entries' emitted declarations under NodeNext resolution |
-| `npm run size` | Raw and gzipped size of each published entry against its budgets; run after `npm run build` |
+| `npm run size` | Raw and gzipped size of each published entry and the classic script against their budgets; run after `npm run build` |
 | `npm run test:package` | The packed library installed in an isolated project, and the documentation examples; run after `npm run build` |
 | `npm run release:check` | Lint, types, tests once with coverage, builds, bundle size, dependency audit, and installed-package checks; does not publish |
 
@@ -106,13 +106,13 @@ In CI, a failed browser test gets one retry. A test that passes only on retry st
 
 `npm run test:package` packs the built library, installs it in an isolated project, and checks:
 
-- ESM imports of both entries, and `require()` through the `default` condition.
+- ESM imports of both entries, `require()` through the `default` condition, and the classic script.
 - NodeNext consumer types. The root types are checked before React is installed, and again with TypeScript 5.0, which the check downloads.
 - Every TypeScript example in the README and the wiki pages, except the v1 migration guide. Put `<!-- readme-check: skip -->` on the line before a block that is not meant to compile.
 
 ### Bundle size
 
-Each entry (`forgeframe` and `forgeframe/react`) is measured with the shared chunks it imports. The budgets are in `packages/forgeframe/scripts/check-bundle-size.mjs`; raise one only in the change that needs the extra bytes, and say why in its description.
+Each entry (`forgeframe` and `forgeframe/react`) is measured with the shared chunks it imports, and so is the classic script `forgeframe.global.js`. The budgets are in `packages/forgeframe/scripts/check-bundle-size.mjs`; raise one only in the change that needs the extra bytes, and say why in its description.
 
 ### TypeScript and Biome
 

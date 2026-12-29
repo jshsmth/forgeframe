@@ -41,3 +41,16 @@ export async function buildLibrary(): Promise<ReadonlyMap<string, string>> {
 		throw new Error("Missing library entry chunks");
 	return files;
 }
+
+/** The classic script build, in memory: the file that sets `window.ForgeFrame`. */
+export async function buildGlobalScript(): Promise<string> {
+	return entryCode(
+		await build({
+			configFile: fileURLToPath(
+				new URL("../../vite.config.global.ts", import.meta.url),
+			),
+			logLevel: "silent",
+			build: { write: false },
+		}),
+	);
+}

@@ -5,7 +5,7 @@ desc: How ForgeFrame differs from zoid 11, zoid 10, and postMessage libraries, a
 tags: []
 sources: []
 created: 2026-12-28T09:26:46Z
-updated: 2026-12-28T09:41:54Z
+updated: 2026-12-29T01:33:12Z
 ---
 
 # Comparing ForgeFrame with zoid and messaging libraries
@@ -39,7 +39,7 @@ zoid has two maintained packages, and they differ:
 | Closes when the page removes the iframe | Yes | Yes | Yes |
 | Closes its popup when the consumer page navigates away | Yes | Yes | Yes |
 | Back/forward cache events | No | Yes | Yes |
-| Script-tag bundle | No; ES modules only | Yes | Yes |
+| Script-tag bundle | [Yes](script-tag.md), from 2.4.0 | Yes | Yes |
 | Runtime dependencies | None | Four, by the same author | Four, by the same organization |
 
 Bundle size does not separate them. Minified and gzipped, all of ForgeFrame is about 27 kB and zoid 11 is about 26 kB. A host page that imports only `initHost` is about 13 kB.
@@ -54,7 +54,7 @@ ForgeFrame fits when other sites embed your page and a mistake at the boundary i
 
 ## When to choose something else
 
-- **Choose zoid** if you need a script-tag bundle, `renderTo()`, or back/forward cache events. Choose `@krakenjs/zoid` 10 for Vue or Angular drivers or Internet Explorer.
+- **Choose zoid** if you need `renderTo()`, rendering into a window you already opened, or back/forward cache events. Choose `@krakenjs/zoid` 10 for Vue or Angular drivers or Internet Explorer.
 - **Choose a messaging library** such as [Penpal](https://github.com/Aaronius/penpal) if you already create and manage the iframe or popup yourself and only need method calls between the two windows. ForgeFrame also renders, sizes, reveals and closes the window, and delivers and validates its props.
 - **Use neither** if both sides are your own code on one origin. A normal component is faster and simpler than an iframe.
 

@@ -5,7 +5,7 @@
 
 **Embed payment, sign-in and partner widgets from another origin, with verified origins and validated, typed props.**
 
-ForgeFrame is a TypeScript library for teams whose pages are embedded in other sites. It renders your page in an iframe or popup, passes it data and callbacks, and handles the messaging between the two origins. It has no runtime dependencies and ships as ES modules.
+ForgeFrame is a TypeScript library for teams whose pages are embedded in other sites. It renders your page in an iframe or popup, passes it data and callbacks, and handles the messaging between the two origins. It has no runtime dependencies, and ships as ES modules and as a script tag for pages without a build step.
 
 ## Why ForgeFrame
 
@@ -74,6 +74,8 @@ For example, a payment provider lets merchants embed its checkout form:
 ```bash
 npm install forgeframe
 ```
+
+No build step? From 2.4.0 you can [load ForgeFrame with a script tag](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/script-tag.md).
 
 ---
 
@@ -366,6 +368,7 @@ The reference guides live in the repository's [docs wiki](https://github.com/jsh
 | [Host Window API](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/host-api.md) | `initHost()`, the `host` handle and its controls, deferred init, peer discovery, and exporting data to the consumer |
 | [Templates](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/templates.md) | Container and prerender templates for custom wrappers and loading states |
 | [React Integration](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/react.md) | Wrapper props, the `instanceRef` handle, prop syncing, server rendering, React Server Components and Preact |
+| [Script Tag](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/script-tag.md) | Loading ForgeFrame without a build step, integrity hashes, and self-hosting |
 | [Advanced Features](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/advanced.md) | Popup windows, origin security and the iframe sandbox, pre-render checks, and nested components |
 | [TypeScript](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/typescript.md) | Type inference from schemas, the typing helpers, and typing the host |
 | [API Reference](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/api-reference.md) | Exports, component options, instance methods, instance lifecycle, and iframe styles and loading |
