@@ -5,7 +5,7 @@ desc: Prop schemas, Standard Schema libraries, defaults, URL and body props, upd
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T09:00:48Z
+updated: 2026-12-29T10:18:00Z
 ---
 
 # Props System
@@ -306,6 +306,8 @@ stop();
 ```
 
 `newProps` has the same shape as `await host.ready`: the consumer's props, without controls. The object `ready` resolved to is updated in place as well.
+
+The host applies updates one after another and skips none. When the consumer updates a prop on every frame, for example during a drag, a handler that takes long to repaint falls behind and shows old values for a while. Keep the newest props in the handler and repaint at most once per animation frame.
 
 ### When to subscribe
 
