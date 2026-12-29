@@ -11,7 +11,8 @@ import {
 
 /**
  * What a visitor does with a popup that is already open: reload it, leave its
- * page and come back, or open a second one beside it.
+ * page and come back, download from the page behind it, or open a second one
+ * beside it.
  */
 
 declare const window: Window & typeof globalThis & { widget: WidgetPage };
@@ -25,6 +26,10 @@ test.beforeAll(async () => {
 		{
 			"/elsewhere": (_req, res) => {
 				res.end("<!doctype html><h1>Another page</h1>");
+			},
+			"/receipt": (_req, res) => {
+				res.setHeader("Content-Disposition", "attachment; filename=r.txt");
+				res.end("paid");
 			},
 		},
 	));
@@ -148,6 +153,36 @@ test("two popups of one component keep their props, callbacks and closing apart"
 		.poll(() => page.evaluate(() => window.widget.saved.length))
 		.toBe(3);
 
+	await page.evaluate(() => window.widget.instance.close());
+	await expectNothingLeft(page);
+});
+
+test("a download from the page leaves its open popup working", async ({
+	page,
+}) => {
+	await page.goto(consumerOrigin);
+	await defineWidget(page, hostOrigin, { context: "popup" });
+	const popup = await openWidgetPopup(page);
+	await page.evaluate((url) => {
+		const link = document.createElement("a");
+		link.id = "receipt";
+		link.href = url;
+		link.textContent = "Receipt";
+		document.body.append(link);
+	}, `${hostOrigin}/receipt`);
+
+	// A download starts as a navigation, which closes popups if it completes.
+	const [download] = await Promise.all([
+		page.waitForEvent("download"),
+		page.locator("#receipt").click(),
+	]);
+	expect(download.suggestedFilename()).toBe("r.txt");
+
+	await page.evaluate(() =>
+		window.widget.instance.updateProps({ label: "after the download" }),
+	);
+	expect(popup.isClosed()).toBe(false);
+	await expectUsable(page, hostOrigin, "after the download");
 	await page.evaluate(() => window.widget.instance.close());
 	await expectNothingLeft(page);
 });
