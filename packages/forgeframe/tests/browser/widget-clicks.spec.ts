@@ -14,8 +14,10 @@ import { hostPage, startWidgetServers } from "./widget-fixture";
  * open a window.
  */
 
-/** Firefox opens a window only for a click here, as it does for visitors. */
 test.use({
+	// Recording a trace runs scripts in the page, which count as clicks there.
+	trace: "off",
+	// Firefox opens a window only for a click then, as it does for visitors.
 	launchOptions: {
 		firefoxUserPrefs: { "dom.disable_open_during_load": true },
 	},
