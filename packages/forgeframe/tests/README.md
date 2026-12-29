@@ -183,6 +183,9 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | `hidden-layout.spec.ts` | Widgets with `autoResize` in a closed tab panel, accordion or dialog, in a scrolling area, a carousel, a `content-visibility` section and a shadow root: eager and lazy, shown and hidden repeatedly, a dialog closed while its widget loads, a widget hidden through ForgeFrame or shown full screen, and a page that copies the widget's element. |
 | `small-screen.spec.ts` | A widget on a phone-sized page that is turned, zoomed and narrowed while it is open. The test changes the viewport and the CSS zoom; it cannot turn a device or pinch to zoom. |
 | `late-props.spec.ts` | When a host must call `onProps()`: before `ready`, directly after it, late with the live props object, and from a React effect. |
+| `background-tab.spec.ts` | A visitor in another tab: rendering, updating, a timeout, closing the popup and growing content while the page is really hidden, a page suspended longer than `initTimeout`, and one restored from the back/forward cache. Chromium only: Playwright cannot produce these states in the other engines. |
+| `page-history.spec.ts` | History length, Back inside an iframe or popup host, and route changes while a widget loads. |
+| `visited-popup.spec.ts` | An open popup the visitor reloads during an update, or leaves and returns to, and two popups of one component side by side. |
 | `moved-frame.spec.ts` | An iframe the page moves to another parent: reconnection, updates in flight, moves while loading, `moveBefore()`, and the reported failure of a POST iframe. |
 | `v2-guarantees.spec.ts` | Sandbox enforcement, a forged message from another origin, a popup the user closes, a blocked popup, and calls to a window that has closed. |
 | `start-focus.spec.ts` | A widget that focuses its own field as it starts, while the visitor is in a field of the page. |
