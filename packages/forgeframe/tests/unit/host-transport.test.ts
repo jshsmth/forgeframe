@@ -284,6 +284,36 @@ describe("HostTransport", () => {
 		}
 	});
 
+	it("waits for a layout in focus() only once INIT was sent, which reveals the iframe", async () => {
+		const { transport } = createTransport();
+		vi.spyOn(transport.messenger, "send").mockResolvedValue({ success: true });
+		vi.spyOn(document, "hasFocus").mockReturnValue(true);
+		vi.stubGlobal("innerWidth", 0);
+		vi.stubGlobal("innerHeight", 0);
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		try {
+			let focused = false;
+			const focus = () =>
+				transport.focus().then(() => {
+					focused = true;
+				});
+			void focus();
+			await vi.advanceTimersByTimeAsync(0);
+			expect(focused).toBe(true);
+
+			transport.sendInitOnce();
+			focused = false;
+			const bounded = focus();
+			await vi.advanceTimersByTimeAsync(499);
+			expect(focused).toBe(false);
+			await vi.advanceTimersByTimeAsync(1);
+			await bounded;
+		} finally {
+			vi.useRealTimers();
+			vi.unstubAllGlobals();
+		}
+	});
+
 	it("resolves focus() without waiting when the consumer page reports no focus", async () => {
 		const { transport } = createTransport();
 		vi.spyOn(transport.messenger, "send").mockResolvedValue({

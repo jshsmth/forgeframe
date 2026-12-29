@@ -170,7 +170,7 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 |-------|--------|
 | `navigation.spec.ts` | The production library across origins: GET and POST navigation, redirects, reconnection, teardown, loading layout, and prop and export transport. |
 | `reveal.spec.ts` | The iframe's opacity on each animation frame after the loader is removed: eager and lazy fades, a `show()` during loading, and `fadeDuration: 0`. Also the default loader's animation in the page and in a shadow root. |
-| `dimensions.spec.ts` | The size of the loader and iframe for `dimensions` and `resize()` in percentages, and an iframe that follows its container. |
+| `dimensions.spec.ts` | The size of the loader and iframe for `dimensions` and `resize()` in percentages, an iframe that follows its container, and a small widget in a page area with a large line height or an indent. |
 | `lazy-loading.spec.ts` | When `initTimeout` starts for a `loading="lazy"` iframe: far down the page, scrolled into view, and loaded early below the fold. |
 | `prerendered-page.spec.ts` | An eager, a lazy and a POST iframe, and a broken host, on a page Chromium prerenders for longer than `initTimeout` before the visitor opens it. Chromium only: the other engines do not prerender. |
 | `page-cleanup.spec.ts` | What the page does without `close()`: leaving or reloading it while a popup is open, removing the iframe, and short removals that keep it. |
@@ -184,6 +184,7 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | `late-props.spec.ts` | When a host must call `onProps()`: before `ready`, directly after it, late with the live props object, and from a React effect. |
 | `moved-frame.spec.ts` | An iframe the page moves to another parent: reconnection, updates in flight, moves while loading, `moveBefore()`, and the reported failure of a POST iframe. |
 | `v2-guarantees.spec.ts` | Sandbox enforcement, a forged message from another origin, a popup the user closes, a blocked popup, and calls to a window that has closed. |
+| `start-focus.spec.ts` | A widget that focuses its own field as it starts, while the visitor is in a field of the page. |
 | `live-widget.spec.ts` | Running widgets: plain HTTP sites, which are not a secure context, a widget inside a widget across three origins, visibility and focus, host errors, the size a popup opens at, `closeAll()`, and waves of concurrent instances. |
 | `script-tag.spec.ts` | The classic script on both pages, under a nonce CSP and an integrity hash: iframe and popup journeys, a refused file, and the one global it adds. Also runs the HTML examples in the script tag guide. |
 | `peer-exports.spec.ts` | Peer discovery and callable peer exports, for same-origin hosts and across host origins. |
