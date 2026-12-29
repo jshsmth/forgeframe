@@ -4,7 +4,7 @@
  * Covers component registration, instance lifecycle, and dynamic option materialization.
  */
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { z } from "zod";
 import { CONTEXT, EVENT } from "@/constants";
 import { clearComponents, create } from "@/core/component";
@@ -247,6 +247,10 @@ describe("Component Creation", () => {
 		const instance = DynamicComponent({});
 		const internal = getConsumerInternals(instance);
 		const container = document.createElement("div");
+		onTestFinished(async () => {
+			await instance.close();
+			container.remove();
+		});
 
 		document.body.appendChild(container);
 		vi.spyOn(internal, "waitForHost").mockResolvedValue(undefined);
