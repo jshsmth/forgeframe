@@ -14,7 +14,7 @@ import {
 } from "../../communication/bridge";
 import { type MessageHandler, Messenger } from "../../communication/messenger";
 import type { ContextType } from "../../constants";
-import { MESSAGE_NAME } from "../../constants";
+import { MESSAGE_NAME, PROTOCOL_VERSION } from "../../constants";
 import { errorFromWire, ForgeFrameError } from "../../errors";
 import { createDeliveryTarget, getPropsForHost } from "../../props/normalize";
 import { serializeProps } from "../../props/serialize";
@@ -34,10 +34,7 @@ import {
 	type TimeoutTrigger,
 } from "../../utils/promise";
 import { isWindowClosed, matchOrigin } from "../../window/helpers";
-import {
-	buildWindowName,
-	createWindowPayload,
-} from "../../window/name-payload";
+import { buildWindowName } from "../../window/name-payload";
 import type { HostBootstrapData } from "../../window/types";
 import type { ConsumerPeerRequest } from "./peers";
 import type { NormalizedOptions } from "./types";
@@ -81,7 +78,7 @@ export class ConsumerTransport<
 	public bridge: FunctionBridge;
 
 	/** Peer relays have a lifetime independent of consumer prop batches. */
-	private peerBridge: FunctionBridge;
+	#peerBridge: FunctionBridge;
 
 	/** Connected host window reference. */
 	public hostWindow: Window | null = null;
@@ -105,17 +102,17 @@ export class ConsumerTransport<
 	public hostInitialized = false;
 
 	/** Reads the window our own iframe holds now; `null` for a popup or a detached iframe. */
-	private readFrameWindow: (() => Window | null) | undefined;
+	#readFrameWindow: (() => Window | null) | undefined;
 
 	/** Why the host can never answer again, until a new session proves otherwise. */
-	private hostLoss: ForgeFrameError | null = null;
+	#hostLoss: ForgeFrameError | null = null;
 
 	/** Latest initialization failure the host reported during this handshake. */
-	private hostInitFailure: Error | null = null;
+	#hostInitFailure: Error | null = null;
 
-	private bootstrapSessionId: string | null = null;
+	#bootstrapSessionId: string | null = null;
 	/** Keeps reset intent across bootstrap failures without admitting stale INIT messages. */
-	private localReferenceSessionId: string | null = null;
+	#localReferenceSessionId: string | null = null;
 
 	constructor(
 		private uid: string,
@@ -137,11 +134,11 @@ export class ConsumerTransport<
 			false,
 		);
 		this.bridge = new FunctionBridge(this.messenger, (source) =>
-			this.isHostControlSource(source),
+			this.#isHostControlSource(source),
 		);
-		this.peerBridge = new FunctionBridge(
+		this.#peerBridge = new FunctionBridge(
 			this.messenger,
-			(source) => this.isHostControlSource(source),
+			(source) => this.#isHostControlSource(source),
 			MESSAGE_NAME.PEER_CALL,
 		);
 	}
@@ -179,7 +176,7 @@ export class ConsumerTransport<
 	 * Returns true when the host window is connected and not closed.
 	 */
 	isHostConnected(): boolean {
-		return Boolean(this.hostWindow && !isWindowClosed(this.hostWindow));
+		return !isWindowClosed(this.hostWindow);
 	}
 
 	/**
@@ -187,11 +184,10 @@ export class ConsumerTransport<
 	 * TEARDOWN only a new session's bootstrap snapshot can deliver it.
 	 */
 	canDeliverProps(): boolean {
-		this.followMovedFrame();
-		return Boolean(
-			this.hostWindow &&
-				!isWindowClosed(this.hostWindow) &&
-				!this.bridge.isRemoteSessionEnded(this.hostWindow),
+		this.#followMovedFrame();
+		return (
+			this.isHostConnected() &&
+			!this.bridge.isRemoteSessionEnded(this.hostWindow as Window)
 		);
 	}
 
@@ -206,7 +202,11 @@ export class ConsumerTransport<
 		this.bridge.startBatch();
 		const finishBatch = options?.finishBatch ?? true;
 		try {
-			const serialized = serializeProps(propsForHost, this.bridge);
+			const serialized = serializeProps(
+				propsForHost,
+				this.bridge,
+				this.options.props,
+			);
 			// Values the bridge keeps, such as a BigInt, fail here with a cause
 			// rather than in the message that carries them.
 			stringifyForWire(serialized, "the props");
@@ -226,7 +226,7 @@ export class ConsumerTransport<
 	 * handshake now with its reason: a host retrying on the same page would
 	 * read the same props.
 	 */
-	private async readBootstrapSnapshot(
+	async #readBootstrapSnapshot(
 		handlers: ConsumerTransportHandlers<Exports>,
 		source: VerifiedMessageSource,
 		resetLocalReferences: boolean,
@@ -250,7 +250,7 @@ export class ConsumerTransport<
 	): Promise<void> {
 		// attachHostWindow() records the opened origin with the window, so a
 		// connected window always has one.
-		if (this.hostLoss) throw this.hostLoss;
+		if (this.#hostLoss) throw this.#hostLoss;
 		const hostOrigin = this.getHostOrigin();
 		if (!this.hostWindow || isWindowClosed(this.hostWindow) || !hostOrigin) {
 			return;
@@ -294,14 +294,13 @@ export class ConsumerTransport<
 	 * receives them through the verified bootstrap.
 	 */
 	buildWindowName(options: { tag: string; context: ContextType }): string {
-		const payload = createWindowPayload({
+		return buildWindowName({
 			uid: this.uid,
 			tag: options.tag,
+			protocolVersion: PROTOCOL_VERSION,
 			context: options.context,
 			consumerDomain: window.location.origin,
 		});
-
-		return buildWindowName(payload);
 	}
 
 	/**
@@ -332,10 +331,12 @@ export class ConsumerTransport<
 					new ForgeFrameError(
 						"INIT_TIMEOUT",
 						`Host component "${tag}" (uid: ${this.uid}) did not initialize within ${timeout}ms. ` +
-							(this.hostInitFailure?.message ??
+							(this.#hostInitFailure?.message ??
 								"Check that the host page loads correctly and calls the initialization code, " +
 									"and that consumer and host run the same ForgeFrame major version."),
-						this.hostInitFailure ? { cause: this.hostInitFailure } : undefined,
+						this.#hostInitFailure
+							? { cause: this.#hostInitFailure }
+							: undefined,
 					),
 				trigger,
 			);
@@ -346,7 +347,7 @@ export class ConsumerTransport<
 			if (this.initPromise === initPromise) {
 				this.initPromise = null;
 				// A reported reason belongs to this handshake only.
-				this.hostInitFailure = null;
+				this.#hostInitFailure = null;
 			}
 		}
 	}
@@ -355,7 +356,7 @@ export class ConsumerTransport<
 	 * Sets up host message handlers.
 	 */
 	setupMessageHandlers(handlers: ConsumerTransportHandlers<Exports>): void {
-		this.onHostControl<{ sessionId: string }>(
+		this.#onHostControl<{ sessionId: string }>(
 			MESSAGE_NAME.BOOTSTRAP,
 			async (data, source) => {
 				if (!data || typeof data.sessionId !== "string" || !data.sessionId) {
@@ -365,11 +366,11 @@ export class ConsumerTransport<
 					);
 				}
 				const resetLocalReferences =
-					this.localReferenceSessionId !== null &&
-					this.localReferenceSessionId !== data.sessionId;
+					this.#localReferenceSessionId !== null &&
+					this.#localReferenceSessionId !== data.sessionId;
 				this.hostInitialized = false;
-				this.hostLoss = null;
-				this.bootstrapSessionId = null;
+				this.#hostLoss = null;
+				this.#bootstrapSessionId = null;
 				this.bridge.resumeRemoteSession(source.window);
 				if (resetLocalReferences) {
 					// Calls into the replaced host session can never be answered.
@@ -385,28 +386,28 @@ export class ConsumerTransport<
 					// counts as delivered and the snapshot no longer waits behind it.
 					this.messenger.resolvePending(MESSAGE_NAME.PROPS, { success: true });
 				}
-				const snapshot = await this.readBootstrapSnapshot(
+				const snapshot = await this.#readBootstrapSnapshot(
 					handlers,
 					source,
 					resetLocalReferences,
 				);
 				this.activeHostOrigin = source.domain;
-				this.bootstrapSessionId = data.sessionId;
-				this.localReferenceSessionId = data.sessionId;
+				this.#bootstrapSessionId = data.sessionId;
+				this.#localReferenceSessionId = data.sessionId;
 				this.bridge.clearRemote();
-				this.peerBridge.clearLocal();
+				this.#peerBridge.clearLocal();
 				handlers.onReconnect();
 				return snapshot;
 			},
 		);
-		this.onHostControl<{ sessionId?: string }>(
+		this.#onHostControl<{ sessionId?: string }>(
 			MESSAGE_NAME.INIT,
 			(data, source) => {
 				// buildWindowName() always precedes the host window, so INIT is
 				// accepted only for the current verified bootstrap session.
 				if (
-					!this.bootstrapSessionId ||
-					data?.sessionId !== this.bootstrapSessionId
+					!this.#bootstrapSessionId ||
+					data?.sessionId !== this.#bootstrapSessionId
 				) {
 					return { success: false };
 				}
@@ -421,7 +422,7 @@ export class ConsumerTransport<
 			},
 		);
 
-		this.onHostControl(MESSAGE_NAME.TEARDOWN, (_data, source) => {
+		this.#onHostControl(MESSAGE_NAME.TEARDOWN, (_data, source) => {
 			// Calls into the destroyed runtime, queued or running, are never answered.
 			this.bridge.endRemoteSession(
 				source.window,
@@ -430,33 +431,33 @@ export class ConsumerTransport<
 			return { success: true };
 		});
 
-		this.onHostControl(MESSAGE_NAME.CLOSE, async () => {
+		this.#onHostControl(MESSAGE_NAME.CLOSE, async () => {
 			await handlers.onClose();
 			return { success: true };
 		});
 
-		this.onHostControl<Dimensions>(MESSAGE_NAME.RESIZE, async (dimensions) => {
+		this.#onHostControl<Dimensions>(MESSAGE_NAME.RESIZE, async (dimensions) => {
 			handlers.onResize(dimensions);
 			return { success: true };
 		});
 
-		this.onHostControl(MESSAGE_NAME.FOCUS, async () => {
+		this.#onHostControl(MESSAGE_NAME.FOCUS, async () => {
 			handlers.onFocus();
 			// An unfocused page cannot pass focus on, so the host need not wait for it.
 			return { success: true, focused: document.hasFocus() };
 		});
 
-		this.onHostControl(MESSAGE_NAME.SHOW, async () => {
+		this.#onHostControl(MESSAGE_NAME.SHOW, async () => {
 			handlers.onShow();
 			return { success: true };
 		});
 
-		this.onHostControl(MESSAGE_NAME.HIDE, async () => {
+		this.#onHostControl(MESSAGE_NAME.HIDE, async () => {
 			handlers.onHide();
 			return { success: true };
 		});
 
-		this.onHostControl<{
+		this.#onHostControl<{
 			message: string;
 			initFailed?: boolean;
 			code?: string;
@@ -468,14 +469,14 @@ export class ConsumerTransport<
 			// pending handshake keeps waiting and reports this reason once, at
 			// its timeout. Outside a handshake the failure is reported now.
 			if (errorData.initFailed === true && this.initPromise) {
-				this.hostInitFailure = error;
+				this.#hostInitFailure = error;
 			} else {
 				handlers.onError(error);
 			}
 			return { success: true };
 		});
 
-		this.onHostControl<unknown>(
+		this.#onHostControl<unknown>(
 			MESSAGE_NAME.EXPORT,
 			async (exports, source) => {
 				// The host-control guard has matched source.window to hostWindow.
@@ -485,13 +486,14 @@ export class ConsumerTransport<
 						this.bridge,
 						source.window,
 						source.domain,
+						this.options.exportsSchema,
 					) as RemoteValue<Exports>,
 				);
 				return { success: true };
 			},
 		);
 
-		this.onHostControl<{ options?: GetPeerInstancesOptions } | undefined>(
+		this.#onHostControl<{ options?: GetPeerInstancesOptions } | undefined>(
 			MESSAGE_NAME.GET_PEERS,
 			async (request, source) => {
 				// Scope discovery to this instance, its own peers setting and the
@@ -504,17 +506,17 @@ export class ConsumerTransport<
 					hostOrigin: source.domain,
 					allTags: request?.options?.allTags === true,
 				});
-				this.peerBridge.startBatch("append");
+				this.#peerBridge.startBatch("append");
 				try {
-					const serialized = serializeFunctions(peers, this.peerBridge);
+					const serialized = serializeFunctions(peers, this.#peerBridge);
 					// The response must encode as JSON before new relay IDs are retained;
 					// a value it cannot encode rejects with a VALIDATION error.
 					stringifyForWire(serialized, "the peer instances");
 					// Repeated discovery and prop updates must preserve held peer snapshots.
-					this.peerBridge.finishBatch(true);
+					this.#peerBridge.finishBatch(true);
 					return serialized;
 				} catch (error) {
-					this.peerBridge.abortBatch();
+					this.#peerBridge.abortBatch();
 					throw error;
 				}
 			},
@@ -524,12 +526,12 @@ export class ConsumerTransport<
 	/**
 	 * Registers a host-control message handler behind the opened-window source guard.
 	 */
-	private onHostControl<T = unknown, R = unknown>(
+	#onHostControl<T = unknown, R = unknown>(
 		name: string,
 		handler: MessageHandler<T, R>,
 	): void {
 		this.messenger.on<T, R | { success: false }>(name, (data, source) => {
-			if (!this.isHostControlSource(source)) {
+			if (!this.#isHostControlSource(source)) {
 				return { success: false };
 			}
 
@@ -540,8 +542,8 @@ export class ConsumerTransport<
 	/**
 	 * Returns true when a lifecycle/control message came from the opened host window.
 	 */
-	private isHostControlSource(source: VerifiedMessageSource): boolean {
-		if (source.window !== this.hostWindow) this.followMovedFrame();
+	#isHostControlSource(source: VerifiedMessageSource): boolean {
+		if (source.window !== this.hostWindow) this.#followMovedFrame();
 		// attachHostWindow() records the opened origin with the window, and
 		// resetHostWindow() clears both.
 		return Boolean(
@@ -565,8 +567,8 @@ export class ConsumerTransport<
 	 * a message, so a message is still accepted only from that iframe's window.
 	 * The new document's origin is unverified until its BOOTSTRAP.
 	 */
-	private followMovedFrame(): void {
-		const frameWindow = this.readFrameWindow?.();
+	#followMovedFrame(): void {
+		const frameWindow = this.#readFrameWindow?.();
 		if (!this.hostWindow || !frameWindow || frameWindow === this.hostWindow)
 			return;
 		this.bridge.endRemoteSession(
@@ -576,7 +578,7 @@ export class ConsumerTransport<
 		this.hostWindow = frameWindow;
 		this.activeHostOrigin = null;
 		this.hostInitialized = false;
-		this.bootstrapSessionId = null;
+		this.#bootstrapSessionId = null;
 	}
 
 	/**
@@ -586,8 +588,8 @@ export class ConsumerTransport<
 	 */
 	failHost(error: ForgeFrameError, onError: (error: Error) => void): void {
 		const previousWindow = this.hostWindow;
-		this.followMovedFrame();
-		this.hostLoss = error;
+		this.#followMovedFrame();
+		this.#hostLoss = error;
 		for (const target of [previousWindow, this.hostWindow])
 			if (target)
 				this.messenger.rejectPending(MESSAGE_NAME.PROPS, target, error);
@@ -608,8 +610,8 @@ export class ConsumerTransport<
 	): void {
 		this.openedHostOrigin = openedHostOrigin;
 		this.hostWindow = hostWindow;
-		this.readFrameWindow = readFrameWindow;
-		this.hostLoss = null;
+		this.#readFrameWindow = readFrameWindow;
+		this.#hostLoss = null;
 		if (hostWindow) this.messenger.listen();
 	}
 
@@ -641,6 +643,6 @@ export class ConsumerTransport<
 	destroy(): void {
 		this.messenger.destroy();
 		this.bridge.destroy();
-		this.peerBridge.destroy();
+		this.#peerBridge.destroy();
 	}
 }

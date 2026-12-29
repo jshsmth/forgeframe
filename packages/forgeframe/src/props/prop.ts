@@ -18,7 +18,12 @@ export {
 	RecordSchema,
 	TupleSchema,
 } from "./prop/composite";
-export { prop } from "./prop/factory";
+export {
+	type CheckedFunction,
+	type CheckedFunctionInput,
+	type FunctionSchemaOptions,
+	prop,
+} from "./prop/factory";
 
 export {
 	EnumSchema,

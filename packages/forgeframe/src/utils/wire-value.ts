@@ -52,13 +52,23 @@ export function escapeWireRecord(
 /** Recognizes escaped data without interpreting its inner record as a marker. */
 export function isRecordWireValue(value: unknown): value is RecordWireValue {
 	return (
+		isWireFrame(value, "record") &&
+		isObjectRecord(value.__forgeframe_wire_value__) &&
+		!Array.isArray(value.__forgeframe_wire_value__)
+	);
+}
+
+/** Matches the complete own-property shape of one marker record. */
+function isWireFrame(
+	value: unknown,
+	type: "date" | "record",
+): value is { __forgeframe_wire_value__: unknown } {
+	return (
 		isObjectRecord(value) &&
 		Reflect.ownKeys(value).length === 2 &&
 		Object.hasOwn(value, "__forgeframe_wire_type__") &&
 		Object.hasOwn(value, "__forgeframe_wire_value__") &&
-		value.__forgeframe_wire_type__ === "record" &&
-		isObjectRecord(value.__forgeframe_wire_value__) &&
-		!Array.isArray(value.__forgeframe_wire_value__)
+		value.__forgeframe_wire_type__ === type
 	);
 }
 
@@ -142,13 +152,9 @@ export function encodeDateWireValue(value: Date): DateWireValue {
  * @internal
  */
 export function isDateWireValue(value: unknown): value is DateWireValue {
-	if (!isPlainObject(value)) return false;
-
 	return (
-		Reflect.ownKeys(value).length === 2 &&
-		Object.hasOwn(value, "__forgeframe_wire_type__") &&
-		Object.hasOwn(value, "__forgeframe_wire_value__") &&
-		value.__forgeframe_wire_type__ === "date" &&
+		isPlainObject(value) &&
+		isWireFrame(value, "date") &&
 		(typeof value.__forgeframe_wire_value__ === "string" ||
 			value.__forgeframe_wire_value__ === null)
 	);
