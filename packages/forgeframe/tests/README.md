@@ -176,6 +176,8 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | `supplied-popup.spec.ts` | A popup the page opens on the click and passes to `render()` after asynchronous work, by GET and POST: closed by the user, showing another page, shared by two renders, and under `Cross-Origin-Opener-Policy`. |
 | `self-sizing.spec.ts` | A host that sizes its iframe to its content, with `autoResize` and with the documented `ResizeObserver` pattern, content that animates or follows the iframe's height, with default and custom loading content, for hosts on the same and on another site. |
 | `late-props.spec.ts` | When a host must call `onProps()`: before `ready`, directly after it, late with the live props object, and from a React effect. |
+| `background-tab.spec.ts` | A visitor in another tab: rendering, updating, a timeout, closing the popup and growing content while the page is really hidden, a page suspended longer than `initTimeout`, and one restored from the back/forward cache. Chromium only: Playwright cannot produce these states in the other engines. |
+| `page-history.spec.ts` | History length, Back inside an iframe or popup host, and route changes while a widget loads. |
 | `moved-frame.spec.ts` | An iframe the page moves to another parent: reconnection, updates in flight, moves while loading, `moveBefore()`, and the reported failure of a POST iframe. |
 | `v2-guarantees.spec.ts` | Sandbox enforcement, a forged message from another origin, a popup the user closes, a blocked popup, and calls to a window that has closed. |
 | `live-widget.spec.ts` | Running widgets: plain HTTP sites, which are not a secure context, a widget inside a widget across three origins, visibility and focus, host errors, the size a popup opens at, `closeAll()`, and waves of concurrent instances. |
@@ -189,8 +191,10 @@ Shared files:
 |------|----------|
 | `library-build.ts` | The production library and the classic script, built in memory. It maps each entry and shared chunk to the path it is served at (`/library.js` for the root entry), so a spec serves every chunk. |
 | `servers.ts` | Starts a spec's servers, and closes them after it. |
+| `chromium-process.ts` | Starts Chromium outside Playwright, whose pages are never hidden, frozen, restored from the back/forward cache or prerendered. |
 | `hold-navigation.ts` | Holds a navigation until the test releases it. |
 | `host-frame.ts` | `hostFrame(page, origin)` waits for a frame at that origin, for `evaluate` calls. For DOM assertions, use `locator(...).contentFrame()`. |
+| `widget-fixture.ts` | A consumer page, a widget with a text, a field and a Save button on another site, and checks for what a visitor notices: the widget is usable, or nothing of it is left. |
 | `late-props-react.ts` | The React exports that the host page in `late-props.spec.ts` uses. |
 | `react-journey-fixture.ts` | The consumer page that `react-journey.spec.ts` bundles. |
 
