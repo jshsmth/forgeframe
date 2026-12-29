@@ -5,7 +5,7 @@ desc: React wrapper props, the instanceRef handle, prop syncing, server renderin
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T05:30:10Z
+updated: 2026-12-29T05:44:56Z
 ---
 
 # React Integration
@@ -42,6 +42,16 @@ These names are reserved: `createReactComponent` throws a `VALIDATION` error for
 ### Failures and recovery
 
 Construction and render failures go to `onError` and are shown inside the wrapper. Sibling React content is unaffected, and the container ref stays attached. To recover, change `context`, which creates a fresh instance, or change the wrapper's React `key` to remount it.
+
+The default message is `error.message` in red, which is written for developers. Pass `renderError` to show your users something else:
+
+```tsx
+const LoginReact = createReactComponent(LoginForm, {
+  renderError: () => <p role="alert">Sign-in is unavailable. Please try again.</p>,
+});
+```
+
+`renderError` receives the error and returns any React node; return `null` to show nothing. It replaces only the message: `onError` still receives the error. React calls it while rendering, so do not report errors from it. Prop-update failures show nothing, with or without it.
 
 While developing with hot reload, reload the page when a component definition changes; see [Hot reload](advanced.md#hot-reload).
 

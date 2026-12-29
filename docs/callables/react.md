@@ -5,7 +5,7 @@ desc: React adapter callables for lifecycle and prop synchronization with their 
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-29T05:40:15Z
+updated: 2026-12-29T05:44:56Z
 ---
 
 # React driver callables
@@ -14,9 +14,9 @@ Classifications use the legend and evidence groups in the [callable reference in
 
 ### [drivers/react.ts](../../packages/forgeframe/src/drivers/react.ts)
 
-The wrapper imports React's own APIs; its type parameter is the component, its props come from `InputOf` of the component plus `ReactComponentProps<ExportsOf<C>>`, and its internal mount state uses the untyped `ComponentInstance`. `assertReactComponentArguments` reads the component's options from the registry once and applies the call-shape rules (no second argument, a ForgeFrame component, no reserved wrapper prop names, read through the shared `hasOwnDeclaredField` own-field rule as `create()` reads them, so an `undefined` entry counts as omitted), each a `VALIDATION` error; its tag names the wrapper.
+The wrapper imports React's own APIs; its type parameter is the component, its props come from `InputOf` of the component plus `ReactComponentProps<ExportsOf<C>>`, and its internal mount state uses the untyped `ComponentInstance`. `readReactComponentOptions` accepts at most one options object holding a `renderError` function. `assertWrappableComponent` reads the component's options from the registry once and applies the component rules (a ForgeFrame component, no reserved wrapper prop names, read through the shared `hasOwnDeclaredField` own-field rule as `create()` reads them, so an `undefined` entry counts as omitted), each a `VALIDATION` error; its tag names the wrapper.
 
-`splitWrapperProps` separates the wrapper's own props from the forwarded ones by the one reserved-name list (which also reserves React's `key`), the mount state comes from `createMountState`, and `containerStyle` is the container's presentation policy (error or default layout, the caller's `style` winning).
+`splitWrapperProps` separates the wrapper's own props from the forwarded ones by the one reserved-name list (which also reserves React's `key`), the mount state comes from `createMountState`, and `containerStyle` is the container's presentation policy (default error message or default layout, the caller's `style` winning).
 
 `reportReactError` passes each error to `onError`, or logs it with `console.error` when the wrapper has none, so a reported failure is never silent.
 
@@ -24,13 +24,13 @@ The wrapper imports React's own APIs; its type parameter is the component, its p
 
 The prop-sync effect's error observer drops a held update's `CLOSED` rejection while the render has not completed and the error carries the failed render's error as `cause` (`isHeldUpdateCancellation`).
 
-- **O:** `splitWrapperProps`, `containerStyle`, `createContainerRef`.
-- **M:** `assertReactComponentArguments`, `createContainerRefCache`, `reportReactError`.
+- **O:** `readReactComponentOptions`, `splitWrapperProps`, `containerStyle`, `createContainerRef`.
+- **M:** `assertWrappableComponent`, `createContainerRefCache`, `reportReactError`.
 - **Retained rationale —** `reportReactError`: one branch chooses between the isolated `onError` call and one `console.error`; a separate logging step would only wrap that call.
 - **Retained rationale —** `createContainerRefCache`: the memo is the operation, and calling the `createContainerRef` factory is what it memoizes; its returned lookup callback is the same mix.
-- **Retained rationale —** `assertReactComponentArguments`: It reads the registry's options once and applies three short call-shape rules to them; a separate lookup step would only pass the options through.
+- **Retained rationale —** `assertWrappableComponent`: It reads the registry's options once and applies two short component rules to them; a separate lookup step would only pass the options through.
 - **I:** `createReactComponent`, `createReactComponent.ForgeFrameComponent`, `createReactComponent.ForgeFrameComponent.callback(mount effect).onError`.
-- **O callbacks:** `createReactComponent.ForgeFrameComponent.callback(mount effect).onRendered`, `createReactComponent.ForgeFrameComponent.callback(mount effect).onClose`, `assertReactComponentArguments.callback(filter)`, `assertReactComponentArguments.callback(map)`, `reportReactError.callback(callReactCallback)`, `createContainerRef.callback(returned).callback(returned)`, `createReactComponent.ForgeFrameComponent.callback(latest callbacks effect)`, `createReactComponent.ForgeFrameComponent.callback(latest props effect)`.
+- **O callbacks:** `createReactComponent.ForgeFrameComponent.callback(mount effect).onRendered`, `createReactComponent.ForgeFrameComponent.callback(mount effect).onClose`, `readReactComponentOptions.callback(some)`, `assertWrappableComponent.callback(filter)`, `assertWrappableComponent.callback(map)`, `reportReactError.callback(callReactCallback)`, `createContainerRef.callback(returned).callback(returned)`, `createReactComponent.ForgeFrameComponent.callback(latest callbacks effect)`, `createReactComponent.ForgeFrameComponent.callback(latest props effect)`.
 - **M callbacks:** `createContainerRefCache.callback(returned)`.
 - **I callbacks:** `createContainerRef.callback(returned)`, `createReactComponent.ForgeFrameComponent.callback(mount effect)`, `createReactComponent.ForgeFrameComponent.callback(instanceRef effect)`, `createReactComponent.ForgeFrameComponent.callback(prop-sync effect)`, `createReactComponent.ForgeFrameComponent.callback(prop-sync effect).callback(drainPropUpdates)`.
 
@@ -67,6 +67,6 @@ Evidence: [react](_index.md#evidence-react); typecheck.
 
 ### [react.ts](../../packages/forgeframe/src/react.ts)
 
-**Contract only:** re-exports. The `forgeframe/react` entrypoint exports `createReactComponent` and the types `ReactComponentOf`, `ReactComponentProps` and `ReactInstance`; it is built with the root entry in one library build, so both share one core.
+**Contract only:** re-exports. The `forgeframe/react` entrypoint exports `createReactComponent` and the types `ReactComponentOf`, `ReactComponentOptions`, `ReactComponentProps` and `ReactInstance`; it is built with the root entry in one library build, so both share one core.
 
 Evidence: [react](_index.md#evidence-react), [contract](_index.md#evidence-contract); typecheck.

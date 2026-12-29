@@ -5,7 +5,7 @@ desc: Upgrading from any 0.x or 1.x version straight to v2, with a prompt for co
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T02:10:54Z
+updated: 2026-12-29T05:44:56Z
 ---
 
 # Upgrading to v2
@@ -325,7 +325,7 @@ Origins are called origins everywhere, and every error ForgeFrame raises is a `F
 |---|---|---|---|
 | Import | `import { createReactComponent } from 'forgeframe'` | `import { createReactComponent } from 'forgeframe/react'` | Change the import; `react` is an optional peer dependency that React apps already have |
 | Module resolution | Any `moduleResolution` | `bundler`, `node16` or `nodenext`, which read the package `exports` map | Update `tsconfig.json` if it uses `node` or `node10` |
-| Factory | `createReactComponent(Component, { React })` | `createReactComponent(Component)` | Drop the second argument; passing one throws a `VALIDATION` error |
+| Factory | `createReactComponent(Component, { React })` | `createReactComponent(Component)` | Drop `{ React }`; passing it throws a `VALIDATION` error |
 | Curried factory | `withReactComponent(React)(Component)` | Removed | Call `createReactComponent(Component)` for each component, and delete the `React` import if nothing else uses it |
 | Instance access | Not available (the `ref` is the container `div`) | The `instanceRef` prop receives a handle after render and `null` when it goes away | Use it for `exports`, `resize()`, `focus()`, `show()`, `hide()`, `close()` and events |
 | Types | `ReactComponentProps<P>` (unused generic), `ReactComponentType<P, E>`, `ReactDriverOptions` | `ReactComponentProps<Exports>`, `ReactComponentOf<typeof C>`, `ReactInstance<Exports>`; `style` is `React.CSSProperties` | Import the types from `forgeframe/react` |

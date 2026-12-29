@@ -162,7 +162,16 @@ function wrap<C extends AnyComponent>(component: C): ReactComponentOf<C> {
 }
 void wrap(OptionalComponent);
 
-// @ts-expect-error React comes from the peer dependency; there is no second argument
+// renderError replaces the error message and keeps the wrapper's inferred type.
+const withRenderError: ReactComponentOf<typeof RequiredComponent> =
+	createReactComponent(RequiredComponent, {
+		renderError: (error) => <p role="alert">{error.name}</p>,
+	});
+void withRenderError;
+// @ts-expect-error renderError is a function, not an element
+createReactComponent(RequiredComponent, { renderError: <p /> });
+
+// @ts-expect-error React comes from the peer dependency; it is not an option
 createReactComponent(RequiredComponent, { React: {} });
 
 // @ts-expect-error the root entry no longer exports the React adapter

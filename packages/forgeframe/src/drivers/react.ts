@@ -4,6 +4,7 @@ import {
 	type ForwardRefExoticComponent,
 	forwardRef,
 	type ReactElement,
+	type ReactNode,
 	type Ref,
 	type RefAttributes,
 	useEffect,
@@ -95,6 +96,24 @@ export interface ReactComponentProps<Exports = unknown> {
 }
 
 /**
+ * Options for {@link createReactComponent}.
+ *
+ * @public
+ */
+export interface ReactComponentOptions {
+	/**
+	 * Returns what the wrapper shows when construction or rendering fails, in
+	 * place of the default red error message. Return `null` to show nothing.
+	 *
+	 * @remarks
+	 * The default shows `error.message`, which is written for developers. This
+	 * runs while React renders, so it must not have side effects; use
+	 * {@link ReactComponentProps.onError} to report the error.
+	 */
+	renderError?: (error: Error) => ReactNode;
+}
+
+/**
  * The React component {@link createReactComponent} returns for a component.
  *
  * @remarks
@@ -149,23 +168,43 @@ type ContainerRefCallback = (
 ) => (() => void) | undefined;
 
 /**
- * Checks a `createReactComponent` call and returns the wrapped component's tag.
+ * Checks the arguments after the component and returns the options.
  *
- * @throws {@link ForgeFrameError} `VALIDATION` for a v1 second argument, a value
- * that is not a ForgeFrame component, or a reserved wrapper prop name in the
- * component's definitions
+ * @throws {@link ForgeFrameError} `VALIDATION` for anything but one options
+ * object that holds at most a `renderError` function, such as the v1
+ * `{ React }` option
  * @internal
  */
-function assertReactComponentArguments(
-	Component: unknown,
+function readReactComponentOptions(
 	extraArguments: readonly unknown[],
-): string {
-	if (extraArguments.length > 0) {
+): ReactComponentOptions {
+	const [options = {}] = extraArguments;
+	if (
+		extraArguments.length > 1 ||
+		typeof options !== "object" ||
+		options === null ||
+		Object.entries(options).some(
+			([key, value]) =>
+				key !== "renderError" ||
+				(value !== undefined && typeof value !== "function"),
+		)
+	) {
 		throw new ForgeFrameError(
 			"VALIDATION",
-			"createReactComponent() takes only the component. React now comes from the `react` peer dependency, so remove the second argument (the v1 `{ React }` option).",
+			"createReactComponent() takes the component and an optional `{ renderError }` function. React now comes from the `react` peer dependency, so remove the v1 `{ React }` option.",
 		);
 	}
+	return options;
+}
+
+/**
+ * Checks the component `createReactComponent` wraps and returns its tag.
+ *
+ * @throws {@link ForgeFrameError} `VALIDATION` for a value that is not a
+ * ForgeFrame component, or a reserved wrapper prop name in its definitions
+ * @internal
+ */
+function assertWrappableComponent(Component: unknown): string {
 	const options =
 		typeof Component === "function"
 			? getComponentOptions(Component)
@@ -208,16 +247,16 @@ function splitWrapperProps(props: WrapperProps): {
 }
 
 /**
- * The container `div`'s style: the error presentation while an error is
- * shown, otherwise the default inline-block layout. The caller's `style`
- * wins over both.
+ * The container `div`'s style: the error presentation while the default error
+ * message is shown, otherwise the default inline-block layout. The caller's
+ * `style` wins over both.
  * @internal
  */
 function containerStyle(
-	error: Error | null,
+	showsDefaultError: boolean,
 	style: CSSProperties | undefined,
 ): CSSProperties {
-	return error
+	return showsDefaultError
 		? { color: "red", padding: "16px", ...style }
 		: { display: "inline-block", ...style };
 }
@@ -288,10 +327,13 @@ function reportReactError(
  * @param Component - The component returned by `create()`
  * @typeParam C - The wrapped component; its factory input types the wrapper's
  * props, and its exports type the `instanceRef` handle
+ * @param options - Optional; {@link ReactComponentOptions.renderError}
+ * replaces the default error message
  * @returns A React component that renders `Component` in its container `div`
  * @throws {@link ForgeFrameError} `VALIDATION` when `Component` is not a
- * ForgeFrame component, when a second argument is passed (the v1 `{ React }`
- * option), or when the component declares a prop the wrapper reserves
+ * ForgeFrame component, when `options` holds anything but a `renderError`
+ * function (such as the v1 `{ React }` option), or when the component declares
+ * a prop the wrapper reserves
  *
  * @remarks
  * The wrapper creates and renders an instance when it mounts and closes it
@@ -303,7 +345,8 @@ function reportReactError(
  * The forwarded `ref` is the container `div`, attached during commit, before a
  * parent's layout effects run; React 19 ref cleanups are honored. `instanceRef`
  * receives the rendered instance; see {@link ReactComponentProps.instanceRef}.
- * A failed render shows its message inside the container and calls `onError`.
+ * A failed render shows its message, or what `renderError` returns, inside the
+ * container and calls `onError`.
  *
  * React DevTools shows the wrapper as `ForgeFrame(<tag>)`. On the server the
  * wrapper renders only its container; effects do not run, so no instance is
@@ -332,12 +375,14 @@ function reportReactError(
  */
 export function createReactComponent<C extends AnyComponent>(
 	Component: C,
+	options?: ReactComponentOptions,
 ): ReactComponentOf<C>;
 export function createReactComponent(
 	Component: AnyComponent,
 	...extraArguments: unknown[]
 ): ReactComponentOf<AnyComponent> {
-	const tag = assertReactComponentArguments(Component, extraArguments);
+	const { renderError } = readReactComponentOptions(extraArguments);
+	const tag = assertWrappableComponent(Component);
 
 	const ReactComponent = forwardRef<HTMLDivElement, WrapperProps>(
 		function ForgeFrameComponent(props, ref): ReactElement {
@@ -413,11 +458,20 @@ export function createReactComponent(
 				{
 					ref: attachContainer,
 					className: wrapperProps.className,
-					style: containerStyle(error, wrapperProps.style),
+					style: containerStyle(
+						error !== null && !renderError,
+						wrapperProps.style,
+					),
 				},
 				// Keep error content in its own node so recovery cannot clear an iframe
 				// inserted into this container by the new instance's render call.
-				error ? createElement("span", null, `Error: ${error.message}`) : null,
+				error
+					? createElement(
+							renderError ? "div" : "span",
+							null,
+							renderError ? renderError(error) : `Error: ${error.message}`,
+						)
+					: null,
 			);
 		},
 	);
