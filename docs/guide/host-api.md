@@ -5,7 +5,7 @@ desc: initHost(), the host handle and its controls, deferred init, and exporting
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T10:41:15Z
+updated: 2026-12-29T10:42:08Z
 ---
 
 # Host Window API
@@ -206,7 +206,7 @@ if (host) {
 }
 ```
 
-The observer runs when the iframe is revealed, and again when the content changes.
+The observer runs when the iframe is revealed, and again when the content changes. When you add content below the visible part of the iframe, for example to a page that starts empty, also call `requestAnimationFrame(() => {})`: WebKit may otherwise draw no frame, and an observer runs only when one is drawn. `autoResize` does this for you, except for changes inside a shadow root or through `insertRule()` and `adoptedStyleSheets`.
 
 `await host.show()` before measuring is not enough. In Firefox, a host on another site can receive the answer before its new layout.
 
