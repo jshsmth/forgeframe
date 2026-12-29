@@ -58,7 +58,8 @@ export interface ReactComponentProps<Exports = unknown> {
 	 * @remarks
 	 * Library failures are `ForgeFrameError`s; branch on `error.code`, such as
 	 * `POPUP_BLOCKED` or `INIT_TIMEOUT`. Errors the host reports with
-	 * `reportError()` arrive as plain `Error`s.
+	 * `reportError()` arrive as plain `Error`s. Omitted, each error is logged
+	 * with `console.error`.
 	 */
 	onError?: (error: Error) => void;
 
@@ -267,12 +268,18 @@ function createContainerRef(
 	};
 }
 
-/** Reports an error to `onError` without letting its failure break lifecycle work. @internal */
+/**
+ * Reports an error to `onError` without letting its failure break lifecycle
+ * work, or logs the error when there is no `onError`.
+ * @internal
+ */
 function reportReactError(
 	callback: ((error: Error) => void) | undefined,
 	error: Error,
 ): void {
 	if (callback) callReactCallback("onError", () => callback(error));
+	else
+		console.error("ForgeFrame React error without an onError handler:", error);
 }
 
 /**

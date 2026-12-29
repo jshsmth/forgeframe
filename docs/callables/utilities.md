@@ -5,7 +5,7 @@ desc: Utility and window-name callables with their IOSP classifications and boun
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-28T09:28:26Z
+updated: 2026-12-29T05:30:10Z
 ---
 
 # Utility and window callables
@@ -26,7 +26,7 @@ Taking the LIFO task batch marks cleanup as claimed before any callback runs. Cl
 
 - **O:** `CleanupManager.register`, `CleanupManager.takeCleanupTasks`.
 - **I:** `CleanupManager.cleanup`.
-- **O callbacks:** `CleanupManager.register.callback@32`, `CleanupManager.register.callback@33`.
+- **O callbacks:** `CleanupManager.register.callback(then)`, `CleanupManager.register.callback(catch)`.
 
 Evidence: [utilities](_index.md#evidence-utilities); typecheck.
 
@@ -63,7 +63,7 @@ Wildcard compilation and stateless regex testing (`testRegExpStateless`) are coh
 An empty array matches nothing, so it is rejected unless the caller passes `"allowed"`, which only the `consumerOrigins` allowlist does, to fail closed.
 
 - **O:** `escapeRegExp`, `compileWildcardOriginPattern`, `testRegExpStateless`, `assertOriginMatcher`, `assertOriginMatcher.isPattern`, `isBareHostPattern`, `hasPathOrQuery`, `isNonCanonicalOrigin`, `readCanonicalPattern`, `readOrigin`, `isMisplacedWildcard`.
-- **O callbacks:** `readCanonicalPattern.callback@230`.
+- **O callbacks:** `readCanonicalPattern.callback(replace)`.
 
 Evidence: [utilities](_index.md#evidence-utilities); typecheck.
 
@@ -96,7 +96,7 @@ Evidence: [messaging](_index.md#evidence-messaging), [consumer](_index.md#eviden
 Deferred creation and timeout wrapping are cohesive platform operations. Executor, timer, and completion callbacks claim resolver references or settle the owned promise; there is no domain workflow.
 
 - **O:** `createDeferred`, `promiseTimeout`, `observeAsyncResult`.
-- **O callbacks:** `observeAsyncResult.callback@94`, `createDeferred.callback@29`, `promiseTimeout.callback@59`, `promiseTimeout.callback@59.callback@60`, `promiseTimeout.callback@59.callback@65`, `promiseTimeout.callback@59.callback@69`.
+- **O callbacks:** `observeAsyncResult.callback(catch)`, `createDeferred.callback(Promise)`, `promiseTimeout.callback(Promise)`, `promiseTimeout.callback(Promise).callback(setTimeout)`, `promiseTimeout.callback(Promise).callback(then)`, `promiseTimeout.callback(Promise).callback(catch)`.
 
 Evidence: [utilities](_index.md#evidence-utilities); typecheck.
 
@@ -137,7 +137,7 @@ Evidence: [utilities](_index.md#evidence-utilities), [url.test](../../packages/f
 - **O:** `needsRecordEscape`, `toWrittenJsonValue`, `escapeWireRecord`, `isRecordWireValue`, `assertDefinedArrayEntry`, `assertDefinedArrayEntries`, `hasJsonEncoder`, `isObjectRecord`, `encodeDateWireValue`, `isDateWireValue`, `decodeDateWireValue`, `isRawJsonValue`, `toJsonValue`.
 - **M:** `unboxJsonPrimitive`.
 - **Retained rationale —** `unboxJsonPrimitive`: It runs the shared `stringifyForWire` once, so an unencodable boxed `BigInt` is a coded `VALIDATION`, and parses its result only when the encoder unboxed something; the array guard and that one comparison stay with the call they qualify.
-- **O callbacks:** `needsRecordEscape.callback@22`, `unboxJsonPrimitive.toJSON`.
+- **O callbacks:** `needsRecordEscape.callback(filter)`, `unboxJsonPrimitive.toJSON`.
 
 Evidence: [utilities](_index.md#evidence-utilities); typecheck.
 
@@ -146,7 +146,7 @@ Evidence: [utilities](_index.md#evidence-utilities); typecheck.
 Browser observations and defensive window reads are operations. Recursive origin matching is a cohesive algorithm; security exceptions are part of the browser boundary.
 
 - **O:** `getOrigin`, `matchOrigin`, `isWindowClosed`, `getOpener`, `getConsumer`, `waitForWindowFocus`.
-- **O callbacks:** `matchOrigin.callback@80`, `waitForWindowFocus.callback@169`, `waitForWindowFocus.callback@169.done`.
+- **O callbacks:** `matchOrigin.callback(some)`, `waitForWindowFocus.callback(Promise)`, `waitForWindowFocus.callback(Promise).done`.
 
 Evidence: [utilities](_index.md#evidence-utilities); typecheck.
 

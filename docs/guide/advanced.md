@@ -5,7 +5,7 @@ desc: Popup windows, origin security and sandboxing, pre-render checks, and nest
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T04:23:31Z
+updated: 2026-12-29T05:40:15Z
 ---
 
 # Advanced Features
@@ -196,7 +196,10 @@ Use the component `validate` option to check props before anything opens. `rende
 `validate` must be synchronous. If it returns a promise, as an `async` function does, the call rejects with `VALIDATION`. Do asynchronous checks before calling `render()` or `updateProps()`.
 
 ```typescript
-const FeatureComponent = create({
+// feature-component.ts
+import { create, prop } from 'forgeframe';
+
+export const FeatureComponent = create({
   tag: 'feature',
   url: 'https://widgets.example.com/feature',
   props: { userId: prop.string().optional() },
@@ -204,9 +207,28 @@ const FeatureComponent = create({
     if (!props.userId) throw new Error('User must be logged in');
   },
 });
+```
+
+```typescript
+import { FeatureComponent } from './feature-component';
 
 await FeatureComponent({ userId: currentUser?.id }).render('#container');
 ```
+
+**`validate` runs only on the consumer.** `initHost(Component)` checks the incoming props against their schemas, but it never calls `validate`. An allowed consumer page controls its own code, so it can skip `validate`. Treat it as early feedback for the embedding page, and check any rule that security depends on again on the host, after `await host.ready`, or on your server.
+
+```typescript
+import { initHost } from 'forgeframe';
+import { FeatureComponent } from './feature-component';
+
+const host = initHost(FeatureComponent, { consumerOrigins: ['https://app.example.com'] });
+if (host) {
+  const props = await host.ready;
+  if (!props.userId) throw new Error('User must be logged in');
+}
+```
+
+This checks the first props only. When later updates matter, check them in a `host.onProps()` handler too. The handler runs after the update is applied and cannot reject it, and an error it throws is only logged. If the check fails, stop the protected action yourself, for example with `host.close()`.
 
 ## Nested Components
 
@@ -235,3 +257,19 @@ import { CardField } from './shared/card-field';
 // The child's consumer is the parent host page.
 const host = initHost(CardField, { consumerOrigins: ['https://checkout.example.com'] });
 ```
+
+## Hot Reload
+
+Each tag can be defined once per page. A second `create()` with the same tag throws `VALIDATION` ("already registered"). A development server with hot module replacement can run an edited definition file again while ForgeFrame stays loaded. In Vite this happens when a module that imports the definition accepts hot updates, as React components do under Fast Refresh. The edit then triggers this error and the page keeps the old definition.
+
+Keep definitions in their own file and reload the page when that file changes. In Vite, add this to the end of the definition file:
+
+```javascript
+if (import.meta.hot) {
+  import.meta.hot.accept(() => location.reload());
+}
+```
+
+Vite still logs the error once, just before the reload. `import.meta.hot.invalidate()` is not enough: when an importing module accepts hot updates, Vite runs that module again instead of reloading the page. Production builds remove the block. Edits to files that only import a definition hot reload as usual.
+
+The rule also applies on a server. If the error comes from server rendering, restart the development server.

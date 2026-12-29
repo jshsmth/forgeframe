@@ -5,7 +5,7 @@ desc: React adapter callables for lifecycle and prop synchronization with their 
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-27T02:44:44Z
+updated: 2026-12-29T05:40:15Z
 ---
 
 # React driver callables
@@ -18,18 +18,21 @@ The wrapper imports React's own APIs; its type parameter is the component, its p
 
 `splitWrapperProps` separates the wrapper's own props from the forwarded ones by the one reserved-name list (which also reserves React's `key`), the mount state comes from `createMountState`, and `containerStyle` is the container's presentation policy (error or default layout, the caller's `style` winning).
 
+`reportReactError` passes each error to `onError`, or logs it with `console.error` when the wrapper has none, so a reported failure is never silent.
+
 **Hooks and refs.** Hooks are unconditional and keep their order. Hook callbacks coordinate the lifecycle and queue helpers through the mount state ref. The container's ref is a callback created by `createContainerRef` and memoized per forwarded ref by `createContainerRefCache`, so a render React discards cannot replace a committed ref's callback, and React attaches and forwards the element during commit, before layout effects. The callback records the element and forwards it through the lifecycle module's `assignRef`, the one ref writer; a forwarded callback's React 19 cleanup replaces the `null` call on detach.
 
 The prop-sync effect's error observer drops a held update's `CLOSED` rejection while the render has not completed and the error carries the failed render's error as `cause` (`isHeldUpdateCancellation`).
 
 - **O:** `splitWrapperProps`, `containerStyle`, `createContainerRef`.
-- **M:** `assertReactComponentArguments`, `createContainerRefCache`.
+- **M:** `assertReactComponentArguments`, `createContainerRefCache`, `reportReactError`.
+- **Retained rationale —** `reportReactError`: one branch chooses between the isolated `onError` call and one `console.error`; a separate logging step would only wrap that call.
 - **Retained rationale —** `createContainerRefCache`: the memo is the operation, and calling the `createContainerRef` factory is what it memoizes; its returned lookup callback is the same mix.
 - **Retained rationale —** `assertReactComponentArguments`: It reads the registry's options once and applies three short call-shape rules to them; a separate lookup step would only pass the options through.
-- **I:** `reportReactError`, `createReactComponent`, `createReactComponent.ForgeFrameComponent`, `createReactComponent.ForgeFrameComponent.callback@368.onError`.
-- **O callbacks:** `createReactComponent.ForgeFrameComponent.callback@368.onRendered`, `createReactComponent.ForgeFrameComponent.callback@368.onClose`, `assertReactComponentArguments.callback@177`, `assertReactComponentArguments.callback@183`, `reportReactError.callback@274`, `createContainerRef.callback@258.callback@262`, `createReactComponent.ForgeFrameComponent.callback@355`, `createReactComponent.ForgeFrameComponent.callback@362`.
-- **M callbacks:** `createContainerRefCache.callback@234`.
-- **I callbacks:** `createContainerRef.callback@258`, `createReactComponent.ForgeFrameComponent.callback@368`, `createReactComponent.ForgeFrameComponent.callback@388`, `createReactComponent.ForgeFrameComponent.callback@392`, `createReactComponent.ForgeFrameComponent.callback@392.callback@396`.
+- **I:** `createReactComponent`, `createReactComponent.ForgeFrameComponent`, `createReactComponent.ForgeFrameComponent.callback(mount effect).onError`.
+- **O callbacks:** `createReactComponent.ForgeFrameComponent.callback(mount effect).onRendered`, `createReactComponent.ForgeFrameComponent.callback(mount effect).onClose`, `assertReactComponentArguments.callback(filter)`, `assertReactComponentArguments.callback(map)`, `reportReactError.callback(callReactCallback)`, `createContainerRef.callback(returned).callback(returned)`, `createReactComponent.ForgeFrameComponent.callback(latest callbacks effect)`, `createReactComponent.ForgeFrameComponent.callback(latest props effect)`.
+- **M callbacks:** `createContainerRefCache.callback(returned)`.
+- **I callbacks:** `createContainerRef.callback(returned)`, `createReactComponent.ForgeFrameComponent.callback(mount effect)`, `createReactComponent.ForgeFrameComponent.callback(instanceRef effect)`, `createReactComponent.ForgeFrameComponent.callback(prop-sync effect)`, `createReactComponent.ForgeFrameComponent.callback(prop-sync effect).callback(drainPropUpdates)`.
 
 Evidence: [react](_index.md#evidence-react); typecheck.
 
@@ -45,8 +48,8 @@ Mounting sequences construction, observer registration, render completion (publi
 - **I:** `createInstanceHandle.close`, `createInstanceHandle.focus`, `createInstanceHandle.resize`, `createInstanceHandle.show`, `createInstanceHandle.hide`, `clearRef`, `mountReactInstance`.
 - **M:** `publishHandle`, `unpublishHandle`, `retargetHandle`.
 - **Retained rationale —** `publishHandle`, `unpublishHandle`: each makes one transition of the published-handle state and writes the target through `assignRef` or `clearRef`, isolated by `callReactCallback`; splitting would separate a field write from the ref write it records. `retargetHandle`: it sequences `unpublishHandle` and `publishHandle` around the one `target` field write they depend on.
-- **O callbacks:** `mountReactInstance.callback@259.callback@261`.
-- **I callbacks:** `publishHandle.callback@140`, `unpublishHandle.callback@151` (each calls `assignRef` or `clearRef` for `callReactCallback`; the first records the returned cleanup), `mountReactInstance.callback@239`, `mountReactInstance.callback@232`, `mountReactInstance.callback@245`, `mountReactInstance.callback@251`, `mountReactInstance.callback@259`. Their single state writes (`reported.add`, `syncState.rendered`, releasing `syncState`) record where the sequence is; the error callback's record lets the render rejection skip a second report.
+- **O callbacks:** `mountReactInstance.callback(returned).callback(catch)`.
+- **I callbacks:** `publishHandle.callback(callReactCallback)`, `unpublishHandle.callback(callReactCallback)` (each calls `assignRef` or `clearRef` for `callReactCallback`; the first records the returned cleanup), `mountReactInstance.callback(on error)`, `mountReactInstance.callback(once close)`, `mountReactInstance.callback(then fulfilled)`, `mountReactInstance.callback(then rejected)`, `mountReactInstance.callback(returned)`. Their single state writes (`reported.add`, `syncState.rendered`, releasing `syncState`) record where the sequence is; the error callback's record lets the render rejection skip a second report.
 
 Evidence: [react](_index.md#evidence-react); typecheck.
 
@@ -56,7 +59,7 @@ Comparison, shallow snapshots, omission resets, and queue acknowledgement and fa
 
 - **O:** `shallowEqualProps`, `deactivatePropSyncState`, `snapshotProps`, `buildPropUpdate`, `failPropUpdate`, `acknowledgePropUpdate`.
 - **I:** `drainPropUpdates`.
-- **O callbacks:** `snapshotProps.callback@83`.
+- **O callbacks:** `snapshotProps.callback(filter)`.
 - **M:** `enqueuePropSnapshot`.
 - **Retained rationale —** `enqueuePropSnapshot`: Comparison chooses either one pending retry flag or an appended prepared payload, marked as the retry when it equals the last failed snapshot. This short queue adapter keeps equivalent-commit behavior readable; comparison, reset construction and failure transitions are separate operations.
 

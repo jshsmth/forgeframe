@@ -357,6 +357,10 @@ export interface ComponentBaseOptions<P = Record<string, unknown>> {
 	/**
 	 * Validates props before rendering and before each update. Throw to reject
 	 * them. It must be synchronous: returning a promise is a `VALIDATION` error.
+	 *
+	 * @remarks
+	 * It runs only on the consumer. A host never calls it, even when it starts
+	 * with this component, so check rules that security depends on again there.
 	 */
 	validate?: (opts: { props: P }) => void;
 

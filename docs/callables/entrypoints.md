@@ -5,7 +5,7 @@ desc: Package entry points, constants, errors, events, and type-only modules wit
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-28T09:28:26Z
+updated: 2026-12-29T05:30:10Z
 ---
 
 # Entry point and type modules
@@ -34,9 +34,9 @@ Listener storage keeps one registration token per handler and event, as DOM list
 
 Emission runs each supplied observer in isolation, from a registration snapshot, in subscription order, and skips registrations removed before their turn. A `once` registration is removed immediately before its observer runs. New or replaced registrations wait for the next emission, so a rearmed `once` observer cannot loop within one dispatch. `dispose` clears every listener at the end of teardown and makes later registrations inert.
 
-- **O:** `EventEmitter.register`, `EventEmitter.register.callback@58`, `EventEmitter.register.callback@68`, `EventEmitter.invokeHandler`, `EventEmitter.dispose`, `createEventSubscriber`, `createEventSubscriber.assertKnown`.
+- **O:** `EventEmitter.register`, `EventEmitter.register.callback(returned when disposed)`, `EventEmitter.register.callback(returned)`, `EventEmitter.invokeHandler`, `EventEmitter.dispose`, `createEventSubscriber`, `createEventSubscriber.assertKnown`.
 - **I:** `EventEmitter.on`, `EventEmitter.once`, `EventEmitter.emit`, `createEventSubscriber.on`, `createEventSubscriber.once`.
-- **O callbacks:** `EventEmitter.invokeHandler.callback@119`.
+- **O callbacks:** `EventEmitter.invokeHandler.callback(catch)`.
 
 Evidence: [consumer](_index.md#evidence-consumer), [component-events.test](../../packages/forgeframe/tests/unit/component-events.test.ts), [host](_index.md#evidence-host); typecheck.
 

@@ -5,7 +5,7 @@ desc: Component factory, registry, instance index, and render-context callables 
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-28T09:41:54Z
+updated: 2026-12-29T05:30:10Z
 ---
 
 # Core component callables
@@ -17,7 +17,7 @@ Classifications use the legend and evidence groups in the [callable reference in
 Index mutation and snapshots are cohesive state operations over one map keyed by UID; a tag lookup filters it. This module is the only active-instance index. Indexed instances expose their verified and opened host origins and their component's `peers` setting for peer scoping.
 
 - **O:** `indexComponentInstance`, `removeIndexedComponentInstance`, `clearIndexedInstances`, `getComponentInstancesByTag`, `getIndexedComponentInstances`.
-- **O callbacks:** `getComponentInstancesByTag.callback@65`, `getComponentInstancesByTag.callback@66`.
+- **O callbacks:** `getComponentInstancesByTag.callback(filter)`, `getComponentInstancesByTag.callback(map)`.
 
 Evidence: [consumer](_index.md#evidence-consumer); typecheck.
 
@@ -48,9 +48,9 @@ Defining a component never starts or configures a host: the module does not impo
 - **O:** `assertComponentOptionsObject`, `assertComponentFields`, `assertNoRemovedComponentOptions`, `staticUrlValidationContext`, `copyOriginLists`, `copyListField`, `copyPropDefinitions`, `create.get`.
 - **I:** `validateStaticComponentUrl`, `create`, `closeAll`, `clearComponents`.
 - **M:** `create.untrackInstance`, `validateComponentOptions`, `assertExportsSchema`, `assertComponentMatchers`.
-- **O callbacks:** `closeAll.callback@376`.
+- **O callbacks:** `closeAll.callback(flatMap)`.
 - **M callbacks:** `create.component`.
-- **I callbacks:** `closeAll.callback@374`.
+- **I callbacks:** `closeAll.callback(map)`.
 - **Retained rationale —** `create.component`, `create.untrackInstance`: Adding an instance to the factory-local set and to the global index is one ownership step next to construction, and removal is its mirror; each is one set write beside one index call.
 - **Retained rationale —** `assertExportsSchema`: It is the shared `isStandardSchema` predicate and the one throw it guards; a wrapper around the predicate would add nothing.
 - **Retained rationale —** `assertComponentMatchers`: It applies the shared `assertOriginMatcher` to `hostOrigins` and `peers`, plus the one boolean `peers` rule that only this option has (`true` was renamed `"same-origin"`, `false` is never valid); naming that rule would wrap a single type check.

@@ -38,11 +38,12 @@ describe("Explicit host start-up", () => {
 	 * Renders a consumer instance into a fresh container and attaches the
 	 * harness host window to its iframe, without starting a host.
 	 */
-	async function renderConsumer(tag: string) {
+	async function renderConsumer(tag: string, validate = () => {}) {
 		const Component = create({
 			tag,
 			url: HOST_URL,
 			props: { amount: prop.number() },
+			validate,
 		});
 		const container = document.createElement("div");
 		document.body.append(container);
@@ -314,6 +315,21 @@ describe("Explicit host start-up", () => {
 			const host = harness.bootstrapHost(Component);
 			await host?.ready;
 			await expect(rendering).resolves.toBeUndefined();
+		});
+
+		it("never calls the component's validate, which is a consumer-only check", async () => {
+			const validate = vi.fn();
+			const { Component, rendering } = await renderConsumer(
+				"validate-on-consumer-only",
+				validate,
+			);
+			expect(validate).toHaveBeenCalledOnce();
+
+			const host = harness.bootstrapHost(Component);
+			await expect(host?.ready).resolves.toMatchObject({ amount: 10 });
+			await rendering;
+
+			expect(validate).toHaveBeenCalledOnce();
 		});
 	});
 

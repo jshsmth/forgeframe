@@ -5,7 +5,7 @@ desc: Runtime callable responsibilities, IOSP classifications, and boundary test
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-29T01:10:58Z
+updated: 2026-12-29T05:30:10Z
 ---
 
 # ForgeFrame callable reference
@@ -36,7 +36,7 @@ Runtime callables in `packages/forgeframe/src`, their IOSP classification, and t
 
 Type-only declarations, overload signatures, and abstract methods have no runtime body and are not listed; modules without runtime callables are marked **Contract only**. Repeated accessors and fluent builders share one rationale.
 
-`callback@N` names an anonymous closure that starts on source line N inside its enclosing callable; named property arrows use their enclosing name, and named function expressions use their own name. Refresh these line numbers whenever an edit shifts them.
+`callback(label)` names an anonymous closure inside its enclosing callable by its role, never by its source line. The label is usually the function that receives it, such as `callback(setTimeout)`, `callback(then rejected)` or `callback(on INIT)` for a message handler; `callback(returned)` is a closure its callable returns. Add a word when two closures would share a label. Named property arrows use their enclosing name, and named function expressions use their own name.
 
 - **O — operation:** one cohesive rule, transformation, state transition, supplied-callback boundary, or platform action. Recursive codecs, traversals, and validation algorithms may use local helpers and still count as operations.
 - **I — integration:** sequences package behavior. Branches that select the next action, current-instance and cancellation guards, and passed-through values count as control flow.
