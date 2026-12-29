@@ -6,13 +6,10 @@
 		"packages/*"
 	],
 	"scripts": {
-		"clean": "npm run clean -w forgeframe && npm run clean -w @forgeframe/playground",
-		"dev": "npm run dev -w @forgeframe/playground",
-		"dev:consumer": "npm run dev:consumer -w @forgeframe/playground",
-		"dev:host": "npm run dev:host -w @forgeframe/playground",
+		"clean": "npm run clean -w forgeframe",
+		"dev": "node dev/serve.mjs",
 		"build": "npm run build -w forgeframe",
-		"build:playground": "npm run build -w @forgeframe/playground",
-		"typecheck": "npm run typecheck -w forgeframe && npm run typecheck -w @forgeframe/playground",
+		"typecheck": "npm run typecheck -w forgeframe && tsc -p dev",
 		"lint": "biome check --error-on-warnings .",
 		"lint:fix": "biome check --write .",
 		"test": "npm run test -w forgeframe",
@@ -20,7 +17,7 @@
 		"test:coverage": "npm run test:coverage -w forgeframe",
 		"size": "npm run size -w forgeframe",
 		"typecheck:package": "tsc --ignoreConfig --noEmit --skipLibCheck false --module NodeNext --moduleResolution NodeNext --target ES2022 packages/forgeframe/dist/index.d.ts packages/forgeframe/dist/react.d.ts",
-		"release:check": "npm run lint && npm run typecheck && npm run test:coverage && npm run build && npm run size && npm run typecheck:package && npm run build:playground && npm audit && npm run test:package",
+		"release:check": "npm run lint && npm run typecheck && npm run test:coverage && npm run build && npm run size && npm run typecheck:package && npm audit && npm run test:package",
 		"version:patch": "npm version patch -w forgeframe --no-git-tag-version",
 		"version:minor": "npm version minor -w forgeframe --no-git-tag-version",
 		"version:major": "npm version major -w forgeframe --no-git-tag-version",
@@ -40,11 +37,9 @@
 		"@types/jsdom": "30.0.0",
 		"@types/node": "26.6.12",
 		"@vitest/coverage-v8": "^5.1.2",
-		"concurrently": "^10.1.0",
 		"jsdom": "^31.3.0",
 		"typescript": "7.1.2",
 		"vite": "^8.4.6",
-		"vite-plugin-mkcert": "^2.1.0",
 		"vitest": "^5.1.2"
 	},
 	"engines": {

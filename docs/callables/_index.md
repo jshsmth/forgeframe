@@ -5,7 +5,7 @@ desc: Runtime callable responsibilities, IOSP classifications, and boundary test
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-28T09:28:26Z
+updated: 2026-12-29T01:10:58Z
 ---
 
 # ForgeFrame callable reference
@@ -21,8 +21,6 @@ updated: 2026-12-28T09:28:26Z
 [[callables/entrypoints|entrypoints]]: Package entry points, constants, errors, events, and type-only modules with their IOSP classifications.
 
 [[callables/host|host]]: Host runtime callables for bootstrap, origin policy, props, and transport with their IOSP classifications and boundary tests.
-
-[[callables/playground|playground]]: Diagnostic playground and company payment demo responsibilities with their IOSP classifications and tests.
 
 [[callables/props|props]]: Prop definition, schema, normalization, and serialization callables with their IOSP classifications and boundary tests.
 

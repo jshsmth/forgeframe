@@ -6,7 +6,7 @@ name = "ForgeFrame"
 script = "npm install"
 
 [[actions]]
-name = "Start Playground"
+name = "Start dev page"
 icon = "run"
 command = "npm run dev"
 

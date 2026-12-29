@@ -57,9 +57,6 @@ jobs:
         if: matrix.node-version == 24
         run: npm run size && npm run typecheck:package
 
-      - name: Build playground
-        run: npm run build:playground
-
       - name: Install and validate packed package
         run: npm run test:package
 

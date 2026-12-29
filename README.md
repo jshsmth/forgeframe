@@ -372,7 +372,7 @@ The reference guides live in the repository's [docs wiki](https://github.com/jsh
 | [Comparison](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/comparison.md) | How ForgeFrame differs from zoid 11, zoid 10 and messaging libraries, and when to choose each |
 | [Migrating from zoid](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-from-zoid.md) | How zoid options, props, events and `xprops` map to ForgeFrame, and what has no equivalent |
 | [Migrating from v1 to v2](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-v1-to-v2.md) | Every v1 to v2 change, with the v1 form, the v2 form and what to do |
-| [Developing ForgeFrame](https://github.com/jshsmth/forgeframe/blob/main/docs/developing.md) | Repository setup, the playground, checks, the project wiki, and the release workflow |
+| [Developing ForgeFrame](https://github.com/jshsmth/forgeframe/blob/main/docs/developing.md) | Repository setup, the dev page, checks, the project wiki, and the release workflow |
 
 ---
 
@@ -450,7 +450,7 @@ ForgeFrame ships ES2022 output and uses `Object.hasOwn`, so it needs Chrome 93, 
 
 ## Developing ForgeFrame
 
-[Developing ForgeFrame](https://github.com/jshsmth/forgeframe/blob/main/docs/developing.md) covers repository setup, the playground, the checks, the project wiki and the release workflow. The [architecture guide](https://github.com/jshsmth/forgeframe/blob/main/docs/architecture/_index.md) and [callable reference](https://github.com/jshsmth/forgeframe/blob/main/docs/callables/_index.md) describe the implementation.
+[Developing ForgeFrame](https://github.com/jshsmth/forgeframe/blob/main/docs/developing.md) covers repository setup, the dev page, the checks, the project wiki and the release workflow. The [architecture guide](https://github.com/jshsmth/forgeframe/blob/main/docs/architecture/_index.md) and [callable reference](https://github.com/jshsmth/forgeframe/blob/main/docs/callables/_index.md) describe the implementation.
 
 ---
 

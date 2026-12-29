@@ -5,7 +5,7 @@ desc: Consumer and host state ownership, transport contracts, and lifecycle flow
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-27T01:27:45Z
+updated: 2026-12-29T01:10:58Z
 ---
 
 # ForgeFrame architecture
@@ -19,8 +19,6 @@ updated: 2026-12-27T01:27:45Z
 [[architecture/messages|messages]]: Message admission, request handling, and the function bridge's identity, capacity, and codec rules.
 
 [[architecture/ownership|ownership]]: Each subsystem's entry points and the state and work it owns.
-
-[[architecture/playground|playground]]: The company payment demo and the diagnostic playground.
 
 [[architecture/props-pipeline|props-pipeline]]: The serialized props update sequence, from patch merge to host delivery and notification.
 

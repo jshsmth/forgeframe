@@ -22,8 +22,8 @@ and `wiki read --path docs`; use `wiki match --path docs` for regex searches.
 - Test selection and fixture conventions:
   [test index](packages/forgeframe/tests/README.md).
 
-Library code lives in `packages/forgeframe/src`; the consumer/host demos live in
-`packages/playground`. Use npm workspaces and the pinned tools from `npm ci`.
+Library code lives in `packages/forgeframe/src`; a small two-origin page for
+trying changes by hand lives in `dev`. Use npm workspaces and the pinned tools from `npm ci`.
 Look up additional commands in the root `package.json` rather than duplicating
 them here.
 
@@ -38,7 +38,7 @@ them here.
   documentation and Standard Schema for schema
   interoperability. Add regression coverage at the appropriate public boundary
   when behavior changes; preserve coverage thresholds.
-- Local test fixtures and playground servers are disposable validation surfaces.
+- Local test fixtures and dev servers are disposable validation surfaces.
   Run and repair task-related checks as part of the authorized work.
 
 ## Validate and finish
