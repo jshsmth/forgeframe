@@ -10,7 +10,6 @@
 
 import type { FunctionBridge } from "../../communication/bridge";
 import type { MessageHandler } from "../../communication/messenger";
-import type { ContextType } from "../../constants";
 import type { EventEmitter } from "../../events/emitter";
 import type { StandardSchemaV1 } from "../../props/schema";
 import type { SerializedProps } from "../../props/types";
@@ -54,7 +53,7 @@ export interface HostPropsRuntimeOptions {
 export interface HostTransportOptions {
 	uid: string;
 	/** Popup hosts resize their own window; consumers cannot across origins. */
-	context: ContextType;
+	context: string;
 	event: EventEmitter<HostEvents>;
 	consumerWindow: Window;
 	consumerOrigin: string;

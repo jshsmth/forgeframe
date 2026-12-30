@@ -104,8 +104,7 @@ export function classifyWindowNamePayload(
 						uid,
 						tag,
 						protocolVersion,
-						// A later 3.x release can add a context this one does not list.
-						context: context as ContextType,
+						context,
 						consumerDomain,
 					},
 				}

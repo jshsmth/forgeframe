@@ -45,7 +45,7 @@ export type ForgeFrameErrorCode =
  * types do not list. The standard `cause` holds the underlying
  * failure, when there is one. Errors thrown by your own templates and URL
  * functions reach you unchanged. A remote callback that throws arrives as a
- * plain `Error` with its message.
+ * plain `Error` with its message, and its name and code in `cause`.
  *
  * @example
  * ```typescript

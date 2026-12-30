@@ -405,6 +405,22 @@ describe("HostTransport", () => {
 		expect(sendSpy).not.toHaveBeenCalled();
 	}
 
+	it("treats a peer option set to undefined as omitted, and suggests the closest name", async () => {
+		const { transport } = createTransport();
+		vi.spyOn(transport.messenger, "send").mockResolvedValue(undefined);
+		await expect(
+			transport.getPeerInstances({ later: undefined } as object),
+		).resolves.toEqual([]);
+		await expect(
+			transport.getPeerInstances({ allTag: true } as object),
+		).rejects.toThrow(
+			forgeFrameError(
+				"VALIDATION",
+				'getPeerInstances() has no option "allTag". Did you mean "allTags"?',
+			),
+		);
+	});
+
 	it("rejects the removed anyConsumer peer option before sending", async () => {
 		await expectPeerOptionsRejected(
 			(transport) =>

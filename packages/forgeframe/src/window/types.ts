@@ -2,7 +2,6 @@
  * Internal window/bootstrap wire contracts.
  */
 
-import type { ContextType } from "../constants";
 import type { SerializedProps } from "../props/types";
 
 /**
@@ -18,8 +17,8 @@ export interface WindowNamePayload {
 	tag: string;
 	/** Stable ForgeFrame wire protocol version */
 	protocolVersion: number;
-	/** Rendering context */
-	context: ContextType;
+	/** Rendering context; a later 3.x release can add one to `ContextType` */
+	context: string;
 	/** Consumer window origin; the wire field keeps its protocol 3 name */
 	consumerDomain: string;
 }

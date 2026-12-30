@@ -9,6 +9,7 @@
 
 import { ForgeFrameError } from "../../errors";
 import type { GetPeerInstancesOptions } from "../../types/runtime";
+import { assertKnownOptions } from "../../utils/known-options";
 
 /**
  * Checks `getPeerInstances()` options before anything is sent, so a renamed
@@ -34,13 +35,7 @@ export function assertPeerInstancesOptions(options: unknown): void {
 			'getPeerInstances() option "anyConsumer" was renamed. Use { allTags: true } to include other component tags.',
 		);
 	}
-	const unknownName = Object.keys(options).find((name) => name !== "allTags");
-	if (unknownName !== undefined) {
-		throw new ForgeFrameError(
-			"VALIDATION",
-			`getPeerInstances() has no option "${unknownName}"`,
-		);
-	}
+	assertKnownOptions("getPeerInstances()", options, ["allTags"]);
 	const { allTags } = options as GetPeerInstancesOptions;
 	if (allTags !== undefined && typeof allTags !== "boolean") {
 		throw new ForgeFrameError(

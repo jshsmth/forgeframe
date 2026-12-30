@@ -19,6 +19,7 @@ import { CallFunctions } from "./call-functions";
 import type { MessageHandler, Messenger } from "./messenger";
 import type { CallableFunction, FunctionRef } from "./types";
 import {
+	createFunctionRef,
 	decodeArguments,
 	decodeFromWire,
 	encodeArguments,
@@ -259,11 +260,7 @@ export class FunctionBridge {
 	 * @returns A function reference that can be sent across domains
 	 */
 	serialize(fn: CallableFunction, checks?: FunctionChecks): FunctionRef {
-		return {
-			__forgeframe_wire_type__: "function",
-			id: this.#retainLocalFunction(fn, checks),
-			name: fn.name || "anonymous",
-		};
+		return createFunctionRef(this.#retainLocalFunction(fn, checks), fn);
 	}
 
 	/** Reconciles the retained identity, capacity and current batch as one registry operation. */

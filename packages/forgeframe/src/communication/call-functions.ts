@@ -14,6 +14,7 @@ import { ForgeFrameError } from "../errors";
 import type { FunctionChecks } from "../props/function-checks";
 import { generateShortUID } from "../utils/uid";
 import type { CallableFunction, FunctionRef } from "./types";
+import { createFunctionRef } from "./value-codec";
 
 /**
  * Functions one window keeps for the other in a session. It bounds what a
@@ -99,11 +100,7 @@ export class CallFunctions {
 		}
 		entry.copies++;
 		registered.push(id);
-		return {
-			__forgeframe_wire_type__: "function",
-			id,
-			name: fn.name || "anonymous",
-		};
+		return createFunctionRef(id, fn);
 	}
 
 	/** Undoes the registrations of a message that was not sent. */

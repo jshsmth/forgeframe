@@ -33,6 +33,14 @@ export function isSafeObjectKey(key: string): boolean {
 	return key !== "__proto__";
 }
 
+/** The reference that stands for a function in a message. @internal */
+export function createFunctionRef(
+	id: string,
+	fn: CallableFunction,
+): FunctionRef {
+	return { [WIRE_TYPE_KEY]: "function", id, name: fn.name || "anonymous" };
+}
+
 /** Turns a function into the reference that crosses. @internal */
 export type FunctionEncoder = (
 	fn: CallableFunction,
