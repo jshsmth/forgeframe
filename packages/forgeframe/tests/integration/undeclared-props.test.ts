@@ -45,6 +45,33 @@ describe("undeclared props", () => {
 		},
 	);
 
+	it.each([
+		["onRendered", "rendered"],
+		["onDisplay", "rendered"],
+		["onRender", "render"],
+		["onPrerender", "render"],
+		["onPrerendered", "render"],
+		["onClose", "close"],
+		["onDestroy", "closed"],
+		["onError", "error"],
+		["onProps", "props"],
+		["onResize", "resize"],
+		["onFocus", "focus"],
+	])("names the event that replaced the 0.x prop %s", async (name, event) => {
+		const instance = createWidget(`undeclared-${name.toLowerCase()}`)({
+			title: "a",
+			[name]: () => undefined,
+		} as { title: string });
+		// The name must be one that an instance really emits.
+		instance.event.on(event as "render", () => undefined);
+		await expect(instance.render("body")).rejects.toThrow(
+			forgeFrameError(
+				"VALIDATION",
+				`Prop "${name}" is not declared by the component. ForgeFrame no longer calls it: use instance.event.on("${event}", handler). Declare it only if the host calls it.`,
+			),
+		);
+	});
+
 	it("recovers when an update removes the prop", async () => {
 		const harness = createIframeIntegrationHarness();
 		const Widget = createWidget("undeclared-recovery");

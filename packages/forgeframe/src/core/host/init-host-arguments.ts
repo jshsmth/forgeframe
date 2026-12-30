@@ -107,14 +107,17 @@ export function readInitHostArguments(
 			"initHost() no longer takes a positional allowlist; pass consumerOrigins in the options object.",
 		);
 	}
-	return readInitHostOptions(first, true);
+	const options = readInitHostOptions(first, true);
+	const { props } = first as { props?: unknown };
+	assertHostProps(props);
+	return { ...options, props };
 }
 
-/** Checks the options object's own keys and values. */
+/** Checks the options object's own keys, and every value but `props`. */
 function readInitHostOptions(
 	value: unknown,
 	acceptsProps: boolean,
-): HostStartOptions {
+): Pick<HostStartOptions, "consumerOrigins" | "autoInit" | "autoResize"> {
 	if (typeof value !== "object" || value === null || Array.isArray(value)) {
 		throw callShapeError(
 			"initHost() requires an options object with consumerOrigins.",
@@ -152,13 +155,10 @@ function readInitHostOptions(
 	if (autoResize !== undefined && typeof autoResize !== "boolean") {
 		throw callShapeError("initHost() autoResize must be a boolean.");
 	}
-	if (acceptsProps) assertHostProps(props);
 	return {
 		consumerOrigins: consumerOrigins as OriginMatcher,
 		autoInit: autoInit ?? true,
 		autoResize: autoResize ?? false,
-		// The component form replaces this with the component's own definitions.
-		props: props as HostPropDefinitions<Record<string, unknown>>,
 	};
 }
 
@@ -166,7 +166,9 @@ function readInitHostOptions(
  * Checks the `props` of the tag-agnostic form, which must say what it accepts:
  * definitions, or `"unchecked"` for every field.
  */
-function assertHostProps(props: unknown): void {
+function assertHostProps(
+	props: unknown,
+): asserts props is HostStartOptions["props"] {
 	if (props === undefined)
 		throw new ForgeFrameError(
 			"VALIDATION",

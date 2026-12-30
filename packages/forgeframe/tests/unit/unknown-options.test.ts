@@ -57,6 +57,9 @@ describe("unknown create() options", () => {
 		expect(() => createWith({ timeout: 1 })).toThrow(
 			forgeFrameError("VALIDATION", "Use initTimeout"),
 		);
+		expect(() => createWith({ autoResize: true })).toThrow(
+			forgeFrameError("VALIDATION", "autoResize: true to initHost()"),
+		);
 	});
 });
 

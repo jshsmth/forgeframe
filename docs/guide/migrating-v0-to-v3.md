@@ -5,14 +5,14 @@ desc: Going straight from ForgeFrame 0.0.15 to v3, with a complete before and af
 tags: []
 sources: []
 created: 2026-12-29T23:52:09Z
-updated: 2026-12-30T00:14:19Z
+updated: 2026-12-30T01:38:21Z
 ---
 
 # Upgrading from 0.0.15 to v3
 
 This guide takes a project from ForgeFrame 0.0.15 straight to 3.x. It covers every change in between, so you do not need the other upgrade guides or any version on the way. It also fits 0.0.16 and 0.0.17, which have the same API.
 
-Allow time for the whole job: most calls change their form. The good news is that very little fails silently. TypeScript reports most of the old forms, and in plain JavaScript the old forms throw a `VALIDATION` error that names the replacement. The changes that neither one reports are in [Behavior that changes without an error](#behavior-that-changes-without-an-error).
+Allow time for the whole job: most calls change their form. TypeScript reports most of the old forms. In plain JavaScript, old options of `create()` and `initHost()`, and old lifecycle props, throw a `VALIDATION` error that names the replacement. A removed method, such as `instance.clone()`, throws an ordinary `TypeError`, and a removed property, such as `instance.state`, is `undefined`. The changes that nothing reports are in [Behavior that changes without an error](#behavior-that-changes-without-an-error); read that list whatever tools you use.
 
 The two sides keep their names: the **consumer** calls `create()` and `render()`, and the **host** is the page inside the iframe or popup.
 
@@ -42,6 +42,17 @@ Search the host for every place that hands over a callback without calling it, i
 - `button.onclick = hostProps.onCancel`
 - `@click="onCancel"` in Vue, `on:click={onCancel}` in Svelte, and the same in other frameworks
 - a component of your own that receives the callback and passes it on to a handler
+
+Then look for a callback that receives an `Error`, such as `props.onError(error)` or `props.onCloseModal({ error })`. It rejects too, and it often runs only when something has already failed, so a quick test does not show it. Send the parts you need:
+
+<!-- readme-check: skip -->
+```typescript
+// Rejects in v3; in 0.0.15 the consumer received {}
+props.onError(error);
+
+// Works
+props.onError({ name: error.name, message: error.message });
+```
 
 A callback that takes no arguments, declared with `args: []`, is affected as well.
 
@@ -80,13 +91,18 @@ If you cannot open the guide, stop and tell me. Do not work from memory.
    addEventListener('click', hostProps.onCancel) or @click="onCancel". Follow
    each callback through your own components too. Change each one to
    () => props.onCancel(). The type checker does not find these.
+   Also search for callbacks that are given an Error, such as
+   props.onError(error), at any depth of the argument. Send
+   { name: error.name, message: error.message } instead.
 5. Install the latest 3.x directly. Do not install a version in between. Keep
    the way the project writes versions, such as an exact version. Then work
    through the guide's upgrade checklist in order.
 6. For each prop.function<T>() and prop.function(), write the args and returns
    schemas from the type and from how the callback is used. Use
    prop.function.unchecked<T>() only where you cannot tell, and list each one.
-   If any caller uses the result, add returns, or the result is dropped.
+   If any caller uses the result, add returns, or the result is dropped. If
+   any call leaves an argument out, make its schema .optional(), or that call
+   rejects and the callback does not run.
 7. Look at what every callback and exported method sends and returns. Find each
    value in the guide's "Values that v3 rejects" table, and each Date that the
    code converts to or from a string.
@@ -241,7 +257,7 @@ The examples use top-level `await`, which needs an ES module (`<script type="mod
 
 Work through these in order. The code may not compile until you finish.
 
-1. [Fix callbacks that are passed straight to event handlers](#check-click-handlers-first).
+1. [Fix callbacks that are passed straight to event handlers, and callbacks that are given an `Error`](#check-click-handlers-first).
 2. [Change the imports](#imports-and-package).
 3. [Start the host with `initHost()`, await its props, and call controls on `host`](#host-start-up-and-props).
 4. [List the allowed origins](#origins-and-security).
@@ -335,7 +351,7 @@ Each side now has to say which origins it trusts.
 | `timeout` | `initTimeout`, a finite number of milliseconds | Rename. It limits only the start of the host |
 | `domain` | `hostOrigins` | Rename. See [Origins and security](#origins-and-security) |
 | `allowedConsumerDomains` | `consumerOrigins` on `initHost()` | Move it |
-| `autoResize`, which did nothing | Throws on `create()`. The option of the same name on `initHost()` works, and keeps the iframe as tall as its content | Delete it from `create()`. Add `autoResize: true` to `initHost()` only if you want that |
+| `autoResize`, which did nothing | Throws on `create()`, and the message points to `initHost()`. The option of the same name there works, and keeps the iframe as tall as its content | Delete it from `create()`. Add `autoResize: true` to `initHost()` only if you want that |
 | `eligible: ({ props }) => ({ eligible, reason })` | Throw from `validate: ({ props }) => { ... }` | Move the check. Do it before `render()` too if you used `isEligible()` |
 | `children` | Removed | See the `children` row in [Host start-up and props](#host-start-up-and-props) |
 | `validate` could be `async`, and its result was then ignored | Has to be synchronous | Do asynchronous checks before `render()` |
@@ -353,6 +369,7 @@ The schema alone decides whether a prop is required and what its default is. The
 |---|---|---|
 | `prop.function<(user: User) => void>()` | `prop.function({ args: [userSchema] })` | Write one schema per argument; `args: []` means none |
 | `prop.function<(id: string) => boolean>()` | `prop.function({ args: [prop.string()], returns: prop.boolean() })` | Add `returns` when the result is used. Without it the result is dropped |
+| A callback that is sometimes called without an argument | `prop.function({ args: [userSchema.optional()] })` | Add `.optional()` to each argument that a call can leave out. Without it that call rejects, and the callback does not run |
 | `prop.function<T>()`, without checks | `prop.function.unchecked<T>()` | Use it when you do not want checks |
 | `{ schema: prop.string(), required: true }` | `prop.string()` | Drop `required` |
 | `{ schema: prop.string(), queryParam: true }`, which was optional | `{ schema: prop.string().optional(), queryParam: true }` | Add `.optional()`, or the prop becomes required |
@@ -373,6 +390,7 @@ The schema alone decides whether a prop is required and what its default is. The
 | `prop.array().of(prop.string())` | `prop.array(prop.string())` | Pass the item schema directly |
 | `prop.array()`, `prop.array<T>()` | `prop.array(itemSchema)` or `prop.any<T[]>()` | Choose one |
 | `prop.object()` accepted a `Date`, a `Map` or an instance with `toJSON()` | `prop.object({ ... })` rejects them | Use `prop.date()`, or pass plain data |
+| `prop.any()` | The same | Nothing. It accepts every value except `undefined`, so an optional one is still `prop.any().optional()` |
 | `prop.number()` accepted `Infinity` | Rejects it | Send `null` with `.nullable()` |
 | A schema that changes the type, such as `z.string().transform(Number)` | Rejected: a schema has to accept its own output | Pass the final type, or accept both with `z.coerce.number()` |
 | Misspelled fields in the object form were ignored | Throw | Fix the name |
@@ -396,7 +414,9 @@ instance.event.on('close', () => console.log('Closed'));
 instance.event.on('error', (error) => console.error(error));
 ```
 
-A prop that the component does not declare now rejects with `VALIDATION`. In 0.0.15 it was silently dropped.
+A prop that the component does not declare now rejects with `VALIDATION`. In 0.0.15 it was silently dropped. For an old lifecycle prop the message names the event to use.
+
+**Do not declare a lifecycle prop only to make that error go away.** ForgeFrame would accept it and never call it. The same is true for one that your 0.0.15 component already declared, and nothing reports that. Declare `onClose` or `onError` only when the host calls it.
 
 | 0.0.15 | v3 | What to do |
 |---|---|---|
@@ -428,6 +448,7 @@ A prop that the component does not declare now rejects with `VALIDATION`. In 0.0
 | `Component.instances`, a live array | A frozen copy on each read | Do not change it; read it again when you need it |
 | Reading `instance.exports` after `render()` | The `exports` event says when it is there | `instance.event.once('exports', fn)` |
 | Exported functions did not reach the consumer | They work, and return promises | `await instance.exports.validate()`. Declare an [`exports` schema](host-api.md#exporting-data-to-consumer) to type and check them |
+| `updateProps()` on a closed instance did nothing | Rejects with `CLOSED` | Stop updating it, or ignore that code |
 | `updateProps()` during `render()` | Waits for the render, then runs | Do not await it inside a callback that the host calls while it starts |
 
 `updateProps({ theme: undefined })` resets a prop to its schema default. To leave a prop as it is, leave its key out.
@@ -445,6 +466,8 @@ Every error that ForgeFrame raises is a `ForgeFrameError` with a `code`. Do not 
 | `'was destroyed before initialization completed'` | `'CANCELLED'` after your own `close()`, `'CLOSED'` when the host or the user closed it |
 | The host's `error` event gave `{ type: 'init_failed', message, error }` | A `ForgeFrameError`, with the original failure in `cause` |
 | An error thrown by a callback or an exported method lost its class and code | Still a plain `Error`; read `error.cause.name` and `error.cause.code` |
+
+`render()` now rejects for more mistakes, such as an undeclared prop, and those reach only its promise, not the `error` event. Add a `catch` to every `render()` that has none.
 
 [Errors](../../README.md#errors) lists every code.
 
@@ -504,7 +527,7 @@ The rule covers props, exports, arguments and results, at any depth, under `prop
 | `FormData`, `URLSearchParams`, `Headers` | `{}` | `Object.fromEntries(value)`; for `FormData`, handle files separately |
 | `Request`, `Response`, streams | `{}` | The data you read from it |
 | A DOM node | `{}` | The data the other window needs, such as `input.value` |
-| `WeakMap`, `WeakSet`, `WeakRef` | `{}` | The data the other window needs |
+| `AbortSignal`, `MessagePort`, `FileList`, iterators such as `map.values()`, `WeakMap`, and any other built-in object without fields of its own | `{}` | The data the other window needs, such as `[...map.values()]` |
 | `NaN`, `Infinity`, `-Infinity` | `null` | `null`, with a schema that accepts it |
 | A symbol | `null`, or a missing field | A string |
 
@@ -536,6 +559,8 @@ Neither TypeScript nor an error message reports these, so check them by hand.
 
 | Area | 0.0.15 | v3 | What to do |
 |---|---|---|---|
+| Declared lifecycle props, such as `onClose`, `onRendered` or `onError` in `props` | ForgeFrame called them | Only the host can call them | Subscribe with `instance.event.on()`, and delete the ones the host does not call. See [Events](#events) |
+| Props that only the consumer defines | Reached the host, callbacks included | The host drops every field that its own definitions do not list | Share one definition between both sides, or add the missing props to the host |
 | Slow callbacks | A call rejected when the callback took more than 10 seconds | A call waits as long as the other window is open | Add your own time limit if you relied on that one. See [How long remote calls wait](props.md#how-long-remote-calls-wait) |
 | Callbacks after an update | A callback that the host saved at the start failed with "Function with id ... not found" after any `updateProps()` | A saved top-level callback calls the consumer's latest function. A saved callback from inside an object or array rejects once an update replaces it | Remove workarounds. Read nested callbacks from `props` at each call |
 | More than 500 callbacks | The oldest ones silently stopped working | `render()` or `updateProps()` rejects with `CAPACITY` | Pass fewer callbacks, such as one per list with the item's ID |
@@ -544,10 +569,13 @@ Neither TypeScript nor an error message reports these, so check them by hand.
 | Popup when the user leaves or reloads the consumer page | Stayed open | Closes | Do not rely on it staying open |
 | Removing the iframe from the page | The instance stayed open | It closes after one to two seconds, and emits `close` | To keep an iframe for later, call `hide()` |
 | Blocked popup | The instance was destroyed | It stays open, so `render('#box', 'iframe')` on the same instance works | Close it yourself if you do not try again |
-| A second `render()` on a rendered instance | Rejected | Joins the first one if the arguments are the same, and rejects otherwise | None |
+| A second `render()` while the first is still running | Opened a second frame, and at least one of them failed | Joins the first one if the arguments are the same, and rejects otherwise. After rendering, it rejects as before | None |
 | `queryParam` and `bodyParam` | Sent whatever `sendToHost`, `sameDomain` or `trustedDomains` said | `sendToHost` and `deliverTo` decide that too | Check that your server still gets each parameter |
+| A `Date` in `queryParam` or `bodyParam` | Sent as JSON, with quotes: `"2026-01-02T03:04:05.678Z"` in quotation marks | Sent without the quotes | Change a server that parses it as JSON |
+| `null` in `queryParam` or `bodyParam` | Sent as the text `null` | The parameter is left out | Treat a missing parameter as `null` |
 | Several schema rules | A second `.pattern()`, `.email()` or `.url()` replaced the first | All of them apply | Remove rules that you do not want |
 | Remote errors | The other window's stack trace came along | The message does, and the error's name and code in `error.cause` | Log errors in the window where they happen. Put nothing private in a message, name or code |
+| The `prerenderTemplate` element of a popup | Stayed in your page beside the popup | Removed once the popup has loaded | Build what should stay in `containerTemplate` |
 | Popup size | `resize()` set the outer window | It sets the content area | Remove an allowance for the title bar |
 
 After the upgrade, test both sides together: render, a prop update, each callback, exports, close, a reload of the host page, and popups if you use them.

@@ -298,6 +298,34 @@ export function getPropSchema(
 }
 
 /**
+ * Props that 0.x called itself, each with the event that replaced it, so they
+ * can be retired in one place.
+ */
+const LIFECYCLE_PROP_EVENTS: Readonly<Record<string, string>> = {
+	onRender: "render",
+	onPrerender: "render",
+	onPrerendered: "render",
+	onRendered: "rendered",
+	onDisplay: "rendered",
+	onClose: "close",
+	onDestroy: "closed",
+	onError: "error",
+	onProps: "props",
+	onResize: "resize",
+	onFocus: "focus",
+};
+
+/**
+ * Says what to do about an undeclared prop. Declaring an old lifecycle prop
+ * would only hide that nothing calls it.
+ */
+function describeUndeclaredFix(name: string): string {
+	return Object.hasOwn(LIFECYCLE_PROP_EVENTS, name)
+		? `ForgeFrame no longer calls it: use instance.event.on("${LIFECYCLE_PROP_EVENTS[name]}", handler). Declare it only if the host calls it.`
+		: "Add it to the props of create(), or do not pass it.";
+}
+
+/**
  * Converts supplied inputs to normalized props with each defined schema.
  *
  * @remarks
@@ -327,7 +355,7 @@ export function normalizeProps(
 	if (undeclared !== undefined) {
 		throw new ForgeFrameError(
 			"VALIDATION",
-			`Prop "${undeclared}" is not declared by the component. Add it to the props of create(), or do not pass it.`,
+			`Prop "${undeclared}" is not declared by the component. ${describeUndeclaredFix(undeclared)}`,
 		);
 	}
 	const result: Record<string, unknown> = {};

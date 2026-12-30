@@ -5,7 +5,7 @@ desc: Upgrading from any 2.x version to v3, with a prompt for coding agents, eve
 tags: []
 sources: []
 created: 2026-12-29T23:52:09Z
-updated: 2026-12-30T00:14:19Z
+updated: 2026-12-30T01:38:21Z
 ---
 
 # Upgrading from v2 to v3
@@ -254,7 +254,7 @@ The rule covers props, exports, arguments and results, at any depth, under `prop
 | `FormData`, `URLSearchParams`, `Headers` | `{}` | `Object.fromEntries(value)`; for `FormData`, handle files separately |
 | `Request`, `Response`, streams | `{}` | The data you read from it |
 | A DOM node | `{}` | The data the other window needs, such as `input.value` |
-| `WeakMap`, `WeakSet`, `WeakRef` | `{}` | The data the other window needs |
+| `AbortSignal`, `MessagePort`, `FileList`, iterators such as `map.values()`, `WeakMap`, and any other built-in object without fields of its own | `{}` | The data the other window needs, such as `[...map.values()]` |
 | `NaN`, `Infinity`, `-Infinity` | `null` | `null`, with a schema that accepts it |
 | A symbol | `null`, or a missing field | A string |
 | `undefined` as an array entry in a call | `null` | `null`, with `.nullable()` |
@@ -278,6 +278,8 @@ Plain data that happens to look like ForgeFrame's internal markers still arrives
 - **Back/forward cache events.** Instances and hosts emit `cached` and `restored` when the browser keeps the page for the Back button and shows it again. Calls and updates that were open then now finish; in v2 a call could wait forever. See [the back/forward cache](advanced.md#the-backforward-cache).
 
 - **Error details.** When a callback or an exported method throws, `error.cause` now holds the original error's `name`, and its `code` when that is a string or a finite number. In v2 only the message arrived. The same holds for `host.reportError()`. The other site can read them, so put nothing private in a name or a code. See [Errors](../../README.md#errors).
+
+- **Host defaults.** A host can declare a prop with a default before the consumer knows the prop. In v2 that host failed to start. See [Defining props](props.md#defining-props).
 
 ## What did not change
 
