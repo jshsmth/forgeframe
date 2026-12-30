@@ -1,5 +1,6 @@
 import { ForgeFrameError } from "../../errors";
 import {
+	handlePropPromises,
 	normalizeProps,
 	revalidatePropInputs,
 	validateNormalizedProps,
@@ -89,6 +90,7 @@ export class ConsumerPropsPipeline<P extends Record<string, unknown>> {
 		initialInputProps: Record<string, unknown>,
 	) {
 		this.inputProps = { ...initialInputProps };
+		handlePropPromises(this.inputProps, this.options.props);
 		try {
 			this.props = normalizeProps(this.inputProps, this.options.props) as P;
 		} catch (error) {
@@ -187,6 +189,7 @@ export class ConsumerPropsPipeline<P extends Record<string, unknown>> {
 		newProps: Record<string, unknown>,
 		hooks: ConsumerPropsUpdateHooks<P>,
 	): Promise<void> {
+		handlePropPromises(newProps, this.options.props);
 		return this.#queuePropsUpdate(async () => {
 			hooks.assertActive();
 			const candidate = this.buildCandidate(newProps);

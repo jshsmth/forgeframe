@@ -5,7 +5,7 @@ desc: Prop schemas, Standard Schema libraries, defaults, URL and body props, upd
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T09:33:15Z
+updated: 2026-12-30T10:03:24Z
 ---
 
 # Props System
@@ -297,7 +297,8 @@ The value follows every rule for values: it can hold functions, `Date`s, errors 
 - **A promise that never settles** rejects with `CLOSED` when the session ends. An open promise follows the rules of an open call: it rejects when the other page is closed, reloaded, moved or gone, and continues after the browser restores the page with Back.
 - **After an update** that replaces the promise, the old one still settles. The same promise arrives as the same promise, however often you send it. After a reload, the new page gets the promises in the current props.
 - **Limits.** A promise counts as a [function](#functions-in-arguments-and-results): up to 500 callbacks and promises in one set of props or exports, and 500,000 in calls.
-- **Only promises count.** Another object with a `then` method crosses as an ordinary object.
+- **Only real promises count.** A library's own kind, such as a query builder with a `then` method, rejects with `VALIDATION`; pass `Promise.resolve(query)`. A plain object with a `then` method crosses as an ordinary object.
+- **Not for a callback's result.** A returned promise is awaited, so declare the value: `returns: prop.string()`, and not `returns: prop.promise(prop.string())`, which throws when you declare it.
 - **It cannot go in a URL or a POST body.** A prop with `queryParam` or `bodyParam` rejects it.
 
 A callback that returns a promise works as before: the caller's promise waits for it. In React, create the promise outside render or in `useMemo`, because each new one is a prop change.

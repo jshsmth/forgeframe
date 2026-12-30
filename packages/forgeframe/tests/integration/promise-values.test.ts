@@ -4,7 +4,7 @@
  */
 import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { create, prop } from "@/index";
+import { create, type PropSchema, prop } from "@/index";
 import { propsToRequestParams } from "@/props/normalize";
 import type { InferablePropsDefinition } from "@/types";
 import { collectGarbage } from "../collect-garbage";
@@ -145,6 +145,21 @@ it("leaves other objects with a then method as they are", async () => {
 	await expect(value[0].then()).resolves.toBe(1);
 });
 
+it.each(PLACES)(
+	"rejects a library's own kind of promise in %s",
+	async (place) => {
+		const send = (await connectPlaces())[place];
+		class Query {
+			table = "cards";
+		}
+		const name = "then";
+		Object.assign(Query.prototype, { [name]: () => undefined });
+		await expect(send({ query: new Query() })).rejects.toThrow(
+			forgeFrameError("VALIDATION", "query: a library's own promise"),
+		);
+	},
+);
+
 describe("prop.promise()", () => {
 	const definitions = {
 		quote: prop.promise(prop.object({ total: prop.number() })),
@@ -214,6 +229,86 @@ describe("prop.promise()", () => {
 		expect(() => prop.union(prop.promise(prop.any()), prop.string())).toThrow(
 			forgeFrameError("VALIDATION", "prop.promise()"),
 		);
+	});
+
+	it.each([
+		["a result", (promise) => prop.function({ args: [], returns: promise })],
+		["the value of a promise", prop.promise],
+	] satisfies [string, (promise: PropSchema<unknown>) => unknown][])(
+		"cannot check %s, which is awaited first",
+		(_place, declare) => {
+			const promise = prop.promise(prop.string());
+			for (const schema of [promise, promise.optional()])
+				expect(() => declare(schema)).toThrow(
+					forgeFrameError(
+						"VALIDATION",
+						"use the schema of the value instead of prop.promise()",
+					),
+				);
+		},
+	);
+});
+
+describe("a promise that rejects while it waits to be sent", () => {
+	const definitions = { quote: prop.any().optional() };
+	const fails = () => ({ list: [Promise.reject(new Error("no quote"))] });
+	const expectArrives = async (value: unknown) =>
+		expect((value as ReturnType<typeof fails>).list[0]).rejects.toThrow(
+			"no quote",
+		);
+	const wait = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+	it("is not unhandled in an update that waits for the render", async () => {
+		const harness = createIframeIntegrationHarness();
+		const instance = create({
+			tag: `promise-values-${renders++}`,
+			url,
+			props: definitions,
+		})();
+		const container = document.createElement("div");
+		document.body.append(container);
+		const rendered = instance.render(container);
+		const updated = instance.updateProps({ quote: fails() });
+		await wait();
+		const { hostProps } = await harness.bootstrapIframeHost(
+			container,
+			definitions,
+		);
+		await Promise.all([rendered, updated]);
+		await expectArrives(hostProps.quote);
+	});
+
+	it("is not unhandled in props that wait for the render", async () => {
+		const harness = createIframeIntegrationHarness();
+		const instance = create({
+			tag: `promise-values-${renders++}`,
+			url,
+			props: definitions,
+		})({ quote: fails() });
+		await wait();
+		const { hostProps } = await harness.renderHost(instance, definitions);
+		await expectArrives(hostProps.quote);
+	});
+
+	it("stays the page's own in a prop that is not sent", () => {
+		const fail = vi.fn();
+		const local = Promise.resolve();
+		vi.spyOn(local, "then").mockImplementation(fail);
+		create({
+			tag: `promise-values-${renders++}`,
+			url,
+			props: { local: { schema: prop.any(), sendToHost: false } },
+		})({ local: [local] });
+		expect(fail).not.toHaveBeenCalled();
+	});
+
+	it("is not unhandled in an export that waits for another", async () => {
+		const { host, exported } = await connect(definitions, {});
+		const first = host.export({ first: 1 });
+		const second = host.export({ quote: fails() });
+		await wait();
+		await Promise.all([first, second]);
+		await expectArrives(exported().quote);
 	});
 });
 

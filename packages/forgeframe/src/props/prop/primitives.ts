@@ -485,6 +485,8 @@ export class PromiseSchema<T, I = T> extends PropSchema<
 > {
 	/** @internal */
 	readonly _functionChecks: FunctionChecks;
+	/** @internal */
+	readonly _isAwaited = true;
 
 	constructor(value: StandardSchemaV1<I, T>) {
 		super();

@@ -34,6 +34,7 @@ import { resizePopup } from "../../render/popup";
 import type { GetPeerInstancesOptions, PeerInfo } from "../../types/runtime";
 import { assertDimensions } from "../../utils/dimension";
 import { generateShortUID } from "../../utils/uid";
+import { handlePromises } from "../../utils/wire-value";
 import { waitForWindowFocus } from "../../window/helpers";
 import type { HostBootstrapData } from "../../window/types";
 import type { ContentSize } from "./auto-resize";
@@ -201,6 +202,7 @@ export class HostTransport {
 
 	/** Queues an export; `schema` declares the call checks of its functions. */
 	exportData<T>(exports: T, schema?: StandardSchemaV1): Promise<void> {
+		handlePromises(exports);
 		const operation = this.#exportQueue.then(() =>
 			this.#sendExportBatch(exports, schema),
 		);

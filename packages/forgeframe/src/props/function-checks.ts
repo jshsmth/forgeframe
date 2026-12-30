@@ -47,6 +47,11 @@ export class FunctionChecks {
 				"VALIDATION",
 				"prop.function() takes { args: [...schemas], returns: schema }",
 			);
+		if ((returns as ChecksSource | undefined)?._isAwaited)
+			throw new ForgeFrameError(
+				"VALIDATION",
+				"A promise is awaited before its value is checked, so use the schema of the value instead of prop.promise()",
+			);
 		this.args = [...args];
 		this.returns = returns;
 	}
@@ -88,6 +93,8 @@ export class FunctionChecks {
 /** What `prop.*` schemas expose to find call checks; other libraries' have none. */
 interface ChecksSource {
 	_functionChecks?: FunctionChecks | undefined;
+	/** Set for a promise, which never arrives where its value is awaited. */
+	_isAwaited?: boolean | undefined;
 	/** The schema of every item, in arrays and records. */
 	_item?: StandardSchemaV1 | undefined;
 	/** The schema of each field or position, in objects and tuples. */

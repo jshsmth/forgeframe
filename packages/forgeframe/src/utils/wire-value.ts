@@ -153,6 +153,9 @@ function describeUnsendable(value: unknown): string | undefined {
 	if (!isNonArrayObject(value) || isPlainObject(value)) return undefined;
 	const tag = Object.prototype.toString.call(value).slice(8, -1);
 	if (UNSENDABLE_TAGS.has(tag) || ArrayBuffer.isView(value)) return tag;
+	// Its data would arrive without the value. Promise.resolve() makes it a real one.
+	if (typeof (value as { then?: unknown }).then === "function")
+		return "a library's own promise";
 	// Every node reads these two from a prototype, in any window.
 	if (
 		"nodeType" in value &&
@@ -239,6 +242,22 @@ export function assertSendable(value: unknown, path: readonly string[]): void {
 		);
 	const kind = describeUnsendable(value);
 	if (kind) throw unsendable(kind, path);
+}
+
+/**
+ * Marks every promise in a value that waits to be sent as handled, because it
+ * can reject before its turn. Reads plain data only, and runs no getter.
+ * @internal
+ */
+export function handlePromises(waiting: unknown): void {
+	// A set also visits what is added on the way, and no value twice.
+	const found = new Set([waiting]);
+	for (const value of found) {
+		if (isPromise(value)) continue;
+		if (Array.isArray(value) || isPlainObject(value))
+			for (const key of Object.keys(value))
+				found.add(Object.getOwnPropertyDescriptor(value, key)?.value);
+	}
 }
 
 /** Rejects array entries that JSON would silently change to null. @internal */

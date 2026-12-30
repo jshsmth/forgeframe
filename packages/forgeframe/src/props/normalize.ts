@@ -22,7 +22,7 @@ import {
 	isPromise,
 	isRegExp,
 } from "../utils/realm-values";
-import { assertAdmissible } from "../utils/wire-value";
+import { assertAdmissible, handlePromises } from "../utils/wire-value";
 import { matchOrigin } from "../window/helpers";
 import { SELF_ACCEPTANCE_MIGRATIONS } from "./definition-checks";
 import {
@@ -514,6 +514,20 @@ export function getDeliveredPropDefinitions<D extends object>(
 			.filter(({ definition }) => isPropDelivered(definition, target))
 			.map(({ key }) => [key, definitions[key as keyof D]]),
 	) as Partial<D>;
+}
+
+/**
+ * Marks the promises in props that wait to be sent as handled. A prop that never
+ * leaves this window is not read, so its rejections stay the page's own.
+ *
+ * @internal
+ */
+export function handlePropPromises(
+	props: Readonly<Record<string, unknown>>,
+	definitions: object,
+): void {
+	for (const { key, definition } of getCompiledPropDefinitions(definitions))
+		if (definition.sendToHost !== false) handlePromises(props[key]);
 }
 
 /**
