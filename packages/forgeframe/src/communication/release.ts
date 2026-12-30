@@ -4,11 +4,12 @@
  * connect.
  *
  * @remarks
- * Both travel in the verified BOOTSTRAP request and response, never in
- * `window.name`. Every 3.x release speaks the same protocol, so a feature that
- * a later release adds to the messages gets a name here, and a window uses it
- * only when the other window lists it. A release ignores what it does not
- * know, so reading a handshake never fails.
+ * Both travel in the verified BOOTSTRAP request and response, and in the notice
+ * of a popup page that is shown again, never in `window.name`. Every 3.x
+ * release speaks the same protocol, so a feature that a later release adds to
+ * the messages gets a name here, and a window uses it only when the other
+ * window lists it. A release ignores what it does not know, so reading a
+ * handshake never fails.
  */
 
 import { VERSION } from "../constants";
@@ -21,6 +22,12 @@ const SUPPORTED_FEATURES: readonly string[] = [];
 export interface ReleaseData {
 	version: string;
 	features: readonly string[];
+}
+
+/** What a host page sends when it connects and when it is shown again. @internal */
+export interface HostSession extends ReleaseData {
+	/** Identifies the page, because a window can show several, one after another. */
+	sessionId: string;
 }
 
 /** What this window tells the other one. @internal */

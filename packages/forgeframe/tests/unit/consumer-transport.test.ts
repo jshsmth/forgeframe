@@ -99,6 +99,7 @@ function createHandlers() {
 	return {
 		onBootstrap: vi.fn(async () => ({ props: {} })),
 		onReconnect: vi.fn(),
+		onOutdatedProps: vi.fn(),
 		onClose: vi.fn(async () => {}),
 		onResize: vi.fn(async (_dimensions: Dimensions) => {}),
 		onFocus: vi.fn(async () => {}),

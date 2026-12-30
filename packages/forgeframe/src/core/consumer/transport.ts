@@ -17,7 +17,11 @@ import {
 	Messenger,
 	unexpectedWindowError,
 } from "../../communication/messenger";
-import { LOCAL_RELEASE, RemoteRelease } from "../../communication/release";
+import {
+	type HostSession,
+	LOCAL_RELEASE,
+	RemoteRelease,
+} from "../../communication/release";
 import { errorFromWire, type WireError } from "../../communication/wire-error";
 import type { ContextType } from "../../constants";
 import { MESSAGE_NAME, PROTOCOL_VERSION } from "../../constants";
@@ -57,6 +61,8 @@ export interface ConsumerTransportHandlers<Exports> {
 		resetLocalReferences: boolean,
 	) => Promise<HostBootstrapData>;
 	onReconnect: () => void;
+	/** The host page is shown again and may have old props. */
+	onOutdatedProps: () => void;
 	onClose: () => Promise<void>;
 	onResize: (dimensions: Dimensions) => void;
 	onFocus: () => void;
@@ -118,6 +124,9 @@ export class ConsumerTransport<
 
 	/** Latest initialization failure the host reported during this handshake. */
 	#hostInitFailure: Error | null = null;
+
+	/** Whether the last update of the host's props failed, so it may have old ones. */
+	#hostPropsOutdated = false;
 
 	#bootstrapSessionId: string | null = null;
 	/** Keeps reset intent across bootstrap failures without admitting stale INIT messages. */
@@ -292,8 +301,10 @@ export class ConsumerTransport<
 					deliveryAttempted = true;
 				},
 			);
+			this.#hostPropsOutdated = false;
 			this.bridge.finishBatch();
 		} catch (error) {
+			this.#hostPropsOutdated = true;
 			if (deliveryAttempted) this.bridge.finishBatch(true);
 			else this.bridge.abortBatch();
 			throw error;
@@ -370,52 +381,42 @@ export class ConsumerTransport<
 	 * Sets up host message handlers.
 	 */
 	setupMessageHandlers(handlers: ConsumerTransportHandlers<Exports>): void {
-		this.#onHostControl<{
-			sessionId: string;
-			version?: unknown;
-			features?: unknown;
-		}>(MESSAGE_NAME.BOOTSTRAP, async (data, source) => {
-			if (!data || typeof data.sessionId !== "string" || !data.sessionId) {
-				throw new ForgeFrameError(
-					"VALIDATION",
-					"Invalid host bootstrap request",
+		this.#onHostControl<HostSession>(
+			MESSAGE_NAME.BOOTSTRAP,
+			async (data, source) => {
+				if (!data || typeof data.sessionId !== "string" || !data.sessionId) {
+					throw new ForgeFrameError(
+						"VALIDATION",
+						"Invalid host bootstrap request",
+					);
+				}
+				const resetLocalReferences =
+					this.#localReferenceSessionId !== null &&
+					this.#localReferenceSessionId !== data.sessionId;
+				this.hostInitialized = false;
+				this.#bootstrapSessionId = null;
+				this.#startHostSession(data, source);
+				if (resetLocalReferences) this.#endReplacedSession(source.window);
+				const snapshot = await this.#readBootstrapSnapshot(
+					handlers,
+					source,
+					resetLocalReferences,
 				);
+				this.#hostPropsOutdated = false;
+				this.#acceptHostSession(data.sessionId, source, handlers);
+				return { ...snapshot, ...LOCAL_RELEASE };
+			},
+		);
+		this.messenger.on<HostSession>(MESSAGE_NAME.RESTORED, (data, source) => {
+			if (!this.#isHostControlSource(source) || !data?.sessionId) return;
+			if (data.sessionId !== this.#bootstrapSessionId) {
+				this.#startHostSession(data, source);
+				this.#endReplacedSession(source.window);
+				this.#acceptHostSession(data.sessionId, source, handlers);
+				this.#hostPropsOutdated = true;
 			}
-			const resetLocalReferences =
-				this.#localReferenceSessionId !== null &&
-				this.#localReferenceSessionId !== data.sessionId;
-			this.hostInitialized = false;
-			this.#hostLoss = null;
-			this.#bootstrapSessionId = null;
-			this.hostRelease = new RemoteRelease(data);
-			this.bridge.resumeRemoteSession(source.window);
-			if (resetLocalReferences) {
-				this.bridge.clearCallFunctions();
-				// Calls into the replaced host session can never be answered.
-				this.bridge.rejectRemoteCalls(
-					source.window,
-					new ForgeFrameError(
-						"CLOSED",
-						"Host reconnected before the call completed",
-					),
-				);
-				// A props update still waiting may never be answered either, but the
-				// bootstrap snapshot this request reads already carries it, so it
-				// counts as delivered and the snapshot no longer waits behind it.
-				this.messenger.resolvePending(MESSAGE_NAME.PROPS, { success: true });
-			}
-			const snapshot = await this.#readBootstrapSnapshot(
-				handlers,
-				source,
-				resetLocalReferences,
-			);
-			this.activeHostOrigin = source.domain;
-			this.#bootstrapSessionId = data.sessionId;
-			this.#localReferenceSessionId = data.sessionId;
-			this.bridge.clearRemote();
-			this.#peerBridge.clearLocal();
-			handlers.onReconnect();
-			return { ...snapshot, ...LOCAL_RELEASE };
+			this.messenger.repeatPending(source.window);
+			if (this.#hostPropsOutdated) handlers.onOutdatedProps();
 		});
 		this.#onHostControl<{ sessionId?: string }>(
 			MESSAGE_NAME.INIT,
@@ -541,6 +542,44 @@ export class ConsumerTransport<
 				}
 			},
 		);
+	}
+
+	/** Lets the page that reports itself be called, and records its release. */
+	#startHostSession(data: HostSession, source: VerifiedMessageSource): void {
+		this.#hostLoss = null;
+		this.hostRelease = new RemoteRelease(data);
+		this.bridge.resumeRemoteSession(source.window);
+	}
+
+	/** Settles what waits for a page that another page of the window replaced. */
+	#endReplacedSession(hostWindow: Window): void {
+		this.bridge.clearCallFunctions();
+		// Calls into the replaced host session can never be answered.
+		this.bridge.rejectRemoteCalls(
+			hostWindow,
+			new ForgeFrameError(
+				"CLOSED",
+				"Host reconnected before the call completed",
+			),
+		);
+		// A props update still waiting may never be answered either, but the
+		// snapshot that the new page gets already carries it, so it counts as
+		// delivered and the snapshot no longer waits behind it.
+		this.messenger.resolvePending(MESSAGE_NAME.PROPS, { success: true });
+	}
+
+	/** Makes a page's session the current one, without what an earlier page left. */
+	#acceptHostSession(
+		sessionId: string,
+		source: VerifiedMessageSource,
+		handlers: ConsumerTransportHandlers<Exports>,
+	): void {
+		this.activeHostOrigin = source.domain;
+		this.#bootstrapSessionId = sessionId;
+		this.#localReferenceSessionId = sessionId;
+		this.bridge.clearRemote();
+		this.#peerBridge.clearLocal();
+		handlers.onReconnect();
 	}
 
 	/**

@@ -824,6 +824,7 @@ export class ConsumerComponent<
 			onReconnect: () => {
 				this.exports = undefined;
 			},
+			onOutdatedProps: () => void this.sendCurrentProps(),
 			onClose: async () => this.closeFromOutside(),
 			onResize: (dimensions) => this.resizeForHost(dimensions),
 			onFocus: () => this.focus(),
@@ -833,6 +834,19 @@ export class ConsumerComponent<
 			onExport: (exports) => this.acceptExports(exports),
 			onGetPeers: (request) => getPeerInstances(request),
 		});
+	}
+
+	/** Brings a host page that is shown again up to date. No caller waits for it. @internal */
+	private async sendCurrentProps(): Promise<void> {
+		try {
+			await this.propsPipeline.readCurrentProps((props) => {
+				this.assertPropsUpdateActive();
+				return this.transport.sendPropsUpdateToHost(props, this.options.props);
+			});
+		} catch (error) {
+			if (!this.isRenderCancelled())
+				this.#emitter.emit(EVENT.ERROR, normalizeError(error));
+		}
 	}
 
 	/**

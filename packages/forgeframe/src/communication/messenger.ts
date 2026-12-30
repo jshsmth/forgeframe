@@ -18,6 +18,7 @@ import {
 	serializeMessage,
 } from "./protocol";
 import { createRequestIds, ReceivedRequests } from "./received-requests";
+import type { HostSession } from "./release";
 import type { Message } from "./types";
 import { errorFromWire, toWireError, type WireError } from "./wire-error";
 
@@ -186,8 +187,10 @@ export class Messenger {
 
 	private stopWatchingPageCache: (() => void) | undefined;
 
-	/** The window to tell when this page is shown again. */
-	private restoreListener: { win: Window; origin: string } | undefined;
+	/** The window to tell when this page is shown again, and what to tell it. */
+	private restoreListener:
+		| { win: Window; origin: string; notice: HostSession }
+		| undefined;
 
 	private allowedOrigins: Set<string> = new Set();
 
@@ -224,16 +227,12 @@ export class Messenger {
 			this.addTrustedOrigin(trustedOrigins);
 		}
 
-		this.on(MESSAGE_NAME.RESTORED, (_data, source) =>
-			this.repeatPending(source.window),
-		);
-
 		if (listenImmediately) this.listen();
 	}
 
 	/** Names the window to tell when the browser shows this page again. */
-	tellWhenRestored(win: Window, origin: string): void {
-		this.restoreListener = { win, origin };
+	tellWhenRestored(win: Window, origin: string, notice: HostSession): void {
+		this.restoreListener = { win, origin, notice };
 	}
 
 	/**
@@ -265,26 +264,31 @@ export class Messenger {
 		for (const pending of this.pending.values()) clearTimeout(pending.timeout);
 	}
 
-	/** Sends what was held, and lets both windows send what may be lost. */
+	/**
+	 * Sends what was held, and lets both windows send what may be lost. The
+	 * notice goes first: a held message can make the other window send a new
+	 * request, and its lost ones must arrive before that.
+	 */
 	private resume(): void {
 		const responses = this.heldResponses ?? [];
 		this.heldResponses = null;
-		for (const { targetWin, origin, serialized } of responses)
-			this.postResponse(targetWin, origin, serialized);
-		this.repeatPending();
 		if (this.restoreListener)
 			this.post(
 				this.restoreListener.win,
 				this.restoreListener.origin,
 				MESSAGE_NAME.RESTORED,
+				this.restoreListener.notice,
 			);
+		for (const { targetWin, origin, serialized } of responses)
+			this.postResponse(targetWin, origin, serialized);
+		this.repeatPending();
 	}
 
 	/**
 	 * Sends the unanswered requests again, or only those to one window. They go
 	 * in the order they were made, which {@link ReceivedRequests} depends on.
 	 */
-	private repeatPending(targetWin?: Window): void {
+	repeatPending(targetWin?: Window): void {
 		// While this page is kept too, it sends them once it is restored itself.
 		if (this.heldResponses) return;
 		for (const [id, pending] of this.pending) {
@@ -516,6 +520,16 @@ export class Messenger {
 		sourceWin: Window,
 		origin: string,
 	): Promise<void> {
+		if (message.name === MESSAGE_NAME.RESTORED) {
+			// Its number is higher than those of the unanswered requests that follow
+			// it, so it takes no part in the numbering. It needs no answer either.
+			await this.handlers.get(message.name)?.(message.data, {
+				uid: this.channelUid,
+				domain: origin,
+				window: sourceWin,
+			});
+			return;
+		}
 		const admission = this.received.admit(sourceWin, message.id);
 		if (admission === "running") return;
 		if (typeof admission === "object") {

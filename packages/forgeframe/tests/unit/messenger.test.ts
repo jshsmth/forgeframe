@@ -3,7 +3,15 @@
  *
  * Covers request/response flows, timeout and teardown behavior, message filtering, and trusted-domain enforcement semantics.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	onTestFinished,
+	vi,
+} from "vitest";
 import { FunctionBridge } from "@/communication/bridge";
 import { Messenger } from "@/communication/messenger";
 import {
@@ -95,10 +103,11 @@ describe("Messenger", () => {
 			data = {} as unknown,
 			uid = "test-uid",
 			domain = "https://host.com",
+			id = "req-1",
 		} = {},
 	): string {
 		return serializeMessage(
-			createRequestMessage("req-1", name, data, { uid, domain }),
+			createRequestMessage(id, name, data, { uid, domain }),
 		);
 	}
 
@@ -491,10 +500,59 @@ describe("Messenger", () => {
 					.catch(() => undefined);
 			const [first] = restored.postMessage.mock.calls;
 
-			dispatchMessage(encodeRequest(MESSAGE_NAME.RESTORED), restored);
+			messenger.repeatPending(restored);
 
 			expect(restored.postMessage.mock.calls[1]).toEqual(first);
 			expect(other.postMessage).toHaveBeenCalledOnce();
+		});
+
+		it("gets the full time for each repeated answer", async () => {
+			vi.useFakeTimers();
+			const restored = createSourceWindow();
+			const rejected = vi.fn();
+			messenger.send(restored, "https://host.com", "pay").catch(rejected);
+			await vi.advanceTimersByTimeAsync(9_000);
+			messenger.repeatPending(restored);
+
+			await vi.advanceTimersByTimeAsync(9_999);
+			expect(rejected).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(1);
+			expect(rejected).toHaveBeenCalledOnce();
+		});
+
+		it("gets nothing while this page is kept too, and everything once after it", () => {
+			const restored = createSourceWindow();
+			const page = createFrameWindow();
+			const kept = new Messenger("test-uid", page, "https://consumer.com");
+			onTestFinished(() => kept.destroy());
+			kept.send(restored, "https://host.com", "pay").catch(() => undefined);
+			const transition = (type: string) =>
+				page.dispatchEvent(Object.assign(new Event(type), { persisted: true }));
+
+			transition("pagehide");
+			kept.repeatPending(restored);
+			expect(restored.postMessage).toHaveBeenCalledOnce();
+			transition("pageshow");
+			expect(restored.postMessage).toHaveBeenCalledTimes(2);
+		});
+
+		it("gets no answer, and its earlier requests still count as new", async () => {
+			const restored = createSourceWindow();
+			const [told, paid] = [vi.fn(), vi.fn()];
+			messenger.on(MESSAGE_NAME.RESTORED, told);
+			messenger.on("pay", paid);
+
+			dispatchMessage(
+				encodeRequest(MESSAGE_NAME.RESTORED, { id: "page.2" }),
+				restored,
+			);
+			dispatchMessage(encodeRequest("pay", { id: "page.1" }), restored);
+			await vi.waitFor(() =>
+				expect(restored.postMessage).toHaveBeenCalledOnce(),
+			);
+
+			expect(told).toHaveBeenCalledOnce();
+			expect(paid).toHaveBeenCalledOnce();
 		});
 	});
 

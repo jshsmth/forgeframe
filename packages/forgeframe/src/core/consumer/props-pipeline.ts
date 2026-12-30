@@ -240,7 +240,7 @@ export class ConsumerPropsPipeline<P extends Record<string, unknown>> {
 	 * work, including rejected updates. Either way, bootstrap serialization
 	 * cannot overlap another function-bridge batch.
 	 */
-	readCurrentProps<R>(read: (props: P) => R): Promise<R> {
+	readCurrentProps<R>(read: (props: P) => R | Promise<R>): Promise<R> {
 		const readSnapshot = async () => {
 			this.revalidateSchemaValues();
 			return read(this.props);

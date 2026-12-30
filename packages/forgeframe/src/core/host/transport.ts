@@ -17,7 +17,11 @@ import {
 	Messenger,
 	unexpectedWindowError,
 } from "../../communication/messenger";
-import { LOCAL_RELEASE, RemoteRelease } from "../../communication/release";
+import {
+	type HostSession,
+	LOCAL_RELEASE,
+	RemoteRelease,
+} from "../../communication/release";
 import {
 	applicationWireError,
 	toWireError,
@@ -58,7 +62,10 @@ export class HostTransport {
 	private initSent = false;
 
 	private exportQueue: Promise<void> = Promise.resolve();
-	private sessionId = generateShortUID();
+	private session: HostSession = {
+		sessionId: generateShortUID(),
+		...LOCAL_RELEASE,
+	};
 
 	constructor(private options: HostTransportOptions) {
 		this.messenger = new Messenger(
@@ -71,6 +78,7 @@ export class HostTransport {
 			this.messenger.tellWhenRestored(
 				this.options.consumerWindow,
 				this.options.consumerOrigin,
+				this.session,
 			);
 		this.bridge = new FunctionBridge(this.messenger, (source) =>
 			this.isConsumerSource(source),
@@ -114,7 +122,7 @@ export class HostTransport {
 	async requestBootstrap(): Promise<HostBootstrapData> {
 		const response = await this.sendMessage<HostBootstrapData>(
 			MESSAGE_NAME.BOOTSTRAP,
-			{ sessionId: this.sessionId, ...LOCAL_RELEASE },
+			this.session,
 		);
 		this.consumerRelease = new RemoteRelease(response);
 		return response;
@@ -264,7 +272,9 @@ export class HostTransport {
 			return;
 		}
 		try {
-			await this.sendMessage(MESSAGE_NAME.INIT, { sessionId: this.sessionId });
+			await this.sendMessage(MESSAGE_NAME.INIT, {
+				sessionId: this.session.sessionId,
+			});
 		} catch (error) {
 			// Teardown rejects pending work; that is not an initialization failure.
 			if (this.destroyed) return;

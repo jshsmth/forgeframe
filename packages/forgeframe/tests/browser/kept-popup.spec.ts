@@ -20,7 +20,7 @@ function createStep() {
 
 const SHARED_SCRIPT = `
 	import {create, initHost, prop} from "/library.js";
-	const props = {pay: prop.function({args: [prop.number()], returns: prop.string()})};
+	const props = {pay: prop.function({args: [prop.number()], returns: prop.string()}), label: prop.string().optional()};
 	const report = (text) => navigator.sendBeacon("/report", text);
 	const track = (name, promise) => promise.then(
 		(value) => report(name + ": " + value),
@@ -37,6 +37,7 @@ const firstPage = (
 ) => `<script type="module">${SHARED_SCRIPT}
 	const host = initHost({props, consumerOrigins: "*"});
 	const hostProps = await host.ready;
+	host.onProps(({label}) => report("first page label: " + label));
 	const exports = {validate: () => "valid"};
 	await host.export(exports);
 	const paid = track("first page paid", hostProps.pay(100));
@@ -47,6 +48,8 @@ const firstPage = (
 		sessionStorage.atBank = "yes";
 		// The second page has replaced the exports of this one.
 		await host.export(exports);
+		// Held until the page is back, where its handler calls an export.
+		addEventListener("pagehide", () => track("held call", hostProps.pay(5)), {once: true});
 		location.href = "${bankOrigin}/";
 	});
 	leave(() => (location.href = "/second"));
@@ -73,6 +76,12 @@ const consumerPage = (hostOrigin: string) => `<div id="mount"></div>
 		pay(amount) {
 			report("run " + amount);
 			if (amount === 100) return firstPayment.promise;
+			if (amount === 5) {
+				track("asked back", instance.exports.validate());
+				return "paid 5";
+			}
+			// Reaches only the second page, so the first one gets it once it is back.
+			instance.updateProps({label: "new"});
 			// Answers the page that is gone, which has to ask for it again.
 			firstPayment.resolve("paid 100");
 			return "paid " + amount;
@@ -141,15 +150,21 @@ test("a popup page that Back shows again runs nothing twice and gets what it mis
 	try {
 		await expect
 			.poll(() => reports, { timeout: 20_000 })
-			.toContain("validated: valid");
+			.toEqual(
+				expect.arrayContaining(["validated: valid", "asked back: valid"]),
+			);
 	} finally {
 		await close();
 	}
 
 	expect([...reports].sort()).toEqual([
+		"asked back: valid",
+		"first page label: new",
 		"first page paid: paid 100",
+		"held call: paid 5",
 		"run 1",
 		"run 100",
+		"run 5",
 		"second page paid: paid 1",
 		"validated: valid",
 	]);

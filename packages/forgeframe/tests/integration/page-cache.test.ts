@@ -9,9 +9,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { create, initHost, prop } from "@/index";
 import { collectGarbage } from "../collect-garbage";
 import { forgeFrameError } from "../forgeframe-error";
+import { createFrameWindow } from "../frame-window";
 import {
 	createIframeIntegrationHarness,
 	createPopupIntegrationHarness,
+	dispatchForgeFrameRequest,
 } from "./helpers";
 
 const url = "https://host.example.com/widget";
@@ -458,22 +460,57 @@ describe("work that is open while the page is kept", () => {
 	}, 30_000);
 });
 
+/**
+ * Gives each page of a window its own listeners, as in a browser: only the page
+ * that is shown gets messages and events.
+ */
+function separatePages(win: Window): { show(page: string): void } {
+	let shown = "first";
+	const add = win.addEventListener.bind(win);
+	const remove = win.removeEventListener.bind(win);
+	const listeners = new Map<unknown, (event: Event) => void>();
+	win.addEventListener = (
+		type: string,
+		listener: EventListenerOrEventListenerObject,
+	) => {
+		const page = shown;
+		const ownListener = (event: Event) => {
+			if (shown !== page) return;
+			if (typeof listener === "function") listener.call(win, event);
+			else listener.handleEvent(event);
+		};
+		listeners.set(listener, ownListener);
+		add(type, ownListener);
+	};
+	win.removeEventListener = (type: string, listener: unknown) =>
+		remove(type, listeners.get(listener) as (event: Event) => void);
+	return {
+		show(page) {
+			shown = page;
+		},
+	};
+}
+
 describe("a popup whose page is left and shown again", () => {
 	const pay = prop.function({ args: [prop.number()], returns: prop.string() });
 	const validate = prop.function({ args: [], returns: prop.string() });
+	const label = prop.string().optional();
 	let popups = 0;
 
 	/** Renders a popup that calls `pay` and `later`, and exports `validate`. */
 	const openPopup = async (
 		onPay: (amount: number) => string | Promise<string> = String,
+		initialize = true,
 	) => {
 		const harness = createPopupIntegrationHarness();
+		const { hostWindow } = harness;
+		const pages = separatePages(hostWindow);
 		const container = document.createElement("div");
 		document.body.append(container);
 		const Widget = create({
 			tag: `page-cache-popup-${popups++}`,
 			url,
-			props: { pay, later: props.later },
+			props: { pay, label, later: props.later },
 			exports: prop.object({ validate }),
 		});
 		const instance = Widget({
@@ -481,27 +518,49 @@ describe("a popup whose page is left and shown again", () => {
 			later: () => undefined,
 		});
 		const rendering = instance.render(container, "popup");
-		const { host, hostProps } = await harness.bootstrapPopupHost(Widget);
-		await rendering;
-		await host.export({ validate: () => "valid" });
-		const { hostWindow } = harness;
-		const { postMessage } = hostWindow;
-		const lost = vi.fn();
+		await harness.waitForPopupOpen();
+		const host = harness.bootstrapHost(Widget, { autoInit: initialize });
+		if (!host) throw new Error("The popup page found no consumer");
+		const hostProps = await host.ready;
+		if (initialize) {
+			await rendering;
+			await host.export({ validate: () => "valid" });
+		}
 		return {
 			harness,
 			instance,
+			rendering,
+			host,
 			hostProps,
-			/** The popup shows another page, which the browser gives no messages. */
-			leave() {
+			/** The popup shows another page. The browser keeps this one. */
+			leave(page = "bank") {
 				transition(hostWindow, "pagehide");
-				hostWindow.postMessage = lost;
+				pages.show(page);
 			},
-			lost,
-			receiveMessages() {
-				hostWindow.postMessage = postMessage;
+			/** Starts the widget in the page that is shown, as a new document does. */
+			async startWidget() {
+				vi.resetModules();
+				const library = await import("@/index");
+				const schemas = library.prop;
+				const second = harness.withHostGlobals(() =>
+					library.initHost({
+						props: {
+							pay: schemas.function({
+								args: [schemas.number()],
+								returns: schemas.string(),
+							}),
+							label: schemas.string().optional(),
+						},
+						consumerOrigins: harness.consumerOrigin,
+					}),
+				);
+				if (!second) throw new Error("The second page found no consumer");
+				const secondProps = await second.ready;
+				await harness.flushMessages();
+				return { host: second, hostProps: secondProps };
 			},
-			comeBack() {
-				this.receiveMessages();
+			comeBack(page = "first") {
+				pages.show(page);
 				transition(hostWindow, "pageshow");
 			},
 		};
@@ -517,32 +576,88 @@ describe("a popup whose page is left and shown again", () => {
 		});
 		const result = popup.hostProps.pay(100);
 		await popup.harness.flushMessages();
-		popup.leave();
 
-		// The second page is a new document, so it loads the library again.
-		popup.receiveMessages();
-		vi.resetModules();
-		const library = await import("@/index");
-		const second = popup.harness.withHostGlobals(() =>
-			library.initHost({
-				props: {
-					pay: library.prop.function({
-						args: [library.prop.number()],
-						returns: library.prop.string(),
-					}),
-				},
-				consumerOrigins: popup.harness.consumerOrigin,
-			}),
-		);
-		const secondProps = await second?.ready;
-		await expect(secondProps?.pay(1)).resolves.toBe("paid 1");
+		popup.leave("second");
+		const second = await popup.startWidget();
+		await expect(second.hostProps.pay(1)).resolves.toBe("paid 1");
 		// The second page gets this answer and ignores it.
 		finish("paid 100");
 		await popup.harness.flushMessages();
+		popup.leave("first");
 		popup.comeBack();
 
 		await expect(result).resolves.toBe("paid 100");
 		expect(amounts).toEqual([100, 1]);
+	});
+
+	it.each([
+		{ ending: "stays", destroy: false },
+		{ ending: "was destroyed", destroy: true },
+	])(
+		"gives the first page an update made while a second one was shown, which $ending",
+		async ({ destroy }) => {
+			const popup = await openPopup(() => "old");
+			popup.leave("second");
+			const second = await popup.startWidget();
+			await popup.instance.updateProps({ pay: () => "new", label: "new" });
+			if (destroy) second.host.destroy();
+			popup.leave("first");
+			popup.comeBack();
+			await popup.harness.flushMessages();
+
+			await expect(popup.hostProps.pay(1)).resolves.toBe("new");
+			expect(popup.hostProps.label).toBe("new");
+			// The exports of the second page left with it.
+			expect(popup.instance.exports).toBeUndefined();
+
+			await popup.instance.updateProps({ label: "newer" });
+			expect(popup.hostProps.label).toBe("newer");
+			await popup.host.export({ validate: () => "valid again" });
+			await expect(popup.instance.exports?.validate()).resolves.toBe(
+				"valid again",
+			);
+		},
+	);
+
+	it("ends what waited for the second page when the first one is back", async () => {
+		const popup = await openPopup();
+		popup.leave("second");
+		const second = await popup.startWidget();
+		await (second.host as unknown as typeof popup.host).export({
+			validate: () => "second",
+		});
+		popup.leave("bank");
+		const updated = vi.fn();
+		popup.host.onProps(updated);
+		const call = popup.instance.exports?.validate();
+		const update = popup.instance.updateProps({ label: "new" });
+		await popup.harness.flushMessages();
+		popup.comeBack();
+
+		await expect(call).rejects.toThrow(
+			forgeFrameError("CLOSED", "Host reconnected"),
+		);
+		await expect(update).resolves.toBeUndefined();
+		await popup.harness.flushMessages();
+		expect(popup.hostProps.label).toBe("new");
+		expect(updated).toHaveBeenCalledOnce();
+	});
+
+	it("reports no error when the first page was left before its INIT arrived", async () => {
+		const popup = await openPopup(undefined, false);
+		const failed = vi.fn();
+		popup.host.on("error", failed);
+		transition(popup.harness.hostWindow, "pagehide");
+		popup.host.init();
+		popup.leave("second");
+		await popup.startWidget();
+		await popup.rendering;
+		popup.leave("first");
+		popup.comeBack();
+		await popup.harness.flushMessages();
+
+		await expect(popup.hostProps.pay(1)).resolves.toBe("1");
+		expect(failed).not.toHaveBeenCalled();
 	});
 
 	it("delivers an export call made while the popup showed a bank page", async () => {
@@ -569,6 +684,112 @@ describe("a popup whose page is left and shown again", () => {
 		await expect(popup.hostProps.pay(1)).resolves.toBe("new");
 	});
 
+	it("delivers what was lost before anything the return itself causes", async () => {
+		let callback: Promise<string> | undefined;
+		const popup = await openPopup(() => {
+			callback = popup.instance.exports?.validate();
+			return "paid";
+		});
+		transition(popup.harness.hostWindow, "pagehide");
+		// Held until the page is back, where its handler calls an export.
+		const held = popup.hostProps.pay(1);
+		popup.leave();
+		const call = popup.instance.exports?.validate();
+		const update = popup.instance.updateProps({ label: "new" });
+		await popup.harness.flushMessages();
+		popup.comeBack();
+
+		await expect(call).resolves.toBe("valid");
+		await expect(update).resolves.toBeUndefined();
+		await expect(held).resolves.toBe("paid");
+		await expect(callback).resolves.toBe("valid");
+		expect(popup.hostProps.label).toBe("new");
+	});
+
+	it("delivers an update that failed at its timeout once the page is back", async () => {
+		const popup = await openPopup();
+		vi.useFakeTimers();
+		popup.leave();
+		const update = popup.instance.updateProps({ label: "new" });
+		const outcome = expect(update).rejects.toMatchObject({ code: "CLOSED" });
+		await vi.advanceTimersByTimeAsync(30_000);
+		await outcome;
+		popup.comeBack();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(popup.hostProps.label).toBe("new");
+
+		// The page is up to date now, so another return repeats nothing.
+		const updated = vi.fn();
+		popup.host.onProps(updated);
+		popup.leave();
+		popup.comeBack();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(updated).not.toHaveBeenCalled();
+	});
+
+	it("does not repeat props that the page already has", async () => {
+		const popup = await openPopup();
+		await popup.instance.updateProps({ label: "new" });
+		const updated = vi.fn();
+		popup.host.onProps(updated);
+		popup.leave();
+		popup.comeBack();
+		await popup.harness.flushMessages();
+
+		await expect(popup.hostProps.pay(1)).resolves.toBe("1");
+		expect(updated).not.toHaveBeenCalled();
+	});
+
+	it("reports props that the page refuses once it is back", async () => {
+		const popup = await openPopup();
+		const failed = vi.fn();
+		popup.instance.event.on("error", failed);
+		popup.leave("second");
+		await popup.startWidget();
+		popup.leave("first");
+		vi.spyOn(popup.harness.hostWindow, "postMessage").mockImplementation(() => {
+			throw new Error("The window refuses messages");
+		});
+		popup.comeBack();
+		await popup.harness.flushMessages();
+
+		expect(failed).toHaveBeenCalledWith(
+			expect.objectContaining({ message: "The window refuses messages" }),
+		);
+	});
+
+	it("reports nothing when the instance closes while it brings the page up to date", async () => {
+		const popup = await openPopup();
+		const failed = vi.fn();
+		popup.instance.event.on("error", failed);
+		popup.leave("second");
+		await popup.startWidget();
+		popup.leave("first");
+		// The page is left again before it answers.
+		vi.spyOn(popup.harness.hostWindow, "postMessage").mockReturnValue();
+		popup.comeBack();
+		await popup.harness.flushMessages();
+		await popup.instance.close();
+
+		expect(failed).not.toHaveBeenCalled();
+	});
+
+	it("ignores a notice from any window but its popup", async () => {
+		const popup = await openPopup();
+		const { harness } = popup;
+		dispatchForgeFrameRequest({
+			targetWindow: harness.consumerWindow,
+			sourceWindow: createFrameWindow(),
+			origin: harness.hostOrigin,
+			name: "forgeframe_restored",
+			data: { sessionId: "other" },
+			claimedUid: popup.host.uid,
+		});
+		await harness.flushMessages();
+
+		await expect(popup.instance.exports?.validate()).resolves.toBe("valid");
+	});
+
 	it("releases a function that was collected during a long bank visit", async () => {
 		const popup = await openPopup();
 		const owned = await (async () => {
@@ -579,13 +800,24 @@ describe("a popup whose page is left and shown again", () => {
 		await popup.harness.flushMessages();
 
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		const { hostWindow } = popup.harness;
+		const posted = vi.spyOn(hostWindow, "postMessage");
 		popup.leave();
 		void collectGarbage();
-		await vi.waitFor(() => expect(popup.lost).toHaveBeenCalled());
+		await vi.waitFor(() => expect(posted).toHaveBeenCalled());
 		await vi.advanceTimersByTimeAsync(600_000);
 		vi.useRealTimers();
 		popup.comeBack();
 		await popup.harness.flushMessages();
 		await expectCollected(owned);
 	}, 30_000);
+});
+
+it("sends no notice from an iframe, whose consumer was kept with it", async () => {
+	const page = await connect();
+	const posted = vi.spyOn(page.harness.consumerWindow, "postMessage");
+	transition(page.harness.hostWindow, "pagehide");
+	transition(page.harness.hostWindow, "pageshow");
+
+	expect(posted).not.toHaveBeenCalled();
 });

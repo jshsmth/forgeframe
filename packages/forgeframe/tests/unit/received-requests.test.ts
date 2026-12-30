@@ -43,6 +43,16 @@ describe("ReceivedRequests", () => {
 		expect(received.admit(source, unseen)).toBe("new");
 	});
 
+	it("knows a document after far more others than a session history holds", () => {
+		const { received, source, nextId } = setup();
+		const open = nextId();
+		received.admit(source, open);
+		for (let page = 0; page < 500; page += 1)
+			received.admit(source, createRequestIds(`page ${page}`)());
+
+		expect(received.admit(source, open)).toBe("running");
+	});
+
 	it("reports an answer it no longer has, instead of running the request again", () => {
 		const { received, source, nextId } = setup();
 		const ids = Array.from({ length: 51 }, nextId);

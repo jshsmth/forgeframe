@@ -21,10 +21,11 @@ const MAX_ANSWER_CHARACTERS = 5_000_000;
 
 /**
  * Documents remembered per window. The user can go back to an earlier page of
- * a window, which then sends its unanswered requests again. A session history
- * holds at most 50 pages, so none that can come back is ever forgotten.
+ * a window, which then sends its unanswered requests again. One that was
+ * forgotten would run its requests twice, so the limit is far above the 50
+ * pages of a session history: reloads and new hosts in one page count too.
  */
-const MAX_SENDERS = 100;
+const MAX_SENDERS = 1000;
 
 /** The requests one window sent, from every document it showed. */
 interface WindowRequests {
