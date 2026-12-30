@@ -106,8 +106,17 @@ export class StringSchema extends RefinableSchema<string, string, string> {
 	 * @param regex - Pattern to match.
 	 * @param message - Optional custom error message.
 	 * @returns A cloned string schema with the pattern constraint.
+	 * @throws `ForgeFrameError` with code `VALIDATION` when `regex` is not a
+	 * regular expression, such as a string from plain JavaScript.
 	 */
 	pattern(regex: RegExp, message?: string): StringSchema {
+		if (!isRegExp(regex)) {
+			// Without a `source` it would match every text.
+			throw new ForgeFrameError(
+				"VALIDATION",
+				`prop.string().pattern() requires a regular expression, such as /^[a-z]+$/, got ${getValueKind(regex)}`,
+			);
+		}
 		return this._withCheck({
 			rank: STRING_PATTERN_RANK,
 			message: message || `String must match pattern ${regex}`,

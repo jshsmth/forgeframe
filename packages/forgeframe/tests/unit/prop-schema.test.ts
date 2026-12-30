@@ -996,6 +996,21 @@ describe("prop.string().pattern() flags", () => {
 	});
 });
 
+describe("prop.string().pattern() arguments", () => {
+	it.each([
+		["a string", "^[a-z]+$", "string"],
+		["nothing", undefined, "undefined"],
+		["an object like a pattern", { source: "a", flags: "" }, "object"],
+	])("refuses %s, which would accept every text", (_name, pattern, kind) => {
+		expect(() => prop.string().pattern(pattern as unknown as RegExp)).toThrow(
+			expect.objectContaining({
+				code: "VALIDATION",
+				message: `prop.string().pattern() requires a regular expression, such as /^[a-z]+$/, got ${kind}`,
+			}),
+		);
+	});
+});
+
 describe("prop.enum()", () => {
 	it.each(["null prototype", "shadowed iterator"])(
 		"snapshots indexed allowed values with a %s",
