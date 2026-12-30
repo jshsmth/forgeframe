@@ -502,6 +502,7 @@ describe("a popup whose page is left and shown again", () => {
 	const openPopup = async (
 		onPay: (amount: number) => string | Promise<string> = String,
 		initialize = true,
+		hostLabel = label,
 	) => {
 		const harness = createPopupIntegrationHarness();
 		const { hostWindow } = harness;
@@ -520,7 +521,11 @@ describe("a popup whose page is left and shown again", () => {
 		});
 		const rendering = instance.render(container, "popup");
 		await harness.waitForPopupOpen();
-		const host = harness.bootstrapHost(Widget, { autoInit: initialize });
+		const hostDefinition = { pay, label: hostLabel, later: props.later };
+		const host = harness.bootstrapHost(
+			hostLabel === label ? Widget : (hostDefinition as never as typeof Widget),
+			{ autoInit: initialize },
+		);
 		if (!host) throw new Error("The popup page found no consumer");
 		const hostProps = await host.ready;
 		if (initialize) {
@@ -792,6 +797,45 @@ describe("a popup whose page is left and shown again", () => {
 
 		expect(failed).toHaveBeenCalledWith(
 			expect.objectContaining({ message: "The window refuses messages" }),
+		);
+	});
+
+	it("reports an update that the page refused only to its caller", async () => {
+		const short = prop.string().max(5).optional();
+		const popup = await openPopup(undefined, true, short);
+		const failed = vi.fn();
+		popup.instance.event.on("error", failed);
+		await expect(
+			popup.instance.updateProps({ label: "too long" }),
+		).rejects.toThrow(forgeFrameError("VALIDATION"));
+		for (let visit = 0; visit < 2; visit++) {
+			popup.leave();
+			popup.comeBack();
+			await popup.harness.flushMessages();
+		}
+
+		expect(failed).not.toHaveBeenCalled();
+		await popup.instance.updateProps({ label: "ok" });
+		expect(popup.hostProps.label).toBe("ok");
+	});
+
+	it("reports props that the page refuses once, however often it is shown", async () => {
+		const short = prop.string().max(5).optional();
+		const popup = await openPopup(undefined, true, short);
+		const failed = vi.fn();
+		popup.instance.event.on("error", failed);
+		popup.leave("second");
+		await popup.startWidget();
+		await popup.instance.updateProps({ label: "too long" });
+		popup.leave("first");
+		for (let visit = 0; visit < 2; visit++) {
+			popup.comeBack();
+			await popup.harness.flushMessages();
+			popup.leave();
+		}
+
+		expect(failed).toHaveBeenCalledExactlyOnceWith(
+			forgeFrameError("VALIDATION"),
 		);
 	});
 

@@ -25,7 +25,7 @@ import {
 import { errorFromWire, type WireError } from "../../communication/wire-error";
 import type { ContextType } from "../../constants";
 import { MESSAGE_NAME, PROTOCOL_VERSION } from "../../constants";
-import { ForgeFrameError } from "../../errors";
+import { ForgeFrameError, hasErrorCode } from "../../errors";
 import { createDeliveryTarget, getPropsForHost } from "../../props/normalize";
 import { serializeProps } from "../../props/serialize";
 import type { SerializedProps } from "../../props/types";
@@ -125,7 +125,7 @@ export class ConsumerTransport<
 	/** Latest initialization failure the host reported during this handshake. */
 	#hostInitFailure: Error | null = null;
 
-	/** Whether the last update of the host's props failed, so it may have old ones. */
+	/** Whether the last update may not have reached the host, so it may have old props. */
 	#hostPropsOutdated = false;
 
 	/** The page that reported itself last, with or without its props. */
@@ -307,7 +307,10 @@ export class ConsumerTransport<
 			this.#hostPropsOutdated = false;
 			this.bridge.finishBatch();
 		} catch (error) {
-			this.#hostPropsOutdated = true;
+			// A page that refused the props has had them, and would refuse them again.
+			this.#hostPropsOutdated = !(
+				deliveryAttempted && hasErrorCode(error, "VALIDATION")
+			);
 			if (deliveryAttempted) this.bridge.finishBatch(true);
 			else this.bridge.abortBatch();
 			throw error;
