@@ -63,11 +63,14 @@ test.beforeAll(async () => {
 		<body><script type="module">
 		import {initHost} from "/library.js";
 		await initHost({props:{}, consumerOrigins:"*", autoResize: true}).ready;
-		setTimeout(() => {
-			const text = document.createElement("p");
-			text.textContent = "words that wrap ".repeat(15);
-			document.body.append(text);
-		}, 300);
+		addEventListener("message", ({data}) => {
+			if (data !== "load content") return;
+			setTimeout(() => {
+				const text = document.createElement("p");
+				text.textContent = "words that wrap ".repeat(15);
+				document.body.append(text);
+			}, 300);
+		});
 		</script>`);
 	steppedOrigin = await serve(`<!doctype html>
 		<body><div id="box"></div><script type="module">
@@ -378,11 +381,18 @@ test("autoResize follows content that arrives late in widgets that start empty",
 			Array.from({ length: 8 }, () => Widget().render("#mount")),
 		);
 		const iframes = [...document.querySelectorAll("iframe")];
-		const isShrunk = () => iframes.some((iframe) => iframe.offsetHeight < 20);
-		const shrunk = isShrunk();
-		const start = performance.now();
-		while (isShrunk() && performance.now() - start < 5_000)
-			await new Promise((resolve) => setTimeout(resolve, 20));
+		const isSmall = (iframe: HTMLIFrameElement) => iframe.offsetHeight < 20;
+		const waitUntil = async (isReached: () => boolean) => {
+			const start = performance.now();
+			while (!isReached() && performance.now() - start < 5_000)
+				await new Promise((resolve) => setTimeout(resolve, 20));
+			return isReached();
+		};
+		// On a busy machine, content with a delay of its own could arrive first.
+		const shrunk = await waitUntil(() => iframes.every(isSmall));
+		for (const iframe of iframes)
+			iframe.contentWindow?.postMessage("load content", "*");
+		await waitUntil(() => !iframes.some(isSmall));
 		return { shrunk, final: iframes.map((iframe) => iframe.offsetHeight) };
 	}, lateOrigin);
 	// The condition itself: the widgets were empty, and so small, at first.
