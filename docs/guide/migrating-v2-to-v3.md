@@ -5,7 +5,7 @@ desc: Upgrading from any 2.x version to v3, with a prompt for coding agents, eve
 tags: []
 sources: []
 created: 2026-12-29T23:52:09Z
-updated: 2026-12-30T03:39:31Z
+updated: 2026-12-30T03:51:42Z
 ---
 
 # Upgrading from v2 to v3
@@ -47,6 +47,8 @@ Search the host for every place that hands over a callback without calling it, i
 
 Search the consumer too, for methods from `instance.exports` that are used this way. A callback that takes no arguments, declared with `args: []`, is affected as well.
 
+Then look for a callback that receives an `Error`, such as `props.onError(error)`. It rejects too, and often runs only when something has already failed. Send `{ name: error.name, message: error.message }`.
+
 ## Upgrade with a coding agent
 
 Paste this prompt into your coding agent, in the project that uses ForgeFrame. If the consumer and the host are in separate projects, run it in each one.
@@ -77,12 +79,20 @@ If you cannot open the guide, stop and tell me. Do not work from memory.
    addEventListener('click', props.onCancel) or @click="onCancel". Follow
    each callback through your own components too. Change each one to
    () => props.onCancel(). The type checker does not find these.
+   Also search for callbacks that are given an Error, such as
+   props.onError(error), at any depth of the argument. Send
+   { name: error.name, message: error.message } instead.
 5. Install the latest 3.x. Keep the way the project writes versions, such as
    an exact version. Then work through the guide's upgrade checklist.
 6. For each prop.function<T>() and prop.function(), write the args and returns
    schemas from the type and from how the callback is used. Use
    prop.function.unchecked<T>() only where you cannot tell, and list each one.
-   If any caller uses the result, add returns, or the result is dropped.
+   If any caller uses the result, add returns, or the result is dropped. If
+   any call leaves an argument out, make its schema .optional(), or that call
+   rejects and the callback does not run.
+   Find callbacks inside a prop.any() too, such as one attributes prop that
+   holds onSuccess and onError. Declare each of them in create(), as "Callbacks
+   inside prop.any()" in the guide shows.
 7. Look at what every callback and exported method sends and returns. Find each
    value in the guide's "Values that v3 rejects" table, and each Date that the
    code converts to or from a string.
@@ -123,7 +133,7 @@ Within 3.x, this stays easier: every 3.x version uses protocol 4, so two differe
 ## Upgrade checklist
 
 1. [Fix callbacks that are passed straight to event handlers](#check-click-handlers-first).
-2. [Give every callback `args`, or mark it unchecked](#callback-definitions), and add `returns` to each one whose result is used.
+2. [Give every callback `args`, or mark it unchecked](#callback-definitions), and add `returns` to each one whose result is used. Declare [callbacks inside `prop.any()`](#callbacks-inside-propany) too.
 3. [Pass `props` to `initHost()`](#hosts-without-a-component) if it does not get a component.
 4. [Remove or declare props that the component does not know](#undeclared-props-and-unknown-options), and fix unknown options.
 5. [Stop converting dates to strings for calls](#what-calls-carry), and check code that relied on `null` for `undefined`.
@@ -186,7 +196,31 @@ A checked callback is stricter than an unchecked one, so look at the real calls 
 - **Without `returns` there is no result.** The window that owns the callback drops what it returns, and the caller gets `undefined`. In 2.x the result was sent, unchecked. A returned promise is still awaited, and an error still rejects the call.
 - **An object keeps fields that its schema does not list,** unless it is `strict()`.
 
-[Checked callbacks](props.md#checked-callbacks) has the full rules. `prop.any()` still accepts a function without checks.
+[Checked callbacks](props.md#checked-callbacks) has the full rules.
+
+### Callbacks inside `prop.any()`
+
+A callback inside a `prop.any()`, such as `attributes: { onSuccess, onCloseModal }` in one prop, is unchecked, so its result is sent as well. A callback can return something by accident:
+
+<!-- readme-check: skip -->
+```typescript
+onSuccess: (txn) => fetch('/save', { method: 'POST', body: txn.id }),
+```
+
+In 2.x the host received `{}` and went on. In v3 the callback runs, and then the host's call rejects because a `Response` cannot be sent. A host that awaits `onSuccess` before it closes the form then stops there, after a successful payment. If other people write these callbacks, you cannot find them by searching your own code.
+
+Declare the callbacks in `create()` on the consumer side. Without `returns`, the result is dropped, and fields that the object does not list still arrive:
+
+```typescript
+const props = {
+  attributes: prop.object({
+    onSuccess: prop.function({ args: [prop.any()] }).optional(),
+    onCloseModal: prop.function({ args: [] }).optional(),
+  }).optional(),
+};
+```
+
+Declaring them only in the host's `initHost()` does not help, because the consumer sends the result.
 
 ## Hosts without a component
 

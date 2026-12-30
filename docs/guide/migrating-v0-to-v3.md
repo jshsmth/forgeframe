@@ -5,7 +5,7 @@ desc: Going straight from ForgeFrame 0.0.15 to v3, with a complete before and af
 tags: []
 sources: []
 created: 2026-12-29T23:52:09Z
-updated: 2026-12-30T03:39:31Z
+updated: 2026-12-30T03:51:42Z
 ---
 
 # Upgrading from 0.0.15 to v3
@@ -29,7 +29,7 @@ This is the change most likely to break a page after the upgrade compiles. A wid
 <button onClick={() => props.onCancel()}>Cancel</button>
 ```
 
-An event cannot cross to another window. In 0.0.15 a native DOM event arrived as `{ isTrusted: true }`, so nobody noticed it. In v3 the call rejects with `VALIDATION`, the callback does not run, and the message shows the fix:
+An event cannot cross to another window. In 0.0.15 a native DOM event arrived as `{ isTrusted: true }`, so nobody noticed it. A React event already failed: the call rejected with a message about a circular structure, and the callback never ran, so such a button starts to work once you fix it. In v3 the call rejects with `VALIDATION`, the callback does not run, and the message shows the fix:
 
 ```text
 Cannot send a DOM event at args.0. A click handler such as onClick={props.onCancel} passes its event to the callback; write onClick={() => props.onCancel()} instead.
@@ -43,16 +43,18 @@ Search the host for every place that hands over a callback without calling it, i
 - `@click="onCancel"` in Vue, `on:click={onCancel}` in Svelte, and the same in other frameworks
 - a component of your own that receives the callback and passes it on to a handler
 
-Then look for a callback that receives an `Error`, such as `props.onError(error)` or `props.onCloseModal({ error })`. It rejects too, and it often runs only when something has already failed, so a quick test does not show it. Send the parts you need:
+Then look for a callback that receives an `Error`, such as `props.onPaymentError(error)` or `props.onCloseModal({ error })`. It rejects too, and it often runs only when something has already failed, so a quick test does not show it. Send the parts you need:
 
 <!-- readme-check: skip -->
 ```typescript
 // Rejects in v3; in 0.0.15 the consumer received {}
-props.onError(error);
+props.onPaymentError(error);
 
 // Works
-props.onError({ name: error.name, message: error.message });
+props.onPaymentError({ name: error.name, message: error.message });
 ```
+
+The built-in `hostProps.onError(error)` is different. It becomes `host.reportError(error)`, and keeps the `Error`.
 
 A callback that takes no arguments, declared with `args: []`, is affected as well.
 
@@ -92,8 +94,9 @@ If you cannot open the guide, stop and tell me. Do not work from memory.
    each callback through your own components too. Change each one to
    () => props.onCancel(). The type checker does not find these.
    Also search for callbacks that are given an Error, such as
-   props.onError(error), at any depth of the argument. Send
-   { name: error.name, message: error.message } instead.
+   props.onPaymentError(error) or attributes.onError(error), at any depth of
+   the argument. Send { name: error.name, message: error.message } instead.
+   The built-in hostProps.onError(error) becomes host.reportError(error).
 5. Install the latest 3.x directly. Do not install a version in between. Keep
    the way the project writes versions, such as an exact version. Then work
    through the guide's upgrade checklist in order.
@@ -103,6 +106,9 @@ If you cannot open the guide, stop and tell me. Do not work from memory.
    If any caller uses the result, add returns, or the result is dropped. If
    any call leaves an argument out, make its schema .optional(), or that call
    rejects and the callback does not run.
+   Find callbacks inside a prop.any() too, such as one attributes prop that
+   holds onSuccess and onError. Declare each of them in create(), as "Callbacks
+   inside prop.any()" in the guide shows.
 7. Look at what every callback and exported method sends and returns. Find each
    value in the guide's "Values that v3 rejects" table, and each Date that the
    code converts to or from a string.
@@ -155,7 +161,7 @@ This is one integration in both versions. Your own code probably needs the same 
 // 0.0.15: the consumer
 import ForgeFrame, { prop } from 'forgeframe';
 
-const PaymentForm = ForgeFrame.create({
+const PaymentForm = ForgeFrame.create<PaymentProps>({
   tag: 'payment-form',
   url: 'https://pay.example.com/checkout',
   domain: 'https://pay.example.com',
@@ -255,7 +261,7 @@ The examples use top-level `await`, which needs an ES module (`<script type="mod
 
 ## Upgrade checklist
 
-Work through these in order. The code may not compile until you finish.
+Install the latest 3.x on both sides, then work through these in order. The code may not compile until you finish.
 
 1. [Fix callbacks that are passed straight to event handlers, and callbacks that are given an `Error`](#check-click-handlers-first).
 2. [Change the imports](#imports-and-package).
@@ -391,10 +397,34 @@ The schema alone decides whether a prop is required and what its default is. The
 | `prop.array().of(prop.string())` | `prop.array(prop.string())` | Pass the item schema directly |
 | `prop.array()`, `prop.array<T>()` | `prop.array(itemSchema)` or `prop.any<T[]>()` | Choose one |
 | `prop.object()` accepted a `Date`, a `Map` or an instance with `toJSON()` | `prop.object({ ... })` rejects them | Use `prop.date()`, or pass plain data |
-| `prop.any()` | The same | Nothing. It accepts every value except `undefined`, so an optional one is still `prop.any().optional()` |
+| `prop.any()` | The same | Declare the callbacks that it holds; see [below](#callbacks-inside-propany). It accepts every value except `undefined`, so an optional one is still `prop.any().optional()` |
 | `prop.number()` accepted `Infinity` | Rejects it | Send `null` with `.nullable()` |
 | A schema that changes the type, such as `z.string().transform(Number)` | Rejected: a schema has to accept its own output | Pass the final type, or accept both with `z.coerce.number()` |
 | Misspelled fields in the object form were ignored | Throw | Fix the name |
+
+### Callbacks inside `prop.any()`
+
+A callback inside a `prop.any()`, such as `attributes: { onSuccess, onCloseModal }` in one prop, is unchecked, so its result is sent as well. A callback can return something by accident:
+
+<!-- readme-check: skip -->
+```typescript
+onSuccess: (txn) => fetch('/save', { method: 'POST', body: txn.id }),
+```
+
+In 0.0.15 the host received `{}` and went on. In v3 the callback runs, and then the host's call rejects because a `Response` cannot be sent. A host that awaits `onSuccess` before it closes the form then stops there, after a successful payment. If other people write these callbacks, you cannot find them by searching your own code.
+
+Declare the callbacks in `create()` on the consumer side. Without `returns`, the result is dropped, and fields that the object does not list still arrive:
+
+```typescript
+const props = {
+  attributes: prop.object({
+    onSuccess: prop.function({ args: [prop.any()] }).optional(),
+    onCloseModal: prop.function({ args: [] }).optional(),
+  }).optional(),
+};
+```
+
+Declaring them only in the host's `initHost()` does not help, because the consumer sends the result.
 
 A checked callback is stricter than an unchecked one: an argument that its `args` do not list rejects the call. Look at the real calls before you write the schemas. See [Checked callbacks](props.md#checked-callbacks).
 
@@ -470,6 +500,8 @@ Every error that ForgeFrame raises is a `ForgeFrameError` with a `code`. Do not 
 
 `render()` now rejects for more mistakes, such as an undeclared prop, and those reach only its promise, not the `error` event. Add a `catch` to every `render()` that has none.
 
+`render()` can also reject after the host did its work. If the host calls a callback such as `onSuccess` and closes itself while it still starts, for example because the order is already paid, `render()` resolved in 0.0.15 and rejects with `CLOSED` in v3. The callback has run, so do not show `CLOSED` as "could not load".
+
 [Errors](../../README.md#errors) lists every code.
 
 ## React
@@ -540,7 +572,7 @@ The 0.0.15 documentation typed a callback as `(data: FormData) => void`. If you 
 
 | 0.0.15 | v3 | What to do |
 |---|---|---|
-| `create<LoginProps, LoginExports>({ ... })` | `create({ ..., exports })` | Drop the type arguments. Read the types back with `PropsOf<typeof LoginForm>` and `ExportsOf<typeof LoginForm>` |
+| `create<LoginProps, LoginExports>({ ... })` | `create({ ..., exports })` | Drop the type arguments. Pass `exports` as `prop.object({ ... })`. Read the types back with `PropsOf<typeof LoginForm>` for what the host receives, `InputOf<typeof LoginForm>` for what you pass to the component, and `ExportsOf<typeof LoginForm>` |
 | An interface that you wrote by hand | `props: { ... } satisfies PropsDefinition<LoginProps>` | Keep it only if you want it checked against the schemas |
 | `HostProps<P>`, `HostPropsBuiltins` | `HostPropsOf<typeof LoginForm>` for the props, `HostOf<typeof LoginForm>` for the handle | Replace |
 | `ForgeFrameComponent<P, X>` | `typeof LoginForm`, or `Component<Props, Input, Exports>` | Replace |
@@ -556,12 +588,18 @@ The 0.0.15 documentation typed a callback as `(data: FormData) => void`. If you 
 
 ## Behavior that changes without an error
 
-Neither TypeScript nor an error message reports these, so check them by hand.
+Neither TypeScript nor an error message reports these, so check them by hand. If other companies write the callbacks, as the users of your SDK do, tell them about the rows on dates, results and events.
 
 | Area | 0.0.15 | v3 | What to do |
 |---|---|---|---|
-| Declared lifecycle props, such as `onClose`, `onRendered` or `onError` in `props` | ForgeFrame called them | Only the host can call them | Subscribe with `instance.event.on()`, and delete the ones the host does not call. See [Events](#events) |
+| Declared lifecycle props, such as `onClose` or `onRendered` in `props` | ForgeFrame called them | Only the host can call them | Subscribe with `instance.event.on()`, and delete the ones the host does not call. See [Events](#events) |
 | Props that only the consumer defines | Reached the host, callbacks included | The host drops every field that its own definitions do not list | Share one definition between both sides, or add the missing props to the host |
+| A `Date` in the arguments or the result of a callback | An ISO string | A `Date`. Text such as `'Paid on ' + date` changes, and string methods throw | Format the date yourself, or send `date.toISOString()` |
+| The result of a callback declared with `prop.function({ args })` | Reached the host | Dropped, so the host gets `undefined` | Add `returns` where the host uses it |
+| A callback inside `prop.any()` that returns a value by accident | The host got `{}` | The callback runs, then the host's call rejects | [Declare the callback](#callbacks-inside-propany) |
+| `undefined` before another argument | `null` | `undefined` | Check for `undefined` |
+| A `URL` as a prop | `{}` | Its address, as a string | Read a string |
+| React: a prop that you remove from the JSX | Kept its last value in the host | Goes back to its default | Keep passing it if the host needs it |
 | Slow callbacks | A call rejected when the callback took more than 10 seconds | A call waits as long as the other window is open | Add your own time limit if you relied on that one. See [How long remote calls wait](props.md#how-long-remote-calls-wait) |
 | Callbacks after an update | A callback that the host saved at the start failed with "Function with id ... not found" after any `updateProps()` | A saved top-level callback calls the consumer's latest function. A saved callback from inside an object or array rejects once an update replaces it | Remove workarounds. Read nested callbacks from `props` at each call |
 | More than 500 callbacks | The oldest ones silently stopped working | `render()` or `updateProps()` rejects with `CAPACITY` | Pass fewer callbacks, such as one per list with the item's ID |
