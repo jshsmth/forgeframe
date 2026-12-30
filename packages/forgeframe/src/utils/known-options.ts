@@ -40,6 +40,7 @@ function closestName(
  * existing call does. A name set to `undefined` counts as omitted.
  *
  * @param call - The public call, for the message
+ * @param help - Text to end the message with
  * @throws ForgeFrameError `VALIDATION`
  * @internal
  */
@@ -47,6 +48,7 @@ export function assertKnownOptions(
 	call: string,
 	options: object,
 	validNames: readonly string[],
+	help = "",
 ): void {
 	const unknown = Object.keys(options).find(
 		(name) => !validNames.includes(name) && hasOwnDeclaredField(options, name),
@@ -55,6 +57,6 @@ export function assertKnownOptions(
 	const suggestion = closestName(unknown, validNames);
 	throw new ForgeFrameError(
 		"VALIDATION",
-		`${call} has no option "${unknown}".${suggestion ? ` Did you mean "${suggestion}"?` : ""}`,
+		`${call} has no option "${unknown}".${suggestion ? ` Did you mean "${suggestion}"?` : ""}${help}`,
 	);
 }

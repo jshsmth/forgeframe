@@ -72,6 +72,26 @@ describe("undeclared props", () => {
 		);
 	});
 
+	it.each([
+		["cspNonce", "cspNonce"],
+		["timeout", "initTimeout"],
+		["dimensions", "dimensions"],
+	])(
+		"names the create() option that replaced the 0.x prop %s",
+		async (name, option) => {
+			const instance = createWidget(`undeclared-${name.toLowerCase()}`)({
+				title: "a",
+				[name]: "value",
+			} as { title: string });
+			await expect(instance.render("body")).rejects.toThrow(
+				forgeFrameError(
+					"VALIDATION",
+					`Prop "${name}" is not declared by the component. ForgeFrame reads it from the ${option} option of create(). Declare it only if the host needs it.`,
+				),
+			);
+		},
+	);
+
 	it("recovers when an update removes the prop", async () => {
 		const harness = createIframeIntegrationHarness();
 		const Widget = createWidget("undeclared-recovery");

@@ -140,8 +140,7 @@ describe("Explicit host start-up", () => {
 						consumerOrigins: "*",
 						autoStart: true,
 					}),
-				message: 'initHost() has no option "autoStart".',
-				namesCallShape: false,
+				message: 'initHost() has no option "autoStart". Use initHost(',
 			},
 			{
 				label: "a misspelled option",
@@ -151,8 +150,18 @@ describe("Explicit host start-up", () => {
 						autoResise: true,
 					}),
 				message:
-					'initHost() has no option "autoResise". Did you mean "autoResize"?',
-				namesCallShape: false,
+					'initHost() has no option "autoResise". Did you mean "autoResize"? Use initHost(',
+			},
+			{
+				label: "a name close to an option that this form does not take",
+				call: (component: unknown) =>
+					callInitHost(component, { consumerOrigins: "*", prop: {} }),
+				message: 'initHost() has no option "prop". Use initHost(',
+			},
+			{
+				label: "a misspelled props option without a component",
+				call: () => callInitHost({ consumerOrigins: "*", prop: {} }),
+				message: 'initHost() has no option "prop". Did you mean "props"?',
 			},
 			{
 				label: "a v1 definitions map",
@@ -160,8 +169,7 @@ describe("Explicit host start-up", () => {
 					callInitHost({
 						amount: prop.number(),
 					}),
-				message: 'initHost() has no option "amount".',
-				namesCallShape: false,
+				message: 'initHost() has no option "amount". Use initHost(',
 			},
 			{
 				label: "the v1 positional allowlist",
@@ -283,6 +291,20 @@ describe("Explicit host start-up", () => {
 				expect(harness.bootstrapHost(Component)).not.toBeNull();
 			},
 		);
+	});
+
+	it("ignores option names that are set to undefined", async () => {
+		const { Component, rendering } = await renderConsumer("undefined-options");
+		const host = harness.withHostGlobals(() =>
+			callInitHost(Component, {
+				consumerOrigins: "*",
+				deferInit: undefined,
+				autoStart: undefined,
+				props: undefined,
+			}),
+		);
+		expect(host).not.toBeNull();
+		await expect(rendering).resolves.toBeUndefined();
 	});
 
 	describe("consumer allowlist", () => {

@@ -315,14 +315,24 @@ const LIFECYCLE_PROP_EVENTS: Readonly<Record<string, string>> = {
 	onFocus: "focus",
 };
 
+/** The 0.x props that are options of `create()` now, by old name. */
+const OPTION_PROPS: Readonly<Record<string, string>> = {
+	cspNonce: "cspNonce",
+	timeout: "initTimeout",
+	dimensions: "dimensions",
+};
+
 /**
  * Says what to do about an undeclared prop. Declaring an old lifecycle prop
- * would only hide that nothing calls it.
+ * would only hide that nothing calls it, and declaring `cspNonce` would send
+ * the nonce to the host.
  */
 function describeUndeclaredFix(name: string): string {
-	return Object.hasOwn(LIFECYCLE_PROP_EVENTS, name)
-		? `ForgeFrame no longer calls it: use instance.event.on("${LIFECYCLE_PROP_EVENTS[name]}", handler). Declare it only if the host calls it.`
-		: "Add it to the props of create(), or do not pass it.";
+	if (Object.hasOwn(LIFECYCLE_PROP_EVENTS, name))
+		return `ForgeFrame no longer calls it: use instance.event.on("${LIFECYCLE_PROP_EVENTS[name]}", handler). Declare it only if the host calls it.`;
+	if (Object.hasOwn(OPTION_PROPS, name))
+		return `ForgeFrame reads it from the ${OPTION_PROPS[name]} option of create(). Declare it only if the host needs it.`;
+	return "Add it to the props of create(), or do not pass it.";
 }
 
 /**

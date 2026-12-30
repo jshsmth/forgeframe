@@ -38,12 +38,11 @@ const REMOVED_INIT_HOST_OPTIONS: Readonly<Record<string, string>> = {
 		'initHost() option "deferInit" was replaced. Pass autoInit: false, then call host.init() when the host is ready.',
 };
 
-/** Every option `initHost()` accepts. */
+/** The options of both forms. Only the form without a component adds `props`. */
 const INIT_HOST_OPTIONS: readonly string[] = [
 	"consumerOrigins",
 	"autoInit",
 	"autoResize",
-	"props",
 ];
 
 /** What a valid `initHost()` call starts the host with. */
@@ -126,7 +125,6 @@ function readInitHostOptions(
 	// Removed names come first, so a renamed option is reported by its new name.
 	for (const [name, message] of Object.entries(REMOVED_INIT_HOST_OPTIONS))
 		if (hasOwnDeclaredField(value, name)) throw callShapeError(message);
-	assertKnownOptions("initHost()", value, INIT_HOST_OPTIONS);
 	const { consumerOrigins, autoInit, autoResize, props } = value as Record<
 		string,
 		unknown
@@ -135,6 +133,12 @@ function readInitHostOptions(
 		throw callShapeError(
 			"initHost(Component, options) does not take props; the component supplies its own prop definitions.",
 		);
+	assertKnownOptions(
+		"initHost()",
+		value,
+		acceptsProps ? [...INIT_HOST_OPTIONS, "props"] : INIT_HOST_OPTIONS,
+		` Use ${INIT_HOST_CALL_SHAPE}.`,
+	);
 	if (consumerOrigins === undefined) {
 		throw callShapeError(
 			"initHost() requires consumerOrigins, the consumer origins allowed to embed this host; pass '*' to allow any origin. See https://github.com/jshsmth/forgeframe#origin-security.",
