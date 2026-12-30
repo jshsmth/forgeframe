@@ -53,7 +53,40 @@ const REJECTED: [name: string, create: () => unknown][] = [
 	["NaN", () => Object(Number.NaN)],
 	["Infinity", () => ({ toJSON: () => Number.POSITIVE_INFINITY })],
 	["Map", () => ({ toJSON: () => new Map() })],
+	// Any other object whose data JSON cannot see, whatever its type is called.
+	["AbortSignal", () => new AbortController().signal],
+	["AbortController", () => new AbortController()],
+	// The name Node.js gives a MessagePort.
+	["EventTarget", () => new MessageChannel().port1],
+	["FileList", () => fileInput().files],
+	["Map Iterator", () => new Map([["a", 1]]).values()],
+	["Set Iterator", () => foreign("new Set([1]).keys()")],
+	["Generator", () => foreign("(function* () { yield 1; })()")],
+	["AsyncGenerator", () => foreign("(async function* () { yield 1; })()")],
+	["Intl.NumberFormat", () => new Intl.NumberFormat("en")],
+	["Symbol", () => Object(Symbol("a"))],
+	["Money", () => new Money(5)],
 ];
+
+function fileInput(): HTMLInputElement {
+	const input = document.createElement("input");
+	input.type = "file";
+	return input;
+}
+
+/** A class that names itself but keeps its data private. */
+class Money {
+	#amount: number;
+	constructor(amount: number) {
+		this.#amount = amount;
+	}
+	get [Symbol.toStringTag]() {
+		return "Money";
+	}
+	get amount() {
+		return this.#amount;
+	}
+}
 
 async function renderPayload(payload: unknown) {
 	const harness = createIframeIntegrationHarness();
@@ -139,6 +172,15 @@ describe("values that cannot cross", () => {
 			[Symbol("ignored")]: 1,
 			tagged: { [Symbol.toStringTag]: "Map", kept: true },
 			encoded: { toJSON: () => ({ at: new Date(0) }) },
+			empty: { list: [], foreign: foreign("[]"), record: Object.create(null) },
+			boxed: [Object(""), Object(0), Object(false), foreign("Object('')")],
+			unnamed: new (class Hidden {
+				#secret = 1;
+				read() {
+					return this.#secret;
+				}
+			})(),
+			named: Object.assign(new Money(1), { currency: "AUD" }),
 		});
 		expect(hostProps.payload).toEqual({
 			url: "https://example.com/a",
@@ -147,8 +189,27 @@ describe("values that cannot cross", () => {
 			invalidDate: new Date(Number.NaN),
 			tagged: { kept: true },
 			encoded: { at: new Date(0) },
+			empty: { list: [], foreign: [], record: {} },
+			boxed: ["", 0, false, ""],
+			unnamed: {},
+			named: { currency: "AUD" },
 		});
 		expect(Object.keys(hostProps.payload as object)).not.toContain("omitted");
+	});
+});
+
+describe("a page that replaces Date.prototype.toJSON", () => {
+	it("still sends the exact time in props, exports, arguments and results", async () => {
+		const at = new Date("2026-01-02T03:04:05.678Z");
+		vi.spyOn(Date.prototype, "toJSON").mockReturnValue("02/01/2026 local");
+		const echo = vi.fn((value: Date) => value);
+		const { instance, host, hostProps } = await renderPayload({ at, echo });
+		const payload = hostProps.payload as { at: Date; echo: typeof echo };
+		expect(payload.at).toEqual(at);
+		await expect(payload.echo(at)).resolves.toEqual(at);
+		expect(echo).toHaveBeenCalledWith(at);
+		await host.export({ at });
+		expect(instance.exports).toEqual({ at });
 	});
 });
 

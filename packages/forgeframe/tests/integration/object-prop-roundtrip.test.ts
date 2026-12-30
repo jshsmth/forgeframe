@@ -314,9 +314,8 @@ describe("JSON encoder conversion", () => {
 		expect(hostProps.payload).toEqual(records("updated"));
 	});
 
-	it("keeps encoder receivers and reads encoded accessors and Dates once at bootstrap and update", async () => {
+	it("keeps encoder receivers and reads encoded accessors once at bootstrap and update", async () => {
 		const date = new Date("2026-01-02T03:04:05.678Z");
-		const dateEncoder = vi.spyOn(date, "toJSON");
 		let reads = 0;
 		let encodings = 0;
 		class CustomValue {
@@ -375,7 +374,6 @@ describe("JSON encoder conversion", () => {
 		expect(hostProps.custom).toEqual(delivered("initial"));
 		expect(reads).toBe(1);
 		expect(encodings).toBe(1);
-		expect(dateEncoder).toHaveBeenCalledTimes(2);
 		await expect(custom().callback()).resolves.toBe("initial");
 		await expect(custom().pair[1]()).resolves.toBe("initial");
 
@@ -383,7 +381,6 @@ describe("JSON encoder conversion", () => {
 		expect(hostProps.custom).toEqual(delivered("updated"));
 		expect(reads).toBe(2);
 		expect(encodings).toBe(2);
-		expect(dateEncoder).toHaveBeenCalledTimes(4);
 		await expect(custom().callback()).resolves.toBe("updated");
 		await expect(custom().pair[1]()).resolves.toBe("updated");
 	});

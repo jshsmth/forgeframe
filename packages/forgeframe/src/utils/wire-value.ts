@@ -72,12 +72,28 @@ export function readWireMarker(record: object): WireMarker | undefined {
 	);
 }
 
-/** Built-in objects that JSON would turn into `{}` or drop, by `toString` tag. */
+/**
+ * Built-in objects whose data JSON drops, by `toString` tag. They reject even
+ * with fields of their own, such as an `Error` with a `code`.
+ */
 const UNSENDABLE_TAGS: ReadonlySet<string> = new Set(
 	"Map Set WeakMap WeakSet WeakRef RegExp Error DOMException Promise Blob File FormData URLSearchParams Headers Request Response ReadableStream WritableStream TransformStream ArrayBuffer SharedArrayBuffer".split(
 		" ",
 	),
 );
+
+/**
+ * Tags an object can have when it has no fields and still crosses intact: a
+ * class instance, a `Date`, and the boxed primitives that JSON unboxes.
+ */
+const EMPTY_SENDABLE_TAGS: ReadonlySet<string> = new Set([
+	"Object",
+	"Date",
+	"String",
+	"Number",
+	"Boolean",
+	"BigInt",
+]);
 
 /**
  * Names a value that JSON would change without an error, or returns
@@ -92,11 +108,17 @@ function describeUnsendable(value: unknown): string | undefined {
 	const tag = Object.prototype.toString.call(value).slice(8, -1);
 	if (UNSENDABLE_TAGS.has(tag) || ArrayBuffer.isView(value)) return tag;
 	// Every node reads these two from a prototype, in any window.
-	return "nodeType" in value &&
+	if (
+		"nodeType" in value &&
 		"ownerDocument" in value &&
 		!Object.hasOwn(value, "nodeType")
-		? "DOM node"
-		: undefined;
+	)
+		return "DOM node";
+	// Any other type that names itself and shows JSON no field, such as an
+	// AbortSignal, so that a type added to the platform later rejects too.
+	return EMPTY_SENDABLE_TAGS.has(tag) || Object.keys(value).length > 0
+		? undefined
+		: tag;
 }
 
 /** Recognizes a browser event from any window, and React's wrapper around one. */
@@ -206,13 +228,16 @@ function isObjectRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Encodes a Date as a JSON-safe wrapper for cross-window transport.
+ * Encodes a Date as a JSON-safe wrapper for cross-window transport. It never
+ * calls `toJSON()`, because some sites replace that method to write local time.
  * @internal
  */
 export function encodeDateWireValue(value: Date): DateWireValue {
 	return {
 		__forgeframe_wire_type__: "date",
-		__forgeframe_wire_value__: value.toJSON(),
+		__forgeframe_wire_value__: Number.isNaN(Date.prototype.getTime.call(value))
+			? null
+			: Date.prototype.toISOString.call(value),
 	};
 }
 

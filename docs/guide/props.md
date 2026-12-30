@@ -251,9 +251,9 @@ These values reject in props, exports, and the arguments and results of calls, a
 | `NaN`, `Infinity`, `-Infinity` | `null` or a string, with a schema that accepts it |
 | A symbol | A string |
 | A DOM or React event | The fields you need, or [nothing](#click-events) |
-| `WeakMap`, `WeakSet`, `WeakRef`, a DOM node | The data the other window needs from it |
+| Any other built-in object without fields of its own: `AbortSignal`, `MessagePort`, `FileList`, an iterator such as `map.values()`, a generator, a DOM node, `WeakMap` | The data the other window needs from it, such as `[...map.values()]` |
 
-An object with a `toJSON()` method sends that method's result, so a class that extends one of these can choose what it sends. An `undefined` object field is left out. Other class instances cross by their own enumerable fields.
+An object with a `toJSON()` method sends that method's result, so a class that extends one of these can choose what it sends. An `undefined` object field is left out. Other class instances cross by their own enumerable fields. A class whose fields are all private arrives as `{}`, so give it a `toJSON()`.
 
 ## Passing Props via URL or POST Body (Advanced)
 

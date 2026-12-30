@@ -224,3 +224,46 @@ test("a function lives while the other window holds it, and is then collected", 
 	});
 	await expect.poll(alive).toEqual([false, false]);
 });
+
+test("a browser object that JSON cannot see rejects with its name, in every engine", async ({
+	page,
+}) => {
+	await renderWidget(page, "iframe");
+	const messages = await page.evaluate(async () => {
+		const input = document.createElement("input");
+		input.type = "file";
+		const algorithm = { name: "AES-GCM", length: 128 };
+		const values: Record<string, unknown> = {
+			AbortSignal: new AbortController().signal,
+			MessagePort: new MessageChannel().port1,
+			FileList: input.files,
+			ImageData: new ImageData(2, 2),
+			Range: document.createRange(),
+			CryptoKey: await crypto.subtle.generateKey(algorithm, true, ["encrypt"]),
+			CanvasRenderingContext2D: document
+				.createElement("canvas")
+				.getContext("2d"),
+			XMLHttpRequest: new XMLHttpRequest(),
+			"Headers Iterator": new Headers({ a: "1" }).entries(),
+			"Map Iterator": new Map([["a", 1]]).values(),
+			AsyncGenerator: (async function* () {
+				yield 1;
+			})(),
+		};
+		const { schedule } = window.calls.instance.exports as unknown as {
+			schedule(value: unknown): Promise<unknown>;
+		};
+		return Promise.all(
+			Object.entries(values).map(async ([name, signal]) => {
+				const failure = await schedule({ signal }).catch(String);
+				return [name, failure] as const;
+			}),
+		);
+	});
+	for (const [name, message] of messages) {
+		expect(message).toContain("Cannot send a value at args.0.signal");
+		// Chromium's ImageData has its pixels as a field, so they are named.
+		if (name !== "ImageData") expect(message).toContain(`: ${name} does not`);
+	}
+	expect(messages).toHaveLength(11);
+});
