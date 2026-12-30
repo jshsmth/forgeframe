@@ -8,64 +8,12 @@ import { create, ForgeFrameError, prop } from "@/index";
 import { propsToRequestParams } from "@/props/normalize";
 import { forgeFrameError } from "../forgeframe-error";
 import { createIframeIntegrationHarness } from "./helpers";
+import { connectPlaces as connect, PLACES } from "./value-places";
 
 const url = "https://host.example.com/widget";
 
 /** A value from another window's realm. */
 const foreign = (code: string): unknown => runInNewContext(code);
-
-type Echo = (value: unknown) => Promise<unknown>;
-
-/** Renders a component, and sends values through every place they can go. */
-async function connect() {
-	const definitions = {
-		value: prop.any().optional(),
-		echo: prop.function.unchecked<(value: unknown) => unknown>(),
-		checkedEcho: prop.function({
-			args: [prop.any()],
-			returns: prop.any(),
-		}),
-	};
-	const harness = createIframeIntegrationHarness();
-	const received: unknown[] = [];
-	const echo = (value: unknown) => {
-		received.push(value);
-		return value;
-	};
-	const instance = create({ tag: "error-values", url, props: definitions })({
-		echo,
-		checkedEcho: echo as never,
-	});
-	const { host, hostProps } = await harness.renderHost(instance, definitions);
-	await host.export({ echo });
-	const call = (run: Echo) => async (value: unknown) => {
-		const result = await run(value);
-		return [received.at(-1), result];
-	};
-	const exported = instance.exports as unknown as { echo: Echo };
-	return {
-		"a prop": async (value: unknown) => {
-			await instance.updateProps({ value: value as object });
-			return [hostProps.value];
-		},
-		"an export": async (value: unknown) => {
-			await host.export({ value, echo });
-			return [(instance.exports as unknown as { value: unknown }).value];
-		},
-		"a callback's argument and result": call(hostProps.echo as Echo),
-		"a checked callback's argument and result": call(
-			hostProps.checkedEcho as Echo,
-		),
-		"an exported method's argument and result": call(exported.echo),
-	};
-}
-const PLACES = [
-	"a prop",
-	"an export",
-	"a callback's argument and result",
-	"a checked callback's argument and result",
-	"an exported method's argument and result",
-] as const;
 
 /** An error class from before classes, which no engine marks as an error. */
 const LegacyError = function (this: Error) {

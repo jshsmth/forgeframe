@@ -5,20 +5,20 @@ desc: Cross-realm values, JSON conversion, caller-data snapshots, and event payl
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-30T09:13:08Z
+updated: 2026-12-30T09:22:08Z
 ---
 
 # Serialization
 
-Props, exports, and call arguments and results cross as JSON through one codec. [Messages and remote callbacks](messages.md#wire-codec) covers the markers that carry functions, `Date`s, errors and regular expressions.
+Props, exports, and call arguments and results cross as JSON through one codec. [Messages and remote callbacks](messages.md#wire-codec) covers the markers that carry functions, promises, `Date`s, errors and regular expressions.
 
 ## Cross-realm values
 
-Neutral realm-value helpers recognize genuine `Date`s, by their internal brand, errors and regular expressions, by their built-in tag, and ordinary object prototypes from any window. Schemas, output comparisons, array admission, and the codec share them. Class instances are not ordinary records.
+Neutral realm-value helpers recognize genuine `Date`s, by their internal brand, errors, regular expressions and promises, by their tag, and ordinary object prototypes from any window. Schemas, output comparisons, array admission, and the codec share them. Class instances are not ordinary records.
 
 ## JSON conversion
 
-Each object other than an array, a `Date`, an error, a regular expression, or native raw JSON converts once, as native JSON does: a callable `toJSON(key)` with its original receiver, then primitive-wrapper unboxing. Fields and getters are read once. A `Date` is written by its brand, without its `toJSON()`, because some sites replace `Date.prototype.toJSON` to write local time.
+Each object other than an array, a `Date`, an error, a regular expression, a promise, or native raw JSON converts once, as native JSON does: a callable `toJSON(key)` with its original receiver, then primitive-wrapper unboxing. Fields and getters are read once. A `Date` is written by its brand, without its `toJSON()`, because some sites replace `Date.prototype.toJSON` to write local time.
 
 - **Errors.** One is encoded before its `toJSON()` could run, with the fields of a thrown error only. A library's `toJSON()` can hold a request with its headers.
 - **Regular expressions.** The receiver builds one from its source and flags while it decodes, so syntax it does not know rejects with the value's path.

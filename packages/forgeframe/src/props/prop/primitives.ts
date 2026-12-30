@@ -1,6 +1,11 @@
-import { isDate, isError, isRegExp } from "../../utils/realm-values";
-import type { FunctionChecks } from "../function-checks";
-import type { StandardSchemaV1Result } from "../schema";
+import { ForgeFrameError } from "../../errors";
+import { isDate, isError, isPromise, isRegExp } from "../../utils/realm-values";
+import { FunctionChecks } from "../function-checks";
+import {
+	isStandardSchema,
+	type StandardSchemaV1,
+	type StandardSchemaV1Result,
+} from "../schema";
 import {
 	findFailedSchemaCheck,
 	getValueKind,
@@ -458,6 +463,45 @@ export class RegExpSchema extends PropSchema<RegExp> {
 			? { value }
 			: {
 					issues: [{ message: `Expected RegExp, got ${getValueKind(value)}` }],
+				};
+	}
+}
+
+/**
+ * Schema for promises.
+ *
+ * @remarks
+ * The window that receives the promise checks the value it resolves to, so a
+ * bad value rejects the promise and not the update or the call that carried it.
+ *
+ * @typeParam T - The value's type after its schema.
+ * @typeParam I - The value's type as input.
+ *
+ * @public
+ */
+export class PromiseSchema<T, I = T> extends PropSchema<
+	Promise<T>,
+	Promise<I>
+> {
+	/** @internal */
+	readonly _functionChecks: FunctionChecks;
+
+	constructor(value: StandardSchemaV1<I, T>) {
+		super();
+		if (!isStandardSchema(value))
+			throw new ForgeFrameError(
+				"VALIDATION",
+				"prop.promise() needs the schema of its value; use prop.any() for any value",
+			);
+		this._functionChecks = new FunctionChecks({ args: [], returns: value });
+	}
+
+	/** @internal */
+	protected _validate(value: unknown): StandardSchemaV1Result<Promise<T>> {
+		return isPromise(value)
+			? { value: value as Promise<T> }
+			: {
+					issues: [{ message: `Expected Promise, got ${getValueKind(value)}` }],
 				};
 	}
 }

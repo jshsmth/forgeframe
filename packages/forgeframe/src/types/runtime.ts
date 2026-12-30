@@ -45,7 +45,8 @@ type ReceivedFunction<T> = T extends (...args: infer Args) => infer Result
  * its local implementation returns synchronously, and functions inside its
  * arguments and result follow the same rule. A `Date` stays a `Date` and a
  * `RegExp` a `RegExp`. An error of any class becomes a plain `Error`, whose
- * `cause` is a {@link RemoteErrorCause}. Another value with a `toJSON()` method
+ * `cause` is a {@link RemoteErrorCause}. A promise stays a promise for the
+ * remote form of its value. Another value with a `toJSON()` method
  * becomes that method's result, and objects and arrays keep their shape.
  *
  * A signature that already returns a promise for a value that arrives
@@ -62,14 +63,16 @@ export type RemoteValue<T> = T extends (...args: infer Args) => infer Result
 				? T
 				: ReceivedFunction<T>
 			: ReceivedFunction<T>
-	: T extends Date | RegExp
-		? T
-		: T extends Error
-			? // Data that only looks like an error has no stack.
-				T extends { message: unknown; stack?: never }
-				? RemoteObject<T>
-				: Error
-			: RemoteObject<T>;
+	: T extends Promise<infer Value>
+		? Promise<RemoteValue<Value>>
+		: T extends Date | RegExp
+			? T
+			: T extends Error
+				? // Data that only looks like an error has no stack.
+					T extends { message: unknown; stack?: never }
+					? RemoteObject<T>
+					: Error
+				: RemoteObject<T>;
 
 /** A received value that is neither a function nor has a type of its own. @internal */
 type RemoteObject<T> = T extends { toJSON(...args: never[]): infer Result }
@@ -97,11 +100,13 @@ export type SentValue<T> = T extends (...args: infer Args) => infer Result
 		: (
 				...args: { [K in keyof Args]: RemoteValue<Args[K]> }
 			) => SentResult<Result>
-	: T extends Date | RegExp
-		? T
-		: T extends object
-			? { [K in keyof T]: SentValue<T[K]> }
-			: T;
+	: T extends Promise<infer Value>
+		? Promise<SentValue<Value>>
+		: T extends Date | RegExp
+			? T
+			: T extends object
+				? { [K in keyof T]: SentValue<T[K]> }
+				: T;
 
 /** A result or a promise for it; `void` already accepts both. @internal */
 type SentResult<Result> =

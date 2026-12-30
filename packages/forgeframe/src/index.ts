@@ -53,6 +53,7 @@ export {
 	type LiteralSchema,
 	type NumberSchema,
 	type ObjectSchema,
+	type PromiseSchema,
 	type PropSchema,
 	prop,
 	type RecordSchema,

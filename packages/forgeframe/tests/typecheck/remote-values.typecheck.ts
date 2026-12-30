@@ -165,6 +165,50 @@ const defaultPattern: RegExp = failingProps.pattern;
 failingProps.onFail("failed");
 void [errorTypes, failure, exportedPattern, failed, defaultPattern];
 
+// A promise stays one, for the remote form of its value.
+const promiseTypes: [
+	IsEqual<RemoteValue<Promise<number>>, Promise<number>>,
+	IsEqual<
+		RemoteValue<{ later?: Promise<{ at: Date; link: URL }> }>,
+		{ later?: Promise<{ at: Date; link: string }> }
+	>,
+	IsEqual<
+		RemoteValue<() => { done: Promise<PaymentError> }>,
+		() => Promise<{ done: Promise<Error> }>
+	>,
+] = [true, true, true];
+const Waiting = create({
+	tag: "remote-promise-types",
+	url: "https://example.com/widget",
+	props: {
+		quote: prop.promise(prop.object({ total: prop.number().default(0) })),
+		run: prop.function({
+			args: [prop.promise(prop.function({ args: [prop.string()] }))],
+			returns: prop.object({ done: prop.promise(prop.date()).optional() }),
+		}),
+	},
+	exports: prop.object({ ready: prop.promise(prop.boolean()) }),
+});
+const waiting = Waiting({
+	quote: Promise.resolve({}),
+	run: async (later) => {
+		const listen: (text: string) => Promise<void> = await later;
+		await listen("text");
+		return { done: Promise.resolve(new Date()) };
+	},
+});
+const ready: Promise<boolean> | undefined = waiting.exports?.ready;
+declare const waitingProps: HostPropsOf<typeof Waiting>;
+const quote: Promise<{ total: number }> = waitingProps.quote;
+const done: Promise<{ done?: Promise<Date> | undefined }> = waitingProps.run(
+	Promise.resolve((text) => void text.length),
+);
+// @ts-expect-error a promise prop does not take the value itself.
+Waiting({ quote: { total: 1 }, run: () => ({}) });
+// @ts-expect-error the promise has to give the declared value.
+void waitingProps.run(Promise.resolve(1));
+void [promiseTypes, ready, quote, done];
+
 void [
 	count,
 	optional,

@@ -133,7 +133,7 @@ export class UnionSchema<
 		if (schemas.some(containsFunctionChecks)) {
 			throw new ForgeFrameError(
 				"VALIDATION",
-				"prop.union() cannot contain prop.function() with schemas",
+				"prop.union() cannot contain prop.promise() or prop.function() with schemas",
 			);
 		}
 		// Not copied: prop.union() collects its arguments into a new array.

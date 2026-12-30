@@ -13,9 +13,11 @@ import type { FunctionChecks } from "../props/function-checks";
 import type { StandardSchemaV1 } from "../props/schema";
 import { setBounded } from "../utils/bounded-map";
 import { isInstance, normalizeError } from "../utils/error";
+import { isPromise } from "../utils/realm-values";
 import { generateShortUID } from "../utils/uid";
 import { CallFunctions } from "./call-functions";
 import type { MessageHandler, Messenger } from "./messenger";
+import { registerRemoteWrapper, remoteWrappers } from "./remote-wrappers";
 import type { CallableFunction, FunctionRef } from "./types";
 import {
 	createFunctionRef,
@@ -71,23 +73,6 @@ interface RemoteFunctionEntry {
 const MAX_FUNCTIONS = 500;
 
 /**
- * Wrappers this module created for functions in other windows. A relayed
- * wrapper's own failure (such as `CLOSED`) is ForgeFrame's, so it keeps its code.
- * @internal
- */
-const remoteWrappers = new WeakSet<CallableFunction>();
-
-/** Names a wrapper after the function it calls and records it as ForgeFrame's. */
-function registerRemoteWrapper(
-	wrapper: CallableFunction,
-	name: string,
-): CallableFunction {
-	Object.defineProperty(wrapper, "name", { value: name, configurable: true });
-	remoteWrappers.add(wrapper);
-	return wrapper;
-}
-
-/**
  * Creates one function that forwards each call to the remote wrapper that is
  * current when the call starts, so a saved copy outlives replacements.
  *
@@ -111,11 +96,25 @@ export function createForwardingWrapper(
 	}, name);
 }
 
-/** Refuses a function in a call that carries data only, on either side. */
+/** Settles the wait for one result. */
+type Waiter = Record<"resolve" | "reject", (value: unknown) => void>;
+
+/**
+ * Passes a promise's outcome to a waiter without keeping the waiter alive. A
+ * separate function, so that no closure here holds anything else.
+ */
+function follow(promise: Promise<unknown>, waiter: WeakRef<Waiter>): void {
+	promise.then(
+		(value) => waiter.deref()?.resolve(value),
+		(error: unknown) => waiter.deref()?.reject(error),
+	);
+}
+
+/** Refuses a function or a promise in a call that carries data only, on either side. */
 function rejectFunction(path: readonly string[] = []): never {
 	throw new ForgeFrameError(
 		"VALIDATION",
-		`Cannot send a function${path.length > 0 ? ` at ${path.join(".")}` : ""}: calls to a peer's exports carry data only`,
+		`Cannot send a function or a promise${path.length > 0 ? ` at ${path.join(".")}` : ""}: calls to a peer's exports carry data only`,
 	);
 }
 
@@ -183,6 +182,8 @@ export class FunctionBridge {
 	#callWatches = new Map<Window, CallWatch>();
 	/** Functions in calls; `undefined` for a channel whose calls carry data only. */
 	readonly #callFunctions: CallFunctions | undefined;
+	/** Keeps the waiters for results alive until {@link destroy}. */
+	readonly #waiters = new Set<Waiter>();
 	/** The window whose functions this bridge received in calls. */
 	#callPeer: { win: Window; origin: string } | undefined;
 
@@ -505,7 +506,7 @@ export class FunctionBridge {
 				const session = this.#callFunctions?.session;
 				let result: unknown;
 				try {
-					result = await fn(...checkedArgs);
+					result = await this.#waitFor(fn(...checkedArgs));
 				} catch (error) {
 					throw callFailure(error, remoteWrappers.has(fn));
 				}
@@ -525,6 +526,25 @@ export class FunctionBridge {
 			}
 			return true;
 		});
+	}
+
+	/**
+	 * Waits for a function's result. A promise that the app keeps and never
+	 * settles would otherwise hold every closed instance that waited for it.
+	 */
+	async #waitFor(result: unknown): Promise<unknown> {
+		if (!isPromise(result)) return result;
+		let waiter = {} as Waiter;
+		const outcome = new Promise((resolve, reject) => {
+			waiter = { resolve, reject };
+		});
+		this.#waiters.add(waiter);
+		follow(result, new WeakRef(waiter));
+		try {
+			return await outcome;
+		} finally {
+			this.#waiters.delete(waiter);
+		}
 	}
 
 	/**
@@ -705,6 +725,7 @@ export class FunctionBridge {
 		this.clearLocal();
 		this.clearCallFunctions();
 		this.#remoteFunctions.clear();
+		this.#waiters.clear();
 		for (const watch of this.#callWatches.values()) clearTimeout(watch.timer);
 		this.#callWatches.clear();
 	}

@@ -18,6 +18,7 @@ import {
 	ErrorSchema,
 	FunctionSchema,
 	NumberSchema,
+	PromiseSchema,
 	RegExpSchema,
 	StringSchema,
 } from "./primitives";
@@ -204,6 +205,19 @@ export const prop = {
 	 * you do not trust on long text.
 	 */
 	regexp: (): RegExpSchema => new RegExpSchema(),
+
+	/**
+	 * Creates a schema for promises, from the schema of the value they resolve to.
+	 *
+	 * @throws ForgeFrameError `VALIDATION` without a schema
+	 *
+	 * @example
+	 * ```typescript
+	 * props: { quote: prop.promise(prop.object({ total: prop.number() })) }
+	 * ```
+	 */
+	promise: <T, I = T>(value: StandardSchemaV1<I, T>): PromiseSchema<T, I> =>
+		new PromiseSchema(value),
 
 	/**
 	 * Creates a boolean schema.

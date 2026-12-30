@@ -5,7 +5,7 @@ desc: Prop schemas, Standard Schema libraries, defaults, URL and body props, upd
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T09:13:08Z
+updated: 2026-12-30T09:22:08Z
 ---
 
 # Props System
@@ -97,6 +97,7 @@ const callbackSchema = prop.function({ args: [] }).default(() => onCancel);
 | Date | `prop.date()` | `.min()`, `.max()` |
 | Error | `prop.error()` | |
 | Regular expression | `prop.regexp()` | |
+| Promise | `prop.promise(schema)`, where `schema` checks its value; see [Promises](#promises) | |
 | Boolean | `prop.boolean()` | - |
 | Function | `prop.function({ args, returns })`, which [checks calls](#checked-callbacks), or `prop.function.unchecked<T>()` | - |
 | Array | `prop.array(itemSchema)` | `.min()`, `.max()`, `.nonempty()` |
@@ -231,7 +232,7 @@ Component and React-wrapper types are inferred from the schemas. The factory inp
 
 Transport notes:
 
-- Props always cross as JSON through the function bridge. Callbacks at any depth arrive as remote functions, and `Date`s, errors and regular expressions arrive as what they are, at bootstrap, on every update, and in `host.export(...)`.
+- Props always cross as JSON through the function bridge. Callbacks at any depth arrive as remote functions, and `Date`s, errors, regular expressions and promises arrive as what they are, at bootstrap, on every update, and in `host.export(...)`.
 - A value JSON cannot encode, such as a `BigInt` or a cycle, rejects with a `VALIDATION` error; for a `BigInt` the message has its path and the `cause` is the encoder's `TypeError`. In the first render's props, `render()` rejects with that error at the latest when the host asks for its props, instead of waiting for `initTimeout`. An error your own `toJSON()` throws reaches you unchanged.
 - A value that JSON would change without an error also rejects with `VALIDATION` and its path, such as `Cannot send a value at filters.tags: Set does not survive JSON`. See [Values that cannot cross](#values-that-cannot-cross).
 - Ordinary objects that contain transport marker fields stay ordinary data.
@@ -269,6 +270,38 @@ Checkout({
 - **Do not trust a pattern from another site.** It can be written to take minutes on a short text, and the page hangs for that time. Accept one only from a site you trust, or send the name of a pattern that your own page keeps.
 - **Neither fits in a URL or a POST body.** A prop with `queryParam` or `bodyParam` rejects them.
 
+### Promises
+
+A promise inside a prop, an export, an argument or a result arrives as a promise that settles with the same value or error. `prop.promise(schema)` checks the value it resolves to:
+
+```typescript
+import { create, prop } from 'forgeframe';
+
+const Quote = create({
+  tag: 'quote-panel',
+  url: 'https://quotes.example.com/panel',
+  props: {
+    quote: prop.promise(prop.object({ total: prop.number() })),
+  },
+});
+
+const fetchQuote = () => fetch('/api/quote').then((response) => response.json());
+const instance = Quote({ quote: fetchQuote() });
+// The widget renders at once, and shows the quote when it arrives.
+await instance.render('#quote');
+```
+
+The value follows every rule for values: it can hold functions, `Date`s, errors and other promises, and a value that cannot cross rejects the promise with `VALIDATION`. With a schema, the window that receives the promise checks the value. A bad one rejects that promise, and not the update or the call that carried it.
+
+- **Handle the rejection.** A rejection that nobody handles is silent in both windows, because ForgeFrame cannot know whether you will still look at the promise. Add a `catch`, or `await` it in a `try`.
+- **A promise that never settles** rejects with `CLOSED` when the session ends. An open promise follows the rules of an open call: it rejects when the other page is closed, reloaded, moved or gone, and continues after the browser restores the page with Back.
+- **After an update** that replaces the promise, the old one still settles. The same promise arrives as the same promise, however often you send it. After a reload, the new page gets the promises in the current props.
+- **Limits.** A promise counts as a [function](#functions-in-arguments-and-results): up to 500 callbacks and promises in one set of props or exports, and 500,000 in calls.
+- **Only promises count.** Another object with a `then` method crosses as an ordinary object.
+- **It cannot go in a URL or a POST body.** A prop with `queryParam` or `bodyParam` rejects it.
+
+A callback that returns a promise works as before: the caller's promise waits for it. In React, create the promise outside render or in `useMemo`, because each new one is a prop change.
+
 ### Values that cannot cross
 
 These values reject in props, exports, and the arguments and results of calls, at any depth, even under `prop.any()` and when they come from another window. A prop with `sendToHost: false` may hold any of them.
@@ -277,7 +310,6 @@ These values reject in props, exports, and the arguments and results of calls, a
 |-------|--------------|
 | `Map`, `URLSearchParams`, `Headers`, `FormData` | `Object.fromEntries(value)`; copy a file's fields separately |
 | `Set` | An array, `[...value]` |
-| `Promise` | The awaited value, or a callback that returns it |
 | `Blob`, `File`, `ArrayBuffer`, `SharedArrayBuffer`, typed arrays, `DataView` | A Base64 string, or a URL the other window can fetch |
 | `Request`, `Response`, `ReadableStream` and other streams | The data you read from it |
 | `NaN`, `Infinity`, `-Infinity` | `null` or a string, with a schema that accepts it |
@@ -425,11 +457,11 @@ if (host) {
 }
 ```
 
-Arguments and results follow the same rules as props. A `Date` arrives as a `Date`, an error as an [`Error`](#errors-and-regular-expressions), a function arrives as a [remote function](#functions-in-arguments-and-results), an `undefined` object field is left out, an object with a `toJSON()` method sends that method's result, and a [value that cannot cross](#values-that-cannot-cross) rejects the call with `VALIDATION` and its path, such as `args.0.filters` or `result.items.2`. When an argument is refused, the callback does not run.
+Arguments and results follow the same rules as props. A `Date` arrives as a `Date`, an error as an [`Error`](#errors-and-regular-expressions), a promise as a [promise](#promises), a function arrives as a [remote function](#functions-in-arguments-and-results), an `undefined` object field is left out, an object with a `toJSON()` method sends that method's result, and a [value that cannot cross](#values-that-cannot-cross) rejects the call with `VALIDATION` and its path, such as `args.0.filters` or `result.items.2`. When an argument is refused, the callback does not run.
 
 An `undefined` argument before another one arrives as `undefined`. Trailing `undefined` arguments are left out of the message, so the callback's `arguments.length` can be smaller than the caller's.
 
-`RemoteValue<T>` is the type of a value as it arrives. A function returns a promise, a `Date` or a `RegExp` stays what it is, an error becomes a plain `Error`, and a value with a `toJSON()` method, such as a `URL`, becomes that method's result. A signature that already returns a promise for a value that arrives unchanged keeps its declared type, with its overloads and type parameters.
+`RemoteValue<T>` is the type of a value as it arrives. A function returns a promise, a `Date`, a `RegExp` or a promise stays what it is, an error becomes a plain `Error`, and a value with a `toJSON()` method, such as a `URL`, becomes that method's result. A signature that already returns a promise for a value that arrives unchanged keeps its declared type, with its overloads and type parameters.
 
 #### Click events
 
@@ -527,7 +559,7 @@ Each `args` entry and `returns` accepts any synchronous [Standard Schema](#using
 
 Checks run on the values as they arrive, so check a date with `prop.date()`.
 
-**Nested callbacks** are checked inside `prop.object()`, `prop.array()`, `prop.tuple()` and `prop.record()`. `prop.union()` refuses a function with `args` or `returns` when the schema is created, because the branch that a function belongs to can be ambiguous. Callbacks inside another library's object schema are not checked.
+**Nested callbacks** are checked inside `prop.object()`, `prop.array()`, `prop.tuple()` and `prop.record()`. `prop.union()` refuses a promise, and a function with `args` or `returns`, when the schema is created, because the branch that it belongs to can be ambiguous. Callbacks inside another library's object schema are not checked.
 
 **Unchecked callbacks** use `prop.function.unchecked<T>()`, which types a callback without checking its calls. ForgeFrame then checks only that the prop is a function, so treat the arguments and the result as untrusted input. `prop.function()` without `args` does not compile, and throws `VALIDATION` in plain JavaScript.
 

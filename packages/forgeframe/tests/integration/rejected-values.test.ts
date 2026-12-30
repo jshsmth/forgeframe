@@ -30,8 +30,6 @@ const REJECTED: [name: string, create: () => unknown][] = [
 	["WeakMap", () => new WeakMap()],
 	["WeakSet", () => foreign("new WeakSet()")],
 	["WeakRef", () => new WeakRef({})],
-	["Promise", () => Promise.resolve(1)],
-	["Promise", () => foreign("Promise.resolve(1)")],
 	["Blob", () => new Blob(["a"])],
 	["File", () => new File(["a"], "a.txt")],
 	["FormData", () => new FormData()],

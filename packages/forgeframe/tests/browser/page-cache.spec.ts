@@ -16,7 +16,8 @@ const SHARED_SCRIPT = `
 	import {create, initHost, prop} from "/library.js";
 	const props = {
 		label: prop.string(),
-		save: prop.function({args: [prop.string()], returns: prop.string()}),
+		quote: prop.promise(prop.string()),
+		save: prop.function({args: [prop.string(), prop.promise(prop.string()).optional()], returns: prop.string()}),
 	};
 	const log = [];
 	const report = (data) => navigator.sendBeacon("/report", JSON.stringify(data));
@@ -40,10 +41,15 @@ const HOST_SCRIPT = `${SHARED_SCRIPT}
 	watch(host.on);
 	const hostProps = await host.ready;
 	host.onProps(({label}) => log.push("label " + label));
-	const work = [track("open call", hostProps.save("open"))];
+	const later = Promise.withResolvers();
+	const work = [
+		track("open call", hostProps.save("open", later.promise)),
+		track("page's promise", hostProps.quote),
+	];
 	host.on("cached", () => work.push(track("call while leaving", hostProps.save("leaving"))));
 	host.on("restored", async () => {
 		work.push(track("call after return", hostProps.save("returned")));
+		later.resolve("from the host");
 		await Promise.all(work);
 		report({page: "host", log, keptFor});
 	});
@@ -52,22 +58,26 @@ const HOST_SCRIPT = `${SHARED_SCRIPT}
 const consumerScript = (hostOrigin: string) => `${SHARED_SCRIPT}
 	let finishOpenCall;
 	const openCall = Promise.withResolvers();
+	const quote = Promise.withResolvers();
 	const saved = [];
+	const work = [];
 	const instance = create({tag: "kept-widget", url: "${hostOrigin}/", props})({
 		label: "first",
-		save(value) {
+		quote: quote.promise,
+		save(value, later) {
 			saved.push(value);
 			if (value !== "open") return value;
+			work.push(track("widget's promise", later));
 			openCall.resolve();
 			return new Promise((resolve) => (finishOpenCall = () => resolve(value)));
 		},
 	});
 	watch(instance.event.on);
-	const work = [];
 	instance.event.on("cached", () =>
 		work.push(track("update while leaving", instance.updateProps({label: "leaving"}))));
 	instance.event.on("restored", async () => {
 		work.push(track("update after return", instance.updateProps({label: "returned"})));
+		quote.resolve("from the page");
 		await Promise.all(work);
 		finishOpenCall();
 		report({page: "consumer", log, keptFor, saved});
@@ -147,12 +157,13 @@ test("a page restored after a long stay reports it and finishes its open work", 
 
 	const consumer = reports.find(({ page }) => page === "consumer");
 	const host = reports.find(({ page }) => page === "host");
-	expect(consumer?.log).toEqual([
-		"cached",
-		"restored",
+	expect(consumer?.log.slice(0, 2)).toEqual(["cached", "restored"]);
+	expect(consumer?.log.filter((entry) => entry.startsWith("update"))).toEqual([
 		"update while leaving done",
 		"update after return done",
 	]);
+	expect(consumer?.log).toContain("widget's promise done");
+	expect(consumer?.log).toHaveLength(5);
 	// Each call ran once, also the one that Chromium and Firefox lose.
 	expect([...(consumer?.saved ?? [])].sort()).toEqual([
 		"leaving",
@@ -167,6 +178,7 @@ test("a page restored after a long stay reports it and finishes its open work", 
 		"label leaving",
 		"label returned",
 		"open call done",
+		"page's promise done",
 		"restored",
 	]);
 	for (const report of [consumer, host]) {

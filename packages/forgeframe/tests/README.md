@@ -148,6 +148,7 @@ Most of these suites run a consumer and a host in separate jsdom windows, throug
 | `call-functions.test.ts` | Functions in the arguments and results of calls: their checks and identity, how long each window keeps them, the limit of 500,000, and what a session end drops. |
 | `call-values.test.ts` | Dates, `undefined`, marker-shaped data, rejected values and events in the arguments and results of callback props and exported methods. |
 | `error-values.test.ts` | Errors and regular expressions as values, in every place a value can go, with and without a schema. |
+| `promise-values.test.ts` | Promises as values, in every place a value can go: checks, updates, limits, rejections, and the end of a session. |
 | `rejected-values.test.ts` | Values that JSON would change, from this window or another, in props and exports, and user data with the reserved marker field. |
 | `destroyed-host-updates.test.ts` | Updates after `host.destroy()`: nothing is sent, the next host session gets the latest props, and restarts with updates in flight. |
 | `schema-self-acceptance.test.ts` | The rule that a schema accepts its own output, through `create()`, rendering, updates, and the host, and host defaults for props that were not sent. |

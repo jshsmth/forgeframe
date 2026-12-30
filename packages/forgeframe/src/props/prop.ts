@@ -37,6 +37,7 @@ export {
 	ErrorSchema,
 	FunctionSchema,
 	NumberSchema,
+	PromiseSchema,
 	RegExpSchema,
 	StringSchema,
 } from "./prop/primitives";

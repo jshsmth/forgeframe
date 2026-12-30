@@ -19,6 +19,7 @@ import {
 	isError,
 	isObjectRecord,
 	isPlainObject,
+	isPromise,
 	isRegExp,
 } from "../utils/realm-values";
 import { assertAdmissible } from "../utils/wire-value";
@@ -611,11 +612,13 @@ function writeParameterValue(
 	if (isDate(original)) return dateToIso(original);
 	const kind = isError(original)
 		? "an Error"
-		: isRegExp(original) && "a RegExp";
+		: isRegExp(original)
+			? "a RegExp"
+			: isPromise(original) && "a promise";
 	if (kind)
 		throw new ForgeFrameError(
 			"VALIDATION",
-			`Cannot send a URL or body parameter with ${kind} in it. Send its text instead, or leave out queryParam and bodyParam.`,
+			`Cannot send a URL or body parameter with ${kind} in it. Send plain data instead, or leave out queryParam and bodyParam.`,
 		);
 	return value;
 }

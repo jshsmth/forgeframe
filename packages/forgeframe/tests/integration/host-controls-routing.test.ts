@@ -296,6 +296,35 @@ describe("Host controls and routing integration", () => {
 		});
 	});
 
+	it("carries errors, patterns and promises in a peer's exports", async () => {
+		const Component = create({
+			tag: "integration-peer-values",
+			peers: "same-origin",
+			url: "https://host.example.com/widget",
+		});
+		const requester = Component();
+		const sibling = Component();
+		(sibling as { exports?: unknown }).exports = {
+			failure: new TypeError("failed"),
+			pattern: /a/g,
+			later: Promise.resolve({ run: () => "ran" }),
+		};
+		const { host } = await harness.renderHost(requester);
+		setVerifiedHostOrigin(getVerifiedHostOrigin(requester), sibling);
+		const [peer] = await host.getPeerInstances();
+		const { failure, pattern, later } = requireValue(peer).exports as {
+			failure: Error;
+			pattern: RegExp;
+			later: Promise<unknown>;
+		};
+		expect(failure.cause).toEqual({ name: "TypeError" });
+		expect(pattern).toEqual(/a/g);
+		// What a promise gives follows the rules of a peer's results.
+		await expect(later).rejects.toThrow(
+			forgeFrameError("VALIDATION", "Cannot send a function"),
+		);
+	});
+
 	it("rolls back peer registrations when final response encoding fails", async () => {
 		const Component = create({
 			tag: "integration-peer-message-encoding",
@@ -446,7 +475,7 @@ describe("Host controls and routing integration", () => {
 		await expect(exports.nextDay({ listener: () => {} })).rejects.toThrow(
 			forgeFrameError(
 				"VALIDATION",
-				"Cannot send a function at args.0.listener: calls to a peer's exports carry data only",
+				"Cannot send a function or a promise at args.0.listener: calls to a peer's exports carry data only",
 			),
 		);
 		expect(posted).not.toHaveBeenCalled();
@@ -454,7 +483,7 @@ describe("Host controls and routing integration", () => {
 		await expect(exports.nested.subscribe()).rejects.toThrow(
 			forgeFrameError(
 				"VALIDATION",
-				"Cannot send a function at result.unsubscribe",
+				"Cannot send a function or a promise at result.unsubscribe",
 			),
 		);
 	});

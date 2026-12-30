@@ -22,6 +22,10 @@ declare const window: Window &
 		received: unknown;
 		/** The widget's props. */
 		props: { value?: unknown; echo: Echo };
+		/** Rejections that this window reported as unhandled. */
+		unhandled: string[];
+		/** Settles the promises that this side sent. */
+		settle(): void;
 		/** Exports a value from the widget. */
 		exportValue(value: unknown): Promise<void>;
 	};
@@ -31,11 +35,17 @@ let hostOrigin: string;
 
 test.beforeAll(async () => {
 	({ consumerOrigin, hostOrigin } = await startWidgetServers(
-		'<!doctype html><div id="mount"></div>',
+		`<!doctype html><div id="mount"></div><div id="other"></div>
+		<script>
+			window.unhandled = [];
+			addEventListener("unhandledrejection", (event) => window.unhandled.push(String(event.reason)));
+		</script>`,
 		{
 			"/host": (_req, res) =>
 				res.end(`<!doctype html><script type="module">
 					import {initHost} from "/library.js";
+					window.unhandled = [];
+					addEventListener("unhandledrejection", (event) => window.unhandled.push(String(event.reason)));
 					const host = initHost({props: "unchecked", consumerOrigins: "*"});
 					window.props = await host.ready;
 					const echo = (value) => window.received = value;
@@ -157,3 +167,118 @@ test("errors and regular expressions arrive as what they are, everywhere", async
 	).toEqual(expected);
 	expect(await inHost(`(${describeValue})(window.received)`)).toEqual(expected);
 });
+
+/** Makes one promise that resolves and one that rejects, once `settle()` runs. */
+const MAKE_PROMISES = `(() => {
+	const [good, bad] = [Promise.withResolvers(), Promise.withResolvers()];
+	window.settle = () => {
+		good.resolve({at: new Date(7), add: (count) => count + 1, later: Promise.resolve("deep")});
+		bad.reject(Object.assign(new RangeError("too much"), {code: "E_MAX"}));
+	};
+	return {good: good.promise, bad: bad.promise};
+})()`;
+/** Waits for the promises in `value` and describes their outcome. */
+const awaitPromises = (value: string) => `(async ({good, bad}) => {
+	const {at, add, later} = await good;
+	const error = await bad.catch((error) => error);
+	return [at.getTime(), await add(1), await later, error instanceof Error, error.message, error.cause];
+})(${value})`;
+const SETTLED = [
+	7,
+	2,
+	"deep",
+	true,
+	"too much",
+	{ name: "RangeError", code: "E_MAX" },
+];
+
+test("promises settle in the other window, everywhere", async ({ page }) => {
+	const host = await render(page);
+	await page.evaluate(
+		`window.instance.updateProps({value: ${MAKE_PROMISES}}).then(() => window.settle())`,
+	);
+	expect(await host.evaluate(awaitPromises("window.props.value"))).toEqual(
+		SETTLED,
+	);
+	await host.evaluate(
+		`window.exportValue(${MAKE_PROMISES}).then(() => window.settle())`,
+	);
+	expect(
+		await page.evaluate(awaitPromises("window.instance.exports.value")),
+	).toEqual(SETTLED);
+	for (const [caller, owner, echo] of [
+		[host, page, "window.props.echo"],
+		[page, host, "window.instance.exports.echo"],
+	] as const) {
+		await caller.evaluate(
+			`${echo}(${MAKE_PROMISES}).then((value) => { window.returned = value; window.settle(); })`,
+		);
+		expect(await owner.evaluate(awaitPromises("window.received"))).toEqual(
+			SETTLED,
+		);
+		expect(await caller.evaluate(awaitPromises("window.returned"))).toEqual(
+			SETTLED,
+		);
+	}
+	for (const side of [page, host])
+		expect(await side.evaluate(() => window.unhandled)).toEqual([]);
+});
+
+test("a rejection that nobody handles is not reported in either window", async ({
+	page,
+}) => {
+	const host = await render(page);
+	for (const [caller, echo] of [
+		[host, "window.props.echo"],
+		[page, "window.instance.exports.echo"],
+	] as const)
+		await caller.evaluate(
+			`${echo}(${MAKE_PROMISES}).then(() => window.settle())`,
+		);
+	// Longer than any engine waits before it reports one.
+	await page.waitForTimeout(200);
+	for (const side of [page, host])
+		expect(await side.evaluate(() => window.unhandled)).toEqual([]);
+});
+
+for (const change of ["reloads", "is moved"])
+	test(`open promises when the iframe ${change}: the old ones reject, the new page gets the current ones`, async ({
+		page,
+	}) => {
+		const host = await render(page);
+		await page.evaluate(
+			`window.instance.updateProps({value: ${MAKE_PROMISES}})`,
+		);
+		await host.evaluate(`window.exportValue(${MAKE_PROMISES})`);
+		await page.evaluate(`
+			const {good} = window.instance.exports.value;
+			window.old = good.catch((error) => error.code);
+			window.instance.exports.echo({good: new Promise(() => {})}).then((value) => {
+				window.oldResult = value.good.catch((error) => error.code);
+			});
+		`);
+		await page.waitForFunction("Boolean(window.oldResult)");
+		await page.evaluate((change) => {
+			const iframe = document.querySelector("iframe");
+			if (!iframe) throw new Error("no iframe");
+			if (change === "reloads") iframe.src = `${iframe.src}`;
+			else document.querySelector("#other")?.append(iframe);
+		}, change);
+		expect(await page.evaluate("Promise.all([old, oldResult])")).toEqual([
+			"CLOSED",
+			"CLOSED",
+		]);
+		await expect
+			.poll(async () => {
+				const next = await hostFrame(page, hostOrigin);
+				return next === host && change !== "reloads"
+					? false
+					: next.evaluate(() => Boolean(window.props?.value));
+			})
+			.toBe(true);
+		const next = await hostFrame(page, hostOrigin);
+		await page.evaluate(() => window.settle());
+		expect(await next.evaluate(awaitPromises("window.props.value"))).toEqual(
+			SETTLED,
+		);
+	});

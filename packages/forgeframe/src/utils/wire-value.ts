@@ -14,6 +14,7 @@ import {
 	isNonArrayObject,
 	isObjectRecord,
 	isPlainObject,
+	isPromise,
 	isRegExp,
 } from "./realm-values";
 
@@ -57,7 +58,7 @@ export type WireMarker =
 	| { type: "error"; value: Record<string, unknown> }
 	| { type: "regexp"; value: RegExp }
 	| { type: "record"; value: Record<string, unknown> }
-	| { type: "function"; value: FunctionRef };
+	| { type: "function" | "promise"; value: FunctionRef };
 
 /**
  * Reads the marker a parsed record is, or `undefined` for ordinary data.
@@ -84,7 +85,7 @@ export function readWireMarker(
 	if ((type === "record" || type === "error") && isNonArrayObject(value))
 		return { type, value };
 	if (
-		type === "function" &&
+		(type === "function" || type === "promise") &&
 		typeof marker.id === "string" &&
 		typeof marker.name === "string"
 	)
@@ -119,7 +120,7 @@ const describePath = (path: readonly string[]): string =>
  * with fields of their own.
  */
 const UNSENDABLE_TAGS: ReadonlySet<string> = new Set(
-	"Window BigInt Map Set WeakMap WeakSet WeakRef Promise Blob File FormData URLSearchParams Headers Request Response ReadableStream WritableStream TransformStream ArrayBuffer SharedArrayBuffer".split(
+	"Window BigInt Map Set WeakMap WeakSet WeakRef Blob File FormData URLSearchParams Headers Request Response ReadableStream WritableStream TransformStream ArrayBuffer SharedArrayBuffer".split(
 		" ",
 	),
 );
@@ -269,7 +270,8 @@ export function assertAdmissible(
 	}
 	if (seen.has(value)) return;
 	assertReadable(value, path);
-	if (isDate(value) || isError(value) || isRegExp(value)) return;
+	if (isDate(value) || isError(value) || isPromise(value) || isRegExp(value))
+		return;
 	// Encoded values are checked during delivery after their encoder runs. Arrays
 	// are walked, as the JSON bridge never converts them through `toJSON()`.
 	if (!Array.isArray(value) && hasJsonEncoder(value)) return;

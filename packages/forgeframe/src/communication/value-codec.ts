@@ -17,6 +17,7 @@ import {
 	isError,
 	isNonArrayObject,
 	isObjectRecord,
+	isPromise,
 	isRegExp,
 } from "../utils/realm-values";
 import {
@@ -31,6 +32,7 @@ import {
 	toJsonValue,
 	WIRE_TYPE_KEY,
 } from "../utils/wire-value";
+import { promiseFromFunction, promiseToFunction } from "./promise-values";
 import type { CallableFunction, FunctionRef } from "./types";
 import { applicationWireError, errorFromWire } from "./wire-error";
 
@@ -76,10 +78,11 @@ interface EncodeWalk {
  * Encodes a value for the other window.
  *
  * @remarks
- * Functions become references. `Date`s, errors, regular expressions and records
- * with the reserved marker field become markers, and values that JSON would
- * change without an error reject. Other objects than those and arrays convert through `toJSON(key)` and
- * primitive-wrapper unboxing once, as native JSON does. Arrays encode their
+ * Functions and promises become references. `Date`s, errors, regular
+ * expressions and records with the reserved marker field become markers, and
+ * values that JSON would change without an error reject. Objects other than
+ * those and arrays convert through `toJSON(key)` and primitive-wrapper unboxing
+ * once, as native JSON does. Arrays encode their
  * indexed entries without calling caller-controlled methods. Native raw JSON
  * stays as is, so the message's JSON encoding writes its text.
  *
@@ -123,6 +126,7 @@ function encodeValue(
 		!isNonArrayObject(value) ||
 		isDate(value) ||
 		isError(value) ||
+		isPromise(value) ||
 		isRegExp(value)
 	)
 		return encodeConvertedValue(walk, value, schema);
@@ -191,6 +195,15 @@ function encodeConvertedValue(
 			__forgeframe_wire_value__: applicationWireError(value),
 		};
 	if (isRegExp(value)) return encodePattern(value);
+	if (isPromise(value))
+		return {
+			...walk.encodeFunction(
+				promiseToFunction(value),
+				getFunctionChecks(schema),
+				walk.path,
+			),
+			[WIRE_TYPE_KEY]: "promise",
+		};
 	assertSendable(value, walk.path);
 	if (!isObjectRecord(value)) return value;
 	// Arrays are checked first: they never carry the Date brand.
@@ -277,8 +290,10 @@ export function decodeFromWire(
 		return value.map((item, index) => decodeNested(item, String(index)));
 
 	const marker = readWireMarker(value, path);
-	if (marker?.type === "function")
-		return decodeFunction(marker.value, getFunctionChecks(schema));
+	if (marker?.type === "function" || marker?.type === "promise") {
+		const wrapper = decodeFunction(marker.value, getFunctionChecks(schema));
+		return marker.type === "function" ? wrapper : promiseFromFunction(wrapper);
+	}
 	if (marker?.type === "date" || marker?.type === "regexp") return marker.value;
 	// A code of its own would make it one of ForgeFrame's errors.
 	if (marker?.type === "error")

@@ -38,6 +38,26 @@ export function isRegExp(value: unknown): value is RegExp {
 	);
 }
 
+const knownPromises = new WeakSet<object>();
+
+/**
+ * Recognizes a promise from any window, and from a library that replaces
+ * `Promise`, such as zone.js. Its rejection then counts as handled in this
+ * window, because the other one gets it.
+ */
+export function isPromise(value: unknown): value is Promise<unknown> {
+	if (!isObjectRecord(value)) return false;
+	if (knownPromises.has(value)) return true;
+	if (
+		Object.prototype.toString.call(value) !== "[object Promise]" ||
+		typeof value.then !== "function"
+	)
+		return false;
+	knownPromises.add(value);
+	Promise.resolve(value).then(undefined, () => undefined);
+	return true;
+}
+
 /**
  * A Date's exact ISO time, or `null` for an invalid one. It never calls
  * `toJSON()`, because some sites replace that method to write local time.

@@ -5,7 +5,7 @@ desc: Going straight from ForgeFrame 0.0.15 to v3, with a complete before and af
 tags: []
 sources: []
 created: 2026-12-29T23:52:09Z
-updated: 2026-12-30T09:13:08Z
+updated: 2026-12-30T09:22:08Z
 ---
 
 # Upgrading from 0.0.15 to v3
@@ -84,7 +84,7 @@ If you cannot open the guide, stop and tell me. Do not work from memory.
    addEventListener('click', hostProps.onCancel) or @click="onCancel". Follow
    each callback through your own components too. Change each one to
    () => props.onCancel(). The type checker does not find these.
-   Errors and regular expressions can cross in v3. Leave code that sends
+   Errors, promises and regular expressions can cross in v3. Leave code that sends
    { name: error.name, message: error.message } as it is.
    The built-in hostProps.onError(error) becomes host.reportError(error).
 5. Install the latest 3.x directly. Do not install a version in between. Keep
@@ -529,6 +529,7 @@ In 0.0.15, props could hold a `Date` or a function, but the arguments and result
 | `undefined` as an array entry, in props too | `null` | Rejects | Send `null` and accept it with `.nullable()` |
 | `Error`, `DOMException`, in props too | `{}` | An `Error`; its name and code are in `cause` | Nothing. See [Errors and regular expressions](props.md#errors-and-regular-expressions) |
 | `RegExp`, in props too | `{}` | A `RegExp` | Nothing |
+| `Promise` inside a value or as an argument, in props too | `{}` | A promise | Handle its rejection. See [Promises](props.md#promises) |
 | An error with a `toJSON()` method, such as one from Axios | That method's result | An `Error` with its message, name and code only | If the other side reads more, pass `error.toJSON()`, and first check what it gives away |
 | A `URL` as a prop | `{}` | Its address, as a string | Read a string |
 | `BigInt` or a cycle | An error, or a call that never settled | Rejects with `VALIDATION` | Send a string, or plain data |
@@ -544,7 +545,6 @@ The rule covers props, exports, arguments and results, at any depth, under `prop
 | A native DOM event | `{ isTrusted: true }` | Nothing, or the fields you need. See [Check click handlers first](#check-click-handlers-first) |
 | `Map` | `{}` | `Object.fromEntries(map)`, or `[...map]` when keys are not strings |
 | `Set` | `{}` | `[...set]` |
-| `Promise` inside a value or as an argument | `{}` | The awaited value. A callback may still return a promise |
 | `Blob`, `File` | `{}` | A Base64 string, or a URL that the other window can fetch |
 | `ArrayBuffer`, `SharedArrayBuffer`, `DataView` | `{}` | A Base64 string, or an array of numbers |
 | Typed arrays, such as `Uint8Array` | `{ 0: 1, 1: 2 }` | `[...array]`, or a Base64 string |

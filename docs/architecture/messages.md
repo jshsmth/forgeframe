@@ -5,7 +5,7 @@ desc: Message admission, request handling, and the function bridge's identity, c
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-30T09:13:08Z
+updated: 2026-12-30T09:22:08Z
 ---
 
 # Messages and remote callbacks
@@ -74,7 +74,11 @@ Functions in the arguments and results of calls have a separate pool, `communica
 - **Rollback.** A call or a result that fails before it is posted takes back only its own copies. Functions in an answer that was lost with a kept page, and then dropped from the kept answers, stay until the session ends. So do functions in an answer that arrives after a failed liveness check has rejected the call, because nobody decodes it. The limit bounds both.
 - **Unknown functions.** A call to a missing function still decodes its arguments, so that the wrappers in them are collected and released.
 - **Session end.** The host clears its pool on `destroy()`. The consumer clears its own on teardown, on close, and as soon as a new session's bootstrap request is verified, before anything is awaited. IDs are never reused, so late messages from an old session match nothing. A callback that settles after its session ended rejects instead of registering functions in the next one.
-- **Peer calls** have no pool. The consumer relays them, so releases would need relaying too. The codec refuses functions there in both directions. A later release can add them as a [feature](#versions-and-features).
+- **Promises.** One crosses as a function with a marker of its own (`communication/promise-values.ts`). The receiver calls it once, while it decodes, and hands out the promise of that call. Checks, limits, relaying, session ends and Back therefore need no second set of rules.
+    - **Identity.** Each side keeps weak maps between a promise and its function. A received promise holds its function, so sending it again gives the same promise. One that rejected with `CLOSED` is asked for again.
+    - **Rejections.** Recognizing a promise marks its rejection as handled in the window that sends it, and the receiver marks its own.
+    - **Promises that never settle.** The owner waits for each result through a `WeakRef`. The app can keep such a promise for ever, and it would otherwise hold every closed instance that waited for it.
+- **Peer calls** have no pool. The consumer relays them, so releases would need relaying too. The codec refuses functions and promises there in both directions. A later release can add them as a [feature](#versions-and-features).
 
 ## Peer relay
 
@@ -89,9 +93,9 @@ Peer exports use a separate `PEER_CALL` bridge with the same source checks. Whic
 
 ## Wire codec
 
-Props, exports, and the arguments and results of calls share one recursive codec (`communication/value-codec.ts`). The caller decides how functions register: props and exports use the transport's serialization batch, calls use [their own pool](#functions-in-calls), and calls through a peer's exports refuse functions. [Serialization](serialization.md) covers how values convert to JSON.
+Props, exports, and the arguments and results of calls share one recursive codec (`communication/value-codec.ts`). The caller decides how functions register: props and exports use the transport's serialization batch, calls use [their own pool](#functions-in-calls), and calls through a peer's exports refuse functions and promises. [Serialization](serialization.md) covers how values convert to JSON.
 
-- **Markers.** Functions, `Date`s, errors and regular expressions are framed as marker records. A record is a marker when it has the reserved field `__forgeframe_wire_type__`, and only the codec writes a marker. Decoding ignores extra marker fields, and rejects a malformed marker or an unknown type with `VALIDATION`. A later 3.x release can therefore add fields to a marker; a new marker type needs a [feature](#versions-and-features), so that it is never sent to a window that cannot read it.
+- **Markers.** Functions, promises, `Date`s, errors and regular expressions are framed as marker records. A record is a marker when it has the reserved field `__forgeframe_wire_type__`, and only the codec writes a marker. Decoding ignores extra marker fields, and rejects a malformed marker or an unknown type with `VALIDATION`. A later 3.x release can therefore add fields to a marker; a new marker type needs a [feature](#versions-and-features), so that it is never sent to a window that cannot read it.
 - **Escaping.** Every ordinary record that has the reserved field is escaped after its fields are converted, whatever the field's value, so user data never reads as a marker. Decoding restores it as data.
 - **Rejected values.** Encoding rejects a value that JSON would change without an error, with its path; see [Serialization](serialization.md#rejected-values).
 - **Call arguments.** Trailing `undefined` arguments are left out. One before another argument crosses as an `"undefined"` marker, which only that position accepts. The window that owns the function decodes the arguments before it checks them, and encodes the result after the callback has settled, outside the `try` that handles the callback's own error.
