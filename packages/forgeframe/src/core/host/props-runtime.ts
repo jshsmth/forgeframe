@@ -25,6 +25,7 @@ import type { PropsDefinition } from "../../types/props";
 import type { RemoteValue } from "../../types/runtime";
 import type { HostBootstrapData } from "../../window/types";
 import { toValidationFailure } from "./handshake-failure";
+import { receiveLocalDefault } from "./local-defaults";
 import { RESERVED_PROP_NAMES } from "./reserved-props";
 import type { HostPropDefinitions, HostPropsRuntimeOptions } from "./types";
 
@@ -105,6 +106,7 @@ export class HostPropsRuntime<P extends Record<string, unknown>> {
 			const received = applyMissingDefaults(
 				omitReservedPropNames(this.#deserialize(serializedProps)),
 				definitions,
+				receiveLocalDefault,
 			);
 			validateNormalizedProps(received, definitions);
 			const nextProps = this.#commitCallbacks(received);

@@ -355,6 +355,52 @@ describe("One schema per prop", () => {
 		]);
 	});
 
+	it("gives the callbacks of a host's default the rules that their types promise", async () => {
+		const harness = createIframeIntegrationHarness();
+		const instance = create({
+			tag: "host-default-callbacks",
+			url: "https://host.example.com/widget",
+			props: { note: prop.string().optional() },
+		})();
+		const ask = prop.function({
+			args: [prop.string()],
+			returns: prop.number(),
+		});
+		const answer = vi.fn((question: string) => question.length);
+		const { host, hostProps } = await harness.renderHost(instance, {
+			onAsk: ask.default(() => answer as never),
+			nested: prop
+				.object({ asks: prop.array(ask), done: prop.function({ args: [] }) })
+				.default({ asks: [answer as never], done: () => "dropped" as never }),
+			unchecked: prop.any().default(() => () => "raw"),
+		});
+		const props = hostProps as unknown as {
+			onAsk: (question: unknown) => Promise<unknown>;
+			nested: { asks: (typeof props.onAsk)[]; done: () => Promise<unknown> };
+			unchecked: () => Promise<unknown>;
+		};
+		const [nestedAsk] = props.nested.asks;
+
+		for (const call of [props.onAsk, nestedAsk]) {
+			await expect(call?.("how")).resolves.toBe(3);
+			await expect(call?.(5)).rejects.toThrow(
+				forgeFrameError("VALIDATION", "args.0"),
+			);
+		}
+		expect(answer).toHaveBeenCalledTimes(2);
+		answer.mockReturnValue("text" as never);
+		await expect(props.onAsk("how")).rejects.toThrow(
+			forgeFrameError("VALIDATION", "result"),
+		);
+		await expect(props.nested.done()).resolves.toBeUndefined();
+		await expect(props.unchecked()).resolves.toBe("raw");
+
+		// The same function keeps its identity across updates.
+		const updated = new Promise<unknown>((resolve) => host.onProps(resolve));
+		await instance.updateProps({ note: "new" });
+		expect(((await updated) as typeof props).nested.asks[0]).toBe(nestedAsk);
+	});
+
 	it("still rejects a host default that its own schema changes", async () => {
 		const harness = createIframeIntegrationHarness();
 		const container = mountContainer();

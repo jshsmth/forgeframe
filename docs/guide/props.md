@@ -5,7 +5,7 @@ desc: Prop schemas, Standard Schema libraries, defaults, URL and body props, upd
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T23:41:50Z
+updated: 2026-12-30T03:57:20Z
 ---
 
 # Props System
@@ -67,7 +67,7 @@ A prop is required exactly when its schema rejects `undefined`: `name` is requir
 
 Pass only props that the component declares. `render()` and `updateProps()` reject with `VALIDATION` for any other prop, such as `Prop "titel" is not declared by the component`; a key whose value is `undefined` is ignored. A host drops fields it does not declare without an error, so its page and yours can be deployed at different times.
 
-A host can therefore declare a new prop before the consumer does, as long as it is optional or has a default. The host applies its own default when the consumer sends no value. A new field inside an object prop has to be `.optional()`: the host rejects an object that its schema would change.
+A host can therefore declare a new prop before the consumer does, as long as it is optional or has a default. The host applies its own default when the consumer sends no value. That default follows the rules for sent values: its callbacks return promises and check their calls, and a value that cannot cross windows rejects. A new field inside an object prop has to be `.optional()`: the host rejects an object that its schema would change.
 
 ## Prop Schema Methods
 

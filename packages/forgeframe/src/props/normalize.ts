@@ -429,18 +429,22 @@ export function validateNormalizedProps(
  * prop that the consumer does not know yet, or for which the consumer has no
  * default. A prop whose schema returns `undefined` stays absent.
  *
+ * @param receive - Turns a default into what the host would have received,
+ * had the consumer sent it
  * @throws ForgeFrameError `VALIDATION` when a missing prop is required
  * @internal
  */
 export function applyMissingDefaults(
 	props: Readonly<Record<string, unknown>>,
 	definitions: object,
+	receive: (value: unknown, schema: StandardSchemaV1, key: string) => unknown,
 ): Record<string, unknown> {
 	const complete = { ...props };
 	for (const { key, definition } of getCompiledPropDefinitions(definitions)) {
 		if (readSuppliedProp(props, key) !== undefined) continue;
 		const value = normalizeValue(definition.schema, undefined, key);
-		if (value !== undefined) complete[key] = value;
+		if (value !== undefined)
+			complete[key] = receive(value, definition.schema, key);
 	}
 	return complete;
 }
