@@ -15,7 +15,7 @@ import type { StandardSchemaV1 } from "../props/schema";
 import { isDate } from "../utils/realm-values";
 import {
 	assertDefinedArrayEntry,
-	assertNotWindow,
+	assertReadable,
 	assertSendable,
 	encodeDateWireValue,
 	escapeWireRecord,
@@ -107,7 +107,7 @@ function encodeValue(
 	schema: StandardSchemaV1 | undefined,
 ): unknown {
 	if (typeof value === "object" && value !== null)
-		assertNotWindow(value, walk.path);
+		assertReadable(value, walk.path);
 	// Arrays keep their captured indexed entries and dates keep their framing;
 	// other objects convert like JSON before encoding.
 	if (

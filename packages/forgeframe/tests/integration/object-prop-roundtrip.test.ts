@@ -415,8 +415,8 @@ describe("JSON encoder conversion", () => {
 
 	it.each([
 		{
-			label: "a boxed BigInt",
-			payload: () => ({ amount: Object(1n) }),
+			label: "a toJSON() that gives a BigInt",
+			payload: () => ({ toJSON: () => ({ amount: 1n }) }),
 			cause: TypeError,
 		},
 		{

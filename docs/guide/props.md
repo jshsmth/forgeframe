@@ -5,7 +5,7 @@ desc: Prop schemas, Standard Schema libraries, defaults, URL and body props, upd
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T06:55:27Z
+updated: 2026-12-30T08:10:20Z
 ---
 
 # Props System
@@ -252,7 +252,7 @@ These values reject in props, exports, and the arguments and results of calls, a
 | `Request`, `Response`, `ReadableStream` and other streams | The data you read from it |
 | `NaN`, `Infinity`, `-Infinity` | `null` or a string, with a schema that accepts it |
 | A symbol, a `BigInt` | A string |
-| A window, such as `iframe.contentWindow` | Nothing; each window has its own objects |
+| A window, such as `iframe.contentWindow`, open or closed, and another site's `location` | Nothing; each window has its own objects |
 | A DOM or React event | The fields you need, or [nothing](#click-events) |
 | Any other built-in object without fields of its own: `AbortSignal`, `MessagePort`, `FileList`, an iterator such as `map.values()`, a generator, a DOM node, `WeakMap` | The data the other window needs from it, such as `[...map.values()]` |
 

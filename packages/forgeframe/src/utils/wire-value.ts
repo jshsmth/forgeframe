@@ -6,7 +6,12 @@ import type { FunctionRef } from "../communication/types";
 import { VERSION } from "../constants";
 import { ForgeFrameError } from "../errors";
 import { stringifyForWire } from "./json";
-import { dateToIso, isDate, isPlainObject } from "./realm-values";
+import {
+	dateToIso,
+	isCrossOriginObject,
+	isDate,
+	isPlainObject,
+} from "./realm-values";
 
 interface DateWireValue {
 	__forgeframe_wire_type__: "date";
@@ -77,7 +82,7 @@ export function readWireMarker(record: object): WireMarker | undefined {
  * with fields of their own, such as an `Error` with a `code`.
  */
 const UNSENDABLE_TAGS: ReadonlySet<string> = new Set(
-	"Map Set WeakMap WeakSet WeakRef RegExp Error DOMException Promise Blob File FormData URLSearchParams Headers Request Response ReadableStream WritableStream TransformStream ArrayBuffer SharedArrayBuffer".split(
+	"Window BigInt Map Set WeakMap WeakSet WeakRef RegExp Error DOMException Promise Blob File FormData URLSearchParams Headers Request Response ReadableStream WritableStream TransformStream ArrayBuffer SharedArrayBuffer".split(
 		" ",
 	),
 );
@@ -93,7 +98,6 @@ const EMPTY_SENDABLE_TAGS: ReadonlySet<string> = new Set([
 	"String",
 	"Number",
 	"Boolean",
-	"BigInt",
 	"DOMStringMap",
 	"DOMTokenList",
 	"DOMStringList",
@@ -153,20 +157,24 @@ function unsendable(
 }
 
 /**
- * Rejects a window. Check it before anything else reads the value: every other
- * check would throw the browser's own error for another site's window, which
- * shows only a few fields, such as this one.
+ * Rejects another site's window or location. Check it before anything else
+ * reads the value, which would throw the browser's own error.
  *
  * @throws ForgeFrameError `VALIDATION`
  * @internal
  */
-export function assertNotWindow(value: object, path: readonly string[]): void {
-	if ((value as { window?: unknown }).window === value)
-		throw unsendable("Window", path);
+export function assertReadable(value: object, path: readonly string[]): void {
+	if (isCrossOriginObject(value))
+		throw unsendable("another site's window", path);
+}
+
+/** Recognizes a BigInt and the object that boxes one. */
+function isBigInt(value: unknown): boolean {
+	return Object.prototype.toString.call(value) === "[object BigInt]";
 }
 
 /** Rejects a BigInt, unless the app gave them a `toJSON()`. */
-function assertBigIntEncodes(value: bigint, path: readonly string[]): void {
+function assertBigIntEncodes(value: unknown, path: readonly string[]): void {
 	try {
 		JSON.stringify(value);
 	} catch (cause) {
@@ -185,8 +193,8 @@ function assertBigIntEncodes(value: bigint, path: readonly string[]): void {
  * @internal
  */
 export function assertSendable(value: unknown, path: readonly string[]): void {
-	if (typeof value === "bigint") assertBigIntEncodes(value, path);
-	if (isObjectRecord(value)) assertNotWindow(value, path);
+	if (isBigInt(value)) assertBigIntEncodes(value, path);
+	if (isObjectRecord(value)) assertReadable(value, path);
 	if (isDomEvent(value))
 		throw new ForgeFrameError(
 			"VALIDATION",
@@ -224,7 +232,7 @@ export function assertAdmissible(
 		return;
 	}
 	if (seen.has(value)) return;
-	assertNotWindow(value, path);
+	assertReadable(value, path);
 	if (isDate(value)) return;
 	// Encoded values are checked during delivery after their encoder runs. Arrays
 	// are walked, as the JSON bridge never converts them through `toJSON()`.
@@ -307,7 +315,8 @@ export function toJsonValue(value: object, key: string): unknown {
 /** Uses native unboxing without probing records through throwing slot checks. */
 function unboxJsonPrimitive(value: object): unknown {
 	// An array from toJSON() stays as it is, so the bridge still encodes its entries.
-	if (Array.isArray(value)) return value;
+	// A boxed BigInt does too, so the bridge rejects it with its path.
+	if (Array.isArray(value) || isBigInt(value)) return value;
 	// The dummy encoder returns the value after the native toJSON lookup.
 	// An empty property list skips record fields entirely, while native JSON
 	// still unboxes primitive wrappers. Return that conversion so coercion

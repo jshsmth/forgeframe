@@ -293,3 +293,47 @@ test("an empty browser object crosses when a filled one does, in every engine", 
 	});
 	expect(failures).toEqual([null, null, null, null]);
 });
+
+test("a window rejects with its path, whether it is open, closed or another site's", async ({
+	page,
+}) => {
+	await renderWidget(page, "iframe");
+	const messages = await page.evaluate(async (host) => {
+		const openFrame = (src: string) =>
+			new Promise<HTMLIFrameElement>((resolve) => {
+				const frame = document.createElement("iframe");
+				frame.onload = () => resolve(frame);
+				frame.src = src;
+				document.body.append(frame);
+			});
+		const [own, other, goneOwn, goneOther] = await Promise.all(
+			["/", host, "/", host].map(openFrame),
+		);
+		const values: Record<string, unknown> = {
+			"the page's own": window,
+			"a frame of the same site": own?.contentWindow,
+			"a frame of another site": other?.contentWindow,
+			"another site's location": other?.contentWindow?.location,
+			"a removed frame of the same site": goneOwn?.contentWindow,
+			"a removed frame of another site": goneOther?.contentWindow,
+		};
+		goneOwn?.remove();
+		goneOther?.remove();
+		const { schedule } = window.calls.instance.exports as unknown as {
+			schedule(value: unknown): Promise<unknown>;
+		};
+		return Promise.all(
+			Object.entries(values).map(async ([name, w]) => {
+				const failure = await schedule({ w }).catch(String);
+				return [name, failure] as const;
+			}),
+		);
+	}, `${hostOrigin}/blank`);
+	for (const [name, message] of messages) {
+		const kind = name.includes("another") ? "another site's window" : "Window";
+		expect(message, name).toContain(
+			`Cannot send a value at args.0.w: ${kind} does not survive JSON`,
+		);
+	}
+	expect(messages).toHaveLength(6);
+});

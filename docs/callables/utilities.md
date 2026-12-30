@@ -5,7 +5,7 @@ desc: Constraints, deliberately mixed helpers, and boundary tests for utils/ and
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-29T23:33:11Z
+updated: 2026-12-30T08:10:20Z
 ---
 
 # Utility and window callables
@@ -22,7 +22,7 @@ Covers `utils/` and `window/`. Rules about a single function are in its TSDoc. T
 | Function | Why it is not split |
 | --- | --- |
 | `generateUID` | A separate timestamp function would wrap one `toString(36)`. |
-| `unboxJsonPrimitive` | The array guard and the `"{}"` comparison only make sense beside the one encoding they qualify. That encoding uses `stringifyForWire`, so a boxed `BigInt` fails as `VALIDATION`. |
+| `unboxJsonPrimitive` | The array guard and the `"{}"` comparison only make sense beside the one encoding they qualify. A boxed `BigInt` returns before it, so the codec rejects it with its path. |
 | `buildWindowName` | Adding the prefix is its only rule. |
 | `readWindowNamePayload` | The `try` and the prefix check protect the read they sit beside. |
 | `isForgeFrameWindow` | It only turns a classification into a boolean. |

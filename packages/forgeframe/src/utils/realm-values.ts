@@ -28,6 +28,21 @@ export function dateToIso(value: Date): string | null {
 		: Date.prototype.toISOString.call(value);
 }
 
+/**
+ * Recognizes another site's window or location, open or closed. It refuses this
+ * read with a `SecurityError`, which leaves the fields of other objects unread.
+ */
+export function isCrossOriginObject(value: object): boolean {
+	try {
+		void ("toJSON" in value);
+		return false;
+	} catch (error) {
+		// Any other error comes from the app's own Proxy and reaches the app when
+		// its value is read.
+		return (error as { name?: unknown } | null)?.name === "SecurityError";
+	}
+}
+
 /** Recognizes ordinary and null-prototype records without admitting class instances. */
 export function isPlainObject(
 	value: unknown,
@@ -35,7 +50,9 @@ export function isPlainObject(
 	if (typeof value !== "object" || value === null || Array.isArray(value))
 		return false;
 	const prototype = Object.getPrototypeOf(value);
-	if (prototype === null || prototype === Object.prototype) return true;
+	if (prototype === Object.prototype) return true;
+	// Another site's window shows no prototype either.
+	if (prototype === null) return !isCrossOriginObject(value);
 	if (Object.getPrototypeOf(prototype) !== null) return false;
 	const constructorDescriptor = Object.getOwnPropertyDescriptor(
 		prototype,

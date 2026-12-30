@@ -8,7 +8,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { create, prop } from "@/index";
 import { forgeFrameError } from "../forgeframe-error";
-import { createIframeIntegrationHarness } from "./helpers";
+import { createIframeIntegrationHarness, frameWindow } from "./helpers";
 
 type Call = (...args: unknown[]) => Promise<unknown>;
 type Implementation = (...args: never[]) => unknown;
@@ -140,7 +140,7 @@ describe.each(CONNECTIONS)("a call to %s", (_name, direction, schema) => {
 		["a cycle", () => cyclic, "Circular reference detected"],
 		["an undefined array entry", () => undefined, "undefined array entry"],
 		["a BigInt", () => 1n, "deep.0: "],
-		["a window", () => window, "deep.0: Window"],
+		["a window", frameWindow, "deep.0: Window"],
 	])(
 		"rejects %s with VALIDATION and its path, in arguments and results",
 		async (_kind, make, message) => {

@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { create, prop } from "@/index";
 import { propsToRequestParams } from "@/props/normalize";
 import { forgeFrameError } from "../forgeframe-error";
-import { createIframeIntegrationHarness } from "./helpers";
+import { createIframeIntegrationHarness, frameWindow } from "./helpers";
 
 const HOST_URL = "https://host.example.com/widget";
 const definitions = { payload: prop.any<unknown>() };
@@ -52,8 +52,12 @@ const REJECTED: [name: string, create: () => unknown][] = [
 	["DataView", () => new DataView(new ArrayBuffer(4))],
 	["BigInt", () => 1n],
 	["BigInt", () => ({ toJSON: () => 1n })],
-	["Window", () => window],
-	["Window", crossOriginWindow],
+	["BigInt", () => Object(1n)],
+	["BigInt", () => foreign("Object(1n)")],
+	["BigInt", () => ({ toJSON: () => Object(1n) })],
+	["Window", frameWindow],
+	["another site's window", crossOriginWindow],
+	["another site's window", () => ({ toJSON: crossOriginWindow })],
 	["DOM node", () => document.createElement("div")],
 	["DOM node", () => document.createTextNode("a")],
 	["symbol", () => Symbol("a")],
@@ -77,20 +81,17 @@ const REJECTED: [name: string, create: () => unknown][] = [
 	["Money", () => new Money(5)],
 ];
 
-/** Like another site's window: only a few fields, such as `window`, can be read. */
+/** Like another site's window or location, which refuses almost every read. */
 function crossOriginWindow(): object {
 	const refuse = (): never => {
 		throw new DOMException("Blocked a frame", "SecurityError");
 	};
-	const proxy: object = new Proxy(
-		{},
-		{
-			get: (_target, key) => (key === "window" ? proxy : refuse()),
-			has: refuse,
-			getOwnPropertyDescriptor: refuse,
-		},
-	);
-	return proxy;
+	return new Proxy(Object.create(null), {
+		get: (_target, key) => (typeof key === "symbol" ? undefined : refuse()),
+		has: (_target, key) => typeof key === "symbol" || refuse(),
+		getOwnPropertyDescriptor: refuse,
+		ownKeys: () => [],
+	});
 }
 
 function fileInput(): HTMLInputElement {
@@ -164,6 +165,67 @@ describe("values that cannot cross", () => {
 			forgeFrameError("VALIDATION", "Cannot send a value at filters.tags: Set"),
 		);
 		expect(container.querySelector("iframe")).toBeNull();
+	});
+
+	it("rejects a boxed BigInt in the first render before a frame exists", async () => {
+		createIframeIntegrationHarness();
+		const container = document.createElement("div");
+		document.body.append(container);
+		const instance = create({
+			tag: "rejected-boxed-bigint",
+			url: HOST_URL,
+			props: definitions,
+		})({ payload: { total: Object(1n) } });
+		await expect(instance.render(container)).rejects.toMatchObject({
+			code: "VALIDATION",
+			message: expect.stringContaining("at payload.total: BigInt"),
+			cause: expect.any(TypeError),
+		});
+		expect(container.querySelector("iframe")).toBeNull();
+	});
+
+	it.each([
+		["object", prop.object({ name: prop.string().optional() })],
+		["record", prop.record(prop.any())],
+		["union", prop.union(prop.string(), prop.record(prop.any()))],
+	])(
+		"refuses another site's window where a schema expects a(n) %s",
+		async (_kind, schema) => {
+			const local = { payload: prop.object({ inner: schema.optional() }) };
+			const harness = createIframeIntegrationHarness();
+			const instance = create({
+				tag: "rejected-window-schema",
+				url: HOST_URL,
+				props: local,
+			})({ payload: {} });
+			const { hostProps } = await harness.renderHost(instance, local);
+			await expect(
+				instance.updateProps({
+					payload: { inner: crossOriginWindow() as never },
+				}),
+			).rejects.toThrow(forgeFrameError("VALIDATION", "payload.inner"));
+			expect(hostProps.payload).toEqual({});
+		},
+	);
+
+	it("does not mistake an object with a window field for a window", async () => {
+		const cycle: Record<string, unknown> = {};
+		cycle.window = cycle;
+		const encoded: Record<string, unknown> = { toJSON: () => "encoded" };
+		encoded.window = encoded;
+		const hidden = Object.defineProperty({ kept: true }, "window", {
+			get() {
+				throw new Error("not readable");
+			},
+		});
+		const { instance, hostProps } = await renderPayload({ encoded, hidden });
+		expect(hostProps.payload).toEqual({
+			encoded: "encoded",
+			hidden: { kept: true },
+		});
+		await expect(instance.updateProps({ payload: cycle })).rejects.toThrow(
+			forgeFrameError("VALIDATION", "Circular reference detected at payload"),
+		);
 	});
 
 	it("accepts any value in a prop that never leaves the consumer", async () => {

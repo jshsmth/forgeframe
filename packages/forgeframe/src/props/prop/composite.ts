@@ -1,5 +1,5 @@
 import { ForgeFrameError } from "../../errors";
-import { isPlainObject } from "../../utils/realm-values";
+import { isCrossOriginObject, isPlainObject } from "../../utils/realm-values";
 import type {
 	StandardSchemaV1,
 	StandardSchemaV1Issue,
@@ -347,6 +347,8 @@ function checkFlattenableObject(
 	value: object,
 	shape: Record<string, PropSchema<unknown, unknown>>,
 ): StandardSchemaV1Issue | null {
+	if (isCrossOriginObject(value))
+		return { message: "Expected object, got another site's window" };
 	const tag = Object.prototype.toString.call(value).slice(8, -1);
 	if (OPAQUE_OBJECT_TAGS.has(tag))
 		return { message: `Expected object, got ${tag}` };

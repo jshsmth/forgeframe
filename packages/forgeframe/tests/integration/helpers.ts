@@ -545,3 +545,10 @@ export function createPopupIntegrationHarness(options?: {
 		popup: true,
 	});
 }
+
+/** The window of a same-site frame. The test's own `window` is Node's global object. */
+export function frameWindow(): Window {
+	const frame = document.createElement("iframe");
+	document.body.append(frame);
+	return frame.contentWindow as Window;
+}

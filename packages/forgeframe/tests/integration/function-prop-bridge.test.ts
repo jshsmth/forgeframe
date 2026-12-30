@@ -290,7 +290,7 @@ describe("Function prop bridge integration", () => {
 		);
 	});
 
-	it("recovers callback capacity after final props message encoding fails", async () => {
+	it("recovers callback capacity after the props cannot be encoded", async () => {
 		const definitions = {
 			callbacks: prop.record(
 				prop.function({ args: [], returns: prop.number() }),
@@ -298,7 +298,7 @@ describe("Function prop bridge integration", () => {
 			metadata: prop.any().optional(),
 		};
 		const { instance, hostProps } = await renderWithHost(
-			"integration-props-message-encoding",
+			"integration-props-encoding",
 			definitions,
 			{ callbacks: numberedCallbacks(500) },
 		);
@@ -306,7 +306,10 @@ describe("Function prop bridge integration", () => {
 		const replacement = numberedCallbacks(500, 500);
 
 		await expect(
-			instance.updateProps({ callbacks: replacement, metadata: Object(1n) }),
+			instance.updateProps({
+				callbacks: replacement,
+				metadata: { toJSON: () => 1n },
+			}),
 		).rejects.toMatchObject({
 			code: "VALIDATION",
 			message: expect.stringMatching(/BigInt/),
