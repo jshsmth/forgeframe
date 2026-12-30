@@ -131,6 +131,7 @@ Most of these suites run a consumer and a host in separate jsdom windows, throug
 | `protocol-version.test.ts` | `window.name` metadata, `isHost()`, and errors between different ForgeFrame versions. |
 | `v2-release.test.ts` | The published 2.x release (`forgeframe-v2`, an npm alias in the root `package.json`) against this version: neither pairing starts, and both sides say why. |
 | `release-handshake.test.ts` | The version and features exchanged in BOOTSTRAP, and a later 3.x release that sends an extra field and an unknown feature. |
+| `error-causes.test.ts` | What an application's error carries to the other window: message, name and code, getters that throw, forwarding, and a malformed `cause`. |
 | `naming-and-errors.test.ts` | Option names end to end, and the error code and `cause` of each kind of failure. |
 | `secure-defaults.test.ts` | Default origin and sandbox behavior: a `'*'` host, function URLs, and each `sandbox` value. |
 | `lifecycle-events.test.ts` | Event order across a real host, the `exports` event, and `cspNonce`. |

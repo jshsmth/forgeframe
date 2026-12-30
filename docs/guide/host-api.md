@@ -5,7 +5,7 @@ desc: initHost(), the host handle and its controls, deferred init, and exporting
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T00:10:46Z
+updated: 2026-12-30T00:14:19Z
 ---
 
 # Host Window API
@@ -48,7 +48,7 @@ const host = initHost({ props: amountProps, consumerOrigins });
 | `uid`, `tag` | This instance's identifiers |
 | `consumerOrigin` | The consumer origin, checked against `consumerOrigins` before any props are requested and verified by the bootstrap once `ready` resolves |
 | `close()`, `focus()`, `resize()`, `show()`, `hide()` | Host controls; see [Available Methods](#available-methods). They work before `ready` resolves |
-| `export()`, `reportError()`, `getPeerInstances()` | Talk back to the consumer, which emits a reported error on its `error` event |
+| `export()`, `reportError()`, `getPeerInstances()` | Talk back to the consumer, which emits a reported error on its `error` event with the message, and the name and code in [`cause`](../../README.md#errors) |
 | `onProps(handler)` | Observes prop updates; returns an unsubscribe function. It does not replay missed updates: see [When to subscribe](props.md#when-to-subscribe) |
 | `init()` | Sends INIT when `autoInit` is `false`; see [Deferring INIT](#deferring-init) |
 | `destroy()` | Tears down the host and tells the consumer the session ended |

@@ -280,7 +280,7 @@ A render emits `render`, then `rendered`. A close emits `close`, then `closed`.
 | `rendered` | none | The host initialized and the component is visible. The render has already succeeded, so a listener may call `close()`; code awaiting `render()` continues just after |
 | `close` | none | Closing starts, from `close()`, the host's `close()`, the user closing the popup, the page removing the iframe, or the page being left while its popup is open |
 | `closed` | none | Teardown finished. Always the last event; it also follows a failed render, without `close`. It does not fire after a render that failed before the `render` event or with `POPUP_BLOCKED`, because the instance stays open |
-| `error` | `Error` | The handshake failed (such as `INIT_TIMEOUT`, or `VALIDATION` for props that cannot be sent), a reloaded host rejected the props, an export failed the `exports` schema (`VALIDATION`), the page moved an iframe that was opened with a `bodyParam` POST (`CLOSED`), or the host called `host.reportError()` (a plain `Error` with the host's message). Failures ForgeFrame detects are [`ForgeFrameError`](#errors)s. Other render failures only reject `render()` |
+| `error` | `Error` | The handshake failed (such as `INIT_TIMEOUT`, or `VALIDATION` for props that cannot be sent), a reloaded host rejected the props, an export failed the `exports` schema (`VALIDATION`), the page moved an iframe that was opened with a `bodyParam` POST (`CLOSED`), or the host called `host.reportError()` (a plain `Error` with the host's message, and the original name and code in [`cause`](#errors)). Failures ForgeFrame detects are [`ForgeFrameError`](#errors)s. Other render failures only reject `render()` |
 | `props` | props | A props update was committed and, when a live host is connected, acknowledged |
 | `resize` | `Dimensions` | A resize from the consumer or the host was applied |
 | `focus` | none | A focus request was applied to a mounted iframe or an open popup |
@@ -421,7 +421,23 @@ try {
 | `CLOSED` | The instance, the host or the other window is gone or no longer answering, including the host's `close()` or the user closing the popup during `render()`, an iframe that was moved and cannot reload, a retired callback reference, and an acknowledgement that timed out after initialization. An update rejected because its render failed has that failure as `cause` | `render()`, `updateProps()`, the consumer `error` event, remote calls, host controls, `host.ready` |
 | `CAPACITY` | A size limit was reached: 500 distinct callbacks per snapshot, the 1,000-reference recovery pool, the 500-reference peer relay, 50,000 functions passed in calls that the other window still holds, or 32 KB of channel metadata in `window.name`, which never holds props | `render()`, `updateProps()`, the host's `export()`, `getPeerInstances()` |
 
-Codes cross windows: a prop update the host rejects arrives as `VALIDATION`, as a local rejection does. A remote callback that throws reaches the caller as a plain `Error` with its message and no code, because the failure is the application's. An error the host reports with `host.reportError()` is also a plain `Error`.
+Codes cross windows: a prop update the host rejects arrives as `VALIDATION`, as a local rejection does. A remote callback or exported method that throws reaches the caller as a plain `Error` with its message and no `code`, because the failure is the application's. The original error's name, and its code when that is a string or a finite number, are in `cause`. An error the host reports with `host.reportError()` arrives the same way.
+
+```typescript
+import type { RemoteErrorCause } from 'forgeframe';
+
+async function pay(onPay: () => Promise<void>) {
+  try {
+    await onPay();
+  } catch (error) {
+    const cause = (error as Error).cause as RemoteErrorCause | undefined;
+    if (cause?.code === 'card_declined') return 'declined'; // your own code
+    throw error;
+  }
+}
+```
+
+The message, name and code of an error that you throw are therefore visible to the site on the other side. ForgeFrame never sends the stack, the original `cause` or any other field.
 
 ---
 

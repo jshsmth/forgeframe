@@ -11,6 +11,7 @@ import {
 	PROTOCOL_PREFIX,
 	serializeMessage,
 } from "@/communication/protocol";
+import { toWireError } from "@/communication/wire-error";
 import { MESSAGE_TYPE } from "@/constants";
 import { forgeFrameError } from "../forgeframe-error";
 
@@ -153,8 +154,8 @@ describe("createResponseMessage", () => {
 	});
 
 	it("should include error when provided", () => {
-		const error = new Error("Something went wrong");
-		error.stack = "Error: Something went wrong\n    at test";
+		const error = new TypeError("Something went wrong");
+		error.stack = "TypeError: Something went wrong\n    at test";
 
 		const message = createResponseMessage(
 			"req-456",
@@ -163,10 +164,13 @@ describe("createResponseMessage", () => {
 				uid: "responder-uid",
 				domain: "https://responder.com",
 			},
-			error,
+			toWireError(error),
 		);
 
-		expect(message.error).toEqual({ message: "Something went wrong" });
+		expect(message.error).toEqual({
+			message: "Something went wrong",
+			cause: { name: "TypeError" },
+		});
 	});
 });
 

@@ -14,9 +14,10 @@ import {
 } from "../../communication/bridge";
 import { type MessageHandler, Messenger } from "../../communication/messenger";
 import { LOCAL_RELEASE, RemoteRelease } from "../../communication/release";
+import { errorFromWire, type WireError } from "../../communication/wire-error";
 import type { ContextType } from "../../constants";
 import { MESSAGE_NAME, PROTOCOL_VERSION } from "../../constants";
-import { errorFromWire, ForgeFrameError } from "../../errors";
+import { ForgeFrameError } from "../../errors";
 import { createDeliveryTarget, getPropsForHost } from "../../props/normalize";
 import { serializeProps } from "../../props/serialize";
 import type { SerializedProps } from "../../props/types";
@@ -469,14 +470,14 @@ export class ConsumerTransport<
 			return { success: true };
 		});
 
-		this.#onHostControl<{
-			message: string;
-			initFailed?: boolean;
-			code?: string;
-		}>(MESSAGE_NAME.ERROR, async (errorData) => {
+		this.#onHostControl<
+			WireError & {
+				initFailed?: boolean;
+			}
+		>(MESSAGE_NAME.ERROR, async (errorData) => {
 			// Only an initialization failure carries a code; a `reportError()` notice
 			// has none, so it arrives as a plain Error.
-			const error = errorFromWire(errorData.message, errorData.code);
+			const error = errorFromWire(errorData);
 			// The host can still retry initialization on the same page, so a
 			// pending handshake keeps waiting and reports this reason once, at
 			// its timeout. Outside a handshake the failure is reported now.

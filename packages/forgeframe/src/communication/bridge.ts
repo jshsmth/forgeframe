@@ -26,6 +26,7 @@ import {
 	type FunctionDecoder,
 	type FunctionEncoder,
 } from "./value-codec";
+import { callFailure } from "./wire-error";
 
 /**
  * The messenger operations a bridge uses.
@@ -505,12 +506,7 @@ export class FunctionBridge {
 				try {
 					result = await fn(...checkedArgs);
 				} catch (error) {
-					// An application callback's failure is its own, so it never
-					// carries a ForgeFrame code to the caller. A relayed remote
-					// wrapper's failure is ForgeFrame's and keeps its code.
-					throw error instanceof ForgeFrameError && !remoteWrappers.has(fn)
-						? new Error(error.message)
-						: error;
+					throw callFailure(error, remoteWrappers.has(fn));
 				}
 				// Nobody is left to receive the result, or to release its functions.
 				if (this.#callFunctions?.session !== session)

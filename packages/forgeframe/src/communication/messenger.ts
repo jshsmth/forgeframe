@@ -1,5 +1,5 @@
 import { MESSAGE_TYPE } from "../constants";
-import { errorFromWire, ForgeFrameError } from "../errors";
+import { ForgeFrameError } from "../errors";
 import type { OriginMatcher } from "../types/utility";
 import { normalizeError } from "../utils/error";
 import { isOpaqueOrigin } from "../utils/origin";
@@ -19,6 +19,7 @@ import {
 } from "./protocol";
 import { createRequestIds, ReceivedRequests } from "./received-requests";
 import type { Message } from "./types";
+import { errorFromWire, toWireError, type WireError } from "./wire-error";
 
 /**
  * Handler function for incoming messages.
@@ -466,10 +467,7 @@ export class Messenger {
 			return;
 		this.pending.delete(message.id);
 		clearTimeout(pending.timeout);
-		if (message.error)
-			pending.deferred.reject(
-				errorFromWire(message.error.message, message.error.code),
-			);
+		if (message.error) pending.deferred.reject(errorFromWire(message.error));
 		else pending.deferred.resolve(message.data);
 	}
 
@@ -486,7 +484,7 @@ export class Messenger {
 		}
 		const handler = this.handlers.get(message.name);
 		let responseData: unknown;
-		let responseError: Error | undefined;
+		let responseError: WireError | undefined;
 		try {
 			if (admission === "forgotten") throw lostAnswer();
 			// A peer on another version fails fast instead of at its timeout.
@@ -497,7 +495,7 @@ export class Messenger {
 				window: sourceWin,
 			});
 		} catch (error) {
-			responseError = normalizeError(error);
+			responseError = toWireError(error);
 		}
 		const serialized = this.serializeResponse(
 			message,
@@ -512,7 +510,7 @@ export class Messenger {
 	private serializeResponse(
 		message: Message,
 		data: unknown,
-		error?: Error,
+		error?: WireError,
 	): string {
 		const source = { uid: this.channelUid, domain: this.origin };
 		try {
@@ -520,17 +518,17 @@ export class Messenger {
 				createResponseMessage(message.id, data, source, error),
 			);
 		} catch (serializeError) {
-			// The cause stays local; its message tells the requester what failed.
 			const cause = normalizeError(serializeError);
 			return serializeMessage(
 				createResponseMessage(
 					message.id,
 					undefined,
 					source,
-					new ForgeFrameError(
-						"VALIDATION",
-						`Could not serialize response for "${message.name}": ${cause.message}`,
-						{ cause },
+					toWireError(
+						new ForgeFrameError(
+							"VALIDATION",
+							`Could not serialize response for "${message.name}": ${cause.message}`,
+						),
 					),
 				),
 			);

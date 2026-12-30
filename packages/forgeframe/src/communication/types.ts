@@ -2,6 +2,8 @@
  * Internal communication wire contracts.
  */
 
+import type { WireError } from "./wire-error";
+
 /**
  * Generic function type for cross-domain callable functions.
  * @internal
@@ -39,16 +41,7 @@ export interface Message {
 	/** Message payload */
 	data?: unknown;
 	/** Error information (for error responses) */
-	error?:
-		| {
-				message: string;
-				/**
-				 * The `ForgeFrameErrorCode` of an error ForgeFrame raised. Absent for
-				 * errors thrown by application code, such as a remote callback.
-				 */
-				code?: string | undefined;
-		  }
-		| undefined;
+	error?: WireError | undefined;
 	/**
 	 * Message source metadata.
 	 *

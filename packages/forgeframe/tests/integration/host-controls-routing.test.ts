@@ -14,6 +14,7 @@ import {
 	setVerifiedHostOrigin,
 } from "../peer-host-origin";
 import { createRecordingWindow, readResponseData } from "../posted-messages";
+import { requireValue } from "../require-value";
 import {
 	createIframeIntegrationHarness,
 	dispatchForgeFrameRequest,
@@ -263,6 +264,35 @@ describe("Host controls and routing integration", () => {
 		await expect(previous.run()).rejects.toThrow(
 			forgeFrameError("CLOSED", "not found"),
 		);
+	});
+
+	it("keeps the name and code of an error that a peer's method throws", async () => {
+		const Component = create({
+			tag: "integration-peer-error-cause",
+			peers: "same-origin",
+			url: "https://host.example.com/widget",
+			exports: prop.object({ pay: prop.function({ args: [] }) }),
+		});
+		const requester = Component();
+		const sibling = Component();
+		const { host } = await harness.renderHost(requester, Component);
+		await host.export({
+			pay: () => {
+				throw Object.assign(new RangeError("Too much"), { code: "limit" });
+			},
+		});
+		// The sibling lists a method of a host, so the consumer relays the call.
+		(sibling as { exports?: unknown }).exports = requester.exports;
+		setVerifiedHostOrigin(getVerifiedHostOrigin(requester), sibling);
+		const [peer] = await host.getPeerInstances();
+		const { pay } = requireValue(peer).exports as {
+			pay: () => Promise<void>;
+		};
+
+		await expect(pay()).rejects.toMatchObject({
+			message: "Too much",
+			cause: { name: "RangeError", code: "limit" },
+		});
 	});
 
 	it("rolls back peer registrations when final response encoding fails", async () => {

@@ -5,7 +5,7 @@ desc: Going straight from ForgeFrame 0.0.15 to v3, with a complete before and af
 tags: []
 sources: []
 created: 2026-12-29T23:52:09Z
-updated: 2026-12-30T00:10:46Z
+updated: 2026-12-30T00:14:19Z
 ---
 
 # Upgrading from 0.0.15 to v3
@@ -286,7 +286,7 @@ The props object holds only the consumer's props. The controls, such as `close()
 | `allowedConsumerDomains` on `create()` | `consumerOrigins` on `initHost()`; `create()` throws for the old one | Move the list. If it was in both places, compare the two first |
 | `window.hostProps`, `getHostProps()`, `Component.hostProps`, `host.hostProps`, `host.getProps()` | `const props = await host.ready` | Await it once, then read from `props`. Updates change this object in place |
 | `hostProps.close()`, `focus()`, `resize()`, `show()`, `hide()`, `export()`, `getPeerInstances()`, `uid`, `tag` | The same names on `host` | Call `host.close()` and so on. Pass `host` to helpers that need controls |
-| `hostProps.onError(error)` | `host.reportError(error)` | Rename. Only the message reaches the consumer |
+| `hostProps.onError(error)` | `host.reportError(error)` | Rename. The message reaches the consumer, and the error's name and code in `error.cause` |
 | `hostProps.getConsumerDomain()` | `host.consumerOrigin` | Read the property |
 | `const { cancel } = hostProps.onProps(fn)` | `const stop = host.onProps(fn)` | Call `stop()`. Subscribe before you await `ready`, or right after it. A handler added before `ready` also receives the first props |
 | `hostProps.getConsumer()` | Removed | Talk to the consumer through callback props |
@@ -444,6 +444,7 @@ Every error that ForgeFrame raises is a `ForgeFrameError` with a `code`. Do not 
 | `'is required but was not provided'`, `'Validation failed'`, `'Component not eligible'` | `'VALIDATION'`. For an error that your own `validate` threw, read `error.cause` |
 | `'was destroyed before initialization completed'` | `'CANCELLED'` after your own `close()`, `'CLOSED'` when the host or the user closed it |
 | The host's `error` event gave `{ type: 'init_failed', message, error }` | A `ForgeFrameError`, with the original failure in `cause` |
+| An error thrown by a callback or an exported method lost its class and code | Still a plain `Error`; read `error.cause.name` and `error.cause.code` |
 
 [Errors](../../README.md#errors) lists every code.
 
@@ -546,7 +547,7 @@ Neither TypeScript nor an error message reports these, so check them by hand.
 | A second `render()` on a rendered instance | Rejected | Joins the first one if the arguments are the same, and rejects otherwise | None |
 | `queryParam` and `bodyParam` | Sent whatever `sendToHost`, `sameDomain` or `trustedDomains` said | `sendToHost` and `deliverTo` decide that too | Check that your server still gets each parameter |
 | Several schema rules | A second `.pattern()`, `.email()` or `.url()` replaced the first | All of them apply | Remove rules that you do not want |
-| Remote errors | The other window's stack trace came along | Only the message does | Log errors in the window where they happen |
+| Remote errors | The other window's stack trace came along | The message does, and the error's name and code in `error.cause` | Log errors in the window where they happen. Put nothing private in a message, name or code |
 | Popup size | `resize()` set the outer window | It sets the content area | Remove an allowance for the title bar |
 
 After the upgrade, test both sides together: render, a prop update, each callback, exports, close, a reload of the host page, and popups if you use them.

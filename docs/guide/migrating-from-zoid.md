@@ -5,7 +5,7 @@ desc: How zoid 10 and 11 options, props, events, and xprops map to ForgeFrame, a
 tags: []
 sources: []
 created: 2026-12-28T09:26:46Z
-updated: 2026-12-30T00:10:46Z
+updated: 2026-12-30T00:14:19Z
 ---
 
 # Migrating from zoid
@@ -150,7 +150,7 @@ if (host) {
 | Your own props | `const props = await host.ready` |
 | `close`, `focus`, `resize`, `show`, `hide`, `export`, `onProps` | The same names on `host` |
 | `onProps(handler).cancel()` | Call the function that `host.onProps(handler)` returns |
-| `onError` | `host.reportError()` |
+| `onError` | `host.reportError()`. The consumer gets the message, and the name and code in [`cause`](../../README.md#errors) |
 | `uid`, `tag` | `host.uid`, `host.tag` |
 | `getParentDomain()` | `host.consumerOrigin` |
 | `getSiblings()` | `host.getPeerInstances()`, after you set the component's [`peers` option](host-api.md#peer-discovery) |

@@ -1,8 +1,8 @@
 /**
  * @packageDocumentation
- * The one error class ForgeFrame raises, and its codes. Codes cross windows only
- * through `wireErrorCode()` and `errorFromWire()`, and policy tests a code only
- * with `hasErrorCode()`.
+ * The one error class ForgeFrame raises, and its codes. Policy tests a code
+ * only with `hasErrorCode()`. Codes cross windows only through
+ * `communication/wire-error.ts`.
  */
 
 /**
@@ -97,22 +97,6 @@ export function isForgeFrameErrorCode(
 	value: unknown,
 ): value is ForgeFrameErrorCode {
 	return typeof value === "string" && Object.hasOwn(ERROR_CODES, value);
-}
-
-/**
- * Rebuilds an error received from the other window: a `ForgeFrameError` when
- * it carries a known code, otherwise a plain `Error` with its message.
- * @internal
- */
-export function errorFromWire(message: string, code: unknown): Error {
-	return isForgeFrameErrorCode(code)
-		? new ForgeFrameError(code, message)
-		: new Error(message);
-}
-
-/** The code to send with an error, or `undefined` for one ForgeFrame did not raise. @internal */
-export function wireErrorCode(error: Error): ForgeFrameErrorCode | undefined {
-	return error instanceof ForgeFrameError ? error.code : undefined;
 }
 
 /** Whether an error is a {@link ForgeFrameError} with the given code. @internal */

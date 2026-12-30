@@ -1010,7 +1010,9 @@ export interface Host<P = Record<string, unknown>, Exports = unknown> {
 	onProps(handler: (props: RemoteValue<P>) => void): () => void;
 
 	/**
-	 * Reports an error to the consumer, which emits it on its `error` event.
+	 * Reports an error to the consumer, which emits it on its `error` event as
+	 * a plain `Error` with the same message. Its `cause` is a
+	 * {@link RemoteErrorCause} with the name and code; nothing else is sent.
 	 *
 	 * @returns Promise that resolves when the consumer acknowledges the error
 	 */

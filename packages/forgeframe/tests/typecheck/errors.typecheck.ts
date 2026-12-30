@@ -4,6 +4,7 @@ import {
 	type ForgeFrameErrorCode,
 	type Host,
 	type OriginMatcher,
+	type RemoteErrorCause,
 } from "@/index";
 import type { IsEqual } from "./assert";
 
@@ -51,3 +52,8 @@ void consumerOrigin;
 host.consumerOrigin = "https://other.example";
 // @ts-expect-error getConsumerDomain() was replaced by consumerOrigin
 host.getConsumerDomain();
+
+export const remoteCause: IsEqual<
+	RemoteErrorCause,
+	{ name?: string; code?: string | number }
+> = true;

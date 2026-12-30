@@ -15,8 +15,12 @@ import {
 } from "../../communication/bridge";
 import { Messenger } from "../../communication/messenger";
 import { LOCAL_RELEASE, RemoteRelease } from "../../communication/release";
+import {
+	applicationWireError,
+	toWireError,
+} from "../../communication/wire-error";
 import { CONTEXT, EVENT, MESSAGE_NAME } from "../../constants";
-import { ForgeFrameError, hasErrorCode, wireErrorCode } from "../../errors";
+import { ForgeFrameError, hasErrorCode } from "../../errors";
 import type { StandardSchemaV1 } from "../../props/schema";
 import type { SerializedProps } from "../../props/types";
 import { resizePopup } from "../../render/popup";
@@ -141,9 +145,7 @@ export class HostTransport {
 	}
 
 	async reportError(error: Error): Promise<void> {
-		await this.sendMessage(MESSAGE_NAME.ERROR, {
-			message: error.message,
-		});
+		await this.sendMessage(MESSAGE_NAME.ERROR, applicationWireError(error));
 	}
 
 	/** Reports a failed start or INIT delivery on the host `error` event, keeping its code. */
@@ -168,7 +170,7 @@ export class HostTransport {
 		void this.sendMessage(MESSAGE_NAME.ERROR, {
 			message: `Host initialization failed: ${error.message}`,
 			initFailed: true,
-			code: wireErrorCode(error),
+			code: toWireError(error).code,
 		}).catch(() => undefined);
 	}
 

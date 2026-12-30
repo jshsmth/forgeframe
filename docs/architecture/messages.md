@@ -5,7 +5,7 @@ desc: Message admission, request handling, and the function bridge's identity, c
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-30T00:10:46Z
+updated: 2026-12-30T00:14:19Z
 ---
 
 # Messages and remote callbacks
@@ -19,7 +19,9 @@ A messenger drops self-sent and untrusted messages before decoding them. Every i
 - **Encoding.** Every outgoing message is JSON-encoded through `stringifyForWire`, so an unencodable value such as a `BigInt` rejects as `VALIDATION` with the encoder's error as `cause`. A request is encoded before it becomes pending, and it signals the delivery attempt immediately before posting.
 - **Unknown requests.** A request without a handler is answered with `VERSION_MISMATCH`, so a peer on another version fails fast instead of at its timeout.
 - **Failed responses.** When a result cannot be encoded, the requester gets a `VALIDATION` error response. Unknown thrown values are normalized without letting their conversion to text throw, so a callback error always reaches the caller.
-- **Error codes.** An error response carries the code of an error ForgeFrame raised, and the receiver rebuilds a `ForgeFrameError` from a known code. A remote callback's own failure is sent without a code, even when it is a `ForgeFrameError`, so callers receive a plain `Error`. The exception is a function that the bridge created and that crosses again, such as a peer's export the consumer relays or a callback prop the host exports: its own failure, such as `CLOSED`, keeps its code.
+- **Error codes.** An error response carries the code of an error ForgeFrame raised, and the receiver rebuilds a `ForgeFrameError` from a known code. A remote callback's own failure is sent without that code, even when it is a `ForgeFrameError`, so callers receive a plain `Error`.
+- **Error details.** An application's failure carries `cause: { name, code }` beside its message, as does `host.reportError()`. The two codes are separate fields, so an application's `"CLOSED"` never looks like one of ForgeFrame's. Nothing else is sent, because a stack or an extra field can expose the other company's internals. A field that throws when read counts as absent, and the receiver ignores a malformed `cause` but keeps the message.
+- **Relayed calls.** A function that the bridge created can cross again, such as a peer's export the consumer relays or a callback prop the host exports. Its failure passes through unchanged: ForgeFrame's own, such as `CLOSED`, with its code, and an application's with the first error's name and code.
 
 ## When pending requests settle
 

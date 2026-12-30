@@ -115,7 +115,7 @@ describe("Messenger", () => {
 			origin = "https://target.com",
 			source = target,
 			error,
-		}: { origin?: string; source?: Window; error?: Error } = {},
+		}: { origin?: string; source?: Window; error?: { message: string } } = {},
 	): void {
 		const response = createResponseMessage(
 			readPosted(target).id,
@@ -259,7 +259,7 @@ describe("Messenger", () => {
 				"errorTest",
 			);
 
-			respondTo(targetWindow, null, { error: new Error("Handler failed") });
+			respondTo(targetWindow, null, { error: { message: "Handler failed" } });
 
 			await expect(sendPromise).rejects.toThrow("Handler failed");
 		});
@@ -610,7 +610,10 @@ describe("Messenger", () => {
 			);
 			const response = readPosted(targetWindow);
 
-			expect(response.error).toEqual({ message: "Handler error" });
+			expect(response.error).toEqual({
+				message: "Handler error",
+				cause: { name: "Error" },
+			});
 		});
 
 		it("preserves immediate synchronous failures and one-await successful responses", async () => {

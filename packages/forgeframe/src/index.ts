@@ -29,6 +29,7 @@
  * ```
  */
 
+export type { RemoteErrorCause } from "./communication/wire-error";
 export type { ContextType } from "./constants";
 export { VERSION } from "./constants";
 export { closeAll, create } from "./core/component";

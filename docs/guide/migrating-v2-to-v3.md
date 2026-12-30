@@ -5,7 +5,7 @@ desc: Upgrading from any 2.x version to v3, with a prompt for coding agents, eve
 tags: []
 sources: []
 created: 2026-12-29T23:52:09Z
-updated: 2026-12-30T00:10:46Z
+updated: 2026-12-30T00:14:19Z
 ---
 
 # Upgrading from v2 to v3
@@ -276,6 +276,8 @@ Plain data that happens to look like ForgeFrame's internal markers still arrives
 ## New in v3
 
 - **Back/forward cache events.** Instances and hosts emit `cached` and `restored` when the browser keeps the page for the Back button and shows it again. Calls and updates that were open then now finish; in v2 a call could wait forever. See [the back/forward cache](advanced.md#the-backforward-cache).
+
+- **Error details.** When a callback or an exported method throws, `error.cause` now holds the original error's `name`, and its `code` when that is a string or a finite number. In v2 only the message arrived. The same holds for `host.reportError()`. The other site can read them, so put nothing private in a name or a code. See [Errors](../../README.md#errors).
 
 ## What did not change
 
