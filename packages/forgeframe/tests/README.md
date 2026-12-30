@@ -149,7 +149,7 @@ Most of these suites run a consumer and a host in separate jsdom windows, throug
 | `call-values.test.ts` | Dates, `undefined`, marker-shaped data, rejected values and events in the arguments and results of callback props and exported methods. |
 | `rejected-values.test.ts` | Values that JSON would change, from this window or another, in props and exports, and user data with the reserved marker field. |
 | `destroyed-host-updates.test.ts` | Updates after `host.destroy()`: nothing is sent, the next host session gets the latest props, and restarts with updates in flight. |
-| `schema-self-acceptance.test.ts` | The rule that a schema accepts its own output, through `create()`, rendering, updates, and the host. |
+| `schema-self-acceptance.test.ts` | The rule that a schema accepts its own output, through `create()`, rendering, updates, and the host, and host defaults for props that were not sent. |
 | `function-schemas.test.ts` | `prop.function({ args, returns })`: argument and result checks, nested callbacks, exported methods, and refused definitions. |
 | `function-prop-bridge.test.ts` | Remote callbacks: results, errors, long calls, capacity, reconnection, saved top-level callbacks, and a host that stops answering. |
 | `host-controls-routing.test.ts` | Host controls, export and peer capacity, peer discovery, and spoofed messages. |

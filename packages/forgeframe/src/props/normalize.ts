@@ -387,6 +387,27 @@ export function validateNormalizedProps(
 }
 
 /**
+ * Adds the defaults of props that were not delivered. The host can declare a
+ * prop that the consumer does not know yet, or for which the consumer has no
+ * default. A prop whose schema returns `undefined` stays absent.
+ *
+ * @throws ForgeFrameError `VALIDATION` when a missing prop is required
+ * @internal
+ */
+export function applyMissingDefaults(
+	props: Readonly<Record<string, unknown>>,
+	definitions: object,
+): Record<string, unknown> {
+	const complete = { ...props };
+	for (const { key, definition } of getCompiledPropDefinitions(definitions)) {
+		if (readSuppliedProp(props, key) !== undefined) continue;
+		const value = normalizeValue(definition.schema, undefined, key);
+		if (value !== undefined) complete[key] = value;
+	}
+	return complete;
+}
+
+/**
  * Observed facts about the host a prop would be delivered to.
  * @internal
  */

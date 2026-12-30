@@ -67,6 +67,8 @@ A prop is required exactly when its schema rejects `undefined`: `name` is requir
 
 Pass only props that the component declares. `render()` and `updateProps()` reject with `VALIDATION` for any other prop, such as `Prop "titel" is not declared by the component`; a key whose value is `undefined` is ignored. A host drops fields it does not declare without an error, so its page and yours can be deployed at different times.
 
+A host can therefore declare a new prop before the consumer does, as long as it is optional or has a default. The host applies its own default when the consumer sends no value. A new field inside an object prop has to be `.optional()`: the host rejects an object that its schema would change.
+
 ## Prop Schema Methods
 
 All schemas support these base methods:

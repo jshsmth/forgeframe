@@ -315,28 +315,65 @@ describe("One schema per prop", () => {
 		expect(validate).toHaveBeenCalledOnce();
 	});
 
-	it("never applies a host-side default: an omitted value the host schema would default is rejected", async () => {
+	it("applies the host's default for a prop that the consumer does not know yet", async () => {
+		const harness = createIframeIntegrationHarness();
+		const onClick = prop.function({ args: [] });
+		const instance = create({
+			tag: "host-default-applied",
+			url: "https://host.example.com/widget",
+			props: {
+				amount: prop.number(),
+				tags: prop.array(prop.string()).optional(),
+			},
+		})({ amount: 1 });
+		const local = vi.fn();
+		const { host, hostProps } = await harness.renderHost(instance, {
+			amount: prop.number(),
+			tags: prop.array(prop.string()).default(() => ["none"]),
+			theme: prop.string().default("light"),
+			onHelp: onClick.default(() => local),
+			note: prop.string().optional(),
+		});
+		const seen: unknown[] = [];
+		host.onProps((props) => void seen.push({ ...props }));
+
+		expect(hostProps).toEqual({
+			amount: 1,
+			tags: ["none"],
+			theme: "light",
+			onHelp: expect.any(Function),
+		});
+		expect(Object.keys(hostProps)).not.toContain("note");
+		await (hostProps.onHelp as () => Promise<void>)();
+		expect(local).toHaveBeenCalledOnce();
+
+		await instance.updateProps({ tags: ["sent"] });
+		await instance.updateProps({ tags: undefined });
+		expect(seen).toMatchObject([
+			{ amount: 1, tags: ["sent"], theme: "light" },
+			{ amount: 1, tags: ["none"], theme: "light" },
+		]);
+	});
+
+	it("still rejects a host default that its own schema changes", async () => {
 		const harness = createIframeIntegrationHarness();
 		const container = mountContainer();
-		const Component = create({
-			tag: "host-default-not-applied",
-			url: "https://host.example.com/widget",
-			props: { tags: prop.array(prop.string()).optional() },
-		});
 		vi.spyOn(console, "error").mockImplementation(() => {});
-		const rendering = Component().render(container);
+		const rendering = create({
+			tag: "host-default-not-self-accepting",
+			url: "https://host.example.com/widget",
+		})().render(container);
 		void rendering.catch(() => {});
 		harness.attachHostToIframe(await harness.waitForIframe(container));
 
 		const host = harness.bootstrapHost({
-			tags: prop.array(prop.string()).default([]),
+			cents: z
+				.number()
+				.default(1)
+				.transform((dollars) => dollars * 100),
 		});
-		if (!host) throw new Error("Expected a host");
-		await expect(host.ready).rejects.toThrow(
-			forgeFrameError(
-				"VALIDATION",
-				"Validation failed: tags: value no longer matches its normalized schema output",
-			),
+		await expect(host?.ready).rejects.toThrow(
+			forgeFrameError("VALIDATION", `cents: ${SELF_ACCEPTANCE_RULE}`),
 		);
 	});
 });

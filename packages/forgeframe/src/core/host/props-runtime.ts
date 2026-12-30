@@ -13,6 +13,7 @@ import type { CallableFunction } from "../../communication/types";
 import { EVENT } from "../../constants";
 import { EMPTY_PROP_DEFINITIONS } from "../../props/definitions";
 import {
+	applyMissingDefaults,
 	createDeliveryTarget,
 	getDeliveredPropDefinitions,
 	selectExpectedFields,
@@ -100,10 +101,12 @@ export class HostPropsRuntime<P extends Record<string, unknown>> {
 	 */
 	#commitSerializedProps(serializedProps: SerializedProps): RemoteValue<P> {
 		try {
-			const received = omitReservedPropNames(
-				this.#deserialize(serializedProps),
+			const definitions = this.#expectedDefinitions();
+			const received = applyMissingDefaults(
+				omitReservedPropNames(this.#deserialize(serializedProps)),
+				definitions,
 			);
-			validateNormalizedProps(received as P, this.#expectedDefinitions());
+			validateNormalizedProps(received, definitions);
 			const nextProps = this.#commitCallbacks(received);
 			this.#commitProps(nextProps, serializedProps);
 			return nextProps as RemoteValue<P>;

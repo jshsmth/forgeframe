@@ -100,7 +100,7 @@ Which host is observed depends on the step:
 
 1. **Filter.** The host drops fields it does not expect, before decoding them.
 2. **Decode.** It decodes the rest, and drops `then` and `children`, so an unchecked consumer cannot make the props object a thenable.
-3. **Validate.** It checks every expected prop, present or not, with the schema the consumer used. A value the schema rejects or changes rejects the whole snapshot.
+3. **Validate.** It fills a missing prop with the default of its own schema, so a host can declare a prop before its consumers do. Then it checks every expected prop. A missing required prop, or a value the schema rejects or changes, rejects the whole snapshot. A change means that the two definitions differ, and applying it could drop data the consumer sent.
 4. **Reconcile.** It points the stable callbacks at the new snapshot, removes stale keys from the live props object, and assigns the new values. The object that `ready` resolved to keeps its identity.
 5. **Notify.** Each `host.onProps` subscriber receives the new snapshot. This is the only way to observe updates.
 
