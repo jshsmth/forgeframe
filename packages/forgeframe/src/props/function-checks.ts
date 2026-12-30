@@ -53,10 +53,11 @@ export class FunctionChecks {
 
 	/**
 	 * Returns the arguments as their schemas output them.
+	 * An extra `undefined` counts as omitted, because it does not cross windows.
 	 * @throws ForgeFrameError `VALIDATION` for a bad, missing or extra argument
 	 */
 	checkArguments(args: unknown[]): unknown[] {
-		if (args.length > this.args.length)
+		if (args.slice(this.args.length).some((arg) => arg !== undefined))
 			throw new ForgeFrameError(
 				"VALIDATION",
 				`Validation failed: Expected at most ${this.args.length} arguments, got ${args.length}`,

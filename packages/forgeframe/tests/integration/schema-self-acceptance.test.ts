@@ -375,7 +375,7 @@ describe("One schema per prop", () => {
 			unchecked: prop.any().default(() => () => "raw"),
 		});
 		const props = hostProps as unknown as {
-			onAsk: (question: unknown) => Promise<unknown>;
+			onAsk: (...args: unknown[]) => Promise<unknown>;
 			nested: { asks: (typeof props.onAsk)[]; done: () => Promise<unknown> };
 			unchecked: () => Promise<unknown>;
 		};
@@ -383,11 +383,13 @@ describe("One schema per prop", () => {
 
 		for (const call of [props.onAsk, nestedAsk]) {
 			await expect(call?.("how")).resolves.toBe(3);
+			// As in a call that crosses, an extra undefined counts as omitted.
+			await expect(call?.("how", undefined)).resolves.toBe(3);
 			await expect(call?.(5)).rejects.toThrow(
 				forgeFrameError("VALIDATION", "args.0"),
 			);
 		}
-		expect(answer).toHaveBeenCalledTimes(2);
+		expect(answer).toHaveBeenCalledTimes(4);
 		answer.mockReturnValue("text" as never);
 		await expect(props.onAsk("how")).rejects.toThrow(
 			forgeFrameError("VALIDATION", "result"),
@@ -399,6 +401,38 @@ describe("One schema per prop", () => {
 		const updated = new Promise<unknown>((resolve) => host.onProps(resolve));
 		await instance.updateProps({ note: "new" });
 		expect(((await updated) as typeof props).nested.asks[0]).toBe(nestedAsk);
+	});
+
+	it("keeps the values of a host's default that could never cross windows", async () => {
+		const harness = createIframeIntegrationHarness();
+		const instance = create({
+			tag: "host-default-local-values",
+			url: "https://host.example.com/widget",
+		})();
+		const rates = new Map([["EUR", 1]]);
+		const UNSAFE_JSON = '{"__proto__": {"isAdmin": true}, "name": "Ada"}';
+		const home = new URL("https://example.com/");
+		// A million paths through 20 objects; each is copied once.
+		let graph: Record<string, unknown> = { run: () => "raw" };
+		graph.self = graph;
+		for (let depth = 0; depth < 20; depth += 1)
+			graph = { left: graph, right: graph };
+		const { hostProps } = await harness.renderHost(instance, {
+			rates: z.instanceof(Map).default(() => rates),
+			links: z.custom<{ home: URL }>().default({ home }),
+			graph: z.custom<unknown>().default(graph),
+			parsed: z.custom<unknown>().default(() => JSON.parse(UNSAFE_JSON)),
+		});
+
+		expect(hostProps.rates).toBe(rates);
+		expect((hostProps.links as unknown as { home: URL }).home).toBe(home);
+		expect(hostProps.parsed).toHaveProperty("name", "Ada");
+		expect(hostProps.parsed).not.toHaveProperty("isAdmin");
+		let node = hostProps.graph as Record<string, unknown>;
+		expect(node.left).toBe(node.right);
+		while (node.left) node = node.left as Record<string, unknown>;
+		expect(node.self).toBe(node);
+		await expect((node.run as () => unknown)()).resolves.toBe("raw");
 	});
 
 	it("still rejects a host default that its own schema changes", async () => {

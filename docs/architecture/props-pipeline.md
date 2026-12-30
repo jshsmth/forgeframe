@@ -5,7 +5,7 @@ desc: The serialized props update sequence, from patch merge to host delivery an
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-30T02:22:45Z
+updated: 2026-12-30T05:00:25Z
 ---
 
 # Props update pipeline
@@ -100,7 +100,7 @@ Which host is observed depends on the step:
 
 1. **Filter.** The host drops fields it does not expect, before decoding them.
 2. **Decode.** It decodes the rest, and drops `then` and `children`, so an unchecked consumer cannot make the props object a thenable.
-3. **Validate.** It fills a missing prop with the default of its own schema, so a host can declare a prop before its consumers do. Then it checks every expected prop. A missing required prop, or a value the schema rejects or changes, rejects the whole snapshot. A change means that the two definitions differ, and applying it could drop data the consumer sent.
+3. **Validate.** It fills a missing prop with the default of its own schema, so a host can declare a prop before its consumers do. The callbacks in such a default get the checks and promises of sent ones (`core/host/local-defaults.ts`); its other values stay as they are. Then it checks every expected prop. A missing required prop, or a value the schema rejects or changes, rejects the whole snapshot. A change means that the two definitions differ, and applying it could drop data the consumer sent.
 4. **Reconcile.** It points the stable callbacks at the new snapshot, removes stale keys from the live props object, and assigns the new values. The object that `ready` resolved to keeps its identity.
 5. **Notify.** Each `host.onProps` subscriber receives the new snapshot. This is the only way to observe updates.
 

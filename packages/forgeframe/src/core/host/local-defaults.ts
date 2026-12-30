@@ -1,6 +1,6 @@
 /**
  * @packageDocumentation
- * Gives a host's own default the form it would have, had the consumer sent it.
+ * Gives the callbacks of a host's own default the form that sent ones have.
  *
  * @remarks
  * The host's types describe received props: every callback returns a promise
@@ -10,13 +10,14 @@
  */
 
 import type { CallableFunction } from "../../communication/types";
+import { isSafeObjectKey } from "../../communication/value-codec";
 import {
-	createFunctionRef,
-	decodeFromWire,
-	encodeForWire,
-} from "../../communication/value-codec";
-import type { FunctionChecks } from "../../props/function-checks";
+	type FunctionChecks,
+	getFunctionChecks,
+	getNestedSchema,
+} from "../../props/function-checks";
 import type { StandardSchemaV1 } from "../../props/schema";
+import { isPlainObject } from "../../utils/realm-values";
 
 /** The wrappers of each default's function, so that it keeps its identity. */
 const wrappers = new WeakMap<
@@ -43,25 +44,38 @@ function wrapLocalFunction(
 }
 
 /**
- * @throws ForgeFrameError `VALIDATION` for a value that no consumer could send
+ * Copies the arrays and plain objects of a default with its functions wrapped.
+ * Every other value, such as a `Map`, stays as it is, because it never crosses.
  * @internal
  */
 export function receiveLocalDefault(
 	value: unknown,
-	schema: StandardSchemaV1,
-	key: string,
+	schema: StandardSchemaV1 | undefined,
 ): unknown {
-	const functions: CallableFunction[] = [];
-	const encoded = encodeForWire(
-		value,
-		(fn) => createFunctionRef(String(functions.push(fn) - 1), fn),
-		schema,
-		[key],
-	);
-	return decodeFromWire(
-		encoded,
-		({ id }, checks) =>
-			wrapLocalFunction(functions[Number(id)] as CallableFunction, checks),
-		schema,
-	);
+	// One copy per container and schema keeps cyclic and shared values intact.
+	const copies = new Map<unknown, Map<unknown, unknown>>();
+	const receive = (
+		current: unknown,
+		currentSchema: StandardSchemaV1 | undefined,
+	): unknown => {
+		if (typeof current === "function")
+			return wrapLocalFunction(
+				current as CallableFunction,
+				getFunctionChecks(currentSchema),
+			);
+		if (!Array.isArray(current) && !isPlainObject(current)) return current;
+		const known = copies.get(current) ?? new Map<unknown, unknown>();
+		if (known.has(currentSchema)) return known.get(currentSchema);
+		const copy = Array.isArray(current) ? [...current] : { ...current };
+		copies.set(current, known.set(currentSchema, copy));
+		for (const [key, entry] of Object.entries(current))
+			if (isSafeObjectKey(key))
+				Reflect.set(
+					copy,
+					key,
+					receive(entry, getNestedSchema(currentSchema, key)),
+				);
+		return copy;
+	};
+	return receive(value, schema);
 }
