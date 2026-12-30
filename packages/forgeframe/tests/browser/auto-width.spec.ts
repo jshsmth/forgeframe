@@ -716,19 +716,21 @@ for (const percent of [90, 110, 125, 150]) {
 				await host.evaluate((text) => {
 					card.textContent = text;
 				}, text);
-				await page.waitForTimeout(100);
+				// At most the pixels that the rounding needs, on both sides.
+				await expect
+					.poll(() =>
+						host.evaluate(() => {
+							const range = document.createRange();
+							range.selectNodeContents(card);
+							const { width, height } = range.getBoundingClientRect();
+							return innerWidth - width < 3 && height <= 20;
+						}),
+					)
+					.toBe(true);
+				await expectNoOverflow(host);
 				expect(
 					await host.evaluate(() => card.getBoundingClientRect().height),
 				).toBe(20);
-				await expectNoOverflow(host);
-				// At most the pixels that the rounding needs, on both sides.
-				expect(
-					await host.evaluate(() => {
-						const range = document.createRange();
-						range.selectNodeContents(card);
-						return innerWidth - range.getBoundingClientRect().width;
-					}),
-				).toBeLessThan(3);
 			}
 		};
 		if (browserName === "webkit") {

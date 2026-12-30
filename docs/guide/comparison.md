@@ -51,7 +51,7 @@ zoid has two maintained packages, and they differ:
 | Script-tag bundle | [Yes](script-tag.md), from 2.4.0 | Yes | Yes |
 | Runtime dependencies | None | Four, by the same author | Four, by the same organization |
 
-Minified and gzipped, all of ForgeFrame is about 32 kB and zoid 11 is about 27 kB. A host page that imports only `initHost` is about 16 kB.
+Minified and gzipped, all of ForgeFrame is about 35 kB and zoid 11 is about 27 kB. A host page that imports only `initHost` is about 19 kB.
 
 ## When to choose ForgeFrame
 
