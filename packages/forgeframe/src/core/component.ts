@@ -206,7 +206,7 @@ const REMOVED_COMPONENT_OPTIONS: Readonly<Record<string, string>> = {
 	timeout:
 		'Component option "timeout" was renamed. Use initTimeout; it bounds only the initial handshake, and remote callbacks have no timeout.',
 	autoResize:
-		'Component option "autoResize" had no effect and was removed. To keep an iframe as tall as its content, pass autoResize: true to initHost().',
+		'Component option "autoResize" had no effect and was removed. To size an iframe to its content, pass autoResize to initHost().',
 	defaultContext: 'Component option "defaultContext" was renamed. Use context.',
 };
 

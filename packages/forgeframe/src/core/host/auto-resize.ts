@@ -1,91 +1,190 @@
 /**
  * @packageDocumentation
- * Content measurement for `initHost({ autoResize: true })`.
+ * Follows the content's size for `autoResize` in `initHost()`.
  */
 
-/** How many growths may follow each other closely before they are doubted. */
-const MAX_CLOSE_GROWTHS = 3;
-/** How soon after a report the window's own resize can cause the next growth. */
-const CLOSE_GROWTH_MS = 500;
-/** How long doubted content must keep its height before it is first tested. */
+import type { AutoResizeOptions } from "../../types/utility";
+import {
+	createScrollKeeper,
+	type MeasuredElement,
+	measureNaturalWidth,
+	measureScrollBars,
+	toFrameWidth,
+} from "./content-size";
+
+/** How many changes may follow each other closely before they are doubted. */
+const MAX_CLOSE_CHANGES = 3;
+/** How soon after a report the window's own resize can cause the next change. */
+const CLOSE_CHANGE_MS = 500;
+/** How long doubted content must keep its size before it is first tested. */
 const LOOP_TEST_DELAY_MS = 250;
 /** How many tests in a row must find a loop, so that a coincidence is not one. */
 const LOOP_TESTS = 3;
 /** How many frames the consumer gets to resize the iframe during the test. */
 const LOOP_TEST_FRAMES = 60;
+/** How long an applied size may take to reach this window, which is another process. */
+const APPLY_MS = 200;
+/** How long the followed element may be missing before a warning says so. */
+const MISSING_ELEMENT_MS = 10_000;
+/** Events after which content can want another width in a box of the same size. */
+const CONTENT_EVENTS = ["load", "transitionend", "animationend"];
+
+/** The followed sides of a content size, in whole pixels. */
+export interface ContentSize {
+	width?: number;
+	height?: number;
+}
+
+const isSameSize = (a: ContentSize | undefined, b: ContentSize): boolean =>
+	a?.width === b.width && a?.height === b.height;
 
 /**
- * Reports the page's content height now and whenever it changes.
+ * Whether a size can be the answer to the window's own resize. Too large a
+ * height only ever grows. A width can also go back and forth, between two
+ * layouts that each want the other's width.
+ */
+const mayFollowWindow = (next: ContentSize, last: ContentSize): boolean =>
+	(next.height ?? 0) > (last.height ?? 0) || next.width !== last.width;
+
+/**
+ * Reports the content's size now and whenever it changes.
  *
  * @remarks
  * An eager iframe has no layout until the consumer reveals it, so a window
  * without a width is skipped: its height would be zero or measured at the wrong
  * width. An empty page is skipped too, so the iframe keeps its configured
- * height until there is content. A fractional height is rounded up, so the
+ * size until there is content. A fractional size is rounded up, so the
  * iframe never clips its content.
  *
  * Content sized from the viewport, such as `min-height: 100vh` inside a body
- * margin, would grow with every report. After a few growths, each following a
- * resize closely, reports wait until the height has settled, which an animation
- * also reaches. One more report then tests it: content that grows in the same
- * frame as the window may be a loop. Other content can grow in that frame too,
+ * margin, would change with every report. After a few changes, each following a
+ * resize closely, reports wait until the size has settled, which an animation
+ * also reaches. One more report then tests it: content that changes in the same
+ * frame as the window may be a loop. Other content can change in that frame too,
  * above all in a page that is rarely drawn, such as a hidden tab. So the test is
- * repeated, each time sooner, which also tells regular growth apart, and
+ * repeated, each time sooner, which also tells regular changes apart, and
  * watching stops when every test found the same. A page hidden or emptied by
  * then is not reported, because an iframe without a height may never be drawn
  * again.
  *
  * A `ResizeObserver` runs only when the browser draws a frame. WebKit may draw
  * none for content added below the visible part of an iframe, above all when
- * the page has several, so each change to the document requests one. Changes
- * inside a shadow root or through the CSS object model are not seen.
+ * the page has several, so each change to the document requests one. That frame
+ * also measures the natural width, which can change in a box that does not, and
+ * looks up the followed element again. Changes inside a shadow root or through
+ * the CSS object model are not seen.
  *
- * @param report - Sends one height in pixels; a height that failed is sent
- * again at the next observation
+ * A scroll bar takes room from the content. It is counted only when it stays
+ * after a report was applied: until then the iframe may just be too small.
+ *
+ * @param options - Which sides to follow, and of which element
+ * @param report - Sends one size, and settles once the consumer applied it; a
+ * size that failed is sent again at the next observation
  * @returns A function that stops watching
  *
  * @internal
  */
-export function watchContentHeight(
-	report: (height: number) => Promise<unknown>,
+export function watchContentSize(
+	options: AutoResizeOptions,
+	report: (size: ContentSize) => Promise<unknown>,
 ): () => void {
 	// The closures below stay together, because all of them share this state.
+	const { height: followsHeight, width: followsWidth, element } = options;
 	const root = document.documentElement;
-	let reported = 0;
+	const scroll = followsWidth ? createScrollKeeper() : undefined;
+	let target: MeasuredElement | null = null;
+	let reported: ContentSize = {};
 	let reportedAt = 0;
-	let doubted = 0;
-	let windowHeight = 0;
-	let closeGrowths = 0;
+	let doubted: ContentSize | undefined;
+	let windowSize: ContentSize = {};
+	let closeChanges = 0;
 	let testing = false;
 	let loopsFound = 0;
+	let stopped = false;
+	/** The sides on which the page keeps the iframe smaller than reported. */
+	let capped = { width: false, height: false };
 	let testDelay: ReturnType<typeof setTimeout> | undefined;
+	let limitCheck: ReturnType<typeof setTimeout> | undefined;
 	let testFrame = 0;
 	let changeFrame = 0;
 
-	const measure = (): number => Math.ceil(root.getBoundingClientRect().height);
-	const send = (height: number): void => {
-		reported = height;
-		doubted = 0;
+	const readWindow = (): ContentSize => ({
+		...(followsWidth && { width: window.innerWidth }),
+		...(followsHeight && { height: window.innerHeight }),
+	});
+	const findTarget = (): void => {
+		const found =
+			element === undefined
+				? root
+				: document.querySelector<MeasuredElement>(element);
+		if (found === target) return;
+		if (target && target !== root) observer.unobserve(target);
+		target = found;
+		if (!found) return;
+		clearTimeout(missing);
+		if (found !== root) observer.observe(found);
+	};
+	/** The size to report, or nothing while there is no content or no layout. */
+	const measure = (): ContentSize | undefined => {
+		findTarget();
+		if (!target || window.innerWidth === 0) return undefined;
+		const { height } = target.getBoundingClientRect();
+		if (height === 0) return undefined;
+		if (!scroll) return { height: Math.ceil(height) };
+		const width = measureNaturalWidth(target, scroll);
+		// The records of its own style changes would request another frame.
+		changes.takeRecords();
+		const bars = measureScrollBars();
+		const barStays =
+			!followsHeight ||
+			capped.height ||
+			getComputedStyle(root).overflowY === "scroll";
+		return {
+			width: toFrameWidth(width) + (barStays ? bars.width : 0),
+			...(followsHeight && {
+				height: Math.ceil(height) + (capped.width ? bars.height : 0),
+			}),
+		};
+	};
+	const checkLimits = (size: ContentSize): void => {
+		if (reported !== size) return;
+		capped = {
+			width: window.innerWidth < (size.width ?? 0),
+			height: window.innerHeight < (size.height ?? 0),
+		};
+		observe();
+	};
+	const send = (size: ContentSize): void => {
+		reported = size;
+		doubted = undefined;
 		reportedAt = performance.now();
-		report(height).catch(() => {
-			if (reported === height) reported = 0;
-		});
+		report(size).then(
+			() => {
+				if (stopped || !followsWidth) return;
+				clearTimeout(limitCheck);
+				limitCheck = setTimeout(() => checkLimits(size), APPLY_MS);
+			},
+			() => {
+				if (reported === size) reported = {};
+			},
+		);
 	};
 	const observe = (): void => {
-		if (testing || window.innerWidth === 0) return;
-		const height = measure();
-		if (height === 0 || height === reported || height === doubted) return;
+		if (testing) return;
+		const size = measure();
+		if (!size || isSameSize(reported, size) || isSameSize(doubted, size))
+			return;
 		clearTimeout(testDelay);
 		const followsResize =
-			height > reported &&
-			window.innerHeight !== windowHeight &&
-			performance.now() - reportedAt < CLOSE_GROWTH_MS;
-		windowHeight = window.innerHeight;
-		closeGrowths = followsResize ? closeGrowths + 1 : 0;
+			mayFollowWindow(size, reported) &&
+			!isSameSize(windowSize, readWindow()) &&
+			performance.now() - reportedAt < CLOSE_CHANGE_MS;
+		windowSize = readWindow();
+		closeChanges = followsResize ? closeChanges + 1 : 0;
 		if (!followsResize) loopsFound = 0;
-		if (closeGrowths <= MAX_CLOSE_GROWTHS) send(height);
+		if (closeChanges <= MAX_CLOSE_CHANGES) send(size);
 		else {
-			doubted = height;
+			doubted = size;
 			testDelay = setTimeout(
 				testForLoop,
 				LOOP_TEST_DELAY_MS / (loopsFound + 1),
@@ -93,52 +192,68 @@ export function watchContentHeight(
 		}
 	};
 	const testForLoop = (): void => {
-		const heightBefore = measure();
-		if (window.innerWidth === 0 || heightBefore === 0) {
+		const before = measure();
+		if (!before) {
 			// Hidden or emptied while it settled. A hidden page draws no frame, so
 			// this measures it again once it is shown at the size it had.
-			doubted = 0;
-			closeGrowths = 0;
+			doubted = undefined;
+			closeChanges = 0;
 			testFrame = requestAnimationFrame(observe);
 			return;
 		}
-		const windowBefore = window.innerHeight;
+		const windowBefore = readWindow();
 		let framesLeft = LOOP_TEST_FRAMES;
 		const checkFrame = (): void => {
-			const resized = window.innerHeight !== windowBefore;
+			const resized = !isSameSize(windowBefore, readWindow());
 			if (!resized && framesLeft-- > 0) {
 				testFrame = requestAnimationFrame(checkFrame);
 				return;
 			}
-			const follows = resized && measure() > heightBefore;
+			const after = resized && measure();
+			const follows = after && mayFollowWindow(after, before);
 			loopsFound = follows ? loopsFound + 1 : 0;
 			if (loopsFound === LOOP_TESTS) {
 				stop();
 				console.warn(
-					"ForgeFrame autoResize stopped: the content's height follows the iframe's. Remove heights taken from the viewport, such as 100vh.",
+					"ForgeFrame autoResize stopped: the content's size follows the iframe's. Remove sizes taken from the viewport, such as 100vh or 100vw.",
 				);
 				return;
 			}
 			testing = false;
-			if (!follows) closeGrowths = 0;
+			if (!follows) closeChanges = 0;
 			observe();
 		};
 		testing = true;
-		send(heightBefore);
+		send(before);
 		testFrame = requestAnimationFrame(checkFrame);
 	};
-	const observer = new ResizeObserver(observe);
-	const changes = new MutationObserver(() => {
+	const requestObservation = (): void => {
 		changeFrame ||= requestAnimationFrame(() => {
 			changeFrame = 0;
+			if (followsWidth || element !== undefined) observe();
 		});
-	});
+	};
+	const observer = new ResizeObserver(observe);
+	const changes = new MutationObserver(requestObservation);
+	const missing = setTimeout(() => {
+		if (!target)
+			console.warn(
+				`ForgeFrame autoResize found no element for "${element}". The iframe keeps its size until there is one.`,
+			);
+	}, MISSING_ELEMENT_MS);
 	const stop = (): void => {
+		stopped = true;
+		scroll?.stop();
 		observer.disconnect();
 		changes.disconnect();
 		cancelAnimationFrame(changeFrame);
-		clearTimeout(testDelay);
 		cancelAnimationFrame(testFrame);
+		clearTimeout(testDelay);
+		clearTimeout(limitCheck);
+		clearTimeout(missing);
+		for (const name of CONTENT_EVENTS)
+			root.removeEventListener(name, requestObservation, true);
+		document.fonts?.removeEventListener("loadingdone", requestObservation);
 	};
 	observer.observe(root);
 	changes.observe(root, {
@@ -147,6 +262,12 @@ export function watchContentHeight(
 		childList: true,
 		subtree: true,
 	});
+	if (followsWidth) {
+		for (const name of CONTENT_EVENTS)
+			root.addEventListener(name, requestObservation, true);
+		document.fonts?.addEventListener("loadingdone", requestObservation);
+	}
+	findTarget();
 
 	return stop;
 }

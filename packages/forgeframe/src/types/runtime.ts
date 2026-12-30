@@ -9,6 +9,7 @@ import type {
 } from "./props";
 import type { ContainerTemplate, PrerenderTemplate } from "./templates";
 import type {
+	AutoResizeOptions,
 	Dimensions,
 	IframeAttributes,
 	IframeStyles,
@@ -882,19 +883,21 @@ export interface InitHostOptions {
 	autoInit?: boolean;
 
 	/**
-	 * Keeps the consumer's iframe as tall as this page's content.
+	 * Keeps the consumer's iframe at the size of this page's content.
 	 *
 	 * @remarks
-	 * Starts once `ready` resolves, and resizes the iframe through the same
-	 * request as `host.resize()` whenever the content height changes. Nothing on
-	 * the page may take its height from the viewport, for example with `100vh`:
-	 * the height would follow the iframe, and `autoResize` stops with a console
-	 * warning when it keeps growing. The iframe itself must have no border or
-	 * padding. Popups ignore it.
+	 * `true` follows the height only. An object chooses the height, the width or
+	 * both, and can follow one element instead of the whole page.
+	 *
+	 * Starts once `ready` resolves, and resizes the iframe whenever the content
+	 * changes. Nothing on the page may take a followed size from the viewport,
+	 * for example with `100vh`: the content would follow the iframe, and
+	 * `autoResize` stops with a console warning when the size does not settle.
+	 * Popups ignore it.
 	 *
 	 * @defaultValue false
 	 */
-	autoResize?: boolean;
+	autoResize?: boolean | AutoResizeOptions;
 
 	/** The component supplies the prop definitions, so this form takes none. */
 	props?: undefined;

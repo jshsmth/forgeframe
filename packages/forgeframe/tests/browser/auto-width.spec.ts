@@ -1,0 +1,751 @@
+import {
+	type BrowserContextOptions,
+	chromium,
+	expect,
+	type Frame,
+	firefox,
+	type LaunchOptions,
+	type Page,
+	test,
+} from "@playwright/test";
+import type { ComponentInstance } from "@/types";
+import { hostFrame } from "./host-frame";
+import { closeServers } from "./servers";
+import { startWidgetServers } from "./widget-fixture";
+
+/**
+ * A widget that sets the width of its iframe with `autoResize`, on another
+ * site than the page. Each host page is made from the URL that asks for it.
+ */
+
+declare const window: Window &
+	typeof globalThis & {
+		instance: ComponentInstance;
+		/** The sizes that `resize` events reported. */
+		sizes: unknown[];
+	};
+
+/** The widget's content, which the browser makes a global by its ID. */
+declare const card: HTMLElement;
+
+type AutoResize =
+	boolean | { height?: boolean; width?: boolean; element?: string };
+
+const BOTH: AutoResize = { width: true, height: true };
+
+let consumerOrigin: string;
+let hostOrigin: string;
+
+test.beforeAll(async () => {
+	({ consumerOrigin, hostOrigin } = await startWidgetServers(
+		'<!doctype html><style>body{margin:0}</style><div id="mount"></div>',
+		{
+			"/host": (req, res) => {
+				const query = new URL(req.url ?? "/", "http://host").searchParams;
+				if (query.has("csp"))
+					res.setHeader(
+						"Content-Security-Policy",
+						"script-src 'self' 'nonce-n' 'unsafe-eval'; style-src 'nonce-n'",
+					);
+				res.end(`<!doctype html>
+					<style nonce="n">body{margin:0} ${query.get("css")}</style>
+					<body>${query.get("body")}
+					<script nonce="n" type="module">
+						import {initHost} from "/library.js";
+						initHost({props:{}, consumerOrigins:"*", autoResize: ${query.get("autoResize")}});
+					</script>`);
+			},
+		},
+	));
+});
+
+test.afterAll(closeServers);
+
+interface Widget {
+	/** The host page's body and its styles. */
+	body?: string;
+	css?: string;
+	csp?: boolean;
+	autoResize?: AutoResize;
+	/** Markup around the widget on the page; it needs a `#mount`. */
+	around?: string;
+	/** The `style` option of the component. */
+	style?: Record<string, string>;
+	dimensions?: { width: number | string; height: number | string };
+}
+
+/** Renders a widget and returns its frame. */
+async function render(page: Page, widget: Widget): Promise<Frame> {
+	await page.goto(consumerOrigin);
+	const query = new URLSearchParams({
+		body: widget.body ?? "",
+		css: widget.css ?? "",
+		autoResize: JSON.stringify(widget.autoResize ?? BOTH),
+		...(widget.csp && { csp: "" }),
+	});
+	await page.evaluate(
+		async ({ url, around, style, dimensions }) => {
+			if (around) document.body.innerHTML = around;
+			const libraryUrl = "/library.js";
+			const { create } = await import(libraryUrl);
+			window.instance = create({
+				tag: "browser-auto-width",
+				url,
+				props: {},
+				dimensions,
+				style,
+			})();
+			window.sizes = [];
+			window.instance.event.on("resize", (size) => {
+				window.sizes.push(size);
+			});
+			await window.instance.render("#mount");
+		},
+		{
+			url: `${hostOrigin}/host?${query}`,
+			around: widget.around ?? "",
+			style: widget.style ?? {},
+			dimensions: widget.dimensions ?? { width: 400, height: 100 },
+		},
+	);
+	return hostFrame(page, hostOrigin);
+}
+
+/** The iframe's outer size on the page. */
+const iframeSize = (page: Page) =>
+	page.locator("iframe").evaluate((iframe) => {
+		const { width, height } = iframe.getBoundingClientRect();
+		return `${width}x${height}`;
+	});
+
+const expectSize = (page: Page, size: string) =>
+	expect.poll(() => iframeSize(page)).toBe(size);
+
+/** Whether the widget's content needs more room than the iframe gives it. */
+const overflows = (host: Frame) =>
+	host.evaluate(() => {
+		const root = document.documentElement;
+		return (
+			root.scrollWidth > root.clientWidth ||
+			root.scrollHeight > root.clientHeight
+		);
+	});
+
+/** Runs a change in the widget, such as a new style for `#card`. */
+const change = (host: Frame, script: string) => host.evaluate(script);
+
+const box = (style: string, content = "") =>
+	`<div id="card" style="${style}">${content}</div>`;
+
+test("the iframe follows content that gets wider and narrower", async ({
+	page,
+}) => {
+	const host = await render(page, { body: box("width:300px;height:80px") });
+	await expectSize(page, "300x80");
+	await change(host, 'card.style.width = "620.3px"');
+	await expectSize(page, "621x80");
+	await change(host, 'card.style.width = "150px"; card.style.height = "40px"');
+	await expectSize(page, "150x40");
+	expect(await overflows(host)).toBe(false);
+	// One report for each change, so neither side keeps moving the other.
+	expect(await page.evaluate(() => window.sizes)).toEqual([
+		{ width: 300, height: 80 },
+		{ width: 621, height: 80 },
+		{ width: 150, height: 40 },
+	]);
+});
+
+test("following only the width leaves the height alone, and the other way round", async ({
+	page,
+}) => {
+	await render(page, {
+		body: box("width:300px;height:80px"),
+		autoResize: { width: true },
+	});
+	await expectSize(page, "300x100");
+	for (const autoResize of [true, { height: true }]) {
+		await render(page, { body: box("width:300px;height:80px"), autoResize });
+		await expectSize(page, "400x80");
+	}
+});
+
+test("text takes one line while there is room, and wraps in a narrow container", async ({
+	page,
+}) => {
+	const host = await render(page, {
+		body: '<div id="card">words that can wrap in a narrow page</div>',
+		css: "body{font:16px/20px sans-serif}",
+		around: '<div id="mount" style="width:600px"></div>',
+	});
+	const width = async () => Number((await iframeSize(page)).split("x")[0]);
+	const height = async () => Number((await iframeSize(page)).split("x")[1]);
+	await expect.poll(height).toBe(20);
+	const oneLine = await width();
+	expect(oneLine).toBeGreaterThan(150);
+	expect(oneLine).toBeLessThan(400);
+
+	await page.locator("#mount").evaluate((mount) => {
+		mount.style.width = "120px";
+	});
+	await expect.poll(width).toBe(120);
+	await expect.poll(height).toBeGreaterThan(20);
+	expect(await overflows(host)).toBe(false);
+
+	await page.locator("#mount").evaluate((mount) => {
+		mount.style.width = "600px";
+	});
+	await expect.poll(() => iframeSize(page)).toBe(`${oneLine}x20`);
+});
+
+for (const [name, around] of [
+	["an inline-block", '<div id="mount" style="display:inline-block"></div>'],
+	["a flex item", '<div style="display:flex"><div id="mount"></div>side</div>'],
+	[
+		"a grid cell",
+		'<div style="display:grid;justify-items:start"><div id="mount"></div></div>',
+	],
+	["a right-to-left page", '<div dir="rtl"><div id="mount"></div></div>'],
+] as const) {
+	test(`the iframe grows and shrinks inside ${name}`, async ({ page }) => {
+		const host = await render(page, {
+			body: box("width:300px;height:80px"),
+			around,
+		});
+		await expectSize(page, "300x80");
+		await change(host, 'card.style.width = "500px"');
+		await expectSize(page, "500x80");
+		await change(host, 'card.style.width = "120px"');
+		await expectSize(page, "120x80");
+	});
+}
+
+for (const [name, css, body, size] of [
+	[
+		"a right-to-left widget",
+		"html{direction:rtl}",
+		box("width:300px;height:80px"),
+		"300x80",
+	],
+	[
+		"content with a percentage width",
+		"#card{width:50%}",
+		'<div style="width:240px;height:30px"></div><div id="card">x</div>',
+		"240",
+	],
+	[
+		"a maximum width in pixels",
+		"#card{max-width:220px}",
+		`<div id="card">${"words ".repeat(80)}</div>`,
+		"220",
+	],
+	[
+		"a page with a percentage maximum",
+		"html{max-width:50%}",
+		box("width:300px;height:80px"),
+		"300x80",
+	],
+	[
+		"a page with a percentage minimum",
+		"html{min-width:100%}",
+		box("width:300px;height:80px"),
+		"300x80",
+	],
+	[
+		"body margins and padding",
+		"body{margin:10px;padding:5px}",
+		box("width:300px;height:80px"),
+		"330x110",
+	],
+] as const) {
+	test(`the natural width counts ${name}`, async ({ page }) => {
+		await render(page, { css, body, autoResize: BOTH });
+		await expect.poll(() => iframeSize(page)).toMatch(new RegExp(`^${size}`));
+	});
+}
+
+for (const [name, style, css] of [
+	[
+		"a border-box border",
+		{ border: "5px solid", boxSizing: "border-box", padding: "3px" },
+		"",
+	],
+	["a content-box border", { border: "5px solid", padding: "3px" }, ""],
+	[
+		"a border under a global border-box rule",
+		{ border: "8px solid" },
+		"*{box-sizing:border-box}",
+	],
+] as const) {
+	test(`the content fits an iframe with ${name}, and the wrapper shows all of it`, async ({
+		page,
+	}) => {
+		const host = await render(page, {
+			body: box("width:300px;height:80px"),
+			around: `<style>${css}</style><div id="mount"></div>`,
+			style,
+		});
+		await expectSize(page, "316x96");
+		await expect
+			.poll(() => host.evaluate(() => `${innerWidth}x${innerHeight}`))
+			.toBe("300x80");
+		expect(
+			await page.locator("#mount > *").evaluate((wrapper) => {
+				const { width, height } = wrapper.getBoundingClientRect();
+				return `${width}x${height}`;
+			}),
+		).toBe("316x96");
+
+		await page.locator("#mount").evaluate((mount) => {
+			mount.style.width = "200px";
+		});
+		await expect
+			.poll(() => iframeSize(page).then((size) => size.split("x")[0]))
+			.toBe("200");
+	});
+}
+
+test("measuring keeps the scroll positions inside the widget", async ({
+	page,
+}) => {
+	const host = await render(page, {
+		autoResize: { width: true },
+		around: '<div id="mount" style="width:300px"></div>',
+		css: "#row,#list{overflow:auto;height:60px} #wide{width:900px}",
+		body: `<div id="row"><div id="wide">wide</div></div>
+			<div id="list">${"words that wrap ".repeat(80)}</div>
+			<p>${"more words ".repeat(400)}</p><p id="note">note</p>`,
+	});
+	await expect
+		.poll(() => iframeSize(page).then((size) => size.split("x")[0]))
+		.toBe("300");
+	const positions = () =>
+		host.evaluate(() => [
+			document.querySelector("#row")?.scrollLeft,
+			document.querySelector("#list")?.scrollTop,
+			Math.round(scrollY),
+		]);
+	await host.evaluate(async () => {
+		document.querySelector("#row")?.scrollTo(120, 0);
+		document.querySelector("#list")?.scrollTo(0, 70);
+		scrollTo(0, 400);
+		await new Promise(requestAnimationFrame);
+	});
+	const before = await positions();
+	expect(before).toEqual([120, 70, 400]);
+
+	await host.evaluate(async () => {
+		for (let step = 0; step < 5; step++) {
+			const note = document.querySelector("#note");
+			if (note) note.textContent = `note ${step}`;
+			await new Promise(requestAnimationFrame);
+			await new Promise(requestAnimationFrame);
+		}
+	});
+	expect(await positions()).toEqual(before);
+});
+
+test("measuring does not keep a page busy that changes when it scrolls", async ({
+	page,
+}) => {
+	const host = await render(page, {
+		autoResize: { width: true },
+		css: "#row{overflow:auto;width:100%} #wide{width:900px}",
+		around: '<div id="mount" style="width:300px"></div>',
+		body: '<div id="row"><div id="wide">wide</div></div><p id="note"></p>',
+	});
+	const scrolls = await host.evaluate(async () => {
+		const row = document.querySelector("#row");
+		const note = document.querySelector("#note");
+		let scrolls = 0;
+		row?.addEventListener("scroll", () => {
+			note?.setAttribute("data-scrolls", String(++scrolls));
+		});
+		row?.scrollTo(120, 0);
+		await new Promise((resolve) => setTimeout(resolve, 1000));
+		return scrolls;
+	});
+	expect(scrolls).toBeLessThan(5);
+});
+
+test("measuring leaves the page's own inline styles as they were, under a strict CSP too", async ({
+	page,
+}) => {
+	const host = await render(page, {
+		csp: true,
+		css: "#card{height:40px} .wide{width:500px} .narrow{width:200px}",
+		body: '<div id="card" class="narrow"></div>',
+		autoResize: { ...(BOTH as object), element: "#card" },
+	});
+	await expectSize(page, "200x40");
+	await change(
+		host,
+		'card.style.setProperty("max-width", "450px", "important"); card.style.transition = "width 0s"; card.className = "wide"',
+	);
+	await expectSize(page, "450x40");
+	expect(
+		await host.evaluate(() => {
+			const { style } = document.querySelector("#card") as HTMLElement;
+			return [
+				style.maxWidth,
+				style.transitionProperty,
+				style.width + style.minWidth + style.display + style.flexShrink,
+				style.getPropertyPriority("max-width"),
+				document.documentElement.hasAttribute("style"),
+				document.body.hasAttribute("style"),
+			];
+		}),
+	).toEqual(["450px", "width", "", "important", false, false]);
+	expect(await host.evaluate(() => card.getBoundingClientRect().width)).toBe(
+		450,
+	);
+});
+
+test.describe("one element", () => {
+	const element = "#card";
+
+	test("is followed when it comes late, is replaced, and comes back", async ({
+		page,
+	}) => {
+		const host = await render(page, {
+			body: "<p>Loading, with text that is not counted</p>",
+			autoResize: { ...(BOTH as object), element },
+		});
+		await page.waitForTimeout(200);
+		expect(await iframeSize(page)).toBe("400x100");
+
+		const show = (width: number, height: number) =>
+			host.evaluate(
+				([width, height]) => {
+					document.body.innerHTML = `<p>other</p><div id="card" style="width:${width}px;height:${height}px"></div>`;
+				},
+				[width, height],
+			);
+		await show(333, 44);
+		await expectSize(page, "333x44");
+		await show(222, 33);
+		await expectSize(page, "222x33");
+
+		await host.evaluate(() => {
+			document.body.innerHTML = "<p>gone</p>";
+		});
+		await page.waitForTimeout(200);
+		expect(await iframeSize(page)).toBe("222x33");
+		await show(180, 60);
+		await expectSize(page, "180x60");
+	});
+
+	for (const [name, css, content, size] of [
+		["with its own width", "#card{width:250px}", "x", "250"],
+		[
+			"that fills its parent",
+			"",
+			'<i style="display:block;width:260px"></i>',
+			"260",
+		],
+		["in a parent with its own width", "main{width:270px}", "x", "270"],
+		[
+			"in a flex row, with a width it may give up",
+			"main{display:flex} #card{width:280px}",
+			"x",
+			"280",
+		],
+		[
+			"with a maximum width it does not reach",
+			"#card{max-width:700px}",
+			'<i style="display:block;width:290px"></i>',
+			"290",
+		],
+		[
+			"with a minimum width it exceeds",
+			"#card{min-width:100px}",
+			'<i style="display:block;width:255px"></i>',
+			"255",
+		],
+		[
+			"that is inline",
+			"#card{display:inline}",
+			'<i style="display:inline-block;width:245px"></i>',
+			"245",
+		],
+		[
+			"in a fixed overlay",
+			"main{position:fixed;inset:0}",
+			'<i style="display:block;width:235px"></i>',
+			"235",
+		],
+		[
+			"that is itself fixed",
+			"#card{position:fixed;left:0;right:0}",
+			'<i style="display:block;width:225px"></i>',
+			"225",
+		],
+		[
+			"in a parent without a box",
+			"main{display:contents}",
+			'<i style="display:block;width:215px"></i>',
+			"215",
+		],
+	] as const) {
+		test(`${name} gets its width`, async ({ page }) => {
+			const host = await render(page, {
+				css: `i{height:20px} ${css}`,
+				body: `<main><div id="card">${content}</div></main>`,
+				autoResize: { width: true, element },
+			});
+			const width = () => iframeSize(page).then((size) => size.split("x")[0]);
+			await expect.poll(width).toBe(size);
+			// Still right once the iframe has that width.
+			await change(host, 'document.body.append(document.createElement("b"))');
+			await page.waitForTimeout(100);
+			expect(await width()).toBe(size);
+			// And from an iframe that is narrower.
+			await page.evaluate(() => window.instance.resize({ width: 90 }));
+			await change(host, 'document.body.append(document.createElement("b"))');
+			await page.waitForTimeout(100);
+			await page.evaluate(() => window.instance.resize({ width: 800 }));
+			await change(
+				host,
+				`card.style.setProperty("outline", "1px solid"); card.append("")`,
+			);
+			expect(await page.evaluate(() => window.sizes.length)).toBeLessThan(8);
+		});
+	}
+});
+
+for (const [name, css, body] of [
+	[
+		"is as wide as the window plus a margin",
+		"body{margin:8px} #card{width:100vw;height:30px}",
+		'<div id="card"></div>',
+	],
+	[
+		"swaps two layouts at a width between theirs",
+		"#card{width:500px;height:50px} @media(min-width:450px){#card{width:300px}}",
+		'<div id="card"></div>',
+	],
+] as const) {
+	test(`autoResize stops with a warning when the content ${name}`, async ({
+		page,
+	}) => {
+		const warned = page.waitForEvent("console", (message) =>
+			message.text().includes("autoResize stopped"),
+		);
+		await render(page, {
+			css,
+			body,
+			around: '<div id="mount" style="width:3000px"></div>',
+		});
+		expect((await warned).type()).toBe("warning");
+		const settled = await iframeSize(page);
+		await page.waitForTimeout(500);
+		expect(await iframeSize(page)).toBe(settled);
+		expect(await page.evaluate(() => window.sizes.length)).toBeLessThan(9);
+	});
+}
+
+test("a fixed-size popup ignores the width too", async ({ page }) => {
+	await page.goto(consumerOrigin);
+	const query = new URLSearchParams({
+		body: box("width:200px;height:50px"),
+		css: "",
+		autoResize: JSON.stringify(BOTH),
+	});
+	const sizes = await page.evaluate(async (url) => {
+		const libraryUrl = "/library.js";
+		const { create } = await import(libraryUrl);
+		const instance = create({
+			tag: "browser-auto-width-popup",
+			url,
+			context: "popup",
+			props: {},
+			dimensions: { width: 500, height: 300 },
+		})();
+		const sizes: unknown[] = [];
+		instance.event.on("resize", (size: unknown) => sizes.push(size));
+		await instance.render("#mount");
+		await new Promise((resolve) => setTimeout(resolve, 500));
+		await instance.close();
+		return sizes;
+	}, `${hostOrigin}/host?${query}`);
+	expect(sizes).toEqual([]);
+});
+
+/** Runs `check` in a browser of its own, started with these options. */
+async function inOwnBrowser(
+	browserName: string,
+	options: LaunchOptions,
+	contextOptions: BrowserContextOptions,
+	check: (page: Page) => Promise<void>,
+): Promise<void> {
+	const browser = await (browserName === "firefox" ? firefox : chromium).launch(
+		options,
+	);
+	try {
+		await check(await browser.newPage(contextOptions));
+	} finally {
+		await browser.close();
+	}
+}
+
+test.describe("scroll bars that take space", () => {
+	test.skip(
+		({ browserName }) =>
+			browserName === "webkit" ||
+			(browserName === "firefox" && !process.env.DISPLAY),
+		"WebKit always draws overlay scroll bars here, and Firefox only shows them on a display, such as that of xvfb-run",
+	);
+	const options: LaunchOptions = {
+		ignoreDefaultArgs: ["--hide-scrollbars"],
+		firefoxUserPrefs: { "ui.useOverlayScrollbars": 0 },
+	};
+	const onDisplay = (browserName: string): LaunchOptions => ({
+		...options,
+		headless: browserName !== "firefox",
+	});
+	/** How much of the window the widget's vertical scroll bar takes. */
+	const barWidth = (host: Frame) =>
+		host.evaluate(() => innerWidth - document.documentElement.clientWidth);
+	const contentWidth = (host: Frame) =>
+		host.evaluate(() => document.documentElement.clientWidth);
+
+	for (const [name, widget] of [
+		["when only the width is followed", { autoResize: { width: true } }],
+		["when the page caps the height", { style: { maxHeight: "60px" } }],
+		["when the page always shows one", { css: "html{overflow-y:scroll}" }],
+	] as const) {
+		test(`leave the content its width ${name}`, async ({ browserName }) => {
+			await inOwnBrowser(
+				browserName,
+				onDisplay(browserName),
+				{},
+				async (page) => {
+					const host = await render(page, {
+						body: box("width:300px;height:200px"),
+						...widget,
+					});
+					await expect.poll(() => contentWidth(host)).toBe(300);
+					const bar = await barWidth(host);
+					expect(bar).toBeGreaterThan(5);
+					await page.waitForTimeout(800);
+					expect(await contentWidth(host)).toBe(300);
+					expect((await iframeSize(page)).split("x")[0]).toBe(
+						String(300 + bar),
+					);
+				},
+			);
+		});
+	}
+
+	test("do not count while the height catches up", async ({ browserName }) => {
+		await inOwnBrowser(
+			browserName,
+			onDisplay(browserName),
+			{},
+			async (page) => {
+				const host = await render(page, {
+					body: box("width:300px;height:200px"),
+					dimensions: { width: 400, height: 50 },
+				});
+				await expectSize(page, "300x200");
+				await change(host, 'card.style.height = "500px"');
+				await expectSize(page, "300x500");
+				await page.waitForTimeout(500);
+				expect(
+					await page.evaluate(() =>
+						window.sizes.every(
+							(size) => (size as { width: number }).width === 300,
+						),
+					),
+				).toBe(true);
+			},
+		);
+	});
+
+	test("leave room below content that is wider than its container", async ({
+		browserName,
+	}) => {
+		await inOwnBrowser(
+			browserName,
+			onDisplay(browserName),
+			{},
+			async (page) => {
+				const host = await render(page, {
+					body: box("width:500px;height:80px"),
+					around: '<div id="mount" style="width:200px"></div>',
+				});
+				await expect
+					.poll(() =>
+						host.evaluate(() => document.documentElement.clientHeight),
+					)
+					.toBe(80);
+				await page.waitForTimeout(500);
+				expect(await barWidth(host)).toBe(0);
+				expect(
+					await host.evaluate(() => document.documentElement.clientHeight),
+				).toBe(80);
+			},
+		);
+	});
+});
+
+for (const percent of [90, 110, 125, 150]) {
+	const scale = percent / 100;
+	test(`text keeps its one line at ${percent}% zoom`, async ({
+		browserName,
+		page: ownPage,
+	}) => {
+		const check = async (page: Page) => {
+			const host = await render(page, {
+				css: "body{font:15px/20px sans-serif}",
+				body: '<div id="card">x</div>',
+			});
+			for (const text of [
+				"Pay now",
+				"Pay EUR 12.50 with card",
+				"Weiter zur Bestellung",
+				"i",
+				"Wählen Sie eine Zahlungsart aus",
+			]) {
+				await host.evaluate((text) => {
+					card.textContent = text;
+				}, text);
+				await page.waitForTimeout(100);
+				expect(
+					await host.evaluate(() => card.getBoundingClientRect().height),
+				).toBe(20);
+				expect(await overflows(host)).toBe(false);
+				// At most the pixels that the rounding needs, on both sides.
+				expect(
+					await host.evaluate(() => {
+						const range = document.createRange();
+						range.selectNodeContents(card);
+						return innerWidth - range.getBoundingClientRect().width;
+					}),
+				).toBeLessThan(3);
+			}
+		};
+		if (browserName === "webkit") {
+			await ownPage.evaluate(() => undefined);
+			const context = await ownPage
+				.context()
+				.browser()
+				?.newContext({ deviceScaleFactor: scale });
+			if (!context) throw new Error("Expected a browser");
+			await check(await context.newPage());
+			await context.close();
+			return;
+		}
+		await inOwnBrowser(
+			browserName,
+			{
+				args:
+					browserName === "chromium"
+						? [`--force-device-scale-factor=${scale}`]
+						: [],
+				firefoxUserPrefs: { "layout.css.devPixelsPerPx": String(scale) },
+			},
+			{ viewport: null },
+			check,
+		);
+	});
+}

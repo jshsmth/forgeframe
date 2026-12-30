@@ -5,7 +5,7 @@ desc: Type inference from schemas, typing helpers, and typing the host.
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T08:51:44Z
+updated: 2026-12-30T09:08:27Z
 ---
 
 # TypeScript
@@ -58,6 +58,7 @@ import {
   type TemplateContext,
   type Dimensions,
   type PopupFeatures,     // { left?, top? } for a popup
+  type AutoResizeOptions, // { height?, width?, element? } for initHost()
   type GetPeerInstancesOptions,
   type PeerInfo,
 } from 'forgeframe';

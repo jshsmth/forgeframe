@@ -61,6 +61,7 @@ export {
 } from "./props/prop";
 export type {
 	AnyComponent,
+	AutoResizeOptions,
 	Component,
 	ComponentBaseOptions,
 	ComponentEvents,

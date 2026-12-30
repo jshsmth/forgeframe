@@ -5,17 +5,19 @@
  * `browser/self-sizing.spec.ts` covers real layout.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { watchContentHeight } from "@/core/host/auto-resize";
+import { watchContentSize } from "@/core/host/auto-resize";
 
-describe("watchContentHeight", () => {
+describe("watchContentSize", () => {
 	let layOut: () => void;
 	let observed: Element | undefined;
 	let height: number;
 	let stops: (() => void)[] = [];
 
 	/** Starts watching until the end of the test. */
-	function watch(report: Parameters<typeof watchContentHeight>[0]) {
-		const stop = watchContentHeight(report);
+	function watch(report: (height?: number) => Promise<void>) {
+		const stop = watchContentSize({ height: true }, (size) =>
+			report(size.height),
+		);
 		stops.push(stop);
 		return stop;
 	}
@@ -32,6 +34,7 @@ describe("watchContentHeight", () => {
 				observe(element: Element) {
 					observed = element;
 				}
+				unobserve() {}
 				disconnect() {
 					observed = undefined;
 				}
@@ -93,7 +96,7 @@ describe("watchContentHeight", () => {
 
 	describe("content that grows again as soon as the window does", () => {
 		let windowHeight: number;
-		let report: ReturnType<typeof vi.fn<(height: number) => Promise<void>>>;
+		let report: ReturnType<typeof vi.fn<(height?: number) => Promise<void>>>;
 
 		beforeEach(() => {
 			vi.useFakeTimers();
@@ -261,5 +264,213 @@ describe("watchContentHeight", () => {
 		watch(report)();
 		layOut();
 		expect(report).not.toHaveBeenCalled();
+	});
+
+	describe("one element", () => {
+		const add = (height: number) => {
+			const element = document.createElement("div");
+			element.id = "card";
+			element.getBoundingClientRect = () => new DOMRect(0, 0, 200, height);
+			document.body.append(element);
+			return element;
+		};
+		const frame = () => vi.advanceTimersByTimeAsync(20);
+
+		beforeEach(() => {
+			vi.useFakeTimers();
+			vi.spyOn(console, "warn").mockImplementation(() => {});
+		});
+
+		afterEach(() => {
+			vi.useRealTimers();
+			document.body.innerHTML = "";
+		});
+
+		it("is followed whenever the selector finds it", async () => {
+			const report = vi.fn(async () => {});
+			stops.push(watchContentSize({ height: true, element: "#card" }, report));
+			await frame();
+			expect(report).not.toHaveBeenCalled();
+
+			const first = add(40);
+			await frame();
+			first.remove();
+			await frame();
+			add(70);
+			await frame();
+			expect(report.mock.calls).toEqual([[{ height: 40 }], [{ height: 70 }]]);
+			await vi.advanceTimersByTimeAsync(20_000);
+			expect(console.warn).not.toHaveBeenCalled();
+		});
+
+		it("warns once when it never appears, and still follows it later", async () => {
+			const report = vi.fn(async () => {});
+			stops.push(watchContentSize({ height: true, element: "#card" }, report));
+			await vi.advanceTimersByTimeAsync(9_900);
+			expect(console.warn).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(60_000);
+			expect(console.warn).toHaveBeenCalledExactlyOnceWith(
+				expect.stringContaining('found no element for "#card"'),
+			);
+			add(40);
+			await frame();
+			expect(report).toHaveBeenCalledExactlyOnceWith({ height: 40 });
+		});
+
+		it("does not warn once it has stopped", async () => {
+			watchContentSize({ height: true, element: "#card" }, async () => {})();
+			await vi.advanceTimersByTimeAsync(20_000);
+			expect(console.warn).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("the width", () => {
+		/** What the content wants, and what the page's scroll bars take. */
+		let natural: number;
+		let bars: { width: number; height: number };
+		const root = document.documentElement;
+
+		beforeEach(() => {
+			natural = 280.4;
+			bars = { width: 0, height: 0 };
+			vi.useFakeTimers();
+			vi.spyOn(root, "getBoundingClientRect").mockImplementation(
+				() =>
+					new DOMRect(
+						0,
+						0,
+						root.style.width === "max-content" ? natural : 400,
+						height,
+					),
+			);
+			vi.spyOn(window, "innerWidth", "get").mockReturnValue(400);
+			vi.spyOn(window, "innerHeight", "get").mockReturnValue(100);
+			vi.spyOn(root, "clientWidth", "get").mockImplementation(
+				() => 400 - bars.width,
+			);
+			vi.spyOn(root, "clientHeight", "get").mockImplementation(
+				() => 100 - bars.height,
+			);
+			vi.spyOn(document, "compatMode", "get").mockReturnValue("CSS1Compat");
+		});
+
+		afterEach(() => {
+			vi.useRealTimers();
+			root.removeAttribute("style");
+			document.body.innerHTML = "";
+		});
+
+		const follow = (options: Parameters<typeof watchContentSize>[0]) => {
+			const report = vi.fn(async () => {});
+			stops.push(watchContentSize(options, report));
+			layOut();
+			return report;
+		};
+
+		it("is the natural one, and leaves no style behind", () => {
+			const report = follow({ width: true });
+			expect(report).toHaveBeenCalledExactlyOnceWith({ width: 281 });
+			expect(root.hasAttribute("style")).toBe(false);
+		});
+
+		it("keeps the page's own inline style", () => {
+			root.style.cssText = "color: red; width: 90%";
+			const report = follow({ width: true, height: true });
+			expect(report).toHaveBeenCalledExactlyOnceWith({
+				width: 281,
+				height: 120,
+			});
+			expect(root.style.cssText).toBe("color: red; width: 90%;");
+		});
+
+		it("has room for the edges of a zoomed page", () => {
+			vi.stubGlobal("devicePixelRatio", 0.5);
+			expect(follow({ width: true })).toHaveBeenCalledWith({ width: 283 });
+		});
+
+		it("counts a scroll bar that stays, on either side", async () => {
+			bars = { width: 15, height: 12 };
+			// Only the width is followed, so nothing will take the bar away.
+			expect(follow({ width: true })).toHaveBeenCalledWith({ width: 296 });
+
+			natural = 500;
+			const report = follow({ width: true, height: true });
+			expect(report).toHaveBeenLastCalledWith({ width: 500, height: 120 });
+			await vi.advanceTimersByTimeAsync(300);
+			// The page applied it, and the window is still smaller on both sides.
+			expect(report).toHaveBeenLastCalledWith({ width: 515, height: 132 });
+		});
+
+		it("does not count what a page without a doctype calls the client width", () => {
+			bars = { width: 200, height: 0 };
+			vi.spyOn(document, "compatMode", "get").mockReturnValue("BackCompat");
+			expect(follow({ width: true })).toHaveBeenCalledWith({ width: 281 });
+		});
+
+		it("measures again when a font or an image arrives", async () => {
+			const report = follow({ width: true });
+			natural = 300;
+			document.body.dispatchEvent(new Event("load"));
+			await vi.advanceTimersByTimeAsync(20);
+			expect(report).toHaveBeenLastCalledWith({ width: 300 });
+		});
+
+		it("takes an element's width as it is when nothing around it matters", () => {
+			const element = document.createElement("div");
+			element.id = "card";
+			document.body.append(element);
+			element.getBoundingClientRect = () =>
+				new DOMRect(0, 0, element.style.width === "max-content" ? 20 : 250, 40);
+			const options = { width: true, element: "#card" };
+			expect(follow(options)).toHaveBeenCalledWith({ width: 250 });
+
+			// This one fills the page, until it may be as wide as its content.
+			element.getBoundingClientRect = () =>
+				new DOMRect(
+					0,
+					0,
+					element.style.width === "max-content"
+						? 20
+						: Number.parseInt(root.style.width || "400", 10),
+					40,
+				);
+			expect(follow(options)).toHaveBeenCalledWith({ width: 20 });
+		});
+
+		it("puts back scroll positions, and hides only the scrolls it caused", () => {
+			const scroller = document.createElement("div");
+			const host = document.createElement("div");
+			host.attachShadow({ mode: "open" }).append(document.createElement("p"));
+			document.body.append(scroller, host);
+			scroller.scrollTo = (options) => {
+				scroller.scrollLeft = (options as ScrollToOptions).left ?? 0;
+			};
+			vi.spyOn(root, "getBoundingClientRect").mockImplementation(() => {
+				if (root.style.width) scroller.scrollLeft = 0;
+				return new DOMRect(0, 0, natural, height);
+			});
+			const scrolled = vi.fn();
+			scroller.addEventListener("scroll", scrolled);
+			follow({ width: true });
+			const measureAgain = () => {
+				layOut();
+				scroller.dispatchEvent(new Event("scroll"));
+			};
+
+			scroller.scrollLeft = 50;
+			scroller.dispatchEvent(new Event("scroll"));
+			expect(scrolled).toHaveBeenCalledTimes(1);
+			measureAgain();
+			expect(scroller.scrollLeft).toBe(50);
+			expect(scrolled).toHaveBeenCalledTimes(1);
+
+			// The user scrolled on before the measurement, so the page must hear it.
+			scroller.scrollLeft = 80;
+			measureAgain();
+			expect(scroller.scrollLeft).toBe(80);
+			expect(scrolled).toHaveBeenCalledTimes(2);
+			document.dispatchEvent(new Event("scroll"));
+			window.dispatchEvent(new Event("scroll"));
+		});
 	});
 });

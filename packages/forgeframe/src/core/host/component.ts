@@ -15,11 +15,11 @@ import { validateExports } from "../../props/exports";
 import type { StandardSchemaV1 } from "../../props/schema";
 import type { HostEvents } from "../../types/events";
 import type { RemoteValue } from "../../types/runtime";
-import type { OriginMatcher } from "../../types/utility";
+import type { AutoResizeOptions, OriginMatcher } from "../../types/utility";
 import { isNonArrayObject } from "../../utils/realm-values";
 import { watchPageCache } from "../../window/page-cache";
 import type { HostBootstrapData, WindowNamePayload } from "../../window/types";
-import { watchContentHeight } from "./auto-resize";
+import { watchContentSize } from "./auto-resize";
 import { assertAllowedConsumerOrigin } from "./consumer-origin-policy";
 import { toHandshakeFailure } from "./handshake-failure";
 import { HostPropsRuntime } from "./props-runtime";
@@ -134,18 +134,19 @@ export class HostComponent<P extends Record<string, unknown>> {
 			() => this.event.emit(EVENT.CACHED, undefined),
 			(cachedMs) => this.event.emit(EVENT.RESTORED, { cachedMs }),
 		);
-		if (options.autoResize) {
+		const { autoResize } = options;
+		if (autoResize) {
 			void this.ready.then(
-				() => this.startAutoResize(),
+				() => this.startAutoResize(autoResize),
 				() => undefined,
 			);
 		}
 	}
 
-	private startAutoResize(): void {
+	private startAutoResize(options: AutoResizeOptions): void {
 		if (this.destroyed) return;
-		this.stopAutoResize = watchContentHeight((height) =>
-			this.transport.resize({ height }),
+		this.stopAutoResize = watchContentSize(options, (size) =>
+			this.transport.fitContent(size),
 		);
 	}
 

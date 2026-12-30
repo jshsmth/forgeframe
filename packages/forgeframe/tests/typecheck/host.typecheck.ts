@@ -9,6 +9,7 @@
 // @ts-expect-error ForgeFrame 2 has no default export; use named imports.
 import ForgeFrame, {
 	type AnyComponent,
+	type AutoResizeOptions,
 	type Component,
 	create,
 	type EventSubscriber,
@@ -436,3 +437,19 @@ const undefinedOptionProps: IsEqual<
 	{ maybeWithheld?: string; sent: string }
 > = true;
 void undefinedOptionProps;
+
+for (const autoResize of [
+	true,
+	false,
+	{ width: true },
+	{ height: true, width: false, element: "#card" },
+] satisfies AutoResizeOption[])
+	initHost(PaymentForm, { consumerOrigins: "*", autoResize });
+type AutoResizeOption = NonNullable<InitHostOptions["autoResize"]>;
+const autoResizeOptions: AutoResizeOptions = { width: true };
+void initHost({ ...options, autoResize: autoResizeOptions });
+// @ts-expect-error autoResize is a boolean or an object.
+initHost(PaymentForm, { consumerOrigins: "*", autoResize: "width" });
+// @ts-expect-error element is a selector.
+const elementOptions: AutoResizeOptions = { element: document.body };
+void elementOptions;

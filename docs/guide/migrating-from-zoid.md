@@ -5,7 +5,7 @@ desc: How zoid 10 and 11 options, props, events, and xprops map to ForgeFrame, a
 tags: []
 sources: []
 created: 2026-12-28T09:26:46Z
-updated: 2026-12-30T08:53:31Z
+updated: 2026-12-30T09:08:27Z
 ---
 
 # Migrating from zoid
@@ -64,7 +64,7 @@ export const SignInForm = create({
 | `domain` | `hostOrigins` |
 | `allowedParentDomains` | `consumerOrigins` in `initHost()`; required |
 | `defaultContext` | `context` |
-| `autoResize` | [`autoResize: true`](host-api.md#sizing-the-iframe-to-its-content) in `initHost()`. It follows the height only |
+| `autoResize` | [`autoResize: true`](host-api.md#sizing-the-iframe-to-its-content) in `initHost()` for the height, or `autoResize: { height, width, element }`. Both are off in the object until you set them |
 | `attributes: { iframe: { ... } }` | `attributes: { ... }` |
 | `attributes: { popup: { left, top, ... } }` | [`popupFeatures: { left, top }`](advanced.md#popup-position). The size comes from `dimensions`. Leave out the others, such as `resizable` or `toolbar`: browsers ignore them, and ForgeFrame refuses them |
 | `containerTemplate` | `containerTemplate`. The context has no `event` or `state`, and `prerenderFrame` is an element rather than an iframe |

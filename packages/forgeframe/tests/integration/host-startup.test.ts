@@ -207,15 +207,46 @@ describe("Explicit host start-up", () => {
 					"initHost() autoInit must be a boolean. Use initHost(Component, { consumerOrigins })",
 			},
 			{
-				label: "a non-boolean autoResize",
+				label: "an autoResize that is neither a boolean nor an object",
 				call: (component: unknown) =>
 					callInitHost(component, {
 						consumerOrigins: "*",
 						autoResize: "height",
 					}),
 				message:
-					"initHost() autoResize must be a boolean. Use initHost(Component, { consumerOrigins })",
+					"initHost() autoResize must be a boolean or an object. Use initHost(Component, { consumerOrigins })",
 			},
+			...(
+				[
+					[{ width: "yes" }, "initHost() autoResize width must be a boolean."],
+					[{ height: 1 }, "initHost() autoResize height must be a boolean."],
+					[
+						{},
+						"initHost() autoResize needs height: true, width: true or both.",
+					],
+					[
+						{ width: false, element: "#card" },
+						"initHost() autoResize needs height: true, width: true or both.",
+					],
+					[
+						{ hieght: true },
+						'initHost() autoResize has no option "hieght". Did you mean "height"?',
+					],
+					[
+						{ width: true, element: "##card" },
+						'initHost() autoResize element must be a CSS selector, but the browser rejects "##card".',
+					],
+					[
+						{ width: true, element: 5 },
+						"initHost() autoResize element must be a CSS selector.",
+					],
+				] as const
+			).map(([autoResize, message]) => ({
+				label: `the autoResize ${JSON.stringify(autoResize)}`,
+				call: (component: unknown) =>
+					callInitHost(component, { consumerOrigins: "*", autoResize }),
+				message,
+			})),
 			{
 				label: "the removed deferInit option",
 				call: (component: unknown) =>

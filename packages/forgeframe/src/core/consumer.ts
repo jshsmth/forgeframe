@@ -837,7 +837,10 @@ export class ConsumerComponent<
 			},
 			onOutdatedProps: () => void this.sendCurrentProps(),
 			onClose: async () => this.closeFromOutside(),
-			onResize: (dimensions) => this.resizeForHost(dimensions),
+			onResize: (dimensions, isContent) =>
+				this.resizeForHost(
+					isContent ? this.renderer.fitContent(dimensions) : dimensions,
+				),
 			onFocus: () => this.focus(),
 			onShow: () => this.show(),
 			onHide: () => this.hide(),

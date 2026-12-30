@@ -2,8 +2,13 @@
  * Integration tests for sizes nobody can apply. Each one rejects where it was
  * written, because a resize that did nothing used to report success.
  */
-import { describe, expect, it, vi } from "vitest";
-import { create, type Dimensions } from "@/index";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+	type ComponentOptions,
+	create,
+	type Dimensions,
+	initHost,
+} from "@/index";
 import { forgeFrameError } from "../forgeframe-error";
 import { createIframeIntegrationHarness } from "./helpers";
 
@@ -80,5 +85,89 @@ describe("dimensions", () => {
 		expect([style?.width, style?.height]).toEqual(["320px", "180px"]);
 		await host.resize({ width: 100, height: undefined } as object);
 		expect(style?.width).toBe("100px");
+	});
+
+	describe("followed content", () => {
+		/** Lets a host with `autoResize` report this size once. */
+		async function follow(
+			options: Pick<ComponentOptions, "style" | "containerTemplate"> = {},
+		) {
+			vi.stubGlobal(
+				"ResizeObserver",
+				class {
+					constructor(readonly callback: () => void) {}
+					observe() {
+						queueMicrotask(this.callback);
+					}
+					unobserve() {}
+					disconnect() {}
+				},
+			);
+			const harness = createIframeIntegrationHarness();
+			const root = document.documentElement;
+			vi.spyOn(root, "getBoundingClientRect").mockReturnValue(
+				new DOMRect(0, 0, 300, 80),
+			);
+			vi.spyOn(document, "compatMode", "get").mockReturnValue("BackCompat");
+			const container = document.createElement("div");
+			document.body.append(container);
+			const instance = create({ tag: "dimensions-content", url, ...options })();
+			const resized = vi.fn();
+			instance.event.on("resize", resized);
+			const rendering = instance.render(container);
+			harness.attachHostToIframe(await harness.waitForIframe(container));
+			harness.withHostGlobals(() =>
+				initHost({
+					props: "unchecked",
+					consumerOrigins: "*",
+					autoResize: { width: true, height: true },
+				}),
+			);
+			await rendering;
+			await vi.waitFor(() => expect(resized).toHaveBeenCalled());
+			const iframe = container.querySelector("iframe") as HTMLIFrameElement;
+			return { iframe, resized };
+		}
+
+		afterEach(() => {
+			vi.unstubAllGlobals();
+			vi.restoreAllMocks();
+		});
+
+		it("fits inside the iframe's border, and the wrapper holds all of it", async () => {
+			const { iframe, resized } = await follow({
+				style: { border: "5px solid", padding: "3px" },
+			});
+			const wrapper = iframe.parentElement as HTMLElement;
+			for (const { style } of [iframe, wrapper])
+				expect([style.width, style.height, style.maxWidth]).toEqual([
+					"316px",
+					"96px",
+					"100%",
+				]);
+			expect(iframe.style.boxSizing).toBe("border-box");
+			expect(resized).toHaveBeenCalledExactlyOnceWith({
+				width: 316,
+				height: 96,
+			});
+		});
+
+		it("keeps a maximum width of the iframe's own", async () => {
+			const { iframe } = await follow({ style: { maxWidth: "250px" } });
+			expect(iframe.style.maxWidth).toBe("250px");
+		});
+
+		it("leaves the size of a custom container alone", async () => {
+			const { iframe } = await follow({
+				style: { border: "0" },
+				containerTemplate: ({ doc, frame }) => {
+					const box = doc.createElement("section");
+					if (frame) box.append(frame);
+					return box;
+				},
+			});
+			expect(iframe.style.width).toBe("300px");
+			expect(iframe.closest("section")?.getAttribute("style")).toBeNull();
+		});
 	});
 });

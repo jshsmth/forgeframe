@@ -5,7 +5,7 @@ desc: The render sequence, verified host bootstrap, loading, and visibility.
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-30T08:48:55Z
+updated: 2026-12-30T09:08:27Z
 ---
 
 # Render and verified bootstrap
@@ -98,6 +98,7 @@ It never consults the registry for another definition, and nothing reconfigures 
 The renderer stores explicit iframe visibility separately from loading concealment.
 
 - **Eager frames** use `display: none` while loading, so a custom template does not reserve space for both the iframe and the placeholder. The host therefore has no layout when `ready` resolves, and a height it measures then is wrong; so [`autoResize`](../guide/host-api.md#sizing-the-iframe-to-its-content) and the guide's observer skip a window without a width. Giving the frame layout before `ready` was measured and rejected: the host cannot get `ready` until its whole page is laid out, and in Chromium a same-origin host then takes focus from the consumer page, even when the iframe is `inert`.
+- **Followed content.** The host measures and the consumer fits: a RESIZE from `autoResize` is marked `content: true`, and the consumer adds the iframe's own border and padding, which the host cannot see. A followed width also gets `max-width: 100%`, so that the container, and not the content, has the last word.
 - **Lazy frames** use hidden visibility and keep their layout. An inline `display` that gives no box is cleared temporarily, so navigation can begin.
 - **Reveal.** After the placeholder fades out and is removed, prerender completion checks the current visibility, so a hide acknowledged during initialization stays in force. The iframe then fades in, whether it is eager or lazy. An iframe that `show()` revealed during loading stays opaque instead, and `render()` still resolves after the same delay. The renderer then restores the configured display, visibility, opacity, and transition with their CSS priorities.
 - **Styled frames.** When the caller configures any of those four styles, the default reveal animation is skipped, so it never overrides them.

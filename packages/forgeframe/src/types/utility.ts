@@ -46,6 +46,36 @@ export interface Dimensions {
 }
 
 /**
+ * What `autoResize` in `initHost()` follows.
+ *
+ * @remarks
+ * At least one of `height` and `width` must be `true`.
+ *
+ * @public
+ */
+export interface AutoResizeOptions {
+	/**
+	 * Keeps the iframe as tall as the content.
+	 *
+	 * @defaultValue false
+	 */
+	height?: boolean | undefined;
+	/**
+	 * Keeps the iframe as wide as the content wants to be, which for text is one
+	 * line, and never wider than its container on the page.
+	 *
+	 * @defaultValue false
+	 */
+	width?: boolean | undefined;
+	/**
+	 * A CSS selector for the element to follow. It is looked up again after each
+	 * change of the document, and the iframe keeps its size while nothing
+	 * matches. Without it, the whole page is followed.
+	 */
+	element?: string | undefined;
+}
+
+/**
  * Features of the popup window that ForgeFrame opens.
  *
  * @remarks

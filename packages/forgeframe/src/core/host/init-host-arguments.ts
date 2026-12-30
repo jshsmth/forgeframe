@@ -14,7 +14,7 @@ import { ForgeFrameError } from "../../errors";
 import { EMPTY_PROP_DEFINITIONS } from "../../props/definitions";
 import type { StandardSchemaV1 } from "../../props/schema";
 import type { PropsDefinition } from "../../types/props";
-import type { OriginMatcher } from "../../types/utility";
+import type { AutoResizeOptions, OriginMatcher } from "../../types/utility";
 import { normalizeError } from "../../utils/error";
 import { assertKnownOptions } from "../../utils/known-options";
 import { assertOriginMatcher } from "../../utils/origin-pattern";
@@ -59,7 +59,8 @@ export interface HostStartOptions {
 	exportsSchema?: StandardSchemaV1 | undefined;
 	consumerOrigins: OriginMatcher;
 	autoInit: boolean;
-	autoResize: boolean;
+	/** What to follow, or nothing. */
+	autoResize: AutoResizeOptions | undefined;
 }
 
 /** Builds an argument error that ends with the call shapes. */
@@ -157,13 +158,10 @@ function readInitHostOptions(
 	if (autoInit !== undefined && typeof autoInit !== "boolean") {
 		throw callShapeError("initHost() autoInit must be a boolean.");
 	}
-	if (autoResize !== undefined && typeof autoResize !== "boolean") {
-		throw callShapeError("initHost() autoResize must be a boolean.");
-	}
 	return {
 		consumerOrigins: consumerOrigins as OriginMatcher,
 		autoInit: autoInit ?? true,
-		autoResize: autoResize ?? false,
+		autoResize: readAutoResize(autoResize),
 	};
 }
 
@@ -185,4 +183,44 @@ function assertHostProps(
 			"initHost() props must be a prop definitions object or 'unchecked'.",
 		);
 	assertPropDefinitionsObject(props);
+}
+
+/** Checks `autoResize` and gives `true` its meaning, which is the height. */
+function readAutoResize(value: unknown): AutoResizeOptions | undefined {
+	if (value === undefined || value === false) return undefined;
+	if (value === true) return { height: true };
+	if (!isNonArrayObject(value))
+		throw callShapeError(
+			"initHost() autoResize must be a boolean or an object.",
+		);
+	assertKnownOptions(
+		"initHost() autoResize",
+		value,
+		["height", "width", "element"],
+		` Use ${INIT_HOST_CALL_SHAPE}.`,
+	);
+	const { height, width, element } = value as AutoResizeOptions;
+	for (const [side, follows] of Object.entries({ height, width }))
+		if (follows !== undefined && typeof follows !== "boolean")
+			throw callShapeError(`initHost() autoResize ${side} must be a boolean.`);
+	if (!height && !width)
+		throw callShapeError(
+			"initHost() autoResize needs height: true, width: true or both.",
+		);
+	if (element !== undefined) assertSelector(element);
+	return { height, width, element };
+}
+
+function assertSelector(element: unknown): void {
+	if (typeof element !== "string")
+		throw callShapeError(
+			"initHost() autoResize element must be a CSS selector.",
+		);
+	try {
+		document.querySelector(element);
+	} catch {
+		throw callShapeError(
+			`initHost() autoResize element must be a CSS selector, but the browser rejects "${element}".`,
+		);
+	}
 }

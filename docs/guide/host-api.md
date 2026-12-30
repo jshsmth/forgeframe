@@ -5,7 +5,7 @@ desc: initHost(), the host handle and its controls, deferred init, and exporting
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T08:53:31Z
+updated: 2026-12-30T09:08:27Z
 ---
 
 # Host Window API
@@ -209,24 +209,55 @@ window.addEventListener('message', (event) => {
 
 ### Sizing the iframe to its content
 
-Pass `autoResize: true` to keep the iframe as tall as the host page's content:
+Pass `autoResize: true` to keep the iframe as tall as the host page's content. Pass an object to follow the width as well, or one element instead of the page:
 
 ```typescript
-const host = initHost(LoginForm, { consumerOrigins, autoResize: true });
+initHost(LoginForm, { consumerOrigins, autoResize: true }); // the height
+
+initHost(LoginForm, {
+  consumerOrigins,
+  autoResize: { height: true, width: true, element: '#card' },
+});
 ```
 
-It starts once `ready` resolves and follows every change in content height. The consumer emits `resize` each time. The width stays as the consumer set it, and popups ignore the option. A height the consumer sets with `resize()` lasts until the content height next changes.
+| Field | Effect |
+|---|---|
+| `height` | Keeps the iframe as tall as the content |
+| `width` | Keeps the iframe as wide as the content wants to be |
+| `element` | A CSS selector for the element to follow. Without it, the whole page is followed |
 
-For the height to match the content:
+Set `height`, `width` or both to `true`; a side you leave out stays as the consumer set it. Following starts once `ready` resolves. The consumer emits `resize` each time, with the size of the iframe including its border and padding. Popups ignore the option. A size the consumer sets with `resize()` lasts until the content's size next changes.
+
+For the size to match the content:
 
 - **Start the host page with `<!doctype html>`.** Without it, some browsers never let the page get shorter than the iframe.
-- **Do not size anything from the viewport,** for example with `min-height: 100vh` or `height: 100%`. The content's height would follow the iframe's. If it keeps growing, `autoResize` stops and logs a console warning.
-- **Put borders and padding on an element around the iframe,** not in the component's `style`. They take space that the host page cannot see, so the content would be cut off.
+- **Do not size anything from the viewport,** for example with `min-height: 100vh`, `height: 100%` or `width: 100vw`. The content's size would follow the iframe's. If it does not settle, `autoResize` stops and logs a console warning.
 - **Leave room for content outside the normal flow.** Absolutely positioned elements, such as an open dropdown, and margins on `html` are not counted.
+
+#### Following the width
+
+A page is as wide as its iframe, so ForgeFrame measures how wide the content would be if nothing limited it:
+
+- **Text wants to be on one line.** A paragraph makes the iframe as wide as its container on the consumer's page, and then wraps. Set a `max-width` in pixels on the content to stop it earlier.
+- **The iframe is never wider than its container,** unless you give it a `max-width` of your own. Content that cannot get narrower scrolls inside it.
+- **Percentages do not count.** `width: 50%` is a share of the width being looked for, so that element counts as wide as its content.
+- **Two layouts can want each other's width.** With `@media (min-width: 450px)`, content that is 500 pixels wide below that width and 300 above it never settles. `autoResize` stops with the warning.
+
+To measure, ForgeFrame gives the page or the element another inline width for a moment, and takes it off before the browser draws. Your page can notice this only with a `MutationObserver` that watches the `style` attribute. Each change of the page costs an extra layout, or a few with `element`, so follow the width only where you need it.
+
+#### Following one element
+
+Only the element's own box counts, without its margins or anything around it. The selector is looked up again after each change of the page:
+
+- **Nothing matches yet:** the iframe keeps its size, and a console warning says so after 10 seconds. The element is followed once it appears.
+- **Another element matches:** that one is followed from then on.
+- **The element is removed:** the iframe keeps its last size.
+
+An element whose width does not depend on the page, such as a card with `width: 400px`, gives the iframe that width.
 
 #### Measuring the content yourself
 
-Measure it yourself to limit the height, or to follow one element. An iframe has no layout while it loads, unless it uses `loading="lazy"`. If you measure the page just after `ready`, `scrollHeight` is `0` in Chromium and Firefox. In WebKit it is the height of the page at zero width, which is too tall when text wraps. `host.resize()` applies the value it gets, so the iframe collapses or grows too tall.
+Measure it yourself for anything else, such as a limit on the height. An iframe has no layout while it loads, unless it uses `loading="lazy"`. If you measure the page just after `ready`, `scrollHeight` is `0` in Chromium and Firefox. In WebKit it is the height of the page at zero width, which is too tall when text wraps. `host.resize()` applies the value it gets, so the iframe collapses or grows too tall.
 
 Resize from a `ResizeObserver`, and skip measurements taken without a width. The same rules apply:
 

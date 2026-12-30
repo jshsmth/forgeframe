@@ -63,7 +63,8 @@ export interface ConsumerTransportHandlers<Exports> {
 	/** The host page is shown again and may have old props. */
 	onOutdatedProps: () => void;
 	onClose: () => Promise<void>;
-	onResize: (dimensions: Dimensions) => void;
+	/** `isContent` means the size is that of the content, without the frame's border. */
+	onResize: (dimensions: Dimensions, isContent: boolean) => void;
 	onFocus: () => void;
 	onShow: () => void;
 	onHide: () => void;
@@ -482,10 +483,13 @@ export class ConsumerTransport<
 			return { success: true };
 		});
 
-		this.#onHostControl<Dimensions>(MESSAGE_NAME.RESIZE, async (dimensions) => {
-			handlers.onResize(dimensions);
-			return { success: true };
-		});
+		this.#onHostControl<Dimensions & { content?: boolean }>(
+			MESSAGE_NAME.RESIZE,
+			async ({ content, ...dimensions }) => {
+				handlers.onResize(dimensions, content === true);
+				return { success: true };
+			},
+		);
 
 		this.#onHostControl(MESSAGE_NAME.FOCUS, async () => {
 			handlers.onFocus();

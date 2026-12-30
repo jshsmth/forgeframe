@@ -36,6 +36,7 @@ import { assertDimensions } from "../../utils/dimension";
 import { generateShortUID } from "../../utils/uid";
 import { waitForWindowFocus } from "../../window/helpers";
 import type { HostBootstrapData } from "../../window/types";
+import type { ContentSize } from "./auto-resize";
 import { toHandshakeFailure } from "./handshake-failure";
 import { assertPeerInstancesOptions } from "./peer-instances-options";
 import type {
@@ -143,6 +144,11 @@ export class HostTransport {
 		if (ack?.focused === false) return;
 		// Before INIT the consumer keeps the iframe concealed, however long this waits.
 		await waitForWindowFocus(window, FRAME_FOCUS_WAIT_MS, this.initSent);
+	}
+
+	/** Resizes the iframe so that this content fits inside its border. */
+	async fitContent(size: ContentSize): Promise<void> {
+		await this.sendMessage(MESSAGE_NAME.RESIZE, { ...size, content: true });
 	}
 
 	async resize(dimensions: {

@@ -605,6 +605,42 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		return false;
 	}
 
+	/**
+	 * Turns the size of the host's content into that of the iframe, which also
+	 * has its own border and padding. Followed widths stay within the container.
+	 */
+	fitContent(content: Dimensions): Dimensions {
+		const { iframe } = this;
+		if (!iframe) return content;
+		const styles = getComputedStyle(iframe);
+		const readEdges = (start: string, end: string): number =>
+			[
+				`border-${start}-width`,
+				`border-${end}-width`,
+				`padding-${start}`,
+				`padding-${end}`,
+			].reduce(
+				(sum, name) =>
+					sum + (Number.parseFloat(styles.getPropertyValue(name)) || 0),
+				0,
+			);
+		const fitted: Dimensions = {};
+		if (typeof content.width === "number") {
+			fitted.width = content.width + readEdges("left", "right");
+			const wrapper = this.options.containerTemplate
+				? null
+				: this.ownedContainer;
+			for (const box of [iframe, wrapper])
+				if (box && getComputedStyle(box).maxWidth === "none")
+					box.style.maxWidth = "100%";
+		}
+		if (typeof content.height === "number")
+			fitted.height = content.height + readEdges("top", "bottom");
+		// The wrapper is as large as the whole iframe, so both sizes mean the same.
+		iframe.style.boxSizing = "border-box";
+		return fitted;
+	}
+
 	resize(dimensions: Dimensions, hostWindow: Window | null): ResizeOutcome {
 		if (this.context === CONTEXT.IFRAME && this.iframe) {
 			const contentDimensions = this.contentDimensions(dimensions);

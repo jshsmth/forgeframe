@@ -5,7 +5,7 @@ desc: Going straight from ForgeFrame 0.0.15 to v3, with a complete before and af
 tags: []
 sources: []
 created: 2026-12-29T23:52:09Z
-updated: 2026-12-30T08:48:55Z
+updated: 2026-12-30T09:08:27Z
 ---
 
 # Upgrading from 0.0.15 to v3
@@ -582,7 +582,8 @@ The 0.0.15 documentation typed a callback as `(data: FormData) => void`. If you 
 | `InferSchemaOutput<S>` | `StandardSchemaV1.InferOutput<S>` | Rename |
 | `EventEmitterInterface` | `EventSubscriber<ComponentEvents<Props, Exports>>` | Replace |
 | A callback in the host was typed as you declared it, although it returned a promise | Typed as returning a promise | `await` each call |
-| `AutoResizeOptions`, `EligibilityResult`, `PropContext`, `SchemaPropDefinition`, `SerializationType`, `Prop` | Removed | Delete the imports |
+| `AutoResizeOptions` | The same name now describes the `autoResize` option of `initHost()` | Delete the import, unless you use that option |
+| `EligibilityResult`, `PropContext`, `SchemaPropDefinition`, `SerializationType`, `Prop` | Removed | Delete the imports |
 
 [TypeScript](typescript.md) lists the types that exist now.
 

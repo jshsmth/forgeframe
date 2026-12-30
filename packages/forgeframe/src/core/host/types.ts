@@ -15,7 +15,7 @@ import type { StandardSchemaV1 } from "../../props/schema";
 import type { SerializedProps } from "../../props/types";
 import type { HostEvents } from "../../types/events";
 import type { PropsDefinition } from "../../types/props";
-import type { OriginMatcher } from "../../types/utility";
+import type { AutoResizeOptions, OriginMatcher } from "../../types/utility";
 
 export type VerifiedMessageSource = Parameters<MessageHandler>[1];
 
@@ -37,8 +37,8 @@ export interface HostRuntimeOptions<P> {
 	consumerWindow: Window;
 	/** Sends INIT as soon as `ready` resolves; otherwise INIT waits for `init()`. */
 	autoInit?: boolean | undefined;
-	/** Resizes the consumer's iframe to this page's content height once `ready` resolves. */
-	autoResize?: boolean | undefined;
+	/** Resizes the consumer's iframe to this page's content once `ready` resolves. */
+	autoResize?: AutoResizeOptions | undefined;
 	/** Runs first in `destroy()`, before resources are released. */
 	onDestroy?: (() => void) | undefined;
 }
