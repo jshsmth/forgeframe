@@ -49,7 +49,7 @@ const CONSUMER = `<!doctype html><div id="alice"></div><div id="bob"></div><div 
 
 let consumerOrigin: string;
 /** One site for each widget. */
-const hostOrigins: string[] = [];
+let hostOrigins: string[] = [];
 
 test.beforeAll(async () => {
 	const hostRoutes = {
@@ -59,7 +59,7 @@ test.beforeAll(async () => {
 	const servers = await startWidgetServers(CONSUMER, hostRoutes);
 	const others = await startWidgetServers("", hostRoutes);
 	consumerOrigin = servers.consumerOrigin;
-	hostOrigins.push(servers.hostOrigin, others.hostOrigin);
+	hostOrigins = [servers.hostOrigin, others.hostOrigin];
 });
 
 test.afterAll(closeServers);
@@ -210,7 +210,7 @@ for (const [name, change] of [
 			];
 			window.kept = [run, holder.later];
 		});
-		const [ending, other] = name === "alice" ? [alice, bob] : [bob, alice];
+		const other = name === "alice" ? bob : alice;
 		await other.evaluate(() => {
 			const [run, later] = window.kept as [Call, Promise<unknown>];
 			const code = (error: { code: string }) => error.code;
@@ -219,7 +219,6 @@ for (const [name, change] of [
 				later: later.catch(code),
 			};
 		});
-		// The peer that calls also waits for an answer of a method.
 		await page.evaluate(
 			async ({ name, change }) => {
 				if (change === "closes") return window[name].close();
@@ -258,7 +257,6 @@ for (const [name, change] of [
 				{ message: `${name} after it ${change}` },
 			)
 			.toBe("again");
-		expect(ending).toBeDefined();
 	});
 
 test("memory goes back down after a long session of calls", async ({

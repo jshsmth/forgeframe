@@ -97,6 +97,10 @@ test.beforeAll(async () => {
 	);
 });
 
+test.beforeEach(() => {
+	reports.length = 0;
+});
+
 test.afterAll(closeServers);
 
 test("calls between widgets continue after Back, with their functions and promises", async ({

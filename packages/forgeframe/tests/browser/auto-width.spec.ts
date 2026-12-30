@@ -131,6 +131,13 @@ const overflows = (host: Frame) =>
 		);
 	});
 
+/**
+ * Checks that the content fits. The widget learns its new size later than the
+ * page, from another process.
+ */
+const expectNoOverflow = (host: Frame) =>
+	expect.poll(() => overflows(host)).toBe(false);
+
 /** Runs a change in the widget, such as a new style for `#card`. */
 const change = (host: Frame, script: string) => host.evaluate(script);
 
@@ -146,7 +153,7 @@ test("the iframe follows content that gets wider and narrower", async ({
 	await expectSize(page, "621x80");
 	await change(host, 'card.style.width = "150px"; card.style.height = "40px"');
 	await expectSize(page, "150x40");
-	expect(await overflows(host)).toBe(false);
+	await expectNoOverflow(host);
 	// One report for each change, so neither side keeps moving the other.
 	expect(await page.evaluate(() => window.sizes)).toEqual([
 		{ width: 300, height: 80 },
@@ -189,7 +196,7 @@ test("text takes one line while there is room, and wraps in a narrow container",
 	});
 	await expect.poll(width).toBe(120);
 	await expect.poll(height).toBeGreaterThan(20);
-	expect(await overflows(host)).toBe(false);
+	await expectNoOverflow(host);
 
 	await page.locator("#mount").evaluate((mount) => {
 		mount.style.width = "600px";
@@ -713,7 +720,7 @@ for (const percent of [90, 110, 125, 150]) {
 				expect(
 					await host.evaluate(() => card.getBoundingClientRect().height),
 				).toBe(20);
-				expect(await overflows(host)).toBe(false);
+				await expectNoOverflow(host);
 				// At most the pixels that the rounding needs, on both sides.
 				expect(
 					await host.evaluate(() => {
