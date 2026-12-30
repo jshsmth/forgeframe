@@ -237,6 +237,11 @@ for (const strict of [false, true]) {
 		const iframe = page.locator("#mount iframe");
 		const frame = iframe.contentFrame();
 		await expect(frame.locator("#snapshot")).toHaveText("initial:1:dark");
+		// The host shows its props before the consumer has finished the reveal.
+		// Hiding the widget earlier would close it before it counts as rendered.
+		await expect
+			.poll(() => page.evaluate(() => window.reactJourney.snapshot().rendered))
+			.toBe(1);
 		// A mark in the host's document shows whether it reloads.
 		await frame.locator("body").evaluate((body) => {
 			body.dataset.sameDocument = "true";
@@ -259,14 +264,14 @@ for (const strict of [false, true]) {
 		);
 		await frame.locator("#invoke").click();
 		await expect(page.locator("#callback")).toHaveText("resumed:host-click-1");
-		expect(
-			await page.evaluate(() => window.reactJourney.snapshot()),
-		).toMatchObject({
-			instances: 1,
-			rendered: strict ? 2 : 1,
-			errors: [],
-			hasRef: true,
-			hasInstance: true,
-		});
+		await expect
+			.poll(() => page.evaluate(() => window.reactJourney.snapshot()))
+			.toMatchObject({
+				instances: 1,
+				rendered: strict ? 2 : 1,
+				errors: [],
+				hasRef: true,
+				hasInstance: true,
+			});
 	});
 }
