@@ -11,8 +11,10 @@ import ForgeFrame, {
 	type AnyComponent,
 	type Component,
 	create,
+	type EventSubscriber,
 	type ExportsOf,
 	type Host,
+	type HostEvents,
 	type HostOf,
 	type HostPropsOf,
 	type InferHostProps,
@@ -65,10 +67,11 @@ export const hostInitReturnsVoid: IsEqual<
 	ReturnType<PaymentHost["init"]>,
 	void
 > = true;
-export const hostErrorPayload: IsEqual<
-	Parameters<Parameters<PaymentHost["on"]>[1]>[0],
-	Error
+export const hostEventSource: IsEqual<
+	PaymentHost["on"],
+	EventSubscriber<HostEvents>["on"]
 > = true;
+export const hostErrorPayload: IsEqual<HostEvents["error"], Error> = true;
 
 if (host) {
 	const ready: Promise<RemoteValue<PaymentProps>> = host.ready;

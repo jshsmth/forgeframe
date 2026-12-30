@@ -85,6 +85,7 @@ export type {
 	InitHostOptions,
 	InputOf,
 	OriginMatcher,
+	PageRestored,
 	PeerInfo,
 	PrerenderTemplate,
 	PropDefinition,

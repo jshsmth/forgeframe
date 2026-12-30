@@ -10,12 +10,14 @@ import {
 import { createDeferred, type Deferred } from "../utils/promise";
 import { generateShortUID } from "../utils/uid";
 import { isWindowClosed } from "../window/helpers";
+import { watchPageCache } from "../window/page-cache";
 import {
 	createRequestMessage,
 	createResponseMessage,
 	deserializeMessage,
 	serializeMessage,
 } from "./protocol";
+import { createRequestIds, ReceivedRequests } from "./received-requests";
 import type { Message } from "./types";
 
 /**
@@ -42,9 +44,20 @@ export type MessageHandler<T = unknown, R = unknown> = (
 interface PendingRequest {
 	name: string;
 	deferred: Deferred<unknown>;
+	/** How long to wait for the answer; `null` waits until it arrives. */
+	timeoutMs: number | null;
 	timeout: ReturnType<typeof setTimeout> | undefined;
 	targetWin: Window;
 	expectedOrigin: string;
+	/** Kept to send the same request again; see {@link Messenger} on kept pages. */
+	serialized: string;
+}
+
+/** An answer that waits until the browser restores this page. */
+interface HeldResponse {
+	targetWin: Window;
+	origin: string;
+	serialized: string;
 }
 
 function isPendingResponseSourceMatch(
@@ -132,6 +145,13 @@ function resolveTargetOrigin(target: string, name: string): string {
  * browser's postMessage API. It handles message serialization, timeouts,
  * and response correlation.
  *
+ * A browser can lose messages while it keeps the page in the back/forward
+ * cache, and timers can run out before the answers that waited with them are
+ * read. While the page is kept, the messenger therefore posts nothing and lets
+ * no timeout run. Once it is restored, it sends every unanswered request again
+ * under its ID and starts the timeouts anew. The receiver runs a request once
+ * and repeats its answer.
+ *
  * @internal
  */
 export class Messenger {
@@ -142,6 +162,15 @@ export class Messenger {
 	private listener: ((event: MessageEvent) => void) | null = null;
 
 	private destroyed = false;
+
+	private readonly nextRequestId = createRequestIds(generateShortUID());
+
+	private readonly received = new ReceivedRequests();
+
+	/** Answers held while the browser keeps this page; `null` while it is shown. */
+	private heldResponses: HeldResponse[] | null = null;
+
+	private stopWatchingPageCache: (() => void) | undefined;
 
 	private allowedOrigins: Set<string> = new Set();
 
@@ -197,6 +226,49 @@ export class Messenger {
 				);
 		};
 		this.win.addEventListener("message", this.listener);
+		this.stopWatchingPageCache = watchPageCache(
+			this.win,
+			() => this.suspend(),
+			() => this.resume(),
+		);
+	}
+
+	/** Holds messages and stops the timeouts while the browser keeps this page. */
+	private suspend(): void {
+		this.heldResponses = [];
+		for (const pending of this.pending.values()) clearTimeout(pending.timeout);
+	}
+
+	/**
+	 * Sends what was held or may be lost. Requests go in the order they were
+	 * made, which {@link ReceivedRequests} depends on.
+	 */
+	private resume(): void {
+		const responses = this.heldResponses ?? [];
+		this.heldResponses = null;
+		for (const { targetWin, origin, serialized } of responses)
+			this.postResponse(targetWin, origin, serialized);
+		for (const [id, pending] of this.pending) {
+			clearTimeout(pending.timeout);
+			this.dispatchRequest(id, pending);
+		}
+	}
+
+	/** Posts a request and starts its timeout; one that cannot be posted rejects. */
+	private dispatchRequest(id: string, pending: PendingRequest): void {
+		const { name, timeoutMs, targetWin, expectedOrigin, serialized } = pending;
+		if (timeoutMs !== null)
+			pending.timeout = setTimeout(() => {
+				this.pending.delete(id);
+				pending.deferred.reject(createAcknowledgementTimeout(name, timeoutMs));
+			}, timeoutMs);
+		try {
+			targetWin.postMessage(serialized, expectedOrigin);
+		} catch (error) {
+			this.pending.delete(id);
+			clearTimeout(pending.timeout);
+			pending.deferred.reject(normalizeError(error));
+		}
 	}
 
 	/**
@@ -276,8 +348,8 @@ export class Messenger {
 			throw new ForgeFrameError("CLOSED", "Messenger has been destroyed");
 		}
 
-		const targetOrigin = resolveTargetOrigin(target, name);
-		const id = generateShortUID();
+		const expectedOrigin = resolveTargetOrigin(target, name);
+		const id = this.nextRequestId();
 		const message = createRequestMessage(id, name, data, {
 			uid: this.channelUid,
 			domain: this.origin,
@@ -287,40 +359,25 @@ export class Messenger {
 			throw new ForgeFrameError("CLOSED", "Messenger destroyed");
 
 		const deferred = createDeferred<R>();
-		const requestTimeout = resolveRequestTimeout(
-			timeout,
-			isWindowClosed(targetWin),
-		);
-		const timeoutId =
-			requestTimeout === null
-				? undefined
-				: setTimeout(() => {
-						this.pending.delete(id);
-						deferred.reject(createAcknowledgementTimeout(name, requestTimeout));
-					}, requestTimeout);
-
-		this.pending.set(id, {
+		const pending: PendingRequest = {
 			name,
 			deferred: deferred as Deferred<unknown>,
-			timeout: timeoutId,
+			timeoutMs: resolveRequestTimeout(timeout, isWindowClosed(targetWin)),
+			timeout: undefined,
 			targetWin,
-			expectedOrigin: targetOrigin,
-		});
-
-		try {
-			onDeliveryAttempt?.();
-			targetWin.postMessage(serialized, targetOrigin);
-		} catch (err) {
-			this.pending.delete(id);
-			clearTimeout(timeoutId);
-			throw err;
-		}
+			expectedOrigin,
+			serialized,
+		};
+		onDeliveryAttempt?.();
+		this.pending.set(id, pending);
+		if (!this.heldResponses) this.dispatchRequest(id, pending);
 
 		return deferred.promise;
 	}
 
 	/**
-	 * Sends a one-way message without waiting for a response.
+	 * Sends a one-way message without waiting for a response. It goes out at
+	 * once and is not repeated, so it can be lost with a kept page.
 	 *
 	 * @typeParam T - The data type being sent
 	 * @param targetWin - The target window to send to
@@ -340,7 +397,7 @@ export class Messenger {
 		}
 
 		const targetOrigin = resolveTargetOrigin(target, name);
-		const id = generateShortUID();
+		const id = this.nextRequestId();
 		const message = createRequestMessage(id, name, data, {
 			uid: this.channelUid,
 			domain: this.origin,
@@ -421,10 +478,17 @@ export class Messenger {
 		sourceWin: Window,
 		origin: string,
 	): Promise<void> {
+		const admission = this.received.admit(sourceWin, message.id);
+		if (admission === "running") return;
+		if (typeof admission === "object") {
+			this.postResponse(sourceWin, origin, admission.answer);
+			return;
+		}
 		const handler = this.handlers.get(message.name);
 		let responseData: unknown;
 		let responseError: Error | undefined;
 		try {
+			if (admission === "forgotten") throw lostAnswer();
 			// A peer on another version fails fast instead of at its timeout.
 			if (!handler) throw unsupportedRequest(message.name);
 			responseData = await handler(message.data, {
@@ -440,6 +504,7 @@ export class Messenger {
 			responseData,
 			responseError,
 		);
+		this.received.settle(sourceWin, message.id, serialized);
 		this.postResponse(sourceWin, origin, serialized);
 	}
 
@@ -477,6 +542,10 @@ export class Messenger {
 		origin: string,
 		serialized: string,
 	): void {
+		if (this.heldResponses) {
+			this.heldResponses.push({ targetWin: sourceWin, origin, serialized });
+			return;
+		}
 		try {
 			sourceWin.postMessage(serialized, origin);
 		} catch {
@@ -539,6 +608,7 @@ export class Messenger {
 			this.win.removeEventListener("message", this.listener);
 			this.listener = null;
 		}
+		this.stopWatchingPageCache?.();
 
 		for (const pending of this.pending.values()) {
 			clearTimeout(pending.timeout);
@@ -549,6 +619,14 @@ export class Messenger {
 		this.pending.clear();
 		this.handlers.clear();
 	}
+}
+
+/** The reply to a repeated request whose answer this window no longer has. */
+function lostAnswer(): ForgeFrameError {
+	return new ForgeFrameError(
+		"CLOSED",
+		"The answer was lost while the browser kept the page; the request may have run",
+	);
 }
 
 /** The reply to a request this window has no handler for. */

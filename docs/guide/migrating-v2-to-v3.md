@@ -5,7 +5,7 @@ desc: Upgrading from any 2.x version to v3, with a prompt for coding agents, eve
 tags: []
 sources: []
 created: 2026-12-29T23:52:09Z
-updated: 2026-12-29T23:52:09Z
+updated: 2026-12-30T00:10:46Z
 ---
 
 # Upgrading from v2 to v3
@@ -272,6 +272,10 @@ Plain data that happens to look like ForgeFrame's internal markers still arrives
 | A function that your callback receives as an argument | Not possible | Typed as returning a promise | `await` it |
 | Checked callback without `returns` | The result was `unknown` | The result is `void` | Add `returns` |
 | `InitHostOptions` | `props` was optional | `props` is required | Pass it. For the options without it, use `Omit<InitHostOptions, 'props'>` |
+
+## New in v3
+
+- **Back/forward cache events.** Instances and hosts emit `cached` and `restored` when the browser keeps the page for the Back button and shows it again. Calls and updates that were open then now finish; in v2 a call could wait forever. See [the back/forward cache](advanced.md#the-backforward-cache).
 
 ## What did not change
 

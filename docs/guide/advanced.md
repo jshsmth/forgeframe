@@ -5,7 +5,7 @@ desc: Popup windows, origin security and sandboxing, pre-render checks, and nest
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T23:17:42Z
+updated: 2026-12-30T00:10:46Z
 ---
 
 # Advanced Features
@@ -84,6 +84,43 @@ A popup closes with the consumer page. When the user reloads the page, leaves it
 The popup shows a spinner until the host page arrives. See [Popup loading content](templates.md#popup-loading-content) to replace it.
 
 If your page sends a `Cross-Origin-Opener-Policy` header, use `same-origin-allow-popups`; `same-origin` disconnects popups from another origin in every browser. In Safari, two kinds of popup disconnect under both values, because they start from a blank window: one with [`bodyParam`](props.md) props, and one you [opened yourself](#opening-the-popup-before-asynchronous-work). `render()` then rejects with `CLOSED`.
+
+## The Back/Forward Cache
+
+When a visitor leaves a page, the browser can keep it in memory and show the same page again after Back. An iframe widget then comes back as the visitor left it: an old price, an expired session, a half-finished payment. Both sides can react:
+
+```typescript
+import { create, initHost, prop } from 'forgeframe';
+
+const Checkout = create({
+  tag: 'checkout',
+  url: 'https://pay.example.com/checkout',
+  props: { amount: prop.number() },
+});
+
+// On the consumer page
+const instance = Checkout({ amount: 10 });
+instance.event.on('restored', async ({ cachedMs }) => {
+  if (cachedMs > 60_000) await instance.updateProps({ amount: 12 });
+});
+
+// In the host page
+const host = initHost(Checkout, { consumerOrigins: 'https://shop.example.com' });
+host?.on('cached', () => sessionStorage.setItem('leftAt', String(Date.now())));
+host?.on('restored', ({ cachedMs }) => {
+  if (cachedMs > 15 * 60_000) location.reload();
+});
+```
+
+- **`cached`** runs as the page is left. Only short synchronous work is certain to finish.
+- **`restored`** runs when the page is shown again. `cachedMs` includes time in which the device slept.
+- **A `restored` may never follow.** The browser can discard a kept page at any time, and then loads it again from the start. Do not wait for `restored` to undo something important.
+- An ordinary load, reload or navigation emits neither. They come from an instance between `render` and `close`, and from a host until `destroy()`.
+- **Popups emit neither**, because a popup closes when its page is left. See [Popup size and lifetime](#popup-size-and-lifetime).
+
+ForgeFrame itself never stops a browser from keeping the page. An `unload` listener or a `Cache-Control: no-store` header can, on either page.
+
+**Open work continues.** Calls and updates that were waiting finish after the page is restored, and one made in a `cached` handler is sent then. Timeouts start again, so the time in the cache does not count. Some browsers lose messages while they keep a page, so ForgeFrame sends unanswered ones again, and each callback still runs once. If the answer can no longer be found, for example after more than 50 calls at once, the call rejects with `CLOSED` and the callback may have run.
 
 ## Origin Security
 

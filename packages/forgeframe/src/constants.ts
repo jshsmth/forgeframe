@@ -36,6 +36,8 @@ export const EVENT = {
 	RESIZE: "resize",
 	FOCUS: "focus",
 	EXPORTS: "exports",
+	CACHED: "cached",
+	RESTORED: "restored",
 } as const;
 EVENT satisfies Record<string, EventType>;
 

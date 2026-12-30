@@ -126,6 +126,25 @@ export interface ComponentEvents<
 	 * already holds them.
 	 */
 	exports: RemoteValue<Exports>;
+	/**
+	 * The browser is keeping the page, with this iframe, for the Back button.
+	 * Only short synchronous work is certain to finish. The browser can still
+	 * discard the page, so `restored` may never follow. Popup instances do not
+	 * emit it: their popup closes when its page is left.
+	 */
+	cached: undefined;
+	/** The browser showed the kept page again, for example after Back. */
+	restored: PageRestored;
+}
+
+/**
+ * Payload of the `restored` event of instances and hosts.
+ *
+ * @public
+ */
+export interface PageRestored {
+	/** How long the browser kept the page, in milliseconds. */
+	cachedMs: number;
 }
 
 /**
@@ -142,4 +161,15 @@ export interface HostEvents {
 	 * A wrapped failure keeps the original error on `cause`.
 	 */
 	error: Error;
+	/**
+	 * The browser is keeping the page around this iframe for the Back button.
+	 * Only short synchronous work is certain to finish, and `restored` may never
+	 * follow. A host in a popup does not emit it.
+	 */
+	cached: undefined;
+	/**
+	 * The browser showed the kept page again, for example after Back. The iframe
+	 * has the state it was left with, so refresh what may be out of date.
+	 */
+	restored: PageRestored;
 }

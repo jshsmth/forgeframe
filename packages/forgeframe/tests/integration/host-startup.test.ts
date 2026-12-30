@@ -440,7 +440,7 @@ describe("Explicit host start-up", () => {
 			).toThrow(
 				new ForgeFrameError(
 					"VALIDATION",
-					'Host events support "error", not "resize"',
+					'Host events support "error", "cached" and "restored", not "resize"',
 				),
 			);
 			for (const method of ["on", "once"] as const) {

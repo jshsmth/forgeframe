@@ -1,0 +1,69 @@
+/** Unit tests for `@/communication/received-requests`: each request runs once. */
+import { describe, expect, it } from "vitest";
+import {
+	createRequestIds,
+	ReceivedRequests,
+} from "@/communication/received-requests";
+import { createFrameWindow } from "../frame-window";
+
+describe("ReceivedRequests", () => {
+	const setup = () => ({
+		received: new ReceivedRequests(),
+		source: createFrameWindow(),
+		nextId: createRequestIds("sender"),
+	});
+
+	it("admits a request once, and repeats its answer after it settled", () => {
+		const { received, source, nextId } = setup();
+		const [first, second] = [nextId(), nextId()];
+
+		expect(received.admit(source, first)).toBe("new");
+		expect(received.admit(source, second)).toBe("new");
+		expect(received.admit(source, first)).toBe("running");
+		received.settle(source, first, "the answer");
+
+		expect(received.admit(source, first)).toEqual({ answer: "the answer" });
+		expect(received.admit(source, second)).toBe("running");
+	});
+
+	it("reports an answer it no longer has, instead of running the request again", () => {
+		const { received, source, nextId } = setup();
+		const ids = Array.from({ length: 51 }, nextId);
+		for (const id of ids) {
+			received.admit(source, id);
+			received.settle(source, id, id);
+		}
+
+		expect(received.admit(source, ids[0] as string)).toBe("forgotten");
+		expect(received.admit(source, ids[1] as string)).toEqual({
+			answer: ids[1],
+		});
+	});
+
+	it("starts over for a new document in the same window", () => {
+		const { received, source, nextId } = setup();
+		const old = nextId();
+		received.admit(source, old);
+		const reloaded = createRequestIds("reloaded");
+
+		expect(received.admit(source, reloaded())).toBe("new");
+		// An answer that finishes for the old document is not kept.
+		received.settle(source, old, "late");
+		expect(received.admit(source, reloaded())).toBe("new");
+	});
+
+	it("keeps windows apart, so none can read an answer meant for another", () => {
+		const { received, source, nextId } = setup();
+		const id = nextId();
+		received.admit(source, id);
+		received.settle(source, id, "private");
+
+		expect(received.admit(createFrameWindow(), id)).toBe("new");
+	});
+
+	it("runs a request whose ID has no number", () => {
+		const { received, source } = setup();
+		expect(received.admit(source, "unnumbered")).toBe("new");
+		expect(received.admit(source, "unnumbered")).toBe("new");
+	});
+});

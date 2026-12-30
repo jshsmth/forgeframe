@@ -31,10 +31,7 @@ import {
  * The messenger operations a bridge uses.
  * @internal
  */
-type BridgeMessenger = Pick<
-	Messenger,
-	"send" | "post" | "on" | "rejectPending"
->;
+type BridgeMessenger = Pick<Messenger, "send" | "on" | "rejectPending">;
 
 /**
  * Delay before, and timeout of, each check that a window with pending calls
@@ -217,7 +214,10 @@ export class FunctionBridge {
 		const callFunctions = new CallFunctions((releases) => {
 			if (!this.#callPeer) return;
 			const { win, origin } = this.#callPeer;
-			this.messenger.post(win, origin, MESSAGE_NAME.RELEASE, releases);
+			// A window that never answers is gone, and its functions with it.
+			this.messenger
+				.send(win, origin, MESSAGE_NAME.RELEASE, releases)
+				.catch(() => undefined);
 		});
 		this.messenger.on(MESSAGE_NAME.RELEASE, (releases, source) => {
 			if (this.isExpectedSource(source)) callFunctions.acceptReleases(releases);

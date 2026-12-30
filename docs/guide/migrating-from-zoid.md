@@ -5,7 +5,7 @@ desc: How zoid 10 and 11 options, props, events, and xprops map to ForgeFrame, a
 tags: []
 sources: []
 created: 2026-12-28T09:26:46Z
-updated: 2026-12-29T23:52:09Z
+updated: 2026-12-30T00:10:46Z
 ---
 
 # Migrating from zoid
@@ -72,7 +72,8 @@ export const SignInForm = create({
 | `exports` | `exports`, a schema. Read the methods from `instance.exports` |
 | `children` | Import the child component in the host page and [render it there](advanced.md#nested-components) |
 | `method` | None; a component with a `bodyParam` prop loads with `POST` |
-| `bridgeUrl`, `enableBfcache`, `getExtensions` | None |
+| `enableBfcache` | None; ForgeFrame never stops a browser from keeping the page. See [the back/forward cache](advanced.md#the-backforward-cache) |
+| `bridgeUrl`, `getExtensions` | None |
 
 ## Convert the prop definitions
 

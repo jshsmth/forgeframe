@@ -8,7 +8,7 @@
  * reach it only through the `Host` object that `initHost()` returns.
  */
 
-import { CONTEXT } from "../../constants";
+import { CONTEXT, EVENT } from "../../constants";
 import { ForgeFrameError } from "../../errors";
 import { EventEmitter } from "../../events/emitter";
 import { validateExports } from "../../props/exports";
@@ -16,6 +16,7 @@ import type { StandardSchemaV1 } from "../../props/schema";
 import type { HostEvents } from "../../types/events";
 import type { RemoteValue } from "../../types/runtime";
 import type { OriginMatcher } from "../../types/utility";
+import { watchPageCache } from "../../window/page-cache";
 import type { HostBootstrapData, WindowNamePayload } from "../../window/types";
 import { watchContentHeight } from "./auto-resize";
 import { assertAllowedConsumerOrigin } from "./consumer-origin-policy";
@@ -69,6 +70,8 @@ export class HostComponent<P extends Record<string, unknown>> {
 
 	private stopAutoResize: (() => void) | undefined;
 
+	private stopWatchingPageCache: (() => void) | undefined;
+
 	private readonly onDestroy: (() => void) | undefined;
 
 	/** Selects and checks the consumer origin, then requests BOOTSTRAP. */
@@ -119,8 +122,14 @@ export class HostComponent<P extends Record<string, unknown>> {
 		if (options.autoInit ?? true) {
 			this.init();
 		}
+		if (payload.context !== CONTEXT.IFRAME) return;
+		this.stopWatchingPageCache = watchPageCache(
+			window,
+			() => this.event.emit(EVENT.CACHED, undefined),
+			(cachedMs) => this.event.emit(EVENT.RESTORED, { cachedMs }),
+		);
 		// A popup keeps the size it opened with; only an iframe follows its content.
-		if (options.autoResize && payload.context === CONTEXT.IFRAME) {
+		if (options.autoResize) {
 			void this.ready.then(
 				() => this.startAutoResize(),
 				() => undefined,
@@ -213,6 +222,7 @@ export class HostComponent<P extends Record<string, unknown>> {
 		// Release this runtime first, so teardown never clears a replacement.
 		this.onDestroy?.();
 		this.stopAutoResize?.();
+		this.stopWatchingPageCache?.();
 		this.transport.destroy();
 		this.event.dispose();
 		this.propsRuntime.destroy();

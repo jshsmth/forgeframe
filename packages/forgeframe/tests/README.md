@@ -61,6 +61,7 @@ Which suite to run or extend, and the fixtures and conventions they share. Paths
 | `bridge.test.ts` | The function bridge: callback identity, the 500-callback limit, batches and rollback, liveness checks, and encoding. Callback behavior through real props belongs in `integration/function-prop-bridge.test.ts`. |
 | `messenger.test.ts` | One messenger: requests and responses, timeouts for open and closed windows, origin trust, target normalization, and teardown. |
 | `messenger-routing.test.ts` | Several component channels that share a window and origin. |
+| `received-requests.test.ts` | Requests that arrive again: which run, wait, or get their answer repeated. |
 | `release.test.ts` | The other window's version and features, read from a complete or malformed handshake. |
 | `protocol.test.ts` | Message envelopes, serialization, and malformed input. |
 
@@ -134,6 +135,7 @@ Most of these suites run a consumer and a host in separate jsdom windows, throug
 | `secure-defaults.test.ts` | Default origin and sandbox behavior: a `'*'` host, function URLs, and each `sandbox` value. |
 | `lifecycle-events.test.ts` | Event order across a real host, the `exports` event, and `cspNonce`. |
 | `instance-tracking.test.ts` | `closeAll()`, `Component.instances`, and the removed `eligible` and `children` options. |
+| `page-cache.test.ts` | A page kept in the back/forward cache, with simulated events: `cached` and `restored`, and calls, updates, timeouts, liveness checks and releases that were open. |
 | `teardown.test.ts` | Listeners, frames, and watchers that `close()` removes, a popup closed by `pagehide`, and when `autoResize` measures. |
 
 ### Props, callbacks, and exports
@@ -193,6 +195,7 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | `small-screen.spec.ts` | A widget on a phone-sized page that is turned, zoomed and narrowed while it is open. The test changes the viewport and the CSS zoom; it cannot turn a device or pinch to zoom. |
 | `late-props.spec.ts` | When a host must call `onProps()`: before `ready`, directly after it, late with the live props object, and from a React effect. |
 | `background-tab.spec.ts` | A visitor in another tab: rendering, updating, a timeout, closing the popup and growing content while the page is really hidden, a page suspended longer than `initTimeout` with a ready or a loading widget, and one restored from the back/forward cache. Chromium only: Playwright cannot produce these states in the other engines. |
+| `page-cache.spec.ts` | An iframe widget on a page kept for longer than every timeout and restored with Back: the events, and a call and an update made while leaving. It uses the real cache of each engine; WebKit only on Linux. |
 | `page-history.spec.ts` | History length, Back inside an iframe or popup host, and route changes while a widget loads. |
 | `widget-clicks.spec.ts` | Clicks inside an iframe widget: a download, `confirm()`, a `_top` link and a new tab that downloads, each blocked by the default sandbox and allowed by its token, and a page callback that opens a window while the click still counts. |
 | `bank-visit.spec.ts` | An iframe and a popup whose host page goes to a third origin and comes back on another page of the host, with an update sent meanwhile. |
@@ -212,6 +215,7 @@ Shared files:
 |------|----------|
 | `library-build.ts` | The production library and the classic script, built in memory. It maps each entry and shared chunk to the path it is served at (`/library.js` for the root entry), so a spec serves every chunk. |
 | `servers.ts` | Starts a spec's servers, and closes them after it. |
+| `keeping-browser.ts` | Starts each engine with its back/forward cache on, which Playwright turns off. |
 | `chromium-process.ts` | Starts Chromium outside Playwright, whose pages are never hidden, frozen, restored from the back/forward cache or prerendered. |
 | `hold-navigation.ts` | Holds a navigation until the test releases it. |
 | `host-frame.ts` | `hostFrame(page, origin)` waits for a frame at that origin, for `evaluate` calls. For DOM assertions, use `locator(...).contentFrame()`. |

@@ -27,6 +27,7 @@ import { assertKnownOptions } from "../utils/known-options";
 import { createDeferred, type Deferred } from "../utils/promise";
 import { generateUID } from "../utils/uid";
 import { appendComponentQuery, resolveComponentHostUrl } from "../utils/url";
+import { watchPageCache } from "../window/page-cache";
 import {
 	CONSUMER_EVENT_NAMES,
 	describeUnknownConsumerEvent,
@@ -289,6 +290,15 @@ export class ConsumerComponent<
 		try {
 			this.#emitter.emit(EVENT.RENDER, undefined);
 			this.assertRenderActive();
+			// A popup closes when its page is left; see `onPageHide` in open().
+			if (this.renderer.context === CONTEXT.IFRAME)
+				this.cleanup.register(
+					watchPageCache(
+						window,
+						() => this.#emitter.emit(EVENT.CACHED, undefined),
+						(cachedMs) => this.#emitter.emit(EVENT.RESTORED, { cachedMs }),
+					),
+				);
 
 			await this.prerender();
 			this.assertRenderActive();

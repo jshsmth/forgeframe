@@ -193,10 +193,12 @@ describe("Messenger", () => {
 			expect(deferredWindow.addEventListener).not.toHaveBeenCalled();
 			deferred.listen();
 			deferred.listen();
-			expect(deferredWindow.addEventListener).toHaveBeenCalledOnce();
+			const attached = () =>
+				deferredWindow.addEventListener.mock.calls.map(([type]) => type);
+			expect(attached()).toEqual(["message", "pagehide", "pageshow"]);
 			deferred.destroy();
 			deferred.listen();
-			expect(deferredWindow.addEventListener).toHaveBeenCalledOnce();
+			expect(attached()).toEqual(["message", "pagehide", "pageshow"]);
 		});
 	});
 
@@ -855,7 +857,11 @@ describe("Messenger", () => {
 			messenger.destroy();
 			messenger.destroy();
 
-			expect(mockWindow.removeEventListener).toHaveBeenCalledTimes(1);
+			expect(
+				vi
+					.mocked(mockWindow.removeEventListener)
+					.mock.calls.map(([type]) => type),
+			).toEqual(["message", "pagehide", "pageshow"]);
 		});
 
 		it("should stop handling requests and refuse new messages", async () => {

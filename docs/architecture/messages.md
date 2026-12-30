@@ -5,7 +5,7 @@ desc: Message admission, request handling, and the function bridge's identity, c
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-29T23:41:50Z
+updated: 2026-12-30T00:10:46Z
 ---
 
 # Messages and remote callbacks
@@ -31,6 +31,15 @@ A messenger drops self-sent and untrusted messages before decoding them. Every i
 - Host teardown posts a one-way TEARDOWN notice. The consumer then rejects its calls to that window, including calls the host never dispatched, and rejects later calls until the host starts a new session with BOOTSTRAP or INIT. Until then, props updates commit without being posted. The notice does not settle a PROPS request that is already pending: the host may already have rejected it, and resolving it would hide that error. A BOOTSTRAP resolves it, or its timeout rejects it.
 - While calls to a window are pending, the bridge checks every 10 s, on a separate liveness channel, that the window still answers. An unanswered check rejects the calls. This covers documents that go away without teardown, such as a navigated iframe or an unloaded consumer page. The check is itself a request, so a window that closed during a call is found within about 11 s, and a page that navigated away within about 20 s.
 
+## Pages kept for the Back button
+
+A browser can keep a page and its iframes in the back/forward cache. Messages sent around that moment can be lost in both directions, and timers that ran out meanwhile can run before the messages that waited are delivered. The messenger owns the recovery, so nothing above it knows about kept pages.
+
+- **While kept** (`pagehide` with `persisted`), a messenger stops its timeouts and posts nothing except a TEARDOWN. New requests become pending, and answers are held.
+- **Once restored** (`pageshow` with `persisted`), it posts the held answers, then every unanswered request again under its ID, in order, with a full timeout. The liveness check is such a request too, so it cannot reject calls for the time in the cache.
+- **One run per request.** A request ID is the messenger's own random ID and a number that counts up. `ReceivedRequests` compares numbers, so it recognizes a repeated request without a list of all IDs. It ignores one that still runs, repeats a kept answer, and otherwise answers `CLOSED`, because running a payment twice is worse than an error. It keeps the last 50 answers of each window.
+- **New documents** have another random ID, so their numbers start again.
+
 ## Versions and features
 
 - **One protocol for 3.x.** Every 3.x release keeps protocol 4, and a window refuses any other protocol before it sends anything. A 3.x release can add message fields and features, but it cannot change what the existing ones mean.
@@ -51,7 +60,7 @@ A messenger drops self-sent and untrusted messages before decoding them. Every i
 Functions in the arguments and results of calls have a separate pool, `communication/call-functions.ts`, with IDs of its own. No later snapshot replaces them, so their lifetime follows the other window's garbage collector.
 
 - **Counting.** The owner counts how often it sent each function. The receiver keeps one record per live wrapper, with the copies that arrived as that wrapper, and a `FinalizationRegistry` that reports the record when the wrapper is collected. The owner subtracts the reported copies and drops the function at zero. A function sent again while a release is on its way therefore survives.
-- **Release message.** `forgeframe_release` is one-way and carries `[id, copies]` pairs, one message for a whole collection. It is accepted only from the expected window, and malformed pairs are ignored. A window that never sends one only fills its own share of the pool.
+- **Release message.** `forgeframe_release` carries `[id, copies]` pairs, one request for a whole collection. It is acknowledged so that one lost with a kept page is sent again, and counted once. Nobody waits for the answer. It is accepted only from the expected window, and malformed pairs are ignored. A window that never sends one only fills its own share of the pool.
 - **Identity.** A function keeps its ID, one for each set of checks, while it is in the pool. The receiver reuses the live wrapper for a known ID and the same checks.
 - **Capacity.** The pool holds 50,000 functions and rejects the next one with `CAPACITY`. It never evicts, because the other window may still call any of them.
 - **Rollback.** A call or a result that fails before it is posted takes back only its own copies. A result with functions is encoded as text once while it can still be rolled back.

@@ -5,7 +5,7 @@ desc: Going straight from ForgeFrame 0.0.15 to v3, with a complete before and af
 tags: []
 sources: []
 created: 2026-12-29T23:52:09Z
-updated: 2026-12-29T23:54:16Z
+updated: 2026-12-30T00:10:46Z
 ---
 
 # Upgrading from 0.0.15 to v3
@@ -410,6 +410,7 @@ A prop that the component does not declare now rejects with `VALIDATION`. In 0.0
 | `EVENT.PRERENDER`, `PRERENDERED`, `DISPLAY`, `DESTROY` | `'render'`, `'render'`, `'rendered'`, `'closed'` | Use the new names. An unknown name throws |
 | `event.off(name, fn)`, `event.removeAllListeners()` | The function that `on()` returns | Keep it and call it |
 | `event.emit('close')` | Removed | Call `instance.close()` |
+| No sign that the Back button restored the page | `event.on('restored', fn)`, `host.on('restored', fn)` | Optional. Refresh what may be out of date; see [the back/forward cache](advanced.md#the-backforward-cache) |
 
 ## Instances and updates
 

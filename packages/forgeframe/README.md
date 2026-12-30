@@ -285,6 +285,8 @@ A render emits `render`, then `rendered`. A close emits `close`, then `closed`.
 | `resize` | `Dimensions` | A resize from the consumer or the host was applied |
 | `focus` | none | A focus request was applied to a mounted iframe or an open popup |
 | `exports` | exports | The host called `host.export()`; `instance.exports` already holds the value |
+| `cached` | none | The browser keeps the page, with this iframe, for the Back button. See [the back/forward cache](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/advanced.md#the-backforward-cache) |
+| `restored` | `{ cachedMs }` | The browser showed the kept page again. `cachedMs` is how long it was kept, in milliseconds |
 
 Only ForgeFrame emits these events: `instance.event` has no `emit`, `off`, or `removeAllListeners`. Subscribing to any other name throws, and the removed v1 names (`prerender`, `prerendered`, `display`, `destroy`) name their replacement. After `closed`, ForgeFrame removes every listener; later subscriptions are accepted and never called.
 

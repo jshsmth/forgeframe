@@ -5,7 +5,7 @@ desc: initHost(), the host handle and its controls, deferred init, and exporting
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T23:33:11Z
+updated: 2026-12-30T00:10:46Z
 ---
 
 # Host Window API
@@ -52,7 +52,7 @@ const host = initHost({ props: amountProps, consumerOrigins });
 | `onProps(handler)` | Observes prop updates; returns an unsubscribe function. It does not replay missed updates: see [When to subscribe](props.md#when-to-subscribe) |
 | `init()` | Sends INIT when `autoInit` is `false`; see [Deferring INIT](#deferring-init) |
 | `destroy()` | Tears down the host and tells the consumer the session ended |
-| `on('error', handler)`, `once('error', handler)` | Observes host errors; returns an unsubscribe function |
+| `on(event, handler)`, `once(event, handler)` | Observes `error`, `cached` and `restored`; see [Host events](#host-events). Returns an unsubscribe function |
 
 ### When initHost returns null or throws
 
@@ -82,6 +82,16 @@ Only channel metadata stays in `window.name`, so reloads and later host document
 `isHost()` returns `true` when a host runtime is active in this window, or when `window.name` holds a decodable ForgeFrame payload of any protocol version. A payload from an older or newer ForgeFrame counts, so the page reaches `initHost()` and its upgrade error instead of rendering standalone. It stays `true` after `destroy()`, because the channel metadata is kept for a restart.
 
 It returns `false` outside a browser and for a name that has the ForgeFrame prefix but no valid payload. `initHost()` can still return `null` when `isHost()` is `true`, for example when no parent or opener is left, so check its result too.
+
+### Host events
+
+| Event | Payload | Emitted when |
+|---|---|---|
+| `error` | `ForgeFrameError` | The host could not start, or rejected an update; see [Host errors](#host-errors) |
+| `cached` | none | The browser keeps the page around this iframe for the Back button |
+| `restored` | `{ cachedMs }` | The browser showed that page again. `cachedMs` is how long it was kept, in milliseconds |
+
+A host in a popup never emits `cached` or `restored`. See [the back/forward cache](advanced.md#the-backforward-cache) for what to do in each. Any other event name throws.
 
 ### Host errors
 

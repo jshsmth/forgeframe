@@ -148,7 +148,6 @@ describe("the release message", () => {
 		const trusted = {} as Window;
 		const messenger = {
 			send: vi.fn((..._args: unknown[]) => Promise.resolve(undefined)),
-			post: vi.fn(),
 			rejectPending: vi.fn(),
 			on: (name: string, handler: (...args: never[]) => unknown) => {
 				handlers.set(name, handler);
@@ -200,7 +199,7 @@ describe("the release message", () => {
 		});
 		await vi.waitFor(async () => {
 			await collectGarbage();
-			expect(messenger.post).toHaveBeenCalledExactlyOnceWith(
+			expect(messenger.send).toHaveBeenCalledExactlyOnceWith(
 				trusted,
 				"https://host.example",
 				MESSAGE_NAME.RELEASE,
