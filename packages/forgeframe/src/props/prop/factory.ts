@@ -302,5 +302,10 @@ export const prop = {
 	 * @typeParam T - Type of the accepted value.
 	 * @returns A new schema that accepts any defined value.
 	 */
-	any: <T = NonNullable<unknown> | null>(): AnySchema<T> => new AnySchema<T>(),
+	any: (() => new AnySchema()) as {
+		// An overload, because a type parameter would take the type that a
+		// container such as `prop.array(prop.any())` allows for its item.
+		(): AnySchema<NonNullable<unknown> | null>;
+		<T>(): AnySchema<T>;
+	},
 } as const;

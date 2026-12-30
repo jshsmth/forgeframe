@@ -546,6 +546,16 @@ void CoercingComponent({
 	legacyAmount: "2",
 });
 
+// prop.any() keeps its default type inside a container.
+const AnyItems = create({
+	tag: "typecheck-any-items",
+	url: "https://example.com/widget",
+	props: { list: prop.array(prop.any()), map: prop.record(prop.any()) },
+});
+AnyItems({ list: [1, "a", null, { nested: true }], map: { note: "x" } });
+// @ts-expect-error prop.any() does not accept undefined unless made optional
+AnyItems({ list: [undefined], map: {} });
+
 // prop.any() keeps its default type inside create().
 const AnyComponent = create({
 	tag: "any-component",
