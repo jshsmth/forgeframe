@@ -267,3 +267,29 @@ test("a browser object that JSON cannot see rejects with its name, in every engi
 	}
 	expect(messages).toHaveLength(11);
 });
+
+test("an empty browser object crosses when a filled one does, in every engine", async ({
+	page,
+}) => {
+	await renderWidget(page, "iframe");
+	const failures = await page.evaluate(async () => {
+		const element = document.createElement("div");
+		sessionStorage.clear();
+		const values: Record<string, unknown> = {
+			dataset: element.dataset,
+			classList: element.classList,
+			sessionStorage,
+			// Not in every engine, and empty in a page that nothing embeds.
+			ancestorOrigins: location.ancestorOrigins,
+		};
+		const { schedule } = window.calls.instance.exports as unknown as {
+			schedule(at: Date, run: () => string, extra: unknown): Promise<unknown>;
+		};
+		return Promise.all(
+			Object.values(values).map((value) =>
+				schedule(new Date(0), () => "sent", value).then(() => null, String),
+			),
+		);
+	});
+	expect(failures).toEqual([null, null, null, null]);
+});

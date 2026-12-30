@@ -18,6 +18,16 @@ export function isDate(value: unknown): value is Date {
 	}
 }
 
+/**
+ * A Date's exact ISO time, or `null` for an invalid one. It never calls
+ * `toJSON()`, because some sites replace that method to write local time.
+ */
+export function dateToIso(value: Date): string | null {
+	return Number.isNaN(Date.prototype.getTime.call(value))
+		? null
+		: Date.prototype.toISOString.call(value);
+}
+
 /** Recognizes ordinary and null-prototype records without admitting class instances. */
 export function isPlainObject(
 	value: unknown,

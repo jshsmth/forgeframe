@@ -13,7 +13,7 @@ import { ForgeFrameError } from "../errors";
 import type { PropDefinition, PropDelivery } from "../types/props";
 import { stringifyForWire } from "../utils/json";
 import { hasOwnDeclaredField } from "../utils/own-field";
-import { isDate, isPlainObject } from "../utils/realm-values";
+import { dateToIso, isDate, isPlainObject } from "../utils/realm-values";
 import { assertAdmissible } from "../utils/wire-value";
 import { matchOrigin } from "../window/helpers";
 import { SELF_ACCEPTANCE_MIGRATIONS } from "./definition-checks";
@@ -578,8 +578,18 @@ export function propsToRequestParams(
 function serializePropParameter(value: unknown): string | undefined {
 	if (value === undefined || value === null || typeof value === "function")
 		return undefined;
-	if (isDate(value)) return value.toJSON() ?? undefined;
+	if (isDate(value)) return dateToIso(value) ?? undefined;
 	return typeof value === "object"
-		? stringifyForWire(value, "a URL or body parameter")
+		? stringifyForWire(value, "a URL or body parameter", writeExactDate)
 		: String(value);
+}
+
+/** Replaces what a nested Date's `toJSON()` returned, which a site can change. */
+function writeExactDate(
+	this: Record<string, unknown>,
+	key: string,
+	value: unknown,
+): unknown {
+	const original = this[key];
+	return isDate(original) ? dateToIso(original) : value;
 }

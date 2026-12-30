@@ -6,6 +6,7 @@
 import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import { create, prop } from "@/index";
+import { propsToRequestParams } from "@/props/normalize";
 import { forgeFrameError } from "../forgeframe-error";
 import { createIframeIntegrationHarness } from "./helpers";
 
@@ -202,6 +203,28 @@ describe("values that cannot cross", () => {
 	});
 });
 
+describe("browser objects whose fields JSON sees", () => {
+	const element = document.createElement("div");
+	const filled = document.createElement("div");
+	filled.dataset.plan = "pro";
+	filled.className = "active";
+	sessionStorage.setItem("cart", "1");
+	const stored = { ...sessionStorage };
+
+	// Rejecting only the empty one would fail for the first element without data.
+	it.each([
+		["filled dataset", filled.dataset, { plan: "pro" }],
+		["empty dataset", element.dataset, {}],
+		["filled classList", filled.classList, { 0: "active" }],
+		["empty classList", element.classList, {}],
+		["filled storage", sessionStorage, stored],
+		["empty storage", localStorage, {}],
+	])("delivers a %s", async (_label, value, expected) => {
+		const { hostProps } = await renderPayload({ value });
+		expect(hostProps.payload).toEqual({ value: expected });
+	});
+});
+
 describe("a page that replaces Date.prototype.toJSON", () => {
 	it("still sends the exact time in props, exports, arguments and results", async () => {
 		const at = new Date("2026-01-02T03:04:05.678Z");
@@ -215,6 +238,30 @@ describe("a page that replaces Date.prototype.toJSON", () => {
 		await host.export({ at });
 		expect(instance.exports).toEqual({ at });
 	});
+
+	it.each(["queryParam", "bodyParam"] as const)(
+		"still sends the exact time in a %s",
+		(option) => {
+			const at = new Date("2026-01-02T03:04:05.678Z");
+			const invalid = new Date(Number.NaN);
+			vi.spyOn(Date.prototype, "toJSON").mockReturnValue("02/01/2026 local");
+			const parameter = { schema: prop.any(), [option]: true };
+			const params = propsToRequestParams(
+				{ at, invalid, nested: { list: [at], invalid, at: "text" } },
+				{ at: parameter, invalid: parameter, nested: parameter },
+				"https://host.example.com",
+				option,
+			);
+			expect(Object.fromEntries(params)).toEqual({
+				at: at.toISOString(),
+				nested: JSON.stringify({
+					list: [at.toISOString()],
+					invalid: null,
+					at: "text",
+				}),
+			});
+		},
+	);
 });
 
 describe("the reserved marker field", () => {

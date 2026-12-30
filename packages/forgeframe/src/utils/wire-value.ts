@@ -6,7 +6,7 @@ import type { FunctionRef } from "../communication/types";
 import { VERSION } from "../constants";
 import { ForgeFrameError } from "../errors";
 import { stringifyForWire } from "./json";
-import { isDate, isPlainObject } from "./realm-values";
+import { dateToIso, isDate, isPlainObject } from "./realm-values";
 
 interface DateWireValue {
 	__forgeframe_wire_type__: "date";
@@ -84,7 +84,8 @@ const UNSENDABLE_TAGS: ReadonlySet<string> = new Set(
 
 /**
  * Tags an object can have when it has no fields and still crosses intact: a
- * class instance, a `Date`, and the boxed primitives that JSON unboxes.
+ * class instance, a `Date`, the boxed primitives that JSON unboxes, and browser
+ * objects whose entries are fields, such as an element's `dataset`.
  */
 const EMPTY_SENDABLE_TAGS: ReadonlySet<string> = new Set([
 	"Object",
@@ -93,6 +94,10 @@ const EMPTY_SENDABLE_TAGS: ReadonlySet<string> = new Set([
 	"Number",
 	"Boolean",
 	"BigInt",
+	"DOMStringMap",
+	"DOMTokenList",
+	"DOMStringList",
+	"Storage",
 ]);
 
 /**
@@ -227,17 +232,11 @@ function isObjectRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null;
 }
 
-/**
- * Encodes a Date as a JSON-safe wrapper for cross-window transport. It never
- * calls `toJSON()`, because some sites replace that method to write local time.
- * @internal
- */
+/** Encodes a Date as a JSON-safe wrapper for cross-window transport. @internal */
 export function encodeDateWireValue(value: Date): DateWireValue {
 	return {
 		__forgeframe_wire_type__: "date",
-		__forgeframe_wire_value__: Number.isNaN(Date.prototype.getTime.call(value))
-			? null
-			: Date.prototype.toISOString.call(value),
+		__forgeframe_wire_value__: dateToIso(value),
 	};
 }
 

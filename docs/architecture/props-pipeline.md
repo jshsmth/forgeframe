@@ -5,7 +5,7 @@ desc: The serialized props update sequence, from patch merge to host delivery an
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-29T23:52:09Z
+updated: 2026-12-30T02:22:45Z
 ---
 
 # Props update pipeline
@@ -90,7 +90,7 @@ Which host is observed depends on the step:
 | Initial query and POST body | The pinned URL's origin, treated as not yet same-origin, so `'same-origin'` props never enter the initial request |
 | The host's own check | Its own origin and the verified consumer origin |
 
-**Parameters.** `queryParam` and `bodyParam` name the parameter (`true` for the prop key). Dates become ISO strings and other objects JSON. Functions, `undefined`, `null`, invalid dates, and objects that JSON encodes as `undefined` are omitted.
+**Parameters.** `queryParam` and `bodyParam` name the parameter (`true` for the prop key). Dates, also inside objects, become ISO strings even when the page replaces `Date.prototype.toJSON`. Other objects become JSON. Functions, `undefined`, `null`, invalid dates, and objects that JSON encodes as `undefined` are omitted.
 
 **Values that cannot cross.** Delivered props reject values that JSON would change, such as a `Map` or `NaN`, at the same point; see [Serialization](serialization.md#rejected-values).
 

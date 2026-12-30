@@ -1,5 +1,12 @@
 import { ForgeFrameError } from "../errors";
 
+/** `JSON.stringify` calls it on the object that holds the field. */
+type JsonReplacer = (
+	this: Record<string, unknown>,
+	key: string,
+	value: unknown,
+) => unknown;
+
 /**
  * `JSON.stringify` for values that cross windows. A value JSON cannot encode,
  * such as a `BigInt` or a cycle, makes the encoder throw a `TypeError`, which
@@ -16,10 +23,10 @@ import { ForgeFrameError } from "../errors";
 export function stringifyForWire(
 	value: unknown,
 	context: string,
-	replacer?: readonly string[],
+	replacer?: readonly string[] | JsonReplacer,
 ): string | undefined {
 	try {
-		return JSON.stringify(value, replacer as string[] | undefined);
+		return JSON.stringify(value, replacer as JsonReplacer | undefined);
 	} catch (error) {
 		if (!(error instanceof TypeError)) throw error;
 		throw new ForgeFrameError(
