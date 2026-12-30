@@ -63,7 +63,10 @@ function weakFunction<T>(use: (fn: () => string) => T): {
 	return { ref: new WeakRef(fn), used: use(fn) };
 }
 
-/** Waits until nothing holds the functions; a collection can take a few passes. */
+/**
+ * Waits until nothing holds the functions. A collection takes a few passes, and
+ * each one is slow on a busy machine. A function that is still held never passes.
+ */
 async function expectCollected(
 	...refs: (WeakRef<() => string> | undefined)[]
 ): Promise<void> {
@@ -71,7 +74,7 @@ async function expectCollected(
 	await vi.waitFor(async () => {
 		await collectGarbage();
 		expect(refs.map((ref) => ref?.deref())).toEqual(refs.map(() => undefined));
-	});
+	}, 4000);
 }
 
 describe("functions in calls", () => {
