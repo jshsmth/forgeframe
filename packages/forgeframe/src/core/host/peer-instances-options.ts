@@ -10,6 +10,7 @@
 import { ForgeFrameError } from "../../errors";
 import type { GetPeerInstancesOptions } from "../../types/runtime";
 import { assertKnownOptions } from "../../utils/known-options";
+import { isNonArrayObject } from "../../utils/realm-values";
 
 /**
  * Checks `getPeerInstances()` options before anything is sent, so a renamed
@@ -19,11 +20,7 @@ import { assertKnownOptions } from "../../utils/known-options";
  */
 export function assertPeerInstancesOptions(options: unknown): void {
 	if (options === undefined) return;
-	if (
-		typeof options !== "object" ||
-		options === null ||
-		Array.isArray(options)
-	) {
+	if (!isNonArrayObject(options)) {
 		throw new ForgeFrameError(
 			"VALIDATION",
 			"getPeerInstances() options must be an object",

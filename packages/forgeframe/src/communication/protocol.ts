@@ -9,6 +9,7 @@
 
 import { MESSAGE_TYPE } from "../constants";
 import { stringifyForWire } from "../utils/json";
+import { isNonArrayObject } from "../utils/realm-values";
 import type { Message } from "./types";
 import type { WireError } from "./wire-error";
 
@@ -58,18 +59,14 @@ export function deserializeMessage(
 		const message = JSON.parse(json) as Message;
 
 		if (
-			!message ||
-			typeof message !== "object" ||
-			Array.isArray(message) ||
+			!isNonArrayObject(message) ||
 			typeof message.id !== "string" ||
 			!message.id ||
 			(message.type !== MESSAGE_TYPE.REQUEST &&
 				message.type !== MESSAGE_TYPE.RESPONSE) ||
 			typeof message.name !== "string" ||
 			!message.name ||
-			!message.source ||
-			typeof message.source !== "object" ||
-			Array.isArray(message.source) ||
+			!isNonArrayObject(message.source) ||
 			typeof message.source.uid !== "string" ||
 			!message.source.uid ||
 			typeof message.source.domain !== "string" ||

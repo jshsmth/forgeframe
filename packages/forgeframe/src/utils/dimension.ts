@@ -1,6 +1,7 @@
 import { ForgeFrameError } from "../errors";
 import type { Dimensions } from "../types/utility";
 import { assertKnownOptions } from "./known-options";
+import { isNonArrayObject } from "./realm-values";
 
 const SIDES = ["width", "height"] as const;
 
@@ -18,11 +19,7 @@ export function assertDimensions(
 	subject: string,
 	dimensions: unknown,
 ): asserts dimensions is Dimensions {
-	if (
-		typeof dimensions !== "object" ||
-		dimensions === null ||
-		Array.isArray(dimensions)
-	)
+	if (!isNonArrayObject(dimensions))
 		throw new ForgeFrameError(
 			"VALIDATION",
 			`${subject} must be an object with width and height`,

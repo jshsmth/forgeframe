@@ -2,7 +2,7 @@ const objectConstructorSource = Function.prototype.toString.call(Object);
 
 /** Recognizes the Date internal brand across realms, including invalid dates. */
 export function isDate(value: unknown): value is Date {
-	if (typeof value !== "object" || value === null) return false;
+	if (!isObjectRecord(value)) return false;
 	try {
 		// The tag may only reject, sparing ordinary objects a thrown brand check.
 		// Proxies can forge it, so acceptance always needs the brand check below.
@@ -43,12 +43,25 @@ export function isCrossOriginObject(value: object): boolean {
 	}
 }
 
+/** Whether a value is an object of any class, an array included. */
+export function isObjectRecord(
+	value: unknown,
+): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null;
+}
+
+/** Whether a value is an object of any class other than an array. */
+export function isNonArrayObject(
+	value: unknown,
+): value is Record<string, unknown> {
+	return isObjectRecord(value) && !Array.isArray(value);
+}
+
 /** Recognizes ordinary and null-prototype records without admitting class instances. */
 export function isPlainObject(
 	value: unknown,
 ): value is Record<string, unknown> {
-	if (typeof value !== "object" || value === null || Array.isArray(value))
-		return false;
+	if (!isNonArrayObject(value)) return false;
 	const prototype = Object.getPrototypeOf(value);
 	if (prototype === Object.prototype) return true;
 	// Another site's window shows no prototype either.

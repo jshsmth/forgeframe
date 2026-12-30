@@ -33,6 +33,7 @@ import { assertDimensions } from "../utils/dimension";
 import { assertKnownOptions } from "../utils/known-options";
 import { assertOriginMatcher } from "../utils/origin-pattern";
 import { hasOwnDeclaredField } from "../utils/own-field";
+import { isNonArrayObject } from "../utils/realm-values";
 import { resolveComponentHostUrl } from "../utils/url";
 import {
 	clearIndexedInstances,
@@ -79,11 +80,7 @@ function validateComponentOptions<P>(options: ComponentOptions<P>): void {
 
 /** Rejects a `create()` argument that cannot hold component options. */
 function assertComponentOptionsObject(options: unknown): void {
-	if (
-		typeof options !== "object" ||
-		options === null ||
-		Array.isArray(options)
-	) {
+	if (!isNonArrayObject(options)) {
 		throw new ForgeFrameError(
 			"VALIDATION",
 			"Component options must be an object",

@@ -11,6 +11,7 @@
 import { ForgeFrameError } from "../errors";
 import { assertOriginMatcher } from "../utils/origin-pattern";
 import { hasOwnDeclaredField } from "../utils/own-field";
+import { isObjectRecord } from "../utils/realm-values";
 import { isStandardSchema } from "./schema";
 
 /**
@@ -95,7 +96,7 @@ export function assertPropDefinitions(definitions: object): void {
 		}
 		const definition = readDeclaredField(definitions, key);
 		if (definition === undefined || isStandardSchema(definition)) continue;
-		if (typeof definition !== "object" || definition === null) {
+		if (!isObjectRecord(definition)) {
 			throw new ForgeFrameError(
 				"VALIDATION",
 				`Prop "${key}" must be a schema or a { schema } definition`,

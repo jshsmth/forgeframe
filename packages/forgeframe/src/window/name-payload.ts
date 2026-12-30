@@ -1,6 +1,7 @@
 import type { ContextType } from "../constants";
 import { CONTEXT, PROTOCOL_VERSION, WINDOW_NAME_PREFIX } from "../constants";
 import { ForgeFrameError } from "../errors";
+import { isObjectRecord } from "../utils/realm-values";
 import type { WindowNamePayload } from "./types";
 
 /**
@@ -50,10 +51,6 @@ const INVALID_PAYLOAD: WindowNamePayloadClassification = { kind: "invalid" };
 export function buildWindowName(payload: WindowNamePayload): string {
 	const encoded = encodePayload(payload);
 	return `${WINDOW_NAME_PREFIX}${encoded}`;
-}
-
-function isObjectRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null;
 }
 
 function isNonEmptyString(value: unknown): value is string {

@@ -16,6 +16,7 @@ import type { StandardSchemaV1 } from "../../props/schema";
 import type { HostEvents } from "../../types/events";
 import type { RemoteValue } from "../../types/runtime";
 import type { OriginMatcher } from "../../types/utility";
+import { isNonArrayObject } from "../../utils/realm-values";
 import { watchPageCache } from "../../window/page-cache";
 import type { HostBootstrapData, WindowNamePayload } from "../../window/types";
 import { watchContentHeight } from "./auto-resize";
@@ -34,7 +35,7 @@ function assertBootstrapResponse(
 	data: unknown,
 ): asserts data is HostBootstrapData {
 	const props = (data as Partial<HostBootstrapData> | null | undefined)?.props;
-	if (typeof props !== "object" || props === null || Array.isArray(props)) {
+	if (!isNonArrayObject(props)) {
 		throw new ForgeFrameError(
 			"VALIDATION",
 			"Invalid consumer bootstrap response",

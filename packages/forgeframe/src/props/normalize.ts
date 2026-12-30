@@ -13,7 +13,12 @@ import { ForgeFrameError } from "../errors";
 import type { PropDefinition, PropDelivery } from "../types/props";
 import { stringifyForWire } from "../utils/json";
 import { hasOwnDeclaredField } from "../utils/own-field";
-import { dateToIso, isDate, isPlainObject } from "../utils/realm-values";
+import {
+	dateToIso,
+	isDate,
+	isObjectRecord,
+	isPlainObject,
+} from "../utils/realm-values";
 import { assertAdmissible } from "../utils/wire-value";
 import { matchOrigin } from "../window/helpers";
 import { SELF_ACCEPTANCE_MIGRATIONS } from "./definition-checks";
@@ -52,12 +57,7 @@ function schemaOutputMatchesInput(
 		return true;
 	}
 
-	if (
-		typeof input !== "object" ||
-		input === null ||
-		typeof output !== "object" ||
-		output === null
-	) {
+	if (!isObjectRecord(input) || !isObjectRecord(output)) {
 		return false;
 	}
 

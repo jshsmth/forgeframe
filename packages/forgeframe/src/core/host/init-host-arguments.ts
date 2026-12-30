@@ -19,6 +19,7 @@ import { normalizeError } from "../../utils/error";
 import { assertKnownOptions } from "../../utils/known-options";
 import { assertOriginMatcher } from "../../utils/origin-pattern";
 import { hasOwnDeclaredField } from "../../utils/own-field";
+import { isNonArrayObject } from "../../utils/realm-values";
 import { getComponentOptions } from "../component-registry";
 import { assertPropDefinitionsObject } from "./reserved-props";
 import type { HostPropDefinitions } from "./types";
@@ -117,7 +118,7 @@ function readInitHostOptions(
 	value: unknown,
 	acceptsProps: boolean,
 ): Pick<HostStartOptions, "consumerOrigins" | "autoInit" | "autoResize"> {
-	if (typeof value !== "object" || value === null || Array.isArray(value)) {
+	if (!isNonArrayObject(value)) {
 		throw callShapeError(
 			"initHost() requires an options object with consumerOrigins.",
 		);
@@ -179,7 +180,7 @@ function assertHostProps(
 			"initHost() needs props. Pass your prop definitions, or props: 'unchecked' to accept every field without validation.",
 		);
 	if (props === "unchecked") return;
-	if (typeof props !== "object" || props === null || Array.isArray(props))
+	if (!isNonArrayObject(props))
 		throw callShapeError(
 			"initHost() props must be a prop definitions object or 'unchecked'.",
 		);

@@ -1,5 +1,9 @@
 import { ForgeFrameError } from "../../errors";
-import { isCrossOriginObject, isPlainObject } from "../../utils/realm-values";
+import {
+	isCrossOriginObject,
+	isNonArrayObject,
+	isPlainObject,
+} from "../../utils/realm-values";
 import type {
 	StandardSchemaV1,
 	StandardSchemaV1Issue,
@@ -221,7 +225,7 @@ export class ObjectSchema<
 
 	constructor(shape: Record<string, PropSchema<unknown, unknown>>) {
 		super();
-		if (typeof shape !== "object" || shape === null || Array.isArray(shape)) {
+		if (!isNonArrayObject(shape)) {
 			throw new ForgeFrameError(
 				"VALIDATION",
 				"prop.object(shape) requires a shape. Use prop.record(value) for dictionaries, or prop.any<T>() for an object that is deliberately unchecked.",
@@ -238,7 +242,7 @@ export class ObjectSchema<
 
 	/** @internal */
 	protected _validate(value: unknown): StandardSchemaV1Result<T> {
-		if (typeof value !== "object" || value === null || Array.isArray(value)) {
+		if (!isNonArrayObject(value)) {
 			return {
 				issues: [
 					{

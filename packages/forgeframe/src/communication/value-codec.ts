@@ -12,7 +12,11 @@ import {
 	getNestedSchema,
 } from "../props/function-checks";
 import type { StandardSchemaV1 } from "../props/schema";
-import { isDate } from "../utils/realm-values";
+import {
+	isDate,
+	isNonArrayObject,
+	isObjectRecord,
+} from "../utils/realm-values";
 import {
 	assertDefinedArrayEntry,
 	assertReadable,
@@ -107,16 +111,10 @@ function encodeValue(
 	key: string,
 	schema: StandardSchemaV1 | undefined,
 ): unknown {
-	if (typeof value === "object" && value !== null)
-		assertReadable(value, walk.path);
+	if (isObjectRecord(value)) assertReadable(value, walk.path);
 	// Arrays keep their captured indexed entries and dates keep their framing;
 	// other objects convert like JSON before encoding.
-	if (
-		typeof value !== "object" ||
-		value === null ||
-		Array.isArray(value) ||
-		isDate(value)
-	)
+	if (!isNonArrayObject(value) || isDate(value))
 		return encodeConvertedValue(walk, value, schema);
 	const converted = toJsonValue(value, key);
 	if (converted === value) return encodeConvertedValue(walk, value, schema);
@@ -178,7 +176,7 @@ function encodeConvertedValue(
 		);
 	}
 	assertSendable(value, walk.path);
-	if (typeof value !== "object" || value === null) return value;
+	if (!isObjectRecord(value)) return value;
 	// Arrays are checked first: they never carry the Date brand.
 	if (Array.isArray(value)) return encodeArray(walk, value, schema);
 	if (isDate(value)) return encodeDateWireValue(value);
@@ -253,7 +251,7 @@ export function decodeFromWire(
 	const decodeNested = (entry: unknown, key: string): unknown =>
 		decodeFromWire(entry, decodeFunction, getNestedSchema(schema, key));
 
-	if (typeof value !== "object" || value === null) return value;
+	if (!isObjectRecord(value)) return value;
 	if (Array.isArray(value))
 		return value.map((item, index) => decodeNested(item, String(index)));
 

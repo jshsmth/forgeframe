@@ -10,6 +10,8 @@ import {
 	dateToIso,
 	isCrossOriginObject,
 	isDate,
+	isNonArrayObject,
+	isObjectRecord,
 	isPlainObject,
 } from "./realm-values";
 
@@ -63,8 +65,7 @@ export function readWireMarker(record: object): WireMarker | undefined {
 	const value = marker.__forgeframe_wire_value__;
 	if (type === "date" && (typeof value === "string" || value === null))
 		return { type, value: new Date(value ?? Number.NaN) };
-	if (type === "record" && isObjectRecord(value) && !Array.isArray(value))
-		return { type, value };
+	if (type === "record" && isNonArrayObject(value)) return { type, value };
 	if (
 		type === "function" &&
 		typeof marker.id === "string" &&
@@ -112,8 +113,7 @@ function describeUnsendable(value: unknown): string | undefined {
 	if (typeof value === "symbol") return "symbol";
 	if (typeof value === "number")
 		return Number.isFinite(value) ? undefined : String(value);
-	if (!isObjectRecord(value) || Array.isArray(value) || isPlainObject(value))
-		return undefined;
+	if (!isNonArrayObject(value) || isPlainObject(value)) return undefined;
 	const tag = Object.prototype.toString.call(value).slice(8, -1);
 	if (UNSENDABLE_TAGS.has(tag) || ArrayBuffer.isView(value)) return tag;
 	// Every node reads these two from a prototype, in any window.
@@ -271,10 +271,6 @@ function hasJsonEncoder(value: object): boolean {
 				: typeof descriptor.get === "function";
 	}
 	return false;
-}
-
-function isObjectRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null;
 }
 
 /** Encodes a Date as a JSON-safe wrapper for cross-window transport. @internal */
