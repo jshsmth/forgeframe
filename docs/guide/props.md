@@ -5,7 +5,7 @@ desc: Prop schemas, Standard Schema libraries, defaults, URL and body props, upd
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T05:00:25Z
+updated: 2026-12-30T06:55:27Z
 ---
 
 # Props System
@@ -230,7 +230,7 @@ Component and React-wrapper types are inferred from the schemas. The factory inp
 Transport notes:
 
 - Props always cross as JSON through the function bridge. Callbacks at any depth arrive as remote functions and `Date` values arrive as `Date`s, at bootstrap, on every update, and in `host.export(...)`.
-- A value JSON cannot encode, such as a `BigInt` or a cycle, rejects with a `VALIDATION` error; for a `BigInt` its `cause` is the encoder's `TypeError`. In the first render's props, `render()` rejects with that error as soon as the host asks for its props, instead of waiting for `initTimeout`. An error your own `toJSON()` throws reaches you unchanged.
+- A value JSON cannot encode, such as a `BigInt` or a cycle, rejects with a `VALIDATION` error; for a `BigInt` the message has its path and the `cause` is the encoder's `TypeError`. In the first render's props, `render()` rejects with that error at the latest when the host asks for its props, instead of waiting for `initTimeout`. An error your own `toJSON()` throws reaches you unchanged.
 - A value that JSON would change without an error also rejects with `VALIDATION` and its path, such as `Cannot send a value at filters.tags: Set does not survive JSON`. See [Values that cannot cross](#values-that-cannot-cross).
 - Ordinary objects that contain transport marker fields stay ordinary data.
 - An object's `toJSON()` result is delivered instead of its fields, as native JSON does, so a class can hide fields such as tokens. A root `toJSON()` that returns `undefined` omits the prop. A `URL` arrives as its `href`, and boxed primitives such as `new String('ab')` arrive unboxed. A boxed primitive whose prototype was set to `null` is not unboxed: it is sent as an ordinary record of its own fields.
@@ -251,7 +251,8 @@ These values reject in props, exports, and the arguments and results of calls, a
 | `Blob`, `File`, `ArrayBuffer`, `SharedArrayBuffer`, typed arrays, `DataView` | A Base64 string, or a URL the other window can fetch |
 | `Request`, `Response`, `ReadableStream` and other streams | The data you read from it |
 | `NaN`, `Infinity`, `-Infinity` | `null` or a string, with a schema that accepts it |
-| A symbol | A string |
+| A symbol, a `BigInt` | A string |
+| A window, such as `iframe.contentWindow` | Nothing; each window has its own objects |
 | A DOM or React event | The fields you need, or [nothing](#click-events) |
 | Any other built-in object without fields of its own: `AbortSignal`, `MessagePort`, `FileList`, an iterator such as `map.values()`, a generator, a DOM node, `WeakMap` | The data the other window needs from it, such as `[...map.values()]` |
 
@@ -308,7 +309,7 @@ Updates run in call order across the whole lifecycle, including updates requeste
   - If the render fails but leaves the instance open (see [Instance Lifecycle](api-reference.md#instance-lifecycle)), the updates apply locally and the next `render()` includes them, such as a fallback `render(container, 'iframe')` after a blocked popup.
   - If the render fails in any other way, or `close()` cancels it, they reject with a `CLOSED` [`ForgeFrameError`](../../README.md#errors) whose `cause` is the render's own failure, so you can tell them apart from a later close.
 - **After `close()` starts:** new and queued updates reject with `CLOSED`, without running validation or prop callbacks.
-- **After the host calls `destroy()`:** they are saved without being sent, then resolve and fire `props`. If a host initializes again in that window, it starts with the latest props. Resolving therefore does not prove that a host received the update. A value that cannot be encoded, such as a `BigInt`, is not reported by the update either; it makes the next host's `ready` reject. An update already sent when the host is destroyed still waits for an answer: if no host starts again, it rejects with `CLOSED` after up to 10 seconds, and the updates queued behind it then resolve.
+- **After the host calls `destroy()`:** they are saved without being sent, then resolve and fire `props`. If a host initializes again in that window, it starts with the latest props. Resolving therefore does not prove that a host received the update. A value that cannot be encoded, such as a cycle, is not reported by the update either; it makes the next host's `ready` reject. An update already sent when the host is destroyed still waits for an answer: if no host starts again, it rejects with `CLOSED` after up to 10 seconds, and the updates queued behind it then resolve.
 - **After the page moves the iframe:** updates wait for the reloaded host, as they do when the host reloads. If it does not connect, they reject with `CLOSED` after up to 10 seconds. While the iframe is out of the document, they are saved without being sent. See [Moving the iframe](api-reference.md#instance-lifecycle).
 
 Do not `await` an update inside code the render waits on, such as a consumer callback the host calls before it sends INIT. The update waits behind the render, so the render stalls until `initTimeout` rejects it with `INIT_TIMEOUT`. Start the update without awaiting it, or await it after `render()` resolves.

@@ -5,7 +5,7 @@ desc: initHost(), the host handle and its controls, deferred init, and exporting
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T03:39:31Z
+updated: 2026-12-30T06:55:27Z
 ---
 
 # Host Window API
@@ -105,7 +105,7 @@ A host in a popup never emits `cached` or `restored`. See [the back/forward cach
 | The host's schemas reject a later update | The `VALIDATION` error; the previous props stay | Already resolved |
 | The host is destroyed before bootstrap completes | None | Rejects with `CLOSED` |
 
-A start-up error's message starts with `Failed to initialize host component:`. Its `cause` is the original failure, and both have the same code. A BOOTSTRAP or INIT request the consumer never answers is `INIT_TIMEOUT`. First-render props the consumer cannot send, such as a `BigInt`, fail BOOTSTRAP with the consumer's `VALIDATION` error.
+A start-up error's message starts with `Failed to initialize host component:`. Its `cause` is the original failure, and both have the same code. A BOOTSTRAP or INIT request the consumer never answers is `INIT_TIMEOUT`. First-render props the consumer cannot send, such as a cycle, fail BOOTSTRAP with the consumer's `VALIDATION` error.
 
 If the host's schemas reject the first props, the host also tells the consumer why. The consumer keeps waiting without reporting an error, so a same-page `initHost()` retry can still connect. If none succeeds, `render()` rejects at its `initTimeout` with `INIT_TIMEOUT`. The message includes `Host initialization failed: ...`, and `cause` is the host's error with its code, such as `VALIDATION`. The consumer's single `error` event carries the same error.
 

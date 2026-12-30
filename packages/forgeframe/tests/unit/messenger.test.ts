@@ -720,6 +720,26 @@ describe("Messenger", () => {
 			});
 		});
 
+		it("answers with VALIDATION when a handler's result cannot be encoded", async () => {
+			messenger.on("testMessage", () => ({ total: 1n }));
+			const sourceWindow = createSourceWindow();
+			dispatchMessage(
+				encodeRequest("testMessage"),
+				sourceWindow,
+				"https://sender.com",
+			);
+
+			await vi.waitFor(() =>
+				expect(sourceWindow.postMessage).toHaveBeenCalledOnce(),
+			);
+			expect(readPosted(sourceWindow).error).toEqual({
+				code: "VALIDATION",
+				message: expect.stringMatching(
+					/^Could not serialize response for "testMessage": .*BigInt/,
+				),
+			});
+		});
+
 		it("preserves immediate synchronous failures and one-await successful responses", async () => {
 			messenger.on("syncError", () => {
 				throw new Error("sync failure");

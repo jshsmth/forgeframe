@@ -50,6 +50,10 @@ const REJECTED: [name: string, create: () => unknown][] = [
 	["Uint8Array", () => new Uint8Array([1, 2])],
 	["Float64Array", () => foreign("new Float64Array([1, 2])")],
 	["DataView", () => new DataView(new ArrayBuffer(4))],
+	["BigInt", () => 1n],
+	["BigInt", () => ({ toJSON: () => 1n })],
+	["Window", () => window],
+	["Window", crossOriginWindow],
 	["DOM node", () => document.createElement("div")],
 	["DOM node", () => document.createTextNode("a")],
 	["symbol", () => Symbol("a")],
@@ -72,6 +76,22 @@ const REJECTED: [name: string, create: () => unknown][] = [
 	["Symbol", () => Object(Symbol("a"))],
 	["Money", () => new Money(5)],
 ];
+
+/** Like another site's window: only a few fields, such as `window`, can be read. */
+function crossOriginWindow(): object {
+	const refuse = (): never => {
+		throw new DOMException("Blocked a frame", "SecurityError");
+	};
+	const proxy: object = new Proxy(
+		{},
+		{
+			get: (_target, key) => (key === "window" ? proxy : refuse()),
+			has: refuse,
+			getOwnPropertyDescriptor: refuse,
+		},
+	);
+	return proxy;
+}
 
 function fileInput(): HTMLInputElement {
 	const input = document.createElement("input");

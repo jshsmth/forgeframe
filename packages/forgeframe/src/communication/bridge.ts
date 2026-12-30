@@ -554,8 +554,8 @@ export class FunctionBridge {
 				},
 				schema,
 			);
-			// The response is encoded after this handler returns, where a value
-			// such as a BigInt would leave the functions registered.
+			// The response is encoded after this handler returns, where a value that
+			// JSON cannot encode would leave the functions registered.
 			if (registered.length > 0) stringifyForWire(encoded, "the result");
 			return encoded;
 		} catch (error) {

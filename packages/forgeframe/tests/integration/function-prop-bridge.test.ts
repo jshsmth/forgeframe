@@ -306,7 +306,7 @@ describe("Function prop bridge integration", () => {
 		const replacement = numberedCallbacks(500, 500);
 
 		await expect(
-			instance.updateProps({ callbacks: replacement, metadata: 1n }),
+			instance.updateProps({ callbacks: replacement, metadata: Object(1n) }),
 		).rejects.toMatchObject({
 			code: "VALIDATION",
 			message: expect.stringMatching(/BigInt/),

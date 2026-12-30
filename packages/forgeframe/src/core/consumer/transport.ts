@@ -233,8 +233,8 @@ export class ConsumerTransport<
 				this.bridge,
 				this.options.props,
 			);
-			// Values the bridge keeps, such as a BigInt, fail here with a cause
-			// rather than in the message that carries them.
+			// A value that the bridge keeps but JSON cannot encode fails here, with
+			// a cause, rather than in the message that carries it.
 			stringifyForWire(serialized, "the props");
 			if (finishBatch) {
 				this.bridge.finishBatch();
@@ -248,7 +248,7 @@ export class ConsumerTransport<
 
 	/**
 	 * Reads the props snapshot a bootstrap request answers. A snapshot that
-	 * cannot be sent, such as one holding a `BigInt`, fails a pending
+	 * cannot be sent, such as one holding a cycle, fails a pending
 	 * handshake now with its reason: a host retrying on the same page would
 	 * read the same props.
 	 */

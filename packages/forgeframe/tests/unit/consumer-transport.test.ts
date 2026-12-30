@@ -788,7 +788,9 @@ describe("ConsumerTransport", () => {
 		).rejects.toMatchObject({
 			name: "ForgeFrameError",
 			code: "VALIDATION",
-			message: expect.stringMatching(/^Cannot send the peer instances: /),
+			message: expect.stringContaining(
+				"Cannot send a value at 0.exports.total: BigInt",
+			),
 			cause: expect.any(TypeError),
 		});
 	});

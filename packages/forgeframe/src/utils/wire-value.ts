@@ -139,6 +139,43 @@ function isDomEvent(value: unknown): boolean {
 	);
 }
 
+/** The error for a value of a kind that cannot cross. */
+function unsendable(
+	kind: string,
+	path: readonly string[],
+	options?: ErrorOptions,
+): ForgeFrameError {
+	return new ForgeFrameError(
+		"VALIDATION",
+		`Cannot send a value at ${path.join(".") || "the root"}: ${kind} does not survive JSON. Send plain data, a Date or a function instead.`,
+		options,
+	);
+}
+
+/**
+ * Rejects a window. Check it before anything else reads the value: every other
+ * check would throw the browser's own error for another site's window, which
+ * shows only a few fields, such as this one.
+ *
+ * @throws ForgeFrameError `VALIDATION`
+ * @internal
+ */
+export function assertNotWindow(value: object, path: readonly string[]): void {
+	if ((value as { window?: unknown }).window === value)
+		throw unsendable("Window", path);
+}
+
+/** Rejects a BigInt, unless the app gave them a `toJSON()`. */
+function assertBigIntEncodes(value: bigint, path: readonly string[]): void {
+	try {
+		JSON.stringify(value);
+	} catch (cause) {
+		// An error that the app's own toJSON() throws reaches the caller as it is.
+		if (!(cause instanceof TypeError)) throw cause;
+		throw unsendable("BigInt", path, { cause });
+	}
+}
+
 /**
  * Rejects a value that JSON would change without a warning. Check it after
  * `toJSON()`, whose result replaces the value.
@@ -148,17 +185,15 @@ function isDomEvent(value: unknown): boolean {
  * @internal
  */
 export function assertSendable(value: unknown, path: readonly string[]): void {
+	if (typeof value === "bigint") assertBigIntEncodes(value, path);
+	if (isObjectRecord(value)) assertNotWindow(value, path);
 	if (isDomEvent(value))
 		throw new ForgeFrameError(
 			"VALIDATION",
 			`Cannot send a DOM event at ${path.join(".")}. A click handler such as onClick={props.onCancel} passes its event to the callback; write onClick={() => props.onCancel()} instead.`,
 		);
 	const kind = describeUnsendable(value);
-	if (kind)
-		throw new ForgeFrameError(
-			"VALIDATION",
-			`Cannot send a value at ${path.join(".") || "the root"}: ${kind} does not survive JSON. Send plain data, a Date or a function instead.`,
-		);
+	if (kind) throw unsendable(kind, path);
 }
 
 /** Rejects array entries that JSON would silently change to null. @internal */
@@ -188,7 +223,9 @@ export function assertAdmissible(
 		assertSendable(value, path);
 		return;
 	}
-	if (seen.has(value) || isDate(value)) return;
+	if (seen.has(value)) return;
+	assertNotWindow(value, path);
+	if (isDate(value)) return;
 	// Encoded values are checked during delivery after their encoder runs. Arrays
 	// are walked, as the JSON bridge never converts them through `toJSON()`.
 	if (!Array.isArray(value) && hasJsonEncoder(value)) return;

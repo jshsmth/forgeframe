@@ -315,7 +315,9 @@ describe("Host controls and routing integration", () => {
 			...failedMethods,
 			metadata: 1n,
 		};
-		await expect(host.getPeerInstances()).rejects.toThrow(/serializ/i);
+		await expect(host.getPeerInstances()).rejects.toThrow(
+			forgeFrameError("VALIDATION", "0.exports.metadata: BigInt"),
+		);
 		await expect(held.initial()).resolves.toBe(42);
 		(sibling as { exports?: unknown }).exports = { initial, fresh: () => 7 };
 		const recovered = await host.getPeerInstances();

@@ -139,7 +139,8 @@ describe.each(CONNECTIONS)("a call to %s", (_name, direction, schema) => {
 		["a symbol", () => Symbol("no"), "deep.0: symbol"],
 		["a cycle", () => cyclic, "Circular reference detected"],
 		["an undefined array entry", () => undefined, "undefined array entry"],
-		["a BigInt", () => 1n, "BigInt"],
+		["a BigInt", () => 1n, "deep.0: "],
+		["a window", () => window, "deep.0: Window"],
 	])(
 		"rejects %s with VALIDATION and its path, in arguments and results",
 		async (_kind, make, message) => {
