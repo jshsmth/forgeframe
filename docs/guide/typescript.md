@@ -5,7 +5,7 @@ desc: Type inference from schemas, typing helpers, and typing the host.
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T03:39:31Z
+updated: 2026-12-30T08:48:55Z
 ---
 
 # TypeScript
@@ -49,7 +49,7 @@ import {
   type InferObjectShape,  // What prop.object() infers; declaration files name it
   type InferObjectInputShape,
   type ContextType,       // 'iframe' | 'popup'
-  type EventType,         // 'render' | 'rendered' | ... | 'restored'
+  type EventType,         // 'render' | 'prerender' | ... | 'restored'
   type ComponentEvents,
   type EventHandler,
   type EventSubscriber,

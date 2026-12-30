@@ -5,7 +5,7 @@ desc: Upgrading from any 2.x version to v3, with a prompt for coding agents, eve
 tags: []
 sources: []
 created: 2026-12-29T23:52:09Z
-updated: 2026-12-30T03:51:42Z
+updated: 2026-12-30T08:48:55Z
 ---
 
 # Upgrading from v2 to v3
@@ -315,6 +315,8 @@ Plain data that happens to look like ForgeFrame's internal markers still arrives
 - **Error details.** When a callback or an exported method throws, `error.cause` now holds the original error's `name`, and its `code` when that is a string or a finite number. In v2 only the message arrived. The same holds for `host.reportError()`. The other site can read them, so put nothing private in a name or a code. See [Errors](../../README.md#errors).
 
 - **Host defaults.** A host can declare a prop with a default before the consumer knows the prop. In v2 that host failed to start. See [Defining props](props.md#defining-props).
+
+- **Loading events.** Instances emit `prerender` when the loading content is about to show and `prerendered` when it is in place. v1 had events with these names, before `render`; now `render` comes first. See [Events](../../README.md#4-handle-events).
 
 ## What did not change
 

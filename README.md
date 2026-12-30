@@ -272,11 +272,13 @@ await instance.render('#container');
 stop();
 ```
 
-A render emits `render`, then `rendered`. A close emits `close`, then `closed`.
+A render emits `render`, `prerender`, `prerendered`, then `rendered`. A close emits `close`, then `closed`.
 
 | Event | Payload | Emitted when |
 |-------|---------|--------------|
-| `render` | none | Rendering starts, after props are validated and the container is resolved, before any iframe, popup, or placeholder exists. Calling `close()` here stops the render |
+| `render` | none | Rendering starts, after props are validated and the container is resolved, before any iframe, popup, or placeholder exists. Calling `close()` here, or in either loading event, stops the render |
+| `prerender` | none | ForgeFrame is about to show the loading content; no template has run yet |
+| `prerendered` | none | The loading content is in place, in the page or in the popup, and the host page is requested next (WebKit requests a popup's page as it opens). Both loading events also fire when nothing is shown. When a template throws or the popup is blocked, `render()` rejects and `prerendered` does not fire |
 | `rendered` | none | The host initialized and the component is visible. The render has already succeeded, so a listener may call `close()`; code awaiting `render()` continues just after |
 | `close` | none | Closing starts, from `close()`, the host's `close()`, the user closing the popup, the page removing the iframe, or the page being left while its popup is open |
 | `closed` | none | Teardown finished. Always the last event; it also follows a failed render, without `close`. It does not fire after a render that failed before the `render` event or with `POPUP_BLOCKED`, because the instance stays open |
@@ -288,7 +290,7 @@ A render emits `render`, then `rendered`. A close emits `close`, then `closed`.
 | `cached` | none | The browser keeps the page, with this iframe, for the Back button. See [the back/forward cache](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/advanced.md#the-backforward-cache) |
 | `restored` | `{ cachedMs }` | The browser showed the kept page again. `cachedMs` is how long it was kept, in milliseconds |
 
-Only ForgeFrame emits these events: `instance.event` has no `emit`, `off`, or `removeAllListeners`. Subscribing to any other name throws, and the removed v1 names (`prerender`, `prerendered`, `display`, `destroy`) name their replacement. After `closed`, ForgeFrame removes every listener; later subscriptions are accepted and never called.
+Only ForgeFrame emits these events: `instance.event` has no `emit`, `off`, or `removeAllListeners`. Subscribing to any other name throws, and the removed v1 names (`display`, `destroy`) name their replacement. After `closed`, ForgeFrame removes every listener; later subscriptions are accepted and never called.
 
 Handlers run synchronously in registration order, and a handler registered twice keeps its first registration. A handler added during an emission first runs on the next emission, so a `once()` handler can rearm itself. A handler removed before its turn is skipped; if it is re-registered during the same emission, it waits for the next one. An unsubscribe function removes only the registration it created. Thrown errors and rejected promises are caught and logged.
 

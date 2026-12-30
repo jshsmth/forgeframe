@@ -5,7 +5,7 @@ desc: How zoid 10 and 11 options, props, events, and xprops map to ForgeFrame, a
 tags: []
 sources: []
 created: 2026-12-28T09:26:46Z
-updated: 2026-12-30T00:14:19Z
+updated: 2026-12-30T08:48:55Z
 ---
 
 # Migrating from zoid
@@ -113,9 +113,9 @@ await signIn.render('#container');
 
 | zoid prop or method | ForgeFrame |
 |---|---|
-| `onRender`, `onRendered`, `onClose`, `onResize`, `onFocus`, `onError`, `onProps` | `instance.event.on()` with `'render'`, `'rendered'`, `'close'`, `'resize'`, `'focus'`, `'error'`, `'props'` |
+| `onRender`, `onPrerender`, `onPrerendered`, `onRendered`, `onClose`, `onResize`, `onFocus`, `onError`, `onProps` | `instance.event.on()` with `'render'`, `'prerender'`, `'prerendered'`, `'rendered'`, `'close'`, `'resize'`, `'focus'`, `'error'`, `'props'` |
 | `onDestroy` | `instance.event.on('closed', ...)` |
-| `onDisplay`, `onPrerender`, `onPrerendered` | None |
+| `onDisplay` | `instance.event.on('prerendered', ...)`: the container and the loading content are in place together. Unlike in zoid, both loading events also fire when no loading content is shown |
 | `timeout` | `initTimeout` in `create()` |
 | `cspNonce` | `cspNonce` in `create()` |
 | `instance.clone()` | Call the component again with the same props |

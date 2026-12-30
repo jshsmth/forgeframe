@@ -15,10 +15,11 @@ export const CONSUMER_EVENT_NAMES: ReadonlySet<string> = new Set(
 	Object.values(EVENT),
 );
 
-/** Removed v1 event names and the events that replace them. */
+/**
+ * Removed v1 event names and the events that replace them. In v1, `display`
+ * followed `rendered`; in zoid it means what `prerendered` says here.
+ */
 const REMOVED_CONSUMER_EVENTS: Readonly<Record<string, string>> = {
-	prerender: EVENT.RENDER,
-	prerendered: EVENT.RENDER,
 	display: EVENT.RENDERED,
 	destroy: EVENT.CLOSED,
 };

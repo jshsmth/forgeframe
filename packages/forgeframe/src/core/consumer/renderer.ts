@@ -57,6 +57,8 @@ export type ResizeOutcome = "resized" | "unmounted" | "denied";
  */
 export interface ConsumerOpenParams {
 	assertActive: () => void;
+	/** Runs once a popup shows its loading content; may throw to stop the render. */
+	onPopupLoadingShown: () => void;
 	buildUrl: () => string;
 	buildBodyParams: () => URLSearchParams;
 	buildWindowName: () => string;
@@ -447,6 +449,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 			params.assertActive();
 			this.showPopupLoading(popup, dimensions);
 			params.assertActive();
+			params.onPopupLoadingShown();
 			if (hasBodyParams) this.submitBodyForm(windowName, url, bodyParams);
 			else if (!opensDirectly) navigatePopup(popup, url);
 		} catch (error) {

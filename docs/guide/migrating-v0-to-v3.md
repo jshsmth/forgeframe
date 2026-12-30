@@ -5,7 +5,7 @@ desc: Going straight from ForgeFrame 0.0.15 to v3, with a complete before and af
 tags: []
 sources: []
 created: 2026-12-29T23:52:09Z
-updated: 2026-12-30T03:51:42Z
+updated: 2026-12-30T08:48:55Z
 ---
 
 # Upgrading from 0.0.15 to v3
@@ -452,13 +452,13 @@ A prop that the component does not declare now rejects with `VALIDATION`. In 0.0
 | 0.0.15 | v3 | What to do |
 |---|---|---|
 | `onRendered`, `onDisplay` passed to the factory | `event.on('rendered', fn)` | Subscribe |
-| `onRender`, `onPrerender`, `onPrerendered` | `event.on('render', fn)` | Subscribe |
+| `onRender`, `onPrerender`, `onPrerendered` | `event.on('render' \| 'prerender' \| 'prerendered', fn)` | Subscribe |
 | `onClose` | `event.on('close', fn)` | Subscribe. If the host calls `onClose` itself, declare it as a prop; ForgeFrame then no longer calls it a second time |
 | `onDestroy` | `event.on('closed', fn)` | Subscribe |
 | `onError`, `onProps`, `onResize`, `onFocus` | `event.on('error' \| 'props' \| 'resize' \| 'focus', fn)` | Subscribe |
 | `timeout`, `dimensions` or `cspNonce` passed to the factory | Component options only | Set `initTimeout`, `dimensions` or `cspNonce` on `create()` |
 | Any other prop that is not declared | Rejects: `Prop "x" is not declared by the component` | Declare it, fix its name, or remove it. An `undefined` value is ignored |
-| `EVENT.PRERENDER`, `PRERENDERED`, `DISPLAY`, `DESTROY` | `'render'`, `'render'`, `'rendered'`, `'closed'` | Use the new names. An unknown name throws |
+| `EVENT.PRERENDER`, `PRERENDERED`, `DISPLAY`, `DESTROY` | `'prerender'`, `'prerendered'`, `'rendered'`, `'closed'` | Use the new names. `render` now comes before both loading events. An unknown name throws |
 | `event.off(name, fn)`, `event.removeAllListeners()` | The function that `on()` returns | Keep it and call it |
 | `event.emit('close')` | Removed | Call `instance.close()` |
 | No sign that the Back button restored the page | `event.on('restored', fn)`, `host.on('restored', fn)` | Optional. Refresh what may be out of date; see [the back/forward cache](advanced.md#the-backforward-cache) |

@@ -90,6 +90,18 @@ export interface ComponentEvents<
 	 */
 	render: undefined;
 	/**
+	 * ForgeFrame is about to show the loading content. Fires after `render`,
+	 * before any template runs, also when no template shows anything.
+	 */
+	prerender: undefined;
+	/**
+	 * The loading content is in place: next to the iframe, or in the popup
+	 * window. The host page is requested only after this, except by WebKit, which
+	 * opens a popup at its page. Calling `close()` here stops the render. It does
+	 * not fire when a template throws or the popup is blocked.
+	 */
+	prerendered: undefined;
+	/**
 	 * The host initialized and the component is visible. The render has already
 	 * succeeded, so a listener may call `close()`. Code awaiting `render()`
 	 * continues just after.

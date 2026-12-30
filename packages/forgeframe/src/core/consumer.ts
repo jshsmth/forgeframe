@@ -651,14 +651,24 @@ export class ConsumerComponent<
 	}
 
 	/**
-	 * Creates and displays the prerender (loading) content.
+	 * Creates and displays the prerender (loading) content. A popup shows its
+	 * own once it is open.
 	 * @internal
 	 */
 	private async prerender(): Promise<void> {
+		this.#emitter.emit(EVENT.PRERENDER, undefined);
+		this.assertRenderActive();
 		await this.renderer.prerender(
 			() => this.buildWindowName(),
 			() => this.assertRenderActive(),
 		);
+		if (this.renderer.context === CONTEXT.IFRAME) this.emitPrerendered();
+	}
+
+	/** Reports that the loading content is in place. @internal */
+	private emitPrerendered(): void {
+		this.#emitter.emit(EVENT.PRERENDERED, undefined);
+		this.assertRenderActive();
 	}
 
 	/**
@@ -671,6 +681,7 @@ export class ConsumerComponent<
 		this.transport.attachHostWindow(
 			this.renderer.open({
 				assertActive: () => this.assertRenderActive(),
+				onPopupLoadingShown: () => this.emitPrerendered(),
 				buildUrl: () => this.buildUrl(baseUrl),
 				buildBodyParams: () => this.buildBodyParams(baseUrl),
 				buildWindowName: () => this.buildWindowName(),

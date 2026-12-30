@@ -5,7 +5,7 @@ desc: Upgrading from any 0.x or 1.x version straight to v2, with a prompt for co
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T23:52:09Z
+updated: 2026-12-30T08:48:55Z
 ---
 
 # Upgrading to v2
@@ -227,7 +227,7 @@ instance.event.on('error', onError);
 |---|---|---|---|
 | Hidden lifecycle props | `onRendered`, `onClose`, `onError`, `onDisplay`, `onRender`, `onPrerender`, `onPrerendered`, `onDestroy`, `onResize`, `onFocus` and `onProps` passed to the factory | Ignored unless declared as props; ForgeFrame never calls them | Subscribe with `instance.event.on(...)` |
 | A host-facing callback named `onClose` | ForgeFrame also called it on every close | An ordinary prop, called only when the host calls it | None, unless you relied on the extra call |
-| Render events | `prerender`, `prerendered` and `display` | `render`, which fires once before any frame or placeholder exists, and `rendered`, which fires once | Replace `prerender` and `prerendered` with `render`, and `display` with `rendered` |
+| Render events | `prerender`, `prerendered` and `display` | `render`, which fires once before any frame or placeholder exists, and `rendered`, which fires once | Replace `prerender` and `prerendered` with `render`, and `display` with `rendered`. From 3.0, `prerender` and `prerendered` exist again, after `render` |
 | Teardown event | `destroy` | `closed` | Rename the event |
 | Unknown event names and handlers | `on()` accepted any name and handler | An unknown or removed event name, or a handler that is not a function, throws `VALIDATION`; a removed name's message names its replacement | Fix the name or the handler |
 | Removing handlers | `instance.event.off('close', fn)` or `instance.event.removeAllListeners()` | `on()` and `once()` return an unsubscribe function; ForgeFrame removes every listener after `closed` | Keep the returned function and call it |

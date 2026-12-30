@@ -28,6 +28,8 @@ CONTEXT satisfies Record<string, ContextType>;
  */
 export const EVENT = {
 	RENDER: "render",
+	PRERENDER: "prerender",
+	PRERENDERED: "prerendered",
 	RENDERED: "rendered",
 	ERROR: "error",
 	CLOSE: "close",

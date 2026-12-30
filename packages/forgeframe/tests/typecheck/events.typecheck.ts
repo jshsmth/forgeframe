@@ -27,6 +27,8 @@ declare const instance: ComponentInstance<Props, Props, Exports>;
 export const eventNames: IsEqual<
 	EventType,
 	| "render"
+	| "prerender"
+	| "prerendered"
 	| "rendered"
 	| "close"
 	| "closed"
@@ -48,6 +50,10 @@ export const instanceEvent: IsEqual<
 /** The payload a handler for event `E` receives. */
 type PayloadOf<E extends EventType> = ComponentEvents<Props, Exports>[E];
 export const errorPayload: IsEqual<PayloadOf<"error">, Error> = true;
+export const loadingPayloads: IsEqual<
+	PayloadOf<"prerender" | "prerendered">,
+	undefined
+> = true;
 export const cachedPayload: IsEqual<PayloadOf<"cached">, undefined> = true;
 export const restoredPayload: IsEqual<
 	PayloadOf<"restored">,
