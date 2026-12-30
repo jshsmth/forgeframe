@@ -127,6 +127,9 @@ export class ConsumerTransport<
 	/** Whether the last update may not have reached the host, so it may have old props. */
 	#hostPropsOutdated = false;
 
+	/** The pages that refused a props snapshot, by session. */
+	#refusals = new WeakMap<P, Set<string | null>>();
+
 	/** The page that reported itself last, with or without its props. */
 	#latestSessionId: string | null = null;
 	/** The current page once it has its props. */
@@ -264,6 +267,17 @@ export class ConsumerTransport<
 	}
 
 	/**
+	 * Whether the current props can still help the page that is shown. Queued
+	 * updates may have brought them, and a page refuses the same ones again.
+	 */
+	needsCurrentProps(props: P): boolean {
+		return (
+			this.#hostPropsOutdated &&
+			!this.#refusals.get(props)?.has(this.#latestSessionId)
+		);
+	}
+
+	/**
 	 * Sends the current props snapshot to the host window when available.
 	 */
 	async sendPropsUpdateToHost(
@@ -288,6 +302,7 @@ export class ConsumerTransport<
 			{ finishBatch: false },
 		);
 
+		const session = this.#latestSessionId;
 		let deliveryAttempted = false;
 		try {
 			await this.messenger.send(
@@ -300,13 +315,17 @@ export class ConsumerTransport<
 					deliveryAttempted = true;
 				},
 			);
-			this.#hostPropsOutdated = false;
+			// An update to a page that was replaced says nothing about the new one.
+			if (session === this.#latestSessionId) this.#hostPropsOutdated = false;
 			this.bridge.finishBatch();
 		} catch (error) {
-			// A page that refused the props has had them, and would refuse them again.
-			this.#hostPropsOutdated = !(
-				deliveryAttempted && hasErrorCode(error, "VALIDATION")
-			);
+			const refused = deliveryAttempted && hasErrorCode(error, "VALIDATION");
+			if (refused)
+				this.#refusals.set(
+					nextProps,
+					(this.#refusals.get(nextProps) ?? new Set()).add(session),
+				);
+			this.#hostPropsOutdated = !refused;
 			if (deliveryAttempted) this.bridge.finishBatch(true);
 			else this.bridge.abortBatch();
 			throw error;

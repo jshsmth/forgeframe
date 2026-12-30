@@ -850,6 +850,86 @@ describe("a popup whose page is left and shown again", () => {
 		);
 	});
 
+	it("reports refused props once when the visitor goes back, forward and back", async () => {
+		const popup = await openPopup(undefined, true, shortLabel);
+		const failed = vi.fn();
+		popup.instance.event.on("error", failed);
+		popup.leave("second");
+		const second = await popup.startWidget();
+		await popup.instance.updateProps({ label: "too long" });
+		for (const page of ["first", "second", "first"]) {
+			popup.leave(page);
+			popup.comeBack(page);
+			await popup.harness.flushMessages();
+		}
+		expect(failed).toHaveBeenCalledOnce();
+
+		// Later props are new ones, which each page gets, or refuses, again.
+		await expect(
+			popup.instance.updateProps({ label: "too long again" }),
+		).rejects.toThrow(forgeFrameError("VALIDATION"));
+		popup.leave("second");
+		popup.comeBack("second");
+		await popup.harness.flushMessages();
+		expect(second.hostProps.label).toBe("too long again");
+		await popup.instance.updateProps({ label: "ok" });
+		popup.leave("first");
+		popup.comeBack();
+		await popup.harness.flushMessages();
+		expect(popup.hostProps.label).toBe("ok");
+		expect(failed).toHaveBeenCalledOnce();
+	});
+
+	it("reports refused props once when the visitor leaves before the page answers", async () => {
+		const popup = await openPopup(undefined, true, shortLabel);
+		const failed = vi.fn();
+		popup.instance.event.on("error", failed);
+		popup.leave("second");
+		await popup.startWidget();
+		await popup.instance.updateProps({ label: "too long" });
+		popup.leave("first");
+		popup.comeBack();
+		popup.leave();
+		await popup.harness.flushMessages();
+		popup.comeBack();
+		await popup.harness.flushMessages();
+
+		expect(failed).toHaveBeenCalledOnce();
+	});
+
+	it.each([
+		{ answer: "accepts", hostLabel: label, latest: ["b"], refused: 0 },
+		{ answer: "refuses", hostLabel: shortLabel, latest: [], refused: 1 },
+	])(
+		"sends queued props once to the page that is back, which $answer them",
+		async ({ hostLabel, latest, refused }) => {
+			const popup = await openPopup(undefined, true, hostLabel);
+			const failed = vi.fn();
+			popup.instance.event.on("error", failed);
+			popup.leave("second");
+			await popup.startWidget();
+			popup.leave();
+			const last = refused ? "too long" : "b";
+			const updates = Promise.allSettled(
+				["a", last].map((value) =>
+					popup.instance.updateProps({ label: value }),
+				),
+			);
+			await popup.harness.flushMessages();
+			const shown: unknown[] = [];
+			popup.host.onProps((next) => shown.push(next.label));
+			popup.comeBack();
+			await popup.harness.flushMessages();
+
+			expect(shown).toEqual(latest);
+			expect((await updates).map(({ status }) => status)).toEqual([
+				"fulfilled",
+				refused ? "rejected" : "fulfilled",
+			]);
+			expect(failed).not.toHaveBeenCalled();
+		},
+	);
+
 	it("keeps what a new page exports before it has its props", async () => {
 		const popup = await openPopup();
 		popup.leave("second");

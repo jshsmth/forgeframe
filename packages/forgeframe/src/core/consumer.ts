@@ -839,9 +839,10 @@ export class ConsumerComponent<
 	/** Brings a host page that is shown again up to date. No caller waits for it. @internal */
 	private async sendCurrentProps(): Promise<void> {
 		try {
-			await this.propsPipeline.readCurrentProps((props) => {
+			await this.propsPipeline.readCurrentProps(async (props) => {
 				this.assertPropsUpdateActive();
-				return this.transport.sendPropsUpdateToHost(props, this.options.props);
+				if (this.transport.needsCurrentProps(props))
+					await this.transport.sendPropsUpdateToHost(props, this.options.props);
 			});
 		} catch (error) {
 			if (!this.isRenderCancelled())
