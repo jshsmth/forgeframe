@@ -578,6 +578,146 @@ test("a fixed-size popup ignores the width too", async ({ page }) => {
 	expect(sizes).toEqual([]);
 });
 
+for (const [name, following] of [
+	["the page", BOTH],
+	["the element", { width: true, height: true, element: "#card" }],
+] satisfies [string, AutoResize][]) {
+	test(`an empty box keeps the width until it has content, following ${name}`, async ({
+		page,
+	}) => {
+		const host = await render(page, {
+			autoResize: following,
+			css: "#card{min-height:120px}",
+			body: '<div id="card"></div>',
+		});
+		await expectSize(page, "400x120");
+		await change(
+			host,
+			`card.innerHTML = '<div style="width:300px;height:150px"></div>'`,
+		);
+		await expectSize(page, "300x150");
+		await change(host, 'card.innerHTML = ""');
+		await expectSize(page, "300x120");
+	});
+
+	test(`a size container keeps the width, following ${name}`, async ({
+		page,
+	}) => {
+		await render(page, {
+			autoResize: following,
+			body: box("container-type:inline-size;height:80px", "Pay"),
+		});
+		await expectSize(page, "400x80");
+	});
+
+	test(`measuring does not replay animations or go on for ever, following ${name}`, async ({
+		page,
+	}) => {
+		const host = await render(page, {
+			autoResize: following,
+			css: `
+				#card{width:100%}
+				#query{container-type:inline-size;height:20px}
+				@keyframes fade{from{opacity:0}}
+				@container (min-width:300px){
+					#once{animation:fade .1s}
+					#stays{animation:fade .1s forwards}
+					#runs{animation:fade 60s infinite}
+				}
+				@container (max-width:299px){#moves{opacity:.5}}
+				#moves{transition:opacity .1s}`,
+			body: box(
+				"",
+				`<div id="query"><p id="once"></p><p id="stays"></p><p id="runs"></p><p id="moves"></p></div>
+				<div style="width:350px;height:30px"></div><i id="text"></i>`,
+			),
+			dimensions: { width: 350, height: 100 },
+		});
+		await expect.poll(() => iframeSize(page)).toMatch(/^350x/);
+		await page.waitForTimeout(500);
+		const [events, runningFor] = await host.evaluate(async () => {
+			const heard: string[] = [];
+			for (const name of ["animationend", "transitionend"])
+				document.addEventListener(name, (event) =>
+					heard.push(`${name} ${(event.target as Element).id}`),
+				);
+			const runs = () =>
+				Number(
+					document
+						.getAnimations()
+						.find(
+							({ effect }) => (effect as KeyframeEffect).target?.id === "runs",
+						)?.currentTime,
+				);
+			const before = runs();
+			(document.querySelector("#text") as Element).textContent = "!";
+			await new Promise((resolve) => setTimeout(resolve, 1000));
+			return [heard, runs() - before];
+		});
+		expect(events).toEqual([]);
+		expect(runningFor).toBeGreaterThan(900);
+	});
+}
+
+test("a frame in the page that reports its size does not start endless measuring", async ({
+	page,
+}) => {
+	const inner = `<body>card<script>
+		const tell = () => parent.postMessage(document.body.offsetHeight, "*");
+		addEventListener("resize", tell); tell();
+	</script>`;
+	for (const apply of ["frame.height = data", "note.textContent = data"]) {
+		const host = await render(page, {
+			autoResize: { width: true, height: true, element: "#card" },
+			body: `<div id="card"><div style="width:350px">pay</div>
+				<iframe id="frame" style="width:100%;border:0"></iframe><p id="note"></p></div>
+				<script>
+					window.rounds = 0;
+					addEventListener("message", ({ data }) => {
+						if (typeof data !== "number") return;
+						rounds++;
+						const frame = document.querySelector("#frame");
+						const note = document.querySelector("#note");
+						${apply};
+					});
+				</script>`,
+		});
+		await host.evaluate((srcdoc) => {
+			(document.querySelector("#frame") as HTMLIFrameElement).srcdoc = srcdoc;
+		}, inner);
+		const rounds = () =>
+			host.evaluate(() => (window as unknown as { rounds: number }).rounds);
+		await expect.poll(rounds).toBeGreaterThan(0);
+		await page.waitForTimeout(2000);
+		const before = await rounds();
+		await page.waitForTimeout(2000);
+		expect(await rounds()).toBeLessThan(before + 10);
+	}
+});
+
+test("a frame in the page keeps its scroll position", async ({ page }) => {
+	const host = await render(page, {
+		autoResize: { width: true, height: true, element: "#card" },
+		body: box(
+			"",
+			`<iframe id="frame" style="width:100%;height:60px;border:0" srcdoc="<!doctype html><p>${"terms ".repeat(900)}"></iframe><i id="text"></i>`,
+		),
+	});
+	const scrollTop = () =>
+		host.evaluate(() => {
+			const frame = document.querySelector("#frame") as HTMLIFrameElement;
+			return frame.contentDocument?.scrollingElement?.scrollTop;
+		});
+	await host.evaluate(() => {
+		const frame = document.querySelector("#frame") as HTMLIFrameElement;
+		frame.contentWindow?.scrollTo(0, 300);
+	});
+	expect(await scrollTop()).toBe(300);
+	await change(host, 'document.querySelector("#text").textContent = "!"');
+	await page.waitForTimeout(300);
+	expect(await scrollTop()).toBe(300);
+});
+
 /** Runs `check` in a browser of its own, started with these options. */
 async function inOwnBrowser(
 	browserName: string,

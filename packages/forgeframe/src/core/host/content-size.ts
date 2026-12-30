@@ -15,31 +15,74 @@ export type MeasuredElement = Element & ElementCSSInlineStyle;
 const NO_ROOM = "1px";
 const ANY_ROOM = "1000000px";
 
-/** Every element below `root`, also in the shadow roots a script can reach. */
+/** How long the browser may take to announce an animation that was put back. */
+const ANNOUNCE_MS = 100;
+
+/** Every element below `root`, also in the shadow roots and frames a script can reach. */
 function* elementsIn(root: ParentNode): Generator<Element> {
 	for (const element of root.querySelectorAll("*")) {
 		yield element;
-		if (element.shadowRoot) yield* elementsIn(element.shadowRoot);
+		const inner =
+			element.shadowRoot ?? (element as HTMLIFrameElement).contentDocument;
+		if (inner) yield* elementsIn(inner);
 	}
 }
 
-/** Runs a measurement that does not move anything the user has scrolled. */
-export interface ScrollKeeper {
+/** A CSS animation or transition; each has one of the two names. */
+type StyleAnimation = Animation & {
+	effect: KeyframeEffect | null;
+	animationName?: string;
+	transitionProperty?: string;
+};
+
+const listAnimations = (): StyleAnimation[] =>
+	(document.getAnimations?.() ?? []) as StyleAnimation[];
+
+const isSameAnimation = (a: StyleAnimation, b: StyleAnimation): boolean =>
+	a.effect?.target === b.effect?.target &&
+	a.effect?.pseudoElement === b.effect?.pseudoElement &&
+	(a.animationName ?? a.transitionProperty) ===
+		(b.animationName ?? b.transitionProperty);
+
+/**
+ * Runs a measurement and puts back the animations it started again. A width that
+ * is there for a moment can switch a container query, and with it the animations
+ * and transitions in its rules.
+ *
+ * @returns The animations that had ended already, which the browser announces again
+ */
+function keepAnimations(measure: () => void): StyleAnimation[] {
+	const before = listAnimations();
+	const times = before.map(({ currentTime }) => currentTime);
+	measure();
+	return listAnimations().filter((animation) => {
+		if (before.includes(animation)) return false;
+		const old = before.findIndex((other) => isSameAnimation(other, animation));
+		if (old < 0) animation.cancel();
+		else if (animation.animationName)
+			animation.currentTime = times[old] ?? null;
+		return animation.playState === "finished";
+	});
+}
+
+/** Runs a measurement so that neither the user nor the page notices it. */
+export interface PageKeeper {
 	keep<T>(measure: () => T): T;
-	stop(): void;
 }
 
 /**
- * Puts back the scroll positions that a measurement changed: an element that is
- * wide enough for its content for a moment loses its position.
+ * Puts back the animations and the scroll positions that a measurement changed:
+ * an element that is wide enough for its content for a moment loses its position.
  *
  * @remarks
  * Firefox and WebKit then announce a scroll that nobody can see. A page that
  * changes something in its scroll listener would be measured again for it, in
  * every frame. So an event is held back when the page has heard of that position
- * already.
+ * already. The end of an animation that had ended before is held back too.
+ *
+ * @param signal - Stops listening to the page
  */
-export function createScrollKeeper(): ScrollKeeper {
+export function createPageKeeper(signal: AbortSignal): PageKeeper {
 	type Position = [left: number, top: number];
 	const restored = new WeakSet<Element>();
 	const announced = new WeakMap<Element, Position>();
@@ -53,7 +96,26 @@ export function createScrollKeeper(): ScrollKeeper {
 			event.stopImmediatePropagation();
 		announced.set(element, [element.scrollLeft, element.scrollTop]);
 	};
-	window.addEventListener("scroll", onScroll, true);
+	let ended: StyleAnimation[] = [];
+	let endedAt = 0;
+	const onEnd = (event: Event): void => {
+		const { target, elapsedTime, animationName } = event as AnimationEvent;
+		const isOld =
+			event.type === "transitionend"
+				? // Firefox ends a transition that never ran, instead of cancelling it.
+					elapsedTime === 0
+				: ended.some(
+						(animation) =>
+							animation.effect?.target === target &&
+							animation.animationName === animationName,
+					);
+		if (isOld && performance.now() - endedAt < ANNOUNCE_MS)
+			event.stopImmediatePropagation();
+	};
+	const options = { capture: true, signal };
+	window.addEventListener("scroll", onScroll, options);
+	window.addEventListener("animationend", onEnd, options);
+	window.addEventListener("transitionend", onEnd, options);
 	return {
 		keep(measure) {
 			const positions: [element: Element, position: Position][] = [];
@@ -62,7 +124,11 @@ export function createScrollKeeper(): ScrollKeeper {
 				if (scrollLeft || scrollTop)
 					positions.push([element, [scrollLeft, scrollTop]]);
 			}
-			const measured = measure();
+			let measured!: ReturnType<typeof measure>;
+			ended = keepAnimations(() => {
+				measured = measure();
+			});
+			endedAt = performance.now();
 			for (const [element, position] of positions) {
 				if (isAt(element, position)) continue;
 				const [left, top] = position;
@@ -71,7 +137,6 @@ export function createScrollKeeper(): ScrollKeeper {
 			}
 			return measured;
 		},
-		stop: () => window.removeEventListener("scroll", onScroll, true),
 	};
 }
 
@@ -133,13 +198,15 @@ function readFixedWidth(element: MeasuredElement): number | undefined {
 /**
  * Measures the size that the element has when nothing limits its width. Limits in
  * pixels, such as `max-width: 600px`, still apply. Shares of the width around it
- * do not, because that width is the one being looked for.
+ * do not, because that width is the one being looked for. An element without
+ * content has no width, and neither has a size container such as
+ * `container-type: inline-size`, whose width never depends on its content.
  */
 export function measureNaturalSize(
 	element: MeasuredElement,
-	scroll: ScrollKeeper,
+	page: PageKeeper,
 ): { width: number; height: number } {
-	return scroll.keep(() => {
+	return page.keep(() => {
 		const fixed =
 			element === document.documentElement
 				? undefined

@@ -61,6 +61,13 @@ describe("Index node smoke", () => {
 			}),
 		).toBeNull();
 		expect(initHost({ props: "unchecked", consumerOrigins: "*" })).toBeNull();
+		expect(
+			initHost({
+				props: {},
+				consumerOrigins: "*",
+				autoResize: { height: true, element: "#card" },
+			}),
+		).toBeNull();
 		// Argument checks run before the environment check.
 		expect(() => (initHost as () => unknown)()).toThrow(
 			codedError("VALIDATION", "initHost(Component, { consumerOrigins })"),

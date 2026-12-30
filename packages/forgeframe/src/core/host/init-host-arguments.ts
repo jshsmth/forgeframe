@@ -216,6 +216,8 @@ function assertSelector(element: unknown): void {
 		throw callShapeError(
 			"initHost() autoResize element must be a CSS selector.",
 		);
+	// A server cannot check the selector, and has nothing to follow.
+	if (typeof document === "undefined") return;
 	try {
 		document.querySelector(element);
 	} catch {

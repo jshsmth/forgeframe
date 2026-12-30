@@ -5,7 +5,7 @@
 
 import type { AutoResizeOptions } from "../../types/utility";
 import {
-	createScrollKeeper,
+	createPageKeeper,
 	type MeasuredElement,
 	measureNaturalSize,
 	measureScrollBars,
@@ -26,6 +26,10 @@ const LOOP_TEST_FRAMES = 60;
 const APPLY_MS = 200;
 /** How long the followed element may be missing before a warning says so. */
 const MISSING_ELEMENT_MS = 10_000;
+/** How many measurements in a row may find nothing before they slow down. */
+const MAX_IDLE_ROUNDS = 20;
+/** How long the next one then waits. */
+const IDLE_ROUND_MS = 500;
 /** Events after which content can want another width in a box of the same size. */
 const CONTENT_EVENTS = ["load", "transitionend", "animationend"];
 
@@ -52,8 +56,8 @@ const mayFollowWindow = (next: ContentSize, last: ContentSize): boolean =>
  * @remarks
  * An eager iframe has no layout until the consumer reveals it, so a window
  * without a width is skipped: its height would be zero or measured at the wrong
- * width. An empty page is skipped too, so the iframe keeps its configured
- * size until there is content. A fractional size is rounded up, so the
+ * width. A side on which the content has no size is skipped too, so the iframe
+ * keeps the size it has there until there is content. A fractional size is rounded up, so the
  * iframe never clips its content.
  *
  * Content sized from the viewport, such as `min-height: 100vh` inside a body
@@ -72,7 +76,9 @@ const mayFollowWindow = (next: ContentSize, last: ContentSize): boolean =>
  * the page has several, so each change to the document requests one. That frame
  * also measures the natural width, which can change in a box that does not, and
  * looks up the followed element again. Changes inside a shadow root or through
- * the CSS object model are not seen.
+ * the CSS object model are not seen. A frame in the page can answer a measurement
+ * with another change, for ever. So measurements that keep finding the same size
+ * become rare, until the page is quiet for a moment or the size changes.
  *
  * A scroll bar takes room from the content. It is counted only when it stays
  * after a report was applied: until then the iframe may just be too small. One
@@ -93,7 +99,8 @@ export function watchContentSize(
 	// The closures below stay together, because all of them share this state.
 	const { height: followsHeight, width: followsWidth, element } = options;
 	const root = document.documentElement;
-	const scroll = followsWidth ? createScrollKeeper() : undefined;
+	const listening = new AbortController();
+	const page = followsWidth ? createPageKeeper(listening.signal) : undefined;
 	let target: MeasuredElement | null = null;
 	let reported: ContentSize = {};
 	let reportedAt = 0;
@@ -109,6 +116,9 @@ export function watchContentSize(
 	let limitCheck: ReturnType<typeof setTimeout> | undefined;
 	let testFrame = 0;
 	let changeFrame = 0;
+	let changeDelay: ReturnType<typeof setTimeout> | undefined;
+	let idleRounds = 0;
+	let lastRoundAt = 0;
 
 	const readWindow = (): ContentSize => ({
 		...(followsWidth && { width: window.innerWidth }),
@@ -132,11 +142,13 @@ export function watchContentSize(
 		if (!target || window.innerWidth === 0) return undefined;
 		const { height } = target.getBoundingClientRect();
 		if (height === 0) return undefined;
-		if (!scroll) return { height: Math.ceil(height) };
-		const natural = measureNaturalSize(target, scroll);
-		const width = toFrameWidth(natural.width);
+		if (!page) return { height: Math.ceil(height) };
+		const natural = measureNaturalSize(target, page);
 		// The records of its own style changes would request another frame.
 		changes.takeRecords();
+		const hasWidth = natural.width > 0;
+		if (!hasWidth && !followsHeight) return undefined;
+		const width = toFrameWidth(natural.width);
 		const bars = measureScrollBars();
 		// The iframe is large enough, and the bar alone may be what wraps the text.
 		const sticksOut =
@@ -149,7 +161,7 @@ export function watchContentSize(
 			capped.height ||
 			getComputedStyle(root).overflowY === "scroll";
 		return {
-			width: width + (barStays ? bars.width : 0),
+			...(hasWidth && { width: width + (barStays ? bars.width : 0) }),
 			...(followsHeight && {
 				height:
 					Math.ceil(sticksOut ? natural.height : height) +
@@ -238,14 +250,31 @@ export function watchContentSize(
 		send(before);
 		testFrame = requestAnimationFrame(checkFrame);
 	};
-	const requestObservation = (): void => {
+	const observeInNextFrame = (): void => {
+		changeDelay = undefined;
 		changeFrame ||= requestAnimationFrame(() => {
 			changeFrame = 0;
-			if (followsWidth || element !== undefined) observe();
+			if (!followsWidth && element === undefined) return;
+			const before = reported;
+			observe();
+			const now = performance.now();
+			const isIdle =
+				reported === before && now - lastRoundAt < 2 * IDLE_ROUND_MS;
+			idleRounds = isIdle ? idleRounds + 1 : 0;
+			lastRoundAt = now;
 		});
 	};
+	const requestObservation = (): void => {
+		if (idleRounds < MAX_IDLE_ROUNDS) observeInNextFrame();
+		else changeDelay ??= setTimeout(observeInNextFrame, IDLE_ROUND_MS);
+	};
 	const observer = new ResizeObserver(observe);
-	const changes = new MutationObserver(requestObservation);
+	const changes = new MutationObserver((records) => {
+		const isChange = ({ target, attributeName, oldValue }: MutationRecord) =>
+			!attributeName ||
+			(target as Element).getAttribute(attributeName) !== oldValue;
+		if (records.some(isChange)) requestObservation();
+	});
 	const missing = setTimeout(() => {
 		if (!target)
 			console.warn(
@@ -254,29 +283,33 @@ export function watchContentSize(
 	}, MISSING_ELEMENT_MS);
 	const stop = (): void => {
 		stopped = true;
-		scroll?.stop();
+		listening.abort();
 		observer.disconnect();
 		changes.disconnect();
 		cancelAnimationFrame(changeFrame);
 		cancelAnimationFrame(testFrame);
+		clearTimeout(changeDelay);
 		clearTimeout(testDelay);
 		clearTimeout(limitCheck);
 		clearTimeout(missing);
-		for (const name of CONTENT_EVENTS)
-			root.removeEventListener(name, requestObservation, true);
-		document.fonts?.removeEventListener("loadingdone", requestObservation);
 	};
 	observer.observe(root);
 	changes.observe(root, {
 		attributes: true,
+		attributeOldValue: true,
 		characterData: true,
 		childList: true,
 		subtree: true,
 	});
 	if (followsWidth) {
+		const options = { capture: true, signal: listening.signal };
 		for (const name of CONTENT_EVENTS)
-			root.addEventListener(name, requestObservation, true);
-		document.fonts?.addEventListener("loadingdone", requestObservation);
+			root.addEventListener(name, requestObservation, options);
+		document.fonts?.addEventListener(
+			"loadingdone",
+			requestObservation,
+			options,
+		);
 	}
 	findTarget();
 

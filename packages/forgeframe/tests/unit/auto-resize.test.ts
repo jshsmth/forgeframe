@@ -407,6 +407,102 @@ describe("watchContentSize", () => {
 			expect(follow({ width: true })).toHaveBeenCalledWith({ width: 281 });
 		});
 
+		it("is left alone while the content has none", () => {
+			const report = follow({ width: true });
+			expect(report).toHaveBeenCalledExactlyOnceWith({ width: 281 });
+			natural = 0;
+			layOut();
+			expect(report).toHaveBeenCalledOnce();
+			expect(
+				follow({ width: true, height: true }),
+			).toHaveBeenCalledExactlyOnceWith({ height: 120 });
+		});
+
+		it("is measured less often while changes keep giving the same one", async () => {
+			const report = follow({ width: true });
+			const measure = vi.mocked(root.getBoundingClientRect);
+			const changeFor = async (frames: number) => {
+				const before = measure.mock.calls.length;
+				for (let frame = 0; frame < frames; frame++) {
+					document.body.append("x");
+					await vi.advanceTimersByTimeAsync(20);
+				}
+				return measure.mock.calls.length - before;
+			};
+			await changeFor(30);
+			expect(await changeFor(100)).toBeLessThan(15);
+
+			// It is back to normal once the size changes.
+			natural = 300;
+			await changeFor(30);
+			expect(report).toHaveBeenLastCalledWith({ width: 300 });
+			expect(await changeFor(10)).toBeGreaterThan(8);
+		});
+
+		it("is not measured for an attribute that gets the value it had", async () => {
+			follow({ width: true });
+			document.body.setAttribute("data-size", "1");
+			await vi.advanceTimersByTimeAsync(20);
+			const measure = vi.mocked(root.getBoundingClientRect).mockClear();
+			document.body.setAttribute("data-size", "1");
+			await vi.advanceTimersByTimeAsync(20);
+			expect(measure).not.toHaveBeenCalled();
+		});
+
+		it("puts back the animations that measuring started again", () => {
+			const animation = (name: string, currentTime: number) => ({
+				effect: { target: document.body },
+				animationName: name,
+				playState: "running",
+				currentTime,
+				cancel: vi.fn(),
+			});
+			const old = [animation("runs", 700), animation("stays", 100)];
+			const restarted = [
+				animation("runs", 0),
+				{ ...animation("stays", 0), playState: "finished" },
+				animation("ended", 0),
+			];
+			let calls = 0;
+			Object.assign(document, {
+				getAnimations: () => (calls++ % 2 ? restarted : old),
+			});
+			const heard: string[] = [];
+			const end = (type: string, details: object) => {
+				const event = Object.assign(
+					new Event(type, { bubbles: true }),
+					details,
+				);
+				document.body.dispatchEvent(event);
+			};
+			for (const type of ["animationend", "transitionend"])
+				document.body.addEventListener(type, () => heard.push(type));
+			try {
+				follow({ width: true });
+				expect(restarted.map(({ currentTime }) => currentTime)).toEqual([
+					700, 100, 0,
+				]);
+				expect(restarted[2]?.cancel).toHaveBeenCalledOnce();
+				expect(restarted[0]?.cancel).not.toHaveBeenCalled();
+
+				// The browser announces an end that the page heard before.
+				end("animationend", { animationName: "stays" });
+				end("transitionend", { elapsedTime: 0 });
+				expect(heard).toEqual([]);
+				end("animationend", { animationName: "runs" });
+				end("transitionend", { elapsedTime: 0.2 });
+				vi.advanceTimersByTime(200);
+				end("animationend", { animationName: "stays" });
+				expect(heard).toEqual([
+					"animationend",
+					"transitionend",
+					"animationend",
+				]);
+			} finally {
+				Reflect.deleteProperty(document, "getAnimations");
+			}
+		});
+
 		it("measures again when a font or an image arrives", async () => {
 			const report = follow({ width: true });
 			natural = 300;

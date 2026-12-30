@@ -5,7 +5,7 @@ desc: initHost(), the host handle and its controls, deferred init, and exporting
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T09:49:39Z
+updated: 2026-12-30T10:03:24Z
 ---
 
 # Host Window API
@@ -241,9 +241,12 @@ A page is as wide as its iframe, so ForgeFrame measures how wide the content wou
 - **Text wants to be on one line.** A paragraph makes the iframe as wide as its container on the consumer's page, and then wraps. Set a `max-width` in pixels on the content to stop it earlier.
 - **The iframe is never wider than its container,** unless you give it a `max-width` of your own. Content that cannot get narrower scrolls inside it.
 - **Percentages do not count.** `width: 50%` is a share of the width being looked for, so that element counts as wide as its content.
+- **An empty page or a size container has no width.** With `container-type: inline-size`, the width never depends on the content. The iframe then keeps its width, and only the height is followed. Give the container a width in pixels, or put it inside an element that has one.
 - **Two layouts can want each other's width.** With `@media (min-width: 450px)`, content that is 500 pixels wide below that width and 300 above it never settles. `autoResize` stops with the warning.
 
-To measure, ForgeFrame gives the page or the element another inline width for a moment, and takes it off before the browser draws. Your page can notice this only with a `MutationObserver` that watches the `style` attribute. Each change of the page costs an extra layout, or a few with `element`, so follow the width only where you need it.
+To measure, ForgeFrame gives the page or the element another inline width for a moment, and takes it off before the browser draws. Each change of the page costs an extra layout, or a few with `element`, so follow the width only where you need it. Changes that keep giving the same size are measured less often, down to twice a second.
+
+Your page can notice the other width in a few ways. A `MutationObserver` that watches the `style` attribute sees it. A frame inside your page can get a `resize` event, and in WebKit a frame from another site can lose its scroll position. In a container query, an animation can fire `animationstart` or `animationcancel` again, but it does not play again.
 
 #### Following one element
 
