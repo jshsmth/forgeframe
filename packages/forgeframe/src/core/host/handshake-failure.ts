@@ -5,7 +5,7 @@
 
 import { isAcknowledgementTimeout } from "../../communication/messenger";
 import { ForgeFrameError } from "../../errors";
-import { normalizeError } from "../../utils/error";
+import { isInstance, normalizeError } from "../../utils/error";
 
 /**
  * Gives a failed bootstrap or INIT exchange its code.
@@ -36,7 +36,7 @@ export function toHandshakeFailure(error: unknown): ForgeFrameError {
  * @internal
  */
 export function toValidationFailure(error: unknown): ForgeFrameError {
-	if (error instanceof ForgeFrameError) return error;
+	if (isInstance(error, ForgeFrameError)) return error;
 	const cause = normalizeError(error);
 	return new ForgeFrameError("VALIDATION", cause.message, { cause });
 }

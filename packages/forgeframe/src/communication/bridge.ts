@@ -12,7 +12,7 @@ import { ForgeFrameError } from "../errors";
 import type { FunctionChecks } from "../props/function-checks";
 import type { StandardSchemaV1 } from "../props/schema";
 import { setBounded } from "../utils/bounded-map";
-import { normalizeError } from "../utils/error";
+import { isInstance, normalizeError } from "../utils/error";
 import { stringifyForWire } from "../utils/json";
 import { generateShortUID } from "../utils/uid";
 import { CallFunctions } from "./call-functions";
@@ -132,7 +132,7 @@ function encodeResult(
 	try {
 		return encodeForWire(result, encodeFunction, schema, ["result"]);
 	} catch (error) {
-		if (error instanceof ForgeFrameError) throw error;
+		if (isInstance(error, ForgeFrameError)) throw error;
 		throw new ForgeFrameError(
 			"VALIDATION",
 			`Could not encode the result: ${normalizeError(error).message}`,

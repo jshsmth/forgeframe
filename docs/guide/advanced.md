@@ -5,7 +5,7 @@ desc: Popup windows, origin security and sandboxing, pre-render checks, and nest
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T00:10:46Z
+updated: 2026-12-30T02:22:45Z
 ---
 
 # Advanced Features
@@ -120,7 +120,7 @@ host?.on('restored', ({ cachedMs }) => {
 
 ForgeFrame itself never stops a browser from keeping the page. An `unload` listener or a `Cache-Control: no-store` header can, on either page.
 
-**Open work continues.** Calls and updates that were waiting finish after the page is restored, and one made in a `cached` handler is sent then. Timeouts start again, so the time in the cache does not count. Some browsers lose messages while they keep a page, so ForgeFrame sends unanswered ones again, and each callback still runs once. If the answer can no longer be found, for example after more than 50 calls at once, the call rejects with `CLOSED` and the callback may have run.
+**Open work continues.** Calls and updates that were waiting finish after the page is restored, and one made in a `cached` handler is sent then. Timeouts start again, so the time in the cache does not count. Some browsers lose messages while they keep a page, so ForgeFrame sends unanswered ones again, and each callback still runs once. If the answer can no longer be found, for example after more than 50 calls at once or very large answers, the call rejects with `CLOSED` and the callback may have run.
 
 ## Origin Security
 

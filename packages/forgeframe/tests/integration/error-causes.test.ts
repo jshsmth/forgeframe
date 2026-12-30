@@ -155,10 +155,45 @@ describe("errors thrown by application code", () => {
 		}
 	});
 
-	it("answers a call when a schema throws a value that cannot even be inspected", async () => {
-		const hostile = new Proxy(new Error("No"), {
-			getPrototypeOf: throwing(new Error("hidden")),
+	/** A thrown value that even `instanceof` cannot inspect. */
+	const hostile = new Proxy(new Error("No"), {
+		getPrototypeOf: throwing(new Error("hidden")),
+	});
+
+	it("reports a host schema that throws such a value during an update", async () => {
+		// The console of Node.js inspects the value, which a browser's does not.
+		vi.spyOn(console, "error").mockImplementation(() => undefined);
+		const harness = createIframeIntegrationHarness();
+		const definitions = { amount: prop.any<number>() };
+		const instance = create({
+			tag: "error-causes-hostile-update",
+			url: "https://host.example.com/widget",
+			props: definitions,
+		})({ amount: 1 });
+		const { host, hostProps } = await harness.renderHost(instance, {
+			amount: {
+				"~standard": {
+					version: 1 as const,
+					vendor: "test",
+					validate: (value: unknown) => {
+						if (value === 1) return { value };
+						throw hostile;
+					},
+				},
+			},
 		});
+		const reported = vi.fn();
+		host.on("error", reported);
+
+		const error = await failure(instance.updateProps({ amount: 2 }));
+		expect(error).toEqual(forgeFrameError("VALIDATION"));
+		expect(reported).toHaveBeenCalledExactlyOnceWith(
+			forgeFrameError("VALIDATION"),
+		);
+		expect(hostProps.amount).toBe(1);
+	});
+
+	it("answers a call when a schema throws a value that cannot even be inspected", async () => {
 		const run = prop.function({
 			args: [
 				{

@@ -5,6 +5,7 @@
  */
 
 import { ForgeFrameError, type ForgeFrameErrorCode } from "../errors";
+import { isInstance } from "../utils/error";
 
 /**
  * What the caller learns about an error that application code threw in the
@@ -49,18 +50,6 @@ function readField(value: unknown, name: string): unknown {
 		return (value as Record<string, unknown> | null | undefined)?.[name];
 	} catch {
 		return undefined;
-	}
-}
-
-/** An `instanceof` that is false, not a throw, for a proxy that hides its type. */
-function isInstance<T>(
-	value: unknown,
-	type: abstract new (...args: never[]) => T,
-): value is T {
-	try {
-		return value instanceof type;
-	} catch {
-		return false;
 	}
 }
 

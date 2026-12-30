@@ -5,7 +5,7 @@ desc: Message admission, request handling, and the function bridge's identity, c
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-30T00:14:19Z
+updated: 2026-12-30T02:22:45Z
 ---
 
 # Messages and remote callbacks
@@ -39,7 +39,7 @@ A browser can keep a page and its iframes in the back/forward cache. Messages se
 
 - **While kept** (`pagehide` with `persisted`), a messenger stops its timeouts and posts nothing except a TEARDOWN. New requests become pending, and answers are held. The other window asks again only when its own page was kept too, so a popup that comes back from a bank page still has to send its answers.
 - **Once restored** (`pageshow` with `persisted`), it posts the held answers, then every unanswered request again under its ID, in order, with a full timeout. The liveness check is such a request too, so it cannot reject calls for the time in the cache.
-- **One run per request.** A request ID is the messenger's own random ID and a number that counts up. `ReceivedRequests` compares numbers, so it recognizes a repeated request without a list of all IDs. It ignores one that still runs, repeats a kept answer, and otherwise answers `CLOSED`, because running a payment twice is worse than an error. It keeps the last 50 answers of each window, and fewer when they are larger than 5,000,000 characters together. The newest one always stays.
+- **One run per request.** A request ID is the messenger's own random ID and a number that counts up. `ReceivedRequests` compares numbers, so it recognizes a repeated request without a list of all IDs. It ignores one that still runs, repeats a kept answer, and otherwise answers `CLOSED`, because running a payment twice is worse than an error. It keeps the last 50 answers of each window, and fewer when those before the newest are larger than 5,000,000 characters together. The newest one always stays.
 - **New documents** have another random ID, so their numbers start again.
 
 ## Versions and features

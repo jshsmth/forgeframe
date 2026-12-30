@@ -12,9 +12,10 @@ import { setBounded } from "../utils/bounded-map";
 const MAX_ANSWERS = 50;
 
 /**
- * Characters kept per sender, over all its answers. An answer can hold a whole
- * document or image, which must not stay in memory for the session. The newest
- * answer stays whatever its size, because it is the likeliest to be lost.
+ * Characters kept per sender, over all its answers before the newest. An answer
+ * can hold a whole document or image, which must not stay in memory for the
+ * session. The newest one stays whatever its size, because it is the likeliest
+ * to be lost.
  */
 const MAX_ANSWER_CHARACTERS = 5_000_000;
 
@@ -90,12 +91,16 @@ export class ReceivedRequests {
 	}
 }
 
-/** Drops the oldest answers while they are too large together. */
+/**
+ * Drops the oldest answers while those before the newest are too large
+ * together. The newest always stays, so its own size never costs the others.
+ */
 function dropOversizedHistory(answers: Map<string, string>): void {
+	const older = [...answers].slice(0, -1);
 	let characters = 0;
-	for (const answer of answers.values()) characters += answer.length;
-	for (const [id, answer] of answers) {
-		if (characters <= MAX_ANSWER_CHARACTERS || answers.size === 1) return;
+	for (const [, answer] of older) characters += answer.length;
+	for (const [id, answer] of older) {
+		if (characters <= MAX_ANSWER_CHARACTERS) return;
 		answers.delete(id);
 		characters -= answer.length;
 	}
