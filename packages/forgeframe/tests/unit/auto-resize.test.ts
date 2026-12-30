@@ -533,6 +533,27 @@ describe("watchContentSize", () => {
 			expect(follow(options)).toHaveBeenCalledWith({ width: 20 });
 		});
 
+		it("does not count shares of the width that is being looked for", () => {
+			const element = document.createElement("span");
+			element.id = "card";
+			element.style.cssText = "max-width: 50%; min-width: 80%";
+			document.body.append(element);
+			const measured: string[] = [];
+			element.getBoundingClientRect = () => {
+				measured.push(element.style.cssText);
+				return new DOMRect(0, 0, measured.length, 40);
+			};
+			follow({ width: true, element: "#card" });
+			for (const style of [
+				"width: max-content",
+				"display: inline-block",
+				"max-width: none",
+				"min-width: 0px",
+			])
+				expect(measured.at(-1)).toContain(`${style} !important;`);
+			expect(element.style.cssText).toBe("max-width: 50%; min-width: 80%;");
+		});
+
 		it("puts back scroll positions, and hides only the scrolls it caused", () => {
 			const scroller = document.createElement("div");
 			const host = document.createElement("div");
