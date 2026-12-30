@@ -128,6 +128,9 @@ export class ConsumerTransport<
 	/** Whether the last update of the host's props failed, so it may have old ones. */
 	#hostPropsOutdated = false;
 
+	/** The page that reported itself last, with or without its props. */
+	#latestSessionId: string | null = null;
+	/** The current page once it has its props. */
 	#bootstrapSessionId: string | null = null;
 	/** Keeps reset intent across bootstrap failures without admitting stale INIT messages. */
 	#localReferenceSessionId: string | null = null;
@@ -402,8 +405,12 @@ export class ConsumerTransport<
 					source,
 					resetLocalReferences,
 				);
-				this.#hostPropsOutdated = false;
-				this.#acceptHostSession(data.sessionId, source, handlers);
+				// Back can show an earlier page while this one waits for its props. This
+				// one gets its answer, and RESTORED, once Forward shows it again.
+				if (this.#latestSessionId === data.sessionId) {
+					this.#hostPropsOutdated = false;
+					this.#acceptHostSession(data.sessionId, handlers);
+				}
 				return { ...snapshot, ...LOCAL_RELEASE };
 			},
 		);
@@ -412,7 +419,7 @@ export class ConsumerTransport<
 			if (data.sessionId !== this.#bootstrapSessionId) {
 				this.#startHostSession(data, source);
 				this.#endReplacedSession(source.window);
-				this.#acceptHostSession(data.sessionId, source, handlers);
+				this.#acceptHostSession(data.sessionId, handlers);
 				this.#hostPropsOutdated = true;
 			}
 			this.messenger.repeatPending(source.window);
@@ -544,8 +551,13 @@ export class ConsumerTransport<
 		);
 	}
 
-	/** Lets the page that reports itself be called, and records its release. */
+	/**
+	 * Lets the page that reports itself be called, and records its release. An
+	 * update sent before the page has its props must already go to its origin.
+	 */
 	#startHostSession(data: HostSession, source: VerifiedMessageSource): void {
+		this.#latestSessionId = data.sessionId;
+		this.activeHostOrigin = source.domain;
 		this.#hostLoss = null;
 		this.hostRelease = new RemoteRelease(data);
 		this.bridge.resumeRemoteSession(source.window);
@@ -571,10 +583,8 @@ export class ConsumerTransport<
 	/** Makes a page's session the current one, without what an earlier page left. */
 	#acceptHostSession(
 		sessionId: string,
-		source: VerifiedMessageSource,
 		handlers: ConsumerTransportHandlers<Exports>,
 	): void {
-		this.activeHostOrigin = source.domain;
 		this.#bootstrapSessionId = sessionId;
 		this.#localReferenceSessionId = sessionId;
 		this.bridge.clearRemote();

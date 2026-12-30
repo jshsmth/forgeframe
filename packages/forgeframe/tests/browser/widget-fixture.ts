@@ -75,6 +75,7 @@ export interface Evaluates {
 
 export interface WidgetOptions {
 	path?: string;
+	hostOrigins?: string[];
 	context?: "iframe" | "popup";
 	initTimeout?: number;
 	loading?: "eager" | "lazy";
@@ -132,6 +133,7 @@ export async function defineWidget(
 			const Widget = create({
 				tag: "browser-widget",
 				url: `${hostOrigin}${options.path ?? "/"}`,
+				...(options.hostOrigins && { hostOrigins: options.hostOrigins }),
 				context: options.context ?? "iframe",
 				initTimeout: options.initTimeout ?? 10_000,
 				dimensions: options.dimensions ?? { width: 320, height: 160 },

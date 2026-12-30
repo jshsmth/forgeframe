@@ -6,6 +6,7 @@
  * real cache.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MESSAGE_NAME } from "@/constants";
 import { create, initHost, prop } from "@/index";
 import { collectGarbage } from "../collect-garbage";
 import { forgeFrameError } from "../forgeframe-error";
@@ -618,6 +619,42 @@ describe("a popup whose page is left and shown again", () => {
 			);
 		},
 	);
+
+	it("follows Back and Forward while the second page waits for its props", async () => {
+		const popup = await openPopup();
+		popup.leave("second");
+		const updates = Promise.all(
+			["one", "two", "three"].map((label) =>
+				popup.instance.updateProps({ label }),
+			),
+		);
+		// Its request for props waits behind the updates. Back comes right then.
+		const asked = vi.fn((event: MessageEvent) => {
+			if (!String(event.data).includes(MESSAGE_NAME.BOOTSTRAP)) return;
+			window.removeEventListener("message", asked);
+			popup.leave("first");
+			popup.comeBack();
+		});
+		window.addEventListener("message", asked);
+		const starting = popup.startWidget();
+		await updates;
+		await popup.harness.flushMessages();
+		expect(asked).toHaveBeenCalled();
+
+		expect(popup.hostProps.label).toBe("three");
+		await popup.instance.updateProps({ label: "after Back" });
+		expect(popup.hostProps.label).toBe("after Back");
+		await expect(popup.hostProps.pay(1)).resolves.toBe("1");
+
+		popup.leave("second");
+		popup.comeBack("second");
+		const second = await starting;
+		await popup.harness.flushMessages();
+		expect(second.hostProps.label).toBe("after Back");
+		await popup.instance.updateProps({ label: "after Forward" });
+		expect(second.hostProps.label).toBe("after Forward");
+		await expect(second.hostProps.pay(2)).resolves.toBe("2");
+	});
 
 	it("ends what waited for the second page when the first one is back", async () => {
 		const popup = await openPopup();

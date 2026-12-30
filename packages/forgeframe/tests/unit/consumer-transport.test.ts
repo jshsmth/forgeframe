@@ -353,6 +353,79 @@ describe("ConsumerTransport", () => {
 		expect(transport.hostInitialized).toBe(true);
 	});
 
+	describe("a widget page at another allowed origin", () => {
+		const SECOND_ORIGIN = "https://second.example.com";
+
+		/** A first page is connected, and a second one waits for its props. */
+		async function startSecondPage() {
+			const options = createOptions({
+				hostOrigins: [HOST_ORIGIN, SECOND_ORIGIN],
+			});
+			const transport = createTransport({ options });
+			const hostWindow = createRecordingWindow();
+			transport.attachHostWindow(hostWindow, HOST_ORIGIN);
+			const snapshot = createDeferred<{ props: Record<string, never> }>();
+			const onBootstrap = vi
+				.fn(() => snapshot.promise)
+				.mockResolvedValueOnce({ props: {} });
+			const handlers = setupHandlers(transport, {
+				...createHandlers(),
+				onBootstrap,
+			});
+			const handler = (name: string) => requireValue(handlers.get(name));
+			const bootstrap = handler(MESSAGE_NAME.BOOTSTRAP);
+			const first = hostSource(hostWindow);
+			const second = { ...first, domain: SECOND_ORIGIN };
+			await bootstrap({ sessionId: "first" }, first);
+			const answer = Promise.resolve(
+				bootstrap({ sessionId: "second" }, second),
+			);
+			return {
+				transport,
+				hostWindow,
+				handler,
+				first,
+				answer,
+				finish: () => snapshot.resolve({ props: {} }),
+				/** The origin that an update goes to now. */
+				updateTarget: () => {
+					void transport
+						.sendPropsUpdateToHost({}, options.props)
+						.catch(() => {});
+					return vi.mocked(hostWindow.postMessage).mock.lastCall?.[1];
+				},
+			};
+		}
+
+		it("gets an update that is sent before the answer to its request", async () => {
+			const { updateTarget, finish, answer } = await startSecondPage();
+			expect(updateTarget()).toBe(SECOND_ORIGIN);
+			finish();
+			await answer;
+			expect(updateTarget()).toBe(SECOND_ORIGIN);
+		});
+
+		it("does not become current when Back shows the first page before the answer", async () => {
+			const page = await startSecondPage();
+			await page.handler(MESSAGE_NAME.RESTORED)(
+				{ sessionId: "first" },
+				page.first,
+			);
+			page.finish();
+
+			// Its answer is kept for Forward, but it is not the current page.
+			await expect(page.answer).resolves.toMatchObject({ props: {} });
+			expect(page.updateTarget()).toBe(HOST_ORIGIN);
+			// The first page is still the current one, so its INIT is accepted.
+			expect(
+				await page.handler(MESSAGE_NAME.INIT)(
+					{ sessionId: "first" },
+					page.first,
+				),
+			).toEqual({ success: true });
+		});
+	});
+
 	it("should track the trusted static URL origin only without hostOrigins, across teardown", () => {
 		expect(
 			createTransport({
