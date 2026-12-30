@@ -69,19 +69,23 @@ const createMockMessenger = () => {
 		return handler && !unsubscribed.has(handler) ? handler : undefined;
 	};
 
+	/** Delivers a `CALL` with any data, as a broken peer could send it. */
+	const simulateMessage = async (data: unknown) => {
+		const handler = getHandler(MESSAGE_NAME.CALL);
+		if (!handler) throw new Error("No handler registered");
+		return handler(data, {
+			uid: "test",
+			domain: "https://test.com",
+			window,
+		});
+	};
+
 	return {
 		...messenger,
 		getHandler,
-		simulateCall: async (id: string, args: unknown[]) => {
-			const handler = getHandler(MESSAGE_NAME.CALL);
-			if (handler) {
-				return handler(
-					{ id, args },
-					{ uid: "test", domain: "https://test.com", window },
-				);
-			}
-			throw new Error("No handler registered");
-		},
+		simulateMessage,
+		simulateCall: (id: string, args: unknown[]) =>
+			simulateMessage({ id, args }),
 	};
 };
 
@@ -307,6 +311,15 @@ describe("FunctionBridge", () => {
 				forgeFrameError("CLOSED", 'Function with id "unknown-id" not found'),
 			);
 		});
+
+		it.each([undefined, null, {}, { id: "a" }, { id: 1, args: [] }])(
+			"should reject the malformed call %j",
+			async (call) => {
+				await expect(messenger.simulateMessage(call)).rejects.toThrow(
+					forgeFrameError("VALIDATION", "Malformed function call"),
+				);
+			},
+		);
 
 		it("strips the code from an application callback's ForgeFrameError", async () => {
 			const ref = bridge.serialize(() => {

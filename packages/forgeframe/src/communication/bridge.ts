@@ -473,15 +473,18 @@ export class FunctionBridge {
 	 * @internal
 	 */
 	#setupCallHandler(): void {
-		this.messenger.on<{ id: string; args: unknown[] }>(
+		this.messenger.on<{ id?: unknown; args?: unknown } | null | undefined>(
 			this.callMessageName,
-			async ({ id, args }, source) => {
+			async (call, source) => {
 				if (!this.isExpectedSource(source)) {
 					throw new ForgeFrameError(
 						"ORIGIN_REJECTED",
 						"Function call rejected from unexpected window",
 					);
 				}
+				const { id, args } = call ?? {};
+				if (typeof id !== "string" || !Array.isArray(args))
+					throw new ForgeFrameError("VALIDATION", "Malformed function call");
 				const entry =
 					this.#localFunctions.get(id) ?? this.#callFunctions?.find(id);
 				// Decoded even for a missing function, so that the ones the

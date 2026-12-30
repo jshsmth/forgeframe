@@ -80,9 +80,20 @@ function readErrorMessage(thrown: unknown): string {
 	}
 }
 
-/** Describes an error that application code threw or reported. @internal */
+/** Errors that {@link errorFromWire} rebuilt from another window's failure. */
+const rebuiltErrors = new WeakSet<Error>();
+
+/**
+ * Describes an error that application code threw or reported. One that came
+ * from another window keeps the first error's name and code, not its own.
+ * @internal
+ */
 export function applicationWireError(thrown: unknown): WireError {
-	return { message: readErrorMessage(thrown), cause: readErrorCause(thrown) };
+	const original =
+		isInstance(thrown, Error) && rebuiltErrors.has(thrown)
+			? thrown.cause
+			: thrown;
+	return { message: readErrorMessage(thrown), cause: readErrorCause(original) };
 }
 
 /** A remote call's failure, already described for the window that made the call. */
@@ -97,17 +108,13 @@ class CallFailure extends Error {
  *
  * @param thrown - What the function threw. Even a `ForgeFrameError` is the
  * application's own here, so its code never looks like one of ForgeFrame's
- * @param relayed - Whether the function itself calls another window. Then the
- * failure keeps its ForgeFrame code, or the first error's name and code
+ * @param relayed - Whether the function itself calls another window. Then a
+ * failure of ForgeFrame keeps its code
  * @internal
  */
 export function callFailure(thrown: unknown, relayed: boolean): Error {
-	if (!relayed) return new CallFailure(applicationWireError(thrown));
-	if (isInstance(thrown, ForgeFrameError)) return thrown;
-	return new CallFailure({
-		message: readErrorMessage(thrown),
-		cause: readErrorCause(readField(thrown, "cause")),
-	});
+	if (relayed && isInstance(thrown, ForgeFrameError)) return thrown;
+	return new CallFailure(applicationWireError(thrown));
 }
 
 /** Describes any failure of a request for the window that sent it. @internal */
@@ -135,5 +142,7 @@ export function errorFromWire(wire: unknown): Error {
 	if (typeof code === "string" && code !== "")
 		return new ForgeFrameError(code as ForgeFrameErrorCode, message);
 	const remote = readErrorCause(readField(wire, "cause"));
-	return new Error(message, remote && { cause: remote });
+	const error = new Error(message, remote && { cause: remote });
+	rebuiltErrors.add(error);
+	return error;
 }

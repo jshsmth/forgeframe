@@ -252,6 +252,24 @@ describe("errors thrown by application code", () => {
 		});
 	});
 
+	it("keeps the first error's name and code when a callback calls the other window back", async () => {
+		const callBack = async (confirm: Call) => {
+			await confirm();
+		};
+		const { run } = await connect(callBack as () => unknown);
+		const confirm = throwing(new PaymentError("Declined", "card_declined"));
+
+		const error = await failure(
+			(run as (fn: unknown) => Promise<unknown>)(confirm),
+		);
+
+		expect(error.message).toBe("Declined");
+		expect(error.cause).toEqual({
+			name: "PaymentError",
+			code: "card_declined",
+		});
+	});
+
 	it("leaves an error that ForgeFrame raised with its own code and no cause", async () => {
 		const { run } = await connect(() => new Map());
 
