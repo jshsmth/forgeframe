@@ -37,7 +37,6 @@ import type {
 } from "../../types/runtime";
 import type { Dimensions } from "../../types/utility";
 import { normalizeError } from "../../utils/error";
-import { stringifyForWire } from "../../utils/json";
 import {
 	createDeferred,
 	promiseTimeout,
@@ -233,9 +232,6 @@ export class ConsumerTransport<
 				this.bridge,
 				this.options.props,
 			);
-			// A value that the bridge keeps but JSON cannot encode fails here, with
-			// a cause, rather than in the message that carries it.
-			stringifyForWire(serialized, "the props");
 			if (finishBatch) {
 				this.bridge.finishBatch();
 			}
@@ -540,9 +536,6 @@ export class ConsumerTransport<
 				this.#peerBridge.startBatch("append");
 				try {
 					const serialized = serializeFunctions(peers, this.#peerBridge);
-					// The response must encode as JSON before new relay IDs are retained;
-					// a value it cannot encode rejects with a VALIDATION error.
-					stringifyForWire(serialized, "the peer instances");
 					// Repeated discovery and prop updates must preserve held peer snapshots.
 					this.#peerBridge.finishBatch(true);
 					return serialized;

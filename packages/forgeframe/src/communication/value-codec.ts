@@ -80,7 +80,8 @@ interface EncodeWalk {
  * @param schema - The local schema of this value, which declares the checks of
  * the functions in it
  * @param path - The value's position, for error messages
- * @returns A JSON-safe copy
+ * @returns A copy that JSON can encode, so a caller can keep the functions it
+ * registered without encoding the copy first
  * @throws ForgeFrameError `VALIDATION` for a value that cannot cross
  *
  * @internal

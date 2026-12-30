@@ -5,7 +5,7 @@ desc: Message admission, request handling, and the function bridge's identity, c
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-30T06:57:00Z
+updated: 2026-12-30T08:10:46Z
 ---
 
 # Messages and remote callbacks
@@ -70,7 +70,7 @@ Functions in the arguments and results of calls have a separate pool, `communica
 - **Release message.** `forgeframe_release` carries `[id, copies]` pairs, one request for a whole collection. It is acknowledged so that one lost with a kept page is sent again, and counted once. Nobody waits for the answer. It is accepted only from the expected window, and malformed pairs are ignored. A window that never sends one only fills its own share of the pool.
 - **Identity.** A function keeps its ID, one for each set of checks, while it is in the pool. The receiver reuses the live wrapper for a known ID and the same checks.
 - **Capacity.** The pool holds 500,000 functions and rejects the next one with `CAPACITY`. It never evicts, because the other window may still call any of them. Firefox can leave 70,000 dropped wrappers uncollected in a burst of calls, so the limit is well above that.
-- **Rollback.** A call or a result that fails before it is posted takes back only its own copies. A result with functions is encoded as text once while it can still be rolled back. Functions in an answer that was lost with a kept page, and then dropped from the kept answers, stay until the session ends. So do functions in an answer that arrives after a failed liveness check has rejected the call, because nobody decodes it. The limit bounds both.
+- **Rollback.** A call or a result that fails before it is posted takes back only its own copies. Functions in an answer that was lost with a kept page, and then dropped from the kept answers, stay until the session ends. So do functions in an answer that arrives after a failed liveness check has rejected the call, because nobody decodes it. The limit bounds both.
 - **Unknown functions.** A call to a missing function still decodes its arguments, so that the wrappers in them are collected and released.
 - **Session end.** The host clears its pool on `destroy()`. The consumer clears its own on teardown, on close, and as soon as a new session's bootstrap request is verified, before anything is awaited. IDs are never reused, so late messages from an old session match nothing. A callback that settles after its session ended rejects instead of registering functions in the next one.
 - **Peer calls** have no pool. The consumer relays them, so releases would need relaying too. The codec refuses functions there in both directions. A later release can add them as a [feature](#versions-and-features).

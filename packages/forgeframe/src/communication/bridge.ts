@@ -13,7 +13,6 @@ import type { FunctionChecks } from "../props/function-checks";
 import type { StandardSchemaV1 } from "../props/schema";
 import { setBounded } from "../utils/bounded-map";
 import { isInstance, normalizeError } from "../utils/error";
-import { stringifyForWire } from "../utils/json";
 import { generateShortUID } from "../utils/uid";
 import { CallFunctions } from "./call-functions";
 import type { MessageHandler, Messenger } from "./messenger";
@@ -542,7 +541,7 @@ export class FunctionBridge {
 		const registered: string[] = [];
 		const encodeFunction = this.#encodeCallFunction(registered);
 		try {
-			const encoded = encodeResult(
+			return encodeResult(
 				result,
 				(fn, checks, path) => {
 					if (this.#callFunctions?.session !== session)
@@ -554,10 +553,6 @@ export class FunctionBridge {
 				},
 				schema,
 			);
-			// The response is encoded after this handler returns, where a value that
-			// JSON cannot encode would leave the functions registered.
-			if (registered.length > 0) stringifyForWire(encoded, "the result");
-			return encoded;
 		} catch (error) {
 			this.#callFunctions?.rollBack(registered);
 			throw error;
