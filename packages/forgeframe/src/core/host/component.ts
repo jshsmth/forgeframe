@@ -122,13 +122,14 @@ export class HostComponent<P extends Record<string, unknown>> {
 		if (options.autoInit ?? true) {
 			this.init();
 		}
-		if (payload.context !== CONTEXT.IFRAME) return;
+		// A popup is closed when its page is left, and it keeps the size it opened
+		// with. Any other context, also one a later release adds, is embedded.
+		if (payload.context === CONTEXT.POPUP) return;
 		this.stopWatchingPageCache = watchPageCache(
 			window,
 			() => this.event.emit(EVENT.CACHED, undefined),
 			(cachedMs) => this.event.emit(EVENT.RESTORED, { cachedMs }),
 		);
-		// A popup keeps the size it opened with; only an iframe follows its content.
 		if (options.autoResize) {
 			void this.ready.then(
 				() => this.startAutoResize(),

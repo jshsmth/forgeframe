@@ -6,7 +6,7 @@
  * real cache.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { create, prop } from "@/index";
+import { create, initHost, prop } from "@/index";
 import { collectGarbage } from "../collect-garbage";
 import { forgeFrameError } from "../forgeframe-error";
 import {
@@ -68,6 +68,30 @@ async function connect(save: (value: string) => unknown = (value) => value) {
 		},
 	};
 }
+
+it("reports the cache in a render context that only a later release knows", async () => {
+	const harness = createIframeIntegrationHarness();
+	const Widget = create({ tag: "page-cache-later-context", url });
+	const rendering = Widget().render(document.body);
+	const iframe = await harness.waitForIframe(document.body);
+	harness.attachHostToIframe(iframe);
+	const PREFIX = "__forgeframe__";
+	const payload = JSON.parse(
+		decodeURIComponent(atob(iframe.name.slice(PREFIX.length))),
+	) as object;
+	harness.hostWindow.name =
+		PREFIX +
+		btoa(encodeURIComponent(JSON.stringify({ ...payload, context: "dialog" })));
+	const cached = vi.fn();
+	harness
+		.withHostGlobals(() =>
+			initHost({ props: "unchecked", consumerOrigins: "*" }),
+		)
+		?.on("cached", cached);
+	await rendering;
+	transition(harness.hostWindow, "pagehide");
+	expect(cached).toHaveBeenCalledOnce();
+});
 
 type Page = Awaited<ReturnType<typeof connect>>;
 
