@@ -24,6 +24,8 @@ declare const window: Window &
 		settled: Promise<string>;
 		/** Starts the widget of a `/waiting` page. */
 		start(): void;
+		/** Whether the consumer has the exports of an `/exporting` page. */
+		exported?: boolean;
 	};
 
 let consumerOrigin: string;
@@ -41,6 +43,18 @@ test.beforeAll(async () => {
 						<script type="module">await started; ${HOST_SCRIPT}</script>`,
 					),
 				);
+			},
+			// Exports as soon as it runs, without waiting for its props.
+			"/exporting": (_req, res) => {
+				res.end(`<!doctype html><script>
+					const started = new Promise((resolve) => (window.start = resolve));
+				</script><script type="module">
+					import {initHost} from "/library.js";
+					await started;
+					await initHost({props: "unchecked", consumerOrigins: "*"})
+						.export({page: () => "second"});
+					window.exported = true;
+				</script>`);
 			},
 			"/held": (_req, res) => {
 				heldAnswers.push(() =>
@@ -144,6 +158,39 @@ for (const context of ["iframe", "popup"] as const) {
 		expect(await page.evaluate(() => window.settled)).toBe("updated");
 	});
 }
+
+test("a new page's early exports survive the updates that wait for it", async ({
+	page,
+}) => {
+	await page.goto(consumerOrigin);
+	await defineWidget(page, hostOrigin);
+	expect(await renderWidget(page)).toBe("rendered");
+	const first = await widgetDocument(page, `${hostOrigin}/`);
+	await first.evaluate(() => {
+		location.href = "/exporting";
+	});
+	const frame = await widgetDocument(page, `${hostOrigin}/exporting`);
+	await frame.waitForFunction(() => window.start !== undefined);
+	const updates = page.evaluateHandle(() => {
+		const { instance } = window.widget;
+		return {
+			done: Promise.all(
+				["one", "two"].map((label) => instance.updateProps({ label })),
+			),
+		};
+	});
+	await frame.evaluate(() => window.start());
+	await frame.waitForFunction(() => window.exported);
+	await (await updates).evaluate(({ done }) => done);
+
+	const answer = await page.evaluate(() => {
+		const exports = window.widget.instance.exports as
+			| { page(): Promise<string> }
+			| undefined;
+		return exports?.page();
+	});
+	expect(answer).toBe("second");
+});
 
 test("a route change that replaces the page's content cancels an iframe that loads", async ({
 	page,

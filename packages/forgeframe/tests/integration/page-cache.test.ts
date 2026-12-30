@@ -496,7 +496,20 @@ describe("a popup whose page is left and shown again", () => {
 	const pay = prop.function({ args: [prop.number()], returns: prop.string() });
 	const validate = prop.function({ args: [], returns: prop.string() });
 	const label = prop.string().optional();
+	const shortLabel = prop.string().max(5).optional();
 	let popups = 0;
+
+	/** Runs `act` as soon as a new page's request for its props arrives. */
+	const whenAskedForProps = (act: () => void) =>
+		new Promise<void>((resolve) => {
+			const listener = (event: MessageEvent) => {
+				if (!String(event.data).includes(MESSAGE_NAME.BOOTSTRAP)) return;
+				window.removeEventListener("message", listener);
+				act();
+				resolve();
+			};
+			window.addEventListener("message", listener);
+		});
 
 	/** Renders a popup that calls `pay` and `later`, and exports `validate`. */
 	const openPopup = async (
@@ -544,7 +557,9 @@ describe("a popup whose page is left and shown again", () => {
 				pages.show(page);
 			},
 			/** Starts the widget in the page that is shown, as a new document does. */
-			async startWidget() {
+			async startWidget(
+				beforeReady?: (page: NonNullable<typeof host>) => unknown,
+			) {
 				vi.resetModules();
 				const library = await import("@/index");
 				const schemas = library.prop;
@@ -561,6 +576,7 @@ describe("a popup whose page is left and shown again", () => {
 					}),
 				);
 				if (!second) throw new Error("The second page found no consumer");
+				await beforeReady?.(second as never);
 				const secondProps = await second.ready;
 				await harness.flushMessages();
 				return { host: second, hostProps: secondProps };
@@ -634,17 +650,14 @@ describe("a popup whose page is left and shown again", () => {
 			),
 		);
 		// Its request for props waits behind the updates. Back comes right then.
-		const asked = vi.fn((event: MessageEvent) => {
-			if (!String(event.data).includes(MESSAGE_NAME.BOOTSTRAP)) return;
-			window.removeEventListener("message", asked);
+		const asked = whenAskedForProps(() => {
 			popup.leave("first");
 			popup.comeBack();
 		});
-		window.addEventListener("message", asked);
 		const starting = popup.startWidget();
+		await asked;
 		await updates;
 		await popup.harness.flushMessages();
-		expect(asked).toHaveBeenCalled();
 
 		expect(popup.hostProps.label).toBe("three");
 		await popup.instance.updateProps({ label: "after Back" });
@@ -801,8 +814,7 @@ describe("a popup whose page is left and shown again", () => {
 	});
 
 	it("reports an update that the page refused only to its caller", async () => {
-		const short = prop.string().max(5).optional();
-		const popup = await openPopup(undefined, true, short);
+		const popup = await openPopup(undefined, true, shortLabel);
 		const failed = vi.fn();
 		popup.instance.event.on("error", failed);
 		await expect(
@@ -820,8 +832,7 @@ describe("a popup whose page is left and shown again", () => {
 	});
 
 	it("reports props that the page refuses once, however often it is shown", async () => {
-		const short = prop.string().max(5).optional();
-		const popup = await openPopup(undefined, true, short);
+		const popup = await openPopup(undefined, true, shortLabel);
 		const failed = vi.fn();
 		popup.instance.event.on("error", failed);
 		popup.leave("second");
@@ -837,6 +848,21 @@ describe("a popup whose page is left and shown again", () => {
 		expect(failed).toHaveBeenCalledExactlyOnceWith(
 			forgeFrameError("VALIDATION"),
 		);
+	});
+
+	it("keeps what a new page exports before it has its props", async () => {
+		const popup = await openPopup();
+		popup.leave("second");
+		const updates = ["one", "two", "three"].map((value) =>
+			popup.instance.updateProps({ label: value }),
+		);
+		const second = await popup.startWidget((host) =>
+			host.export({ validate: () => "early" }),
+		);
+		await Promise.all(updates);
+
+		expect(second.hostProps.label).toBe("three");
+		await expect(popup.instance.exports?.validate()).resolves.toBe("early");
 	});
 
 	it("reports nothing when the instance closes while it brings the page up to date", async () => {

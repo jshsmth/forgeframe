@@ -6,6 +6,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MESSAGE_NAME } from "@/constants";
+import { getPeerInstances } from "@/core/consumer/peers";
 import { create, prop } from "@/index";
 import type { Dimensions, PropsDefinition } from "@/types";
 import { forgeFrameError } from "../forgeframe-error";
@@ -366,6 +367,50 @@ describe("Host controls and routing integration", () => {
 		await expect(
 			harness.withHostGlobalsAsync(() => exports.run()),
 		).resolves.toBe("shared-partner");
+	});
+
+	it("never lists a page's exports under the origin of the page that replaces it", async () => {
+		const second = "https://second.example.com";
+		const Moving = create({
+			tag: "integration-peer-moving",
+			url: "https://host.example.com/widget",
+			hostOrigins: ["https://host.example.com", second],
+			peers: "same-origin",
+			props: { label: prop.string().optional() },
+			exports: prop.any<{ token: string }>(),
+		});
+		const moving = Moving({});
+		const { host } = await harness.renderHost(moving, Moving);
+		await host.export({ token: "first origin" });
+		const exportsSeenFrom = (hostOrigin: string) =>
+			getPeerInstances({
+				uid: "requester",
+				tag: "integration-peer-moving",
+				peers: "same-origin",
+				hostOrigin,
+				allTags: false,
+			}).map((peer) => peer.exports);
+		expect(exportsSeenFrom("https://host.example.com")).toEqual([
+			{ token: "first origin" },
+		]);
+
+		// The new page asks for its props while two updates still wait.
+		harness.hostWindow.postMessage = () => undefined;
+		const updates = Promise.allSettled(
+			["1", "2"].map((label) => moving.updateProps({ label })),
+		);
+		await harness.flushMessages();
+		dispatchForgeFrameRequest({
+			targetWindow: harness.consumerWindow,
+			sourceWindow: harness.hostWindow,
+			origin: second,
+			name: MESSAGE_NAME.BOOTSTRAP,
+			data: { sessionId: "second" },
+			claimedUid: moving.uid,
+		});
+		expect(exportsSeenFrom(second)).toEqual([undefined]);
+		await moving.close();
+		await updates;
 	});
 
 	it("carries Dates in peer calls and rejects functions with VALIDATION", async () => {

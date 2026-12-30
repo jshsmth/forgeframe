@@ -397,7 +397,7 @@ export class ConsumerTransport<
 					this.#localReferenceSessionId !== data.sessionId;
 				this.hostInitialized = false;
 				this.#bootstrapSessionId = null;
-				this.#startHostSession(data, source);
+				this.#startHostSession(data, source, handlers);
 				if (resetLocalReferences) this.#endReplacedSession(source.window);
 				const snapshot = await this.#readBootstrapSnapshot(
 					handlers,
@@ -408,7 +408,7 @@ export class ConsumerTransport<
 				// one gets its answer, and RESTORED, once Forward shows it again.
 				if (this.#latestSessionId === data.sessionId) {
 					this.#hostPropsOutdated = false;
-					this.#acceptHostSession(data.sessionId, handlers);
+					this.#acceptHostSession(data.sessionId);
 				}
 				return { ...snapshot, ...LOCAL_RELEASE };
 			},
@@ -416,9 +416,9 @@ export class ConsumerTransport<
 		this.messenger.on<HostSession>(MESSAGE_NAME.RESTORED, (data, source) => {
 			if (!this.#isHostControlSource(source) || !data?.sessionId) return;
 			if (data.sessionId !== this.#bootstrapSessionId) {
-				this.#startHostSession(data, source);
+				this.#startHostSession(data, source, handlers);
 				this.#endReplacedSession(source.window);
-				this.#acceptHostSession(data.sessionId, handlers);
+				this.#acceptHostSession(data.sessionId);
 				this.#hostPropsOutdated = true;
 			}
 			this.messenger.repeatPending(source.window);
@@ -549,9 +549,20 @@ export class ConsumerTransport<
 
 	/**
 	 * Lets the page that reports itself be called, and records its release. An
-	 * update sent before the page has its props must already go to its origin.
+	 * update sent before the page has its props must already go to its origin,
+	 * and the page can export before it has them. What another page left must not
+	 * count as this one's, so it goes first.
 	 */
-	#startHostSession(data: HostSession, source: VerifiedMessageSource): void {
+	#startHostSession(
+		data: HostSession,
+		source: VerifiedMessageSource,
+		handlers: ConsumerTransportHandlers<Exports>,
+	): void {
+		if (this.#latestSessionId !== data.sessionId) {
+			this.bridge.clearRemote();
+			this.#peerBridge.clearLocal();
+			handlers.onReconnect();
+		}
 		this.#latestSessionId = data.sessionId;
 		this.activeHostOrigin = source.domain;
 		this.#hostLoss = null;
@@ -576,16 +587,10 @@ export class ConsumerTransport<
 		this.messenger.resolvePending(MESSAGE_NAME.PROPS, { success: true });
 	}
 
-	/** Makes a page's session the current one, without what an earlier page left. */
-	#acceptHostSession(
-		sessionId: string,
-		handlers: ConsumerTransportHandlers<Exports>,
-	): void {
+	/** Makes a page's session the current one. */
+	#acceptHostSession(sessionId: string): void {
 		this.#bootstrapSessionId = sessionId;
 		this.#localReferenceSessionId = sessionId;
-		this.bridge.clearRemote();
-		this.#peerBridge.clearLocal();
-		handlers.onReconnect();
 	}
 
 	/**
