@@ -5,7 +5,7 @@ desc: Type inference from schemas, typing helpers, and typing the host.
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T00:14:19Z
+updated: 2026-12-30T03:39:31Z
 ---
 
 # TypeScript
@@ -70,7 +70,7 @@ import {
 } from 'forgeframe/react';
 ```
 
-`ForgeFrameErrorCode`, `EventType` and `ContextType` can gain members in a minor release. Give every `switch` on one of them a `default` branch, and do not build a `Record` that has to list every member.
+`ForgeFrameErrorCode`, `EventType` and `ContextType` can gain members in a minor release. Give every `switch` on one of them a `default` branch, and do not build a `Record` that has to list every member. `Host`, `ComponentInstance`, `ReactInstance`, `TemplateContext`, `PeerInfo` and event payloads can gain members too. Do not implement these types; in a test double, use `Pick` with the members you need.
 
 ## Typing helpers
 
