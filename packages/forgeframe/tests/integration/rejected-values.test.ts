@@ -15,6 +15,11 @@ const definitions = { payload: prop.any<unknown>() };
 /** A value from another window's realm. */
 const foreign = (code: string): unknown => runInNewContext(code);
 
+/** Node.js before 26 calls a MessagePort an `EventTarget`; browsers do not. */
+const MESSAGE_PORT_NAME = Object.prototype.toString
+	.call(new MessageChannel().port1)
+	.slice(8, -1);
+
 const REJECTED: [name: string, create: () => unknown][] = [
 	["Map", () => new Map([["a", 1]])],
 	["Map", () => foreign("new Map([['a', 1]])")],
@@ -56,8 +61,7 @@ const REJECTED: [name: string, create: () => unknown][] = [
 	// Any other object whose data JSON cannot see, whatever its type is called.
 	["AbortSignal", () => new AbortController().signal],
 	["AbortController", () => new AbortController()],
-	// The name Node.js gives a MessagePort.
-	["EventTarget", () => new MessageChannel().port1],
+	[MESSAGE_PORT_NAME, () => new MessageChannel().port1],
 	["FileList", () => fileInput().files],
 	["Map Iterator", () => new Map([["a", 1]]).values()],
 	["Set Iterator", () => foreign("new Set([1]).keys()")],
