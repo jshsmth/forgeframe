@@ -945,6 +945,44 @@ describe("a popup whose page is left and shown again", () => {
 		await expect(popup.instance.exports?.validate()).resolves.toBe("early");
 	});
 
+	it("rejects a held call to a callback that was replaced meanwhile, without running either", async () => {
+		const old = vi.fn(String);
+		const next = vi.fn(String);
+		const popup = await openPopup(old);
+		transition(popup.harness.hostWindow, "pagehide");
+		const held = popup.hostProps.pay(5);
+		popup.leave("second");
+		await popup.startWidget();
+		await popup.instance.updateProps({ pay: next });
+		popup.leave("first");
+		popup.comeBack();
+
+		await expect(held).rejects.toThrow(forgeFrameError("CLOSED", "not found"));
+		expect(old).not.toHaveBeenCalled();
+		expect(next).not.toHaveBeenCalled();
+		await popup.harness.flushMessages();
+		await expect(popup.hostProps.pay(5)).resolves.toBe("5");
+		expect(next).toHaveBeenCalledOnce();
+	});
+
+	it("starts a page that waited for its props while another made many calls", async () => {
+		const popup = await openPopup();
+		popup.leave("second");
+		const asked = whenAskedForProps(() => {
+			popup.leave("first");
+			popup.comeBack();
+		});
+		const starting = popup.startWidget();
+		await asked;
+		await popup.harness.flushMessages();
+		for (let call = 0; call < 60; call++) await popup.hostProps.pay(call);
+		popup.leave("second");
+		popup.comeBack("second");
+
+		const second = await starting;
+		await expect(second.hostProps.pay(1)).resolves.toBe("1");
+	});
+
 	it("reports nothing when the instance closes while it brings the page up to date", async () => {
 		const popup = await openPopup();
 		const failed = vi.fn();

@@ -540,7 +540,9 @@ export class Messenger {
 		let responseData: unknown;
 		let responseError: WireError | undefined;
 		try {
-			if (admission === "forgotten") throw lostAnswer();
+			// Reading the props again is safe, and a waiting page needs them to start.
+			if (admission === "forgotten" && message.name !== MESSAGE_NAME.BOOTSTRAP)
+				throw lostAnswer();
 			// A peer on another version fails fast instead of at its timeout.
 			if (!handler) throw unsupportedRequest(message.name);
 			responseData = await handler(message.data, {

@@ -5,7 +5,7 @@ desc: Popup windows, origin security and sandboxing, pre-render checks, and nest
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T05:00:25Z
+updated: 2026-12-30T08:15:31Z
 ---
 
 # Advanced Features
@@ -121,6 +121,8 @@ host?.on('restored', ({ cachedMs }) => {
 ForgeFrame itself never stops a browser from keeping the page. An `unload` listener or a `Cache-Control: no-store` header can, on either page.
 
 **Open work continues.** Calls and updates that were waiting finish after the page is restored, and one made in a `cached` handler is sent then. Timeouts start again, so the time in the cache does not count. Some browsers lose messages while they keep a page, so ForgeFrame sends unanswered ones again, and each callback still runs once. If the answer can no longer be found, for example after more than 50 calls at once or very large answers, the call rejects with `CLOSED` and the callback may have run.
+
+A call made while the page is kept also rejects with `CLOSED` if the callback was replaced meanwhile, for example by `updateProps()`. It has then run neither callback, and the page can call the new one.
 
 **A popup that goes to another page and back** works the same way. When the visitor returns from a bank page, both windows send what was not answered. A call that waits longer than about 20 seconds for a popup elsewhere rejects with `CLOSED`, and an update after 10 seconds. An update that failed this way still reaches the page when it returns. If the popup showed another page that calls `initHost()` in between, the earlier page gets the current props when it returns, and `exports` is empty on the consumer. Export them again:
 
