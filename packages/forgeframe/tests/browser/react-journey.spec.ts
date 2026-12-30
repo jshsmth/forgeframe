@@ -125,6 +125,7 @@ for (const strict of [false, true]) {
 			.toMatchObject({
 				instances: 1,
 				rendered: 1,
+				closed: 0,
 				errors: [],
 				hasRef: true,
 				hasInstance: true,
@@ -176,6 +177,7 @@ for (const strict of [false, true]) {
 			.toMatchObject({
 				instances: 0,
 				rendered: 1,
+				closed: 1,
 				hasRef: false,
 				hasInstance: false,
 				cleanups: strict ? 2 : 1,

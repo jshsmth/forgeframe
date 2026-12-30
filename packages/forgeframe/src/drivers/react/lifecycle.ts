@@ -229,6 +229,12 @@ export function mountReactInstance(
 	const handle = createInstanceHandle(instance);
 	mount.syncState = syncState;
 
+	// StrictMode mounts, unmounts and mounts again in one task. The instance that
+	// it throws away closes nothing the app has seen open, so nobody hears of it.
+	let opened = false;
+	queueMicrotask(() => {
+		opened = true;
+	});
 	const unsubscribeClose = instance.event.once("close", () => {
 		deactivatePropSyncState(syncState);
 		unpublishHandle(mount);
@@ -258,6 +264,7 @@ export function mountReactInstance(
 
 	return () => {
 		deactivatePropSyncState(syncState);
+		if (!opened) unsubscribeClose();
 		instance.close().catch(() => undefined);
 		unsubscribeClose();
 		unsubscribeError();

@@ -52,6 +52,26 @@ function RefLayoutParent({
 	);
 }
 
+/** A shop that hides the form when it closes. */
+function ShopWithForm({
+	Wrapped,
+	onClose,
+}: {
+	Wrapped: React.ComponentType<{ title: string; onClose: () => void }>;
+	onClose: () => void;
+}): React.ReactElement | null {
+	const [open, setOpen] = React.useState(true);
+	return open
+		? React.createElement(Wrapped, {
+				title: "hello",
+				onClose: () => {
+					onClose();
+					setOpen(false);
+				},
+			})
+		: null;
+}
+
 describe("React commits across the host boundary", () => {
 	let harness: IframeIntegrationHarness;
 	let container: HTMLDivElement;
@@ -321,6 +341,37 @@ describe("React commits across the host boundary", () => {
 		expect(container.querySelector("iframe")).toBeNull();
 		expect(onError).not.toHaveBeenCalled();
 	});
+
+	it.each([
+		{ mode: "StrictMode", wrapper: React.StrictMode },
+		{ mode: "production", wrapper: React.Fragment },
+	])(
+		"calls onClose once in $mode, when the form goes away",
+		async ({ mode, wrapper }) => {
+			const { Component, Wrapped } = createTitleComponent(
+				`react-close-${mode.toLowerCase()}`,
+			);
+			const onClose = vi.fn();
+			await commit(
+				React.createElement(
+					wrapper,
+					null,
+					React.createElement(ShopWithForm, { Wrapped, onClose }),
+				),
+			);
+			const { host } = await harness.bootstrapIframeHost(
+				container,
+				definitions,
+			);
+			await vi.waitFor(() =>
+				expect(Component.instances[0]?.uid).toBe(host.uid),
+			);
+			expect(onClose).not.toHaveBeenCalled();
+			await React.act(async () => host.close());
+			expect(onClose).toHaveBeenCalledOnce();
+			expect(container.querySelector("iframe")).toBeNull();
+		},
+	);
 
 	it("contains rejected lifecycle observers while rendering and teardown still complete", async () => {
 		const { Component, Wrapped } = createTitleComponent(
