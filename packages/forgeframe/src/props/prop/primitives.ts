@@ -1,4 +1,4 @@
-import { isDate } from "../../utils/realm-values";
+import { isDate, isError, isRegExp } from "../../utils/realm-values";
 import type { FunctionChecks } from "../function-checks";
 import type { StandardSchemaV1Result } from "../schema";
 import {
@@ -419,5 +419,45 @@ export class AnySchema<T = NonNullable<unknown> | null> extends PropSchema<T> {
 	/** @internal */
 	protected _validate(value: unknown): StandardSchemaV1Result<T> {
 		return { value: value as T };
+	}
+}
+
+/**
+ * Schema for errors.
+ *
+ * @remarks
+ * An error crosses with its message, its `name` and its `code` only, so it
+ * arrives as a plain `Error` whose `cause` is a `RemoteErrorCause`.
+ *
+ * @public
+ */
+export class ErrorSchema extends PropSchema<Error> {
+	/** @internal */
+	protected _validate(value: unknown): StandardSchemaV1Result<Error> {
+		return isError(value)
+			? { value }
+			: {
+					issues: [{ message: `Expected Error, got ${getValueKind(value)}` }],
+				};
+	}
+}
+
+/**
+ * Schema for regular expressions.
+ *
+ * @remarks
+ * A pattern from another site can be slow on purpose. Do not run one that you
+ * do not trust on long text.
+ *
+ * @public
+ */
+export class RegExpSchema extends PropSchema<RegExp> {
+	/** @internal */
+	protected _validate(value: unknown): StandardSchemaV1Result<RegExp> {
+		return isRegExp(value)
+			? { value }
+			: {
+					issues: [{ message: `Expected RegExp, got ${getValueKind(value)}` }],
+				};
 	}
 }

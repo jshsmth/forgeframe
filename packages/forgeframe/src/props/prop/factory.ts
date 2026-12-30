@@ -15,8 +15,10 @@ import {
 	AnySchema,
 	BooleanSchema,
 	DateSchema,
+	ErrorSchema,
 	FunctionSchema,
 	NumberSchema,
+	RegExpSchema,
 	StringSchema,
 } from "./primitives";
 
@@ -188,6 +190,20 @@ export const prop = {
 	 * Creates a date schema.
 	 */
 	date: (): DateSchema => new DateSchema(),
+
+	/**
+	 * Creates a schema for errors, which arrive with their message, name and code.
+	 */
+	error: (): ErrorSchema => new ErrorSchema(),
+
+	/**
+	 * Creates a schema for regular expressions.
+	 *
+	 * @remarks
+	 * A pattern from another site can be slow on purpose, so do not run one that
+	 * you do not trust on long text.
+	 */
+	regexp: (): RegExpSchema => new RegExpSchema(),
 
 	/**
 	 * Creates a boolean schema.

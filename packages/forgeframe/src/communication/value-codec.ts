@@ -14,14 +14,17 @@ import {
 import type { StandardSchemaV1 } from "../props/schema";
 import {
 	isDate,
+	isError,
 	isNonArrayObject,
 	isObjectRecord,
+	isRegExp,
 } from "../utils/realm-values";
 import {
 	assertDefinedArrayEntry,
 	assertReadable,
 	assertSendable,
 	encodeDateWireValue,
+	encodePattern,
 	escapeWireRecord,
 	isRawJsonValue,
 	readWireMarker,
@@ -29,6 +32,7 @@ import {
 	WIRE_TYPE_KEY,
 } from "../utils/wire-value";
 import type { CallableFunction, FunctionRef } from "./types";
+import { applicationWireError, errorFromWire } from "./wire-error";
 
 /**
  * Checks if a key is safe to assign on reconstructed objects.
@@ -72,9 +76,9 @@ interface EncodeWalk {
  * Encodes a value for the other window.
  *
  * @remarks
- * Functions become references, `Date`s and records with the reserved marker
- * field become markers, and values that JSON would change without an error
- * reject. Objects other than arrays and dates convert through `toJSON(key)` and
+ * Functions become references. `Date`s, errors, regular expressions and records
+ * with the reserved marker field become markers, and values that JSON would
+ * change without an error reject. Other objects than those and arrays convert through `toJSON(key)` and
  * primitive-wrapper unboxing once, as native JSON does. Arrays encode their
  * indexed entries without calling caller-controlled methods. Native raw JSON
  * stays as is, so the message's JSON encoding writes its text.
@@ -112,9 +116,15 @@ function encodeValue(
 	schema: StandardSchemaV1 | undefined,
 ): unknown {
 	if (isObjectRecord(value)) assertReadable(value, walk.path);
-	// Arrays keep their captured indexed entries and dates keep their framing;
-	// other objects convert like JSON before encoding.
-	if (!isNonArrayObject(value) || isDate(value))
+	// Arrays keep their captured indexed entries, and values with a marker of
+	// their own keep it. An error's own toJSON() could give away more than its
+	// message. Other objects convert like JSON before encoding.
+	if (
+		!isNonArrayObject(value) ||
+		isDate(value) ||
+		isError(value) ||
+		isRegExp(value)
+	)
 		return encodeConvertedValue(walk, value, schema);
 	const converted = toJsonValue(value, key);
 	if (converted === value) return encodeConvertedValue(walk, value, schema);
@@ -175,6 +185,12 @@ function encodeConvertedValue(
 			walk.path,
 		);
 	}
+	if (isError(value))
+		return {
+			[WIRE_TYPE_KEY]: "error",
+			__forgeframe_wire_value__: applicationWireError(value),
+		};
+	if (isRegExp(value)) return encodePattern(value);
 	assertSendable(value, walk.path);
 	if (!isObjectRecord(value)) return value;
 	// Arrays are checked first: they never carry the Date brand.
@@ -238,6 +254,7 @@ function encodeRecord(
  * @param decodeFunction - Creates the wrapper for each function reference
  * @param schema - The local schema of this value, which declares the checks of
  * the functions in it
+ * @param path - The value's position, for error messages
  * @returns A decoded copy
  * @throws ForgeFrameError `VALIDATION` for a marker this version cannot read
  *
@@ -247,18 +264,25 @@ export function decodeFromWire(
 	value: unknown,
 	decodeFunction: FunctionDecoder,
 	schema?: StandardSchemaV1,
+	path: readonly string[] = [],
 ): unknown {
 	const decodeNested = (entry: unknown, key: string): unknown =>
-		decodeFromWire(entry, decodeFunction, getNestedSchema(schema, key));
+		decodeFromWire(entry, decodeFunction, getNestedSchema(schema, key), [
+			...path,
+			key,
+		]);
 
 	if (!isObjectRecord(value)) return value;
 	if (Array.isArray(value))
 		return value.map((item, index) => decodeNested(item, String(index)));
 
-	const marker = readWireMarker(value);
+	const marker = readWireMarker(value, path);
 	if (marker?.type === "function")
 		return decodeFunction(marker.value, getFunctionChecks(schema));
-	if (marker?.type === "date") return marker.value;
+	if (marker?.type === "date" || marker?.type === "regexp") return marker.value;
+	// A code of its own would make it one of ForgeFrame's errors.
+	if (marker?.type === "error")
+		return errorFromWire({ ...marker.value, code: undefined });
 
 	const result: Record<string, unknown> = {};
 	for (const [key, entry] of Object.entries(marker?.value ?? value))
@@ -297,6 +321,9 @@ export function decodeArguments(
 	return args.map((arg, index) =>
 		(arg as Record<string, unknown> | null)?.[WIRE_TYPE_KEY] === "undefined"
 			? undefined
-			: decodeFromWire(arg, decodeFunction, schemas[index]),
+			: decodeFromWire(arg, decodeFunction, schemas[index], [
+					"args",
+					String(index),
+				]),
 	);
 }

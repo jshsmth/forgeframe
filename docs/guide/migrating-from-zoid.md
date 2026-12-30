@@ -5,7 +5,7 @@ desc: How zoid 10 and 11 options, props, events, and xprops map to ForgeFrame, a
 tags: []
 sources: []
 created: 2026-12-28T09:26:46Z
-updated: 2026-12-30T09:08:27Z
+updated: 2026-12-30T09:13:08Z
 ---
 
 # Migrating from zoid
@@ -152,6 +152,7 @@ if (host) {
 | `close`, `focus`, `resize`, `show`, `hide`, `export`, `onProps` | The same names on `host` |
 | `onProps(handler).cancel()` | Call the function that `host.onProps(handler)` returns |
 | `onError` | `host.reportError()`. The consumer gets the message, and the name and code in [`cause`](../../README.md#errors) |
+| An error as an argument, a prop or a result | The same, but it arrives as a plain [`Error`](props.md#errors-and-regular-expressions) without the stack and other fields that zoid sent |
 | `uid`, `tag` | `host.uid`, `host.tag` |
 | `getParentDomain()` | `host.consumerOrigin` |
 | `getSiblings()` | `host.getPeerInstances()`, after you set the component's [`peers` option](host-api.md#peer-discovery) |

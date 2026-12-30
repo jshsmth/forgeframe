@@ -5,7 +5,7 @@ desc: Type inference from schemas, typing helpers, and typing the host.
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T09:08:27Z
+updated: 2026-12-30T09:13:08Z
 ---
 
 # TypeScript
@@ -37,7 +37,7 @@ import {
   type InitHostOptions,          // For initHost(Component, options)
   type InitHostOptionsWithProps, // For initHost({ props, consumerOrigins })
   ForgeFrameError,
-  type RemoteErrorCause,  // The `cause` of an error thrown in the other window
+  type RemoteErrorCause,  // The `cause` of an error from the other window
   type ForgeFrameErrorCode, // 'POPUP_BLOCKED' | 'INIT_TIMEOUT' | ... | 'CAPACITY'; keep a default branch
   type OriginMatcher,
   type RemoteValue,

@@ -5,7 +5,7 @@ desc: How ForgeFrame differs from zoid 11, zoid 10, and postMessage libraries, a
 tags: []
 sources: []
 created: 2026-12-28T09:26:46Z
-updated: 2026-12-30T09:08:27Z
+updated: 2026-12-30T09:13:08Z
 ---
 
 # Comparing ForgeFrame with zoid and messaging libraries
@@ -30,9 +30,11 @@ zoid has two maintained packages, and they differ:
 | Prop validation | Full schemas, on the consumer and the host; accepts Zod, Valibot and other Standard Schema libraries | Basic type checks and a `validate` function | Basic type checks and a `validate` function |
 | Validated host exports | Yes | No | No |
 | Functions and `Date`s in callback arguments and results | Yes | Yes | Yes |
-| Values that JSON would damage, such as a `Map` | [Rejected with an error](props.md#values-that-cannot-cross) that names the value | Errors, promises and regular expressions cross; a `Map` arrives as `{}` | Errors, promises and regular expressions cross; a `Map` arrives as `{}` |
+| Errors and regular expressions as values | [Yes](props.md#errors-and-regular-expressions), with schemas, from 3.0 | Yes | Yes |
+| Promises as values | No | Yes | Yes |
+| Values that JSON would damage, such as a `Map` | [Rejected with an error](props.md#values-that-cannot-cross) that names the value | A `Map` arrives as `{}` | A `Map` arrives as `{}` |
 | Error codes | Yes, `ForgeFrameError.code` | No | No |
-| What the other site learns about an error you throw | [Message, name and code](../../README.md#errors) | Message, name, stack, `cause` and every field | Message, stack, `code` and `data` |
+| What the other site learns about an error you throw or send | [Message, name and code](../../README.md#errors) | Message, name, stack, `cause` and every field | Message, stack, `code` and `data` |
 | React | Maintained wrapper, `forgeframe/react` | Write your own | Driver |
 | Vue and Angular | Write your own | Write your own | Drivers |
 | Automatic iframe resizing | [`autoResize`](host-api.md#sizing-the-iframe-to-its-content) in `initHost()`; the height, the width or both, of the page or one element (width and element from 3.0) | `autoResize` option | `autoResize` option |

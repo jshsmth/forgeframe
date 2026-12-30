@@ -5,7 +5,7 @@ desc: Upgrading from any 2.x version to v3, with a prompt for coding agents, eve
 tags: []
 sources: []
 created: 2026-12-29T23:52:09Z
-updated: 2026-12-30T09:08:27Z
+updated: 2026-12-30T09:13:08Z
 ---
 
 # Upgrading from v2 to v3
@@ -47,7 +47,7 @@ Search the host for every place that hands over a callback without calling it, i
 
 Search the consumer too, for methods from `instance.exports` that are used this way. A callback that takes no arguments, declared with `args: []`, is affected as well.
 
-Then look for a callback that receives an `Error`, such as `props.onError(error)`. It rejects too, and often runs only when something has already failed. Send `{ name: error.name, message: error.message }`.
+A callback that receives an `Error`, such as `props.onError(error)`, needs no change: the error now arrives, with its message, name and code. In 2.x it arrived as `{}`, so code that sends `{ name: error.name, message: error.message }` instead can stay as it is. See [Errors and regular expressions](props.md#errors-and-regular-expressions).
 
 ## Upgrade with a coding agent
 
@@ -79,9 +79,8 @@ If you cannot open the guide, stop and tell me. Do not work from memory.
    addEventListener('click', props.onCancel) or @click="onCancel". Follow
    each callback through your own components too. Change each one to
    () => props.onCancel(). The type checker does not find these.
-   Also search for callbacks that are given an Error, such as
-   props.onError(error), at any depth of the argument. Send
-   { name: error.name, message: error.message } instead.
+   Errors and regular expressions can cross in v3. Leave code that sends
+   { name: error.name, message: error.message } as it is.
 5. Install the latest 3.x. Keep the way the project writes versions, such as
    an exact version. Then work through the guide's upgrade checklist.
 6. For each prop.function<T>() and prop.function(), write the args and returns
@@ -156,7 +155,7 @@ Within 3.x, this stays easier: every 3.x version uses protocol 4, so two differe
 | `onPick(date.toISOString())` with `args: [prop.string()]` | `onPick(date)` with `args: [prop.date()]` | Send the `Date`; keeping the string also works |
 | `onPick(date)` with `args: [prop.string()]` | Rejects: expected string | Change the schema to `prop.date()` |
 | `onLoad(undefined, 1)` arrived as `(null, 1)` | Arrives as `(undefined, 1)` | Check for `undefined`, or send `null` |
-| `onError(error)` arrived as `{}` | Rejects | Send `{ name: error.name, message: error.message }` |
+| `onError(error)` arrived as `{}` | Arrives as an `Error`; its name and code are in `cause` | Nothing. `{ name: error.name, message: error.message }` also still works |
 | `onFilter(new Set(ids))` arrived as `{}` | Rejects | Send `[...ids]` |
 
 ## Callback definitions
@@ -280,8 +279,6 @@ The rule covers props, exports, arguments and results, at any depth, under `prop
 | A native DOM event | `{ isTrusted: true }` | Nothing, or the fields you need. See [Check click handlers first](#check-click-handlers-first). A React event was usually rejected in 2.x already, because it contains a cycle |
 | `Map` | `{}` | `Object.fromEntries(map)`, or `[...map]` when keys are not strings |
 | `Set` | `{}` | `[...set]` |
-| `Error`, `DOMException` | `{}` | `{ name: error.name, message: error.message }`. Throwing an error from a callback still works |
-| `RegExp` | `{}` | `{ source: re.source, flags: re.flags }` |
 | `Promise` inside a value or as an argument | `{}` | The awaited value. A callback may still return a promise |
 | `Blob`, `File` | `{}` | A Base64 string, or a URL that the other window can fetch |
 | `ArrayBuffer`, `SharedArrayBuffer`, `DataView` | `{}` | A Base64 string, or an array of numbers |
@@ -295,6 +292,8 @@ The rule covers props, exports, arguments and results, at any depth, under `prop
 | `undefined` as an array entry in a call | `null` | `null`, with `.nullable()` |
 
 An object with its own `toJSON()` method sends that method's result, so a class that extends one of these can choose what crosses.
+
+An `Error`, a `DOMException` and a `RegExp` arrived as `{}` in 2.x and cross in v3; see [Errors and regular expressions](props.md#errors-and-regular-expressions). An error with a `toJSON()` method, such as one from Axios, used to arrive as that method's result. It now arrives as an `Error` with only its message, name and code. If the other side reads more, pass `error.toJSON()`, and first check what it gives away.
 
 Plain data that happens to look like ForgeFrame's internal markers still arrives as plain data. If your own code reads or writes raw ForgeFrame messages, stop: the format changed.
 
@@ -315,6 +314,8 @@ Plain data that happens to look like ForgeFrame's internal markers still arrives
 - **Error details.** When a callback or an exported method throws, `error.cause` now holds the original error's `name`, and its `code` when that is a string or a finite number. In v2 only the message arrived. The same holds for `host.reportError()`. The other site can read them, so put nothing private in a name or a code. See [Errors](../../README.md#errors).
 
 - **Host defaults.** A host can declare a prop with a default before the consumer knows the prop. In v2 that host failed to start. See [Defining props](props.md#defining-props).
+
+- **Errors and regular expressions as values.** Both cross in props, exports, arguments and results, and `prop.error()` and `prop.regexp()` check them. See [Errors and regular expressions](props.md#errors-and-regular-expressions).
 
 - **Loading events.** Instances emit `prerender` when the loading content is about to show and `prerendered` when it is in place. v1 had events with these names, before `render`; now `render` comes first. See [Events](../../README.md#4-handle-events).
 

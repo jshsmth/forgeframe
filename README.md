@@ -423,6 +423,8 @@ try {
 | `CLOSED` | The instance, the host or the other window is gone or no longer answering, including the host's `close()` or the user closing the popup during `render()`, an iframe that was moved and cannot reload, a retired callback reference, and an acknowledgement that timed out after initialization. An update rejected because its render failed has that failure as `cause` | `render()`, `updateProps()`, the consumer `error` event, remote calls, host controls, `host.ready` |
 | `CAPACITY` | A size limit was reached: 500 distinct callbacks per snapshot, the 1,000-reference recovery pool, the 500-reference peer relay, 500,000 functions passed in calls that the other window still holds, or 32 KB of channel metadata in `window.name`, which never holds props | `render()`, `updateProps()`, the host's `export()`, `getPeerInstances()` |
 
+An error can also cross [as a value](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/props.md#errors-and-regular-expressions), for example as a callback's argument.
+
 Codes cross windows: a prop update the host rejects arrives as `VALIDATION`, as a local rejection does. A remote callback or exported method that throws reaches the caller as a plain `Error` with its message and no `code`, because the failure is the application's. The original error's name, and its code when that is a string or a finite number, are in `cause`. An error the host reports with `host.reportError()` arrives the same way.
 
 ```typescript

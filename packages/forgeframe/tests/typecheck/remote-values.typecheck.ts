@@ -2,6 +2,7 @@
 import {
 	create,
 	type ExportsOf,
+	type HostPropsOf,
 	prop,
 	type RemoteValue,
 	type StandardSchemaV1,
@@ -122,6 +123,47 @@ declare const asyncHost: RemoteValue<{ lookup: Lookup; identity: Identity }>;
 const stringLookup: Promise<string> = asyncHost.lookup("value");
 const numberLookup: Promise<number> = asyncHost.lookup(42);
 const identity: Promise<"value"> = asyncHost.identity("value");
+
+// An error arrives as a plain one, whatever its class, and a RegExp stays one.
+class PaymentError extends Error {
+	status = 402;
+}
+const errorTypes: [
+	IsEqual<RemoteValue<Error>, Error>,
+	IsEqual<RemoteValue<PaymentError>, Error>,
+	IsEqual<RemoteValue<RegExp>, RegExp>,
+	IsEqual<
+		RemoteValue<{ failed: PaymentError | null; pattern?: RegExp }>,
+		{ failed: Error | null; pattern?: RegExp }
+	>,
+	// The data that v2 needed in place of an error keeps its type.
+	IsEqual<
+		RemoteValue<{ name: string; message: string; code: number }>,
+		{ name: string; message: string; code: number }
+	>,
+] = [true, true, true, true, true];
+const Failing = create({
+	tag: "remote-error-types",
+	url: "https://example.com/widget",
+	props: {
+		lastError: prop.error().optional(),
+		pattern: prop.regexp().default(/a/),
+		onFail: prop.function({ args: [prop.error()], returns: prop.regexp() }),
+	},
+	exports: prop.object({ failure: prop.error(), pattern: prop.regexp() }),
+});
+const failing = Failing({
+	lastError: new PaymentError(),
+	onFail: (error) => new RegExp(error.message),
+});
+const failure: Error | undefined = failing.exports?.failure;
+const exportedPattern: RegExp | undefined = failing.exports?.pattern;
+declare const failingProps: HostPropsOf<typeof Failing>;
+const failed: Promise<RegExp> = failingProps.onFail(new PaymentError());
+const defaultPattern: RegExp = failingProps.pattern;
+// @ts-expect-error a callback that takes an error does not take its text.
+failingProps.onFail("failed");
+void [errorTypes, failure, exportedPattern, failed, defaultPattern];
 
 void [
 	count,

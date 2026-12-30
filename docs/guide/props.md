@@ -5,7 +5,7 @@ desc: Prop schemas, Standard Schema libraries, defaults, URL and body props, upd
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T08:10:20Z
+updated: 2026-12-30T09:13:08Z
 ---
 
 # Props System
@@ -95,6 +95,8 @@ const callbackSchema = prop.function({ args: [] }).default(() => onCancel);
 | String | `prop.string()` | `.min()`, `.max()`, `.length()`, `.email()`, `.url()`, `.uuid()`, `.pattern()`, `.trim()`, `.nonempty()` |
 | Finite number | `prop.number()` | `.min()`, `.max()`, `.int()`, `.positive()`, `.negative()`, `.nonnegative()` |
 | Date | `prop.date()` | `.min()`, `.max()` |
+| Error | `prop.error()` | |
+| Regular expression | `prop.regexp()` | |
 | Boolean | `prop.boolean()` | - |
 | Function | `prop.function({ args, returns })`, which [checks calls](#checked-callbacks), or `prop.function.unchecked<T>()` | - |
 | Array | `prop.array(itemSchema)` | `.min()`, `.max()`, `.nonempty()` |
@@ -229,13 +231,43 @@ Component and React-wrapper types are inferred from the schemas. The factory inp
 
 Transport notes:
 
-- Props always cross as JSON through the function bridge. Callbacks at any depth arrive as remote functions and `Date` values arrive as `Date`s, at bootstrap, on every update, and in `host.export(...)`.
+- Props always cross as JSON through the function bridge. Callbacks at any depth arrive as remote functions, and `Date`s, errors and regular expressions arrive as what they are, at bootstrap, on every update, and in `host.export(...)`.
 - A value JSON cannot encode, such as a `BigInt` or a cycle, rejects with a `VALIDATION` error; for a `BigInt` the message has its path and the `cause` is the encoder's `TypeError`. In the first render's props, `render()` rejects with that error at the latest when the host asks for its props, instead of waiting for `initTimeout`. An error your own `toJSON()` throws reaches you unchanged.
 - A value that JSON would change without an error also rejects with `VALIDATION` and its path, such as `Cannot send a value at filters.tags: Set does not survive JSON`. See [Values that cannot cross](#values-that-cannot-cross).
 - Ordinary objects that contain transport marker fields stay ordinary data.
 - An object's `toJSON()` result is delivered instead of its fields, as native JSON does, so a class can hide fields such as tokens. A root `toJSON()` that returns `undefined` omits the prop. A `URL` arrives as its `href`, and boxed primitives such as `new String('ab')` arrive unboxed. A boxed primitive whose prototype was set to `null` is not unboxed: it is sent as an ordinary record of its own fields.
 - Arrays are read entry by entry, and an array's `toJSON()` is not called.
 - A `JSON.rawJSON()` value arrives as the value its text represents, as `JSON.stringify` writes it. Consumer schemas validate the raw value itself, so return it from a custom `toJSON()` or pass it under a schema that accepts it, such as `prop.any()`.
+
+### Errors and regular expressions
+
+An `Error` and a `RegExp` can cross in props, exports, arguments and results, at any depth, also under `prop.any()`:
+
+```typescript
+import { create, prop, type RemoteErrorCause } from 'forgeframe';
+
+const Checkout = create({
+  tag: 'checkout-errors',
+  url: 'https://payments.example.com/checkout',
+  props: {
+    onDecline: prop.function({ args: [prop.error()] }),
+    postcode: prop.regexp().optional(),
+  },
+});
+
+Checkout({
+  onDecline: (error) => {
+    const cause = error.cause as RemoteErrorCause | undefined;
+    console.warn(cause?.code === 'card_declined' ? 'Try another card' : error.message);
+  },
+  postcode: /^\d{4}$/,
+});
+```
+
+- **An error arrives as a plain `Error`,** like [one that a callback throws](../../README.md#errors): with its `message`, and with its `name` and its `code` in `cause`. The code crosses when it is a string or a finite number. The class, the stack, the original `cause`, the `errors` of an `AggregateError` and all other fields stay in their own window. So does the result of the error's own `toJSON()`, which often holds more than you want to share.
+- **A regular expression arrives as a `RegExp`** with the same source and flags, and a `lastIndex` of 0. Browsers do not all know the same syntax. When the receiving browser cannot build it, the call or the update rejects with `VALIDATION` and the path of the value.
+- **Do not trust a pattern from another site.** It can be written to take minutes on a short text, and the page hangs for that time. Accept one only from a site you trust, or send the name of a pattern that your own page keeps.
+- **Neither fits in a URL or a POST body.** A prop with `queryParam` or `bodyParam` rejects them.
 
 ### Values that cannot cross
 
@@ -245,8 +277,6 @@ These values reject in props, exports, and the arguments and results of calls, a
 |-------|--------------|
 | `Map`, `URLSearchParams`, `Headers`, `FormData` | `Object.fromEntries(value)`; copy a file's fields separately |
 | `Set` | An array, `[...value]` |
-| `Error`, `DOMException` | `{ name: error.name, message: error.message }` |
-| `RegExp` | Its `source` and `flags` |
 | `Promise` | The awaited value, or a callback that returns it |
 | `Blob`, `File`, `ArrayBuffer`, `SharedArrayBuffer`, typed arrays, `DataView` | A Base64 string, or a URL the other window can fetch |
 | `Request`, `Response`, `ReadableStream` and other streams | The data you read from it |
@@ -395,11 +425,11 @@ if (host) {
 }
 ```
 
-Arguments and results follow the same rules as props. A `Date` arrives as a `Date`, a function arrives as a [remote function](#functions-in-arguments-and-results), an `undefined` object field is left out, an object with a `toJSON()` method sends that method's result, and a [value that cannot cross](#values-that-cannot-cross) rejects the call with `VALIDATION` and its path, such as `args.0.filters` or `result.items.2`. When an argument is refused, the callback does not run.
+Arguments and results follow the same rules as props. A `Date` arrives as a `Date`, an error as an [`Error`](#errors-and-regular-expressions), a function arrives as a [remote function](#functions-in-arguments-and-results), an `undefined` object field is left out, an object with a `toJSON()` method sends that method's result, and a [value that cannot cross](#values-that-cannot-cross) rejects the call with `VALIDATION` and its path, such as `args.0.filters` or `result.items.2`. When an argument is refused, the callback does not run.
 
 An `undefined` argument before another one arrives as `undefined`. Trailing `undefined` arguments are left out of the message, so the callback's `arguments.length` can be smaller than the caller's.
 
-`RemoteValue<T>` is the type of a value as it arrives. A function returns a promise, a `Date` stays a `Date`, and a value with a `toJSON()` method, such as a `URL`, becomes that method's result. A signature that already returns a promise for a value that arrives unchanged keeps its declared type, with its overloads and type parameters.
+`RemoteValue<T>` is the type of a value as it arrives. A function returns a promise, a `Date` or a `RegExp` stays what it is, an error becomes a plain `Error`, and a value with a `toJSON()` method, such as a `URL`, becomes that method's result. A signature that already returns a promise for a value that arrives unchanged keeps its declared type, with its overloads and type parameters.
 
 #### Click events
 

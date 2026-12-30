@@ -394,6 +394,7 @@ export class FunctionBridge {
 					encodedResult,
 					this.#decodeCallFunction(targetWin, targetOrigin),
 					checks?.returns,
+					["result"],
 				);
 				return checks ? checks.checkResult(result) : result;
 			} catch (error) {
@@ -752,10 +753,12 @@ export function deserializeFunctions(
 	targetWin: Window,
 	targetOrigin: string,
 	schema?: StandardSchemaV1,
+	path?: readonly string[],
 ): unknown {
 	return decodeFromWire(
 		value,
 		(ref, checks) => bridge.deserialize(ref, targetWin, targetOrigin, checks),
 		schema,
+		path,
 	);
 }

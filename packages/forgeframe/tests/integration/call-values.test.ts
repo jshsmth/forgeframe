@@ -134,7 +134,6 @@ describe.each(CONNECTIONS)("a call to %s", (_name, direction, schema) => {
 
 	it.each([
 		["a Map", () => new Map(), "deep.0: Map"],
-		["an Error", () => new Error("no"), "deep.0: Error"],
 		["NaN", () => Number.NaN, "deep.0: NaN"],
 		["a symbol", () => Symbol("no"), "deep.0: symbol"],
 		["a cycle", () => cyclic, "Circular reference detected"],

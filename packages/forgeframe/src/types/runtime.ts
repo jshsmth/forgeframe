@@ -43,9 +43,10 @@ type ReceivedFunction<T> = T extends (...args: infer Args) => infer Result
  * The same rules apply to props, exports, and the arguments and results of
  * calls. A function always returns a promise on the receiving side, even when
  * its local implementation returns synchronously, and functions inside its
- * arguments and result follow the same rule. A `Date` stays a `Date`, another
- * value with a `toJSON()` method becomes that method's result, and objects and
- * arrays keep their shape.
+ * arguments and result follow the same rule. A `Date` stays a `Date` and a
+ * `RegExp` a `RegExp`. An error of any class becomes a plain `Error`, whose
+ * `cause` is a {@link RemoteErrorCause}. Another value with a `toJSON()` method
+ * becomes that method's result, and objects and arrays keep their shape.
  *
  * A signature that already returns a promise for a value that arrives
  * unchanged is kept as declared, with its overloads and type parameters.
@@ -61,13 +62,21 @@ export type RemoteValue<T> = T extends (...args: infer Args) => infer Result
 				? T
 				: ReceivedFunction<T>
 			: ReceivedFunction<T>
-	: T extends Date
+	: T extends Date | RegExp
 		? T
-		: T extends { toJSON(...args: never[]): infer Result }
-			? RemoteValue<Result>
-			: T extends object
-				? { [K in keyof T]: RemoteValue<T[K]> }
-				: T;
+		: T extends Error
+			? // Data that only looks like an error has no stack.
+				T extends { message: unknown; stack?: never }
+				? RemoteObject<T>
+				: Error
+			: RemoteObject<T>;
+
+/** A received value that is neither a function nor has a type of its own. @internal */
+type RemoteObject<T> = T extends { toJSON(...args: never[]): infer Result }
+	? RemoteValue<Result>
+	: T extends object
+		? { [K in keyof T]: RemoteValue<T[K]> }
+		: T;
 
 /**
  * A value this window passes to the other: the counterpart of
@@ -88,7 +97,7 @@ export type SentValue<T> = T extends (...args: infer Args) => infer Result
 		: (
 				...args: { [K in keyof Args]: RemoteValue<Args[K]> }
 			) => SentResult<Result>
-	: T extends Date
+	: T extends Date | RegExp
 		? T
 		: T extends object
 			? { [K in keyof T]: SentValue<T[K]> }

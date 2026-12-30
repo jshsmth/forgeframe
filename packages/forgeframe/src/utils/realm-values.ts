@@ -18,6 +18,26 @@ export function isDate(value: unknown): value is Date {
 	}
 }
 
+/** Recognizes an error or a `DOMException` from any window. */
+export function isError(value: unknown): value is Error {
+	if (!isObjectRecord(value)) return false;
+	if (value instanceof Error) return true;
+	const tag = Object.prototype.toString.call(value);
+	// Only a DOMException has its tag in a field, so data cannot pass as an error.
+	return Symbol.toStringTag in value
+		? tag === "[object DOMException]" && !isPlainObject(value)
+		: tag === "[object Error]";
+}
+
+/** Recognizes a regular expression from any window. */
+export function isRegExp(value: unknown): value is RegExp {
+	return (
+		isObjectRecord(value) &&
+		!(Symbol.toStringTag in value) &&
+		Object.prototype.toString.call(value) === "[object RegExp]"
+	);
+}
+
 /**
  * A Date's exact ISO time, or `null` for an invalid one. It never calls
  * `toJSON()`, because some sites replace that method to write local time.

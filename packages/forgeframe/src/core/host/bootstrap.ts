@@ -163,7 +163,8 @@ export function initHost<const D extends InferablePropsDefinition = never>(
 ): Host<
 	[D] extends [never] ? Record<string, unknown> : InferHostProps<D>
 > | null;
-export function initHost(...args: unknown[]): Host | null {
+// `object`, because no single `Host` type is comparable to both of the above.
+export function initHost(...args: unknown[]): object | null {
 	const start = readInitHostArguments(args);
 	if (!hasBrowserWindow()) return null;
 	if (hostInstance)

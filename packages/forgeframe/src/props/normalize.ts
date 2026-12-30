@@ -16,8 +16,10 @@ import { hasOwnDeclaredField } from "../utils/own-field";
 import {
 	dateToIso,
 	isDate,
+	isError,
 	isObjectRecord,
 	isPlainObject,
+	isRegExp,
 } from "../utils/realm-values";
 import { assertAdmissible } from "../utils/wire-value";
 import { matchOrigin } from "../window/helpers";
@@ -592,16 +594,28 @@ function serializePropParameter(value: unknown): string | undefined {
 		return undefined;
 	if (isDate(value)) return dateToIso(value) ?? undefined;
 	return typeof value === "object"
-		? stringifyForWire(value, "a URL or body parameter", writeExactDate)
+		? stringifyForWire(value, "a URL or body parameter", writeParameterValue)
 		: String(value);
 }
 
-/** Replaces what a nested Date's `toJSON()` returned, which a site can change. */
-function writeExactDate(
+/**
+ * Replaces what a nested Date's `toJSON()` returned, which a site can change,
+ * and refuses what only a message can carry.
+ */
+function writeParameterValue(
 	this: Record<string, unknown>,
 	key: string,
 	value: unknown,
 ): unknown {
 	const original = this[key];
-	return isDate(original) ? dateToIso(original) : value;
+	if (isDate(original)) return dateToIso(original);
+	const kind = isError(original)
+		? "an Error"
+		: isRegExp(original) && "a RegExp";
+	if (kind)
+		throw new ForgeFrameError(
+			"VALIDATION",
+			`Cannot send a URL or body parameter with ${kind} in it. Send its text instead, or leave out queryParam and bodyParam.`,
+		);
+	return value;
 }

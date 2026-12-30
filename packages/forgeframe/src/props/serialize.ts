@@ -70,6 +70,7 @@ export function deserializeProps<P extends Record<string, unknown>>(
 			consumerWin,
 			consumerOrigin,
 			getPropSchema(definitions, key),
+			[key],
 		);
 	}
 

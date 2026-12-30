@@ -10,15 +10,22 @@ import {
 	dateToIso,
 	isCrossOriginObject,
 	isDate,
+	isError,
 	isNonArrayObject,
 	isObjectRecord,
 	isPlainObject,
+	isRegExp,
 } from "./realm-values";
 
 interface DateWireValue {
 	__forgeframe_wire_type__: "date";
 	/** `null` stands for an invalid `Date`, so encoding and decoding must agree on it. */
 	__forgeframe_wire_value__: string | null;
+}
+
+interface PatternWireValue {
+	__forgeframe_wire_type__: "regexp";
+	__forgeframe_wire_value__: { source: string; flags: string };
 }
 
 interface RecordWireValue {
@@ -47,6 +54,8 @@ export function escapeWireRecord(
 /** A marker's payload, by type. @internal */
 export type WireMarker =
 	| { type: "date"; value: Date }
+	| { type: "error"; value: Record<string, unknown> }
+	| { type: "regexp"; value: RegExp }
 	| { type: "record"; value: Record<string, unknown> }
 	| { type: "function"; value: FunctionRef };
 
@@ -55,17 +64,25 @@ export type WireMarker =
  * Extra fields are ignored, so a later release can add some.
  *
  * @throws ForgeFrameError `VALIDATION` for a malformed marker or a type this
- * version does not know, which would otherwise arrive as ordinary data
+ * version does not know, which would otherwise arrive as ordinary data, and for
+ * a regular expression that this browser cannot build
+ * @param path - Where the record is, for the error message
  * @internal
  */
-export function readWireMarker(record: object): WireMarker | undefined {
+export function readWireMarker(
+	record: object,
+	path: readonly string[] = [],
+): WireMarker | undefined {
 	if (!Object.hasOwn(record, WIRE_TYPE_KEY)) return undefined;
 	const marker = record as Record<string, unknown>;
 	const type = marker[WIRE_TYPE_KEY];
 	const value = marker.__forgeframe_wire_value__;
 	if (type === "date" && (typeof value === "string" || value === null))
 		return { type, value: new Date(value ?? Number.NaN) };
-	if (type === "record" && isNonArrayObject(value)) return { type, value };
+	if (type === "regexp" && isNonArrayObject(value))
+		return { type, value: buildPattern(value, path) };
+	if ((type === "record" || type === "error") && isNonArrayObject(value))
+		return { type, value };
 	if (
 		type === "function" &&
 		typeof marker.id === "string" &&
@@ -78,12 +95,31 @@ export function readWireMarker(record: object): WireMarker | undefined {
 	);
 }
 
+/** Builds a received regular expression, whose syntax this browser may not know. */
+function buildPattern(
+	{ source, flags }: Record<string, unknown>,
+	path: readonly string[],
+): RegExp {
+	try {
+		return new RegExp(String(source), String(flags));
+	} catch (cause) {
+		throw new ForgeFrameError(
+			"VALIDATION",
+			`This browser cannot build the regular expression at ${describePath(path)}: ${(cause as Error).message}`,
+			{ cause },
+		);
+	}
+}
+
+const describePath = (path: readonly string[]): string =>
+	path.join(".") || "the root";
+
 /**
  * Built-in objects whose data JSON drops, by `toString` tag. They reject even
- * with fields of their own, such as an `Error` with a `code`.
+ * with fields of their own.
  */
 const UNSENDABLE_TAGS: ReadonlySet<string> = new Set(
-	"Window BigInt Map Set WeakMap WeakSet WeakRef RegExp Error DOMException Promise Blob File FormData URLSearchParams Headers Request Response ReadableStream WritableStream TransformStream ArrayBuffer SharedArrayBuffer".split(
+	"Window BigInt Map Set WeakMap WeakSet WeakRef Promise Blob File FormData URLSearchParams Headers Request Response ReadableStream WritableStream TransformStream ArrayBuffer SharedArrayBuffer".split(
 		" ",
 	),
 );
@@ -151,7 +187,7 @@ function unsendable(
 ): ForgeFrameError {
 	return new ForgeFrameError(
 		"VALIDATION",
-		`Cannot send a value at ${path.join(".") || "the root"}: ${kind} does not survive JSON. Send plain data, a Date or a function instead.`,
+		`Cannot send a value at ${describePath(path)}: ${kind} does not survive JSON. Send plain data, a Date or a function instead.`,
 		options,
 	);
 }
@@ -233,7 +269,7 @@ export function assertAdmissible(
 	}
 	if (seen.has(value)) return;
 	assertReadable(value, path);
-	if (isDate(value)) return;
+	if (isDate(value) || isError(value) || isRegExp(value)) return;
 	// Encoded values are checked during delivery after their encoder runs. Arrays
 	// are walked, as the JSON bridge never converts them through `toJSON()`.
 	if (!Array.isArray(value) && hasJsonEncoder(value)) return;
@@ -278,6 +314,14 @@ export function encodeDateWireValue(value: Date): DateWireValue {
 	return {
 		__forgeframe_wire_type__: "date",
 		__forgeframe_wire_value__: dateToIso(value),
+	};
+}
+
+/** Encodes a regular expression without its `lastIndex`. @internal */
+export function encodePattern({ source, flags }: RegExp): PatternWireValue {
+	return {
+		__forgeframe_wire_type__: "regexp",
+		__forgeframe_wire_value__: { source, flags },
 	};
 }
 

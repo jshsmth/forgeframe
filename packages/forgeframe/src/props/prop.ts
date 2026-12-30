@@ -34,7 +34,9 @@ export {
 	AnySchema,
 	BooleanSchema,
 	DateSchema,
+	ErrorSchema,
 	FunctionSchema,
 	NumberSchema,
+	RegExpSchema,
 	StringSchema,
 } from "./prop/primitives";

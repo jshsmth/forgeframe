@@ -5,27 +5,29 @@ desc: Cross-realm values, JSON conversion, caller-data snapshots, and event payl
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-30T08:10:20Z
+updated: 2026-12-30T09:13:08Z
 ---
 
 # Serialization
 
-Props, exports, and call arguments and results cross as JSON through one codec. [Messages and remote callbacks](messages.md#wire-codec) covers the markers that carry functions and `Date`s.
+Props, exports, and call arguments and results cross as JSON through one codec. [Messages and remote callbacks](messages.md#wire-codec) covers the markers that carry functions, `Date`s, errors and regular expressions.
 
 ## Cross-realm values
 
-Neutral realm-value helpers recognize genuine `Date`s, by their internal brand, and ordinary object prototypes from any window. Schemas, output comparisons, array admission, and the codec share them. Class instances are not ordinary records.
+Neutral realm-value helpers recognize genuine `Date`s, by their internal brand, errors and regular expressions, by their built-in tag, and ordinary object prototypes from any window. Schemas, output comparisons, array admission, and the codec share them. Class instances are not ordinary records.
 
 ## JSON conversion
 
-Each object other than an array, a `Date`, or native raw JSON converts once, as native JSON does: a callable `toJSON(key)` with its original receiver, then primitive-wrapper unboxing. Fields and getters are read once. A `Date` is written by its brand, without its `toJSON()`, because some sites replace `Date.prototype.toJSON` to write local time.
+Each object other than an array, a `Date`, an error, a regular expression, or native raw JSON converts once, as native JSON does: a callable `toJSON(key)` with its original receiver, then primitive-wrapper unboxing. Fields and getters are read once. A `Date` is written by its brand, without its `toJSON()`, because some sites replace `Date.prototype.toJSON` to write local time.
 
+- **Errors.** One is encoded before its `toJSON()` could run, with the fields of a thrown error only. A library's `toJSON()` can hold a request with its headers.
+- **Regular expressions.** The receiver builds one from its source and flags while it decodes, so syntax it does not know rejects with the value's path.
 - **Boxed primitives.** A native JSON probe with an empty property list unboxes them without enumerating ordinary records or running exception-driven brand checks. Custom coercion hooks and foreign wrappers behave as in native JSON. A boxed `BigInt` stays as it is, so that it rejects with its path like a plain one.
 - **Native raw JSON.** It is recognized by its brand, even from another realm, and passes through unchanged. The message's JSON encoding writes its text, and the receiver parses the value it represents.
 
 ## Rejected values
 
-`assertSendable` rejects built-in objects that JSON turns into `{}`, such as a `Map` or an `Error`, and symbols, `NaN`, and infinities, which it drops or turns into `null`. The rule exists so that adding support for one of these types in a 3.x release changes only calls that fail today.
+`assertSendable` rejects built-in objects that JSON turns into `{}`, such as a `Map` or a `Blob`, and symbols, `NaN`, and infinities, which it drops or turns into `null`. The rule exists so that adding support for one of these types in a 3.x release changes only calls that fail today.
 
 - **Recognition.** The `Object.prototype.toString` tag and `ArrayBuffer.isView` identify values from any window. A list of tags covers common built-ins, even with extra fields. Any other object that is not an ordinary record rejects when it has a tag of its own and no enumerable fields, such as an `AbortSignal`, an iterator, or a type the platform adds later. A short list exempts browser objects whose entries are fields, such as `dataset` and `classList`: one crosses filled, so an empty one crosses as `{}`. An ordinary record is never rejected, even when it carries a `Symbol.toStringTag`.
 - **Another site's window.** Each value is asked whether it has a `toJSON` before anything else reads it. Another site's window or `location` refuses that with a `SecurityError`, open or closed, in every engine. The question reads none of the app's own fields.

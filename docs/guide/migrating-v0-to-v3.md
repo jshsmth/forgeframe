@@ -5,7 +5,7 @@ desc: Going straight from ForgeFrame 0.0.15 to v3, with a complete before and af
 tags: []
 sources: []
 created: 2026-12-29T23:52:09Z
-updated: 2026-12-30T09:08:27Z
+updated: 2026-12-30T09:13:08Z
 ---
 
 # Upgrading from 0.0.15 to v3
@@ -43,16 +43,7 @@ Search the host for every place that hands over a callback without calling it, i
 - `@click="onCancel"` in Vue, `on:click={onCancel}` in Svelte, and the same in other frameworks
 - a component of your own that receives the callback and passes it on to a handler
 
-Then look for a callback that receives an `Error`, such as `props.onPaymentError(error)` or `props.onCloseModal({ error })`. It rejects too, and it often runs only when something has already failed, so a quick test does not show it. Send the parts you need:
-
-<!-- readme-check: skip -->
-```typescript
-// Rejects in v3; in 0.0.15 the consumer received {}
-props.onPaymentError(error);
-
-// Works
-props.onPaymentError({ name: error.name, message: error.message });
-```
+A callback that receives an `Error`, such as `props.onPaymentError(error)` or `props.onCloseModal({ error })`, needs no change. In 0.0.15 the consumer received `{}`. Now it receives an `Error` with the message, and with the name and the code in `cause`. Code that sends `{ name: error.name, message: error.message }` instead also still works.
 
 The built-in `hostProps.onError(error)` is different. It becomes `host.reportError(error)`, and keeps the `Error`.
 
@@ -93,9 +84,8 @@ If you cannot open the guide, stop and tell me. Do not work from memory.
    addEventListener('click', hostProps.onCancel) or @click="onCancel". Follow
    each callback through your own components too. Change each one to
    () => props.onCancel(). The type checker does not find these.
-   Also search for callbacks that are given an Error, such as
-   props.onPaymentError(error) or attributes.onError(error), at any depth of
-   the argument. Send { name: error.name, message: error.message } instead.
+   Errors and regular expressions can cross in v3. Leave code that sends
+   { name: error.name, message: error.message } as it is.
    The built-in hostProps.onError(error) becomes host.reportError(error).
 5. Install the latest 3.x directly. Do not install a version in between. Keep
    the way the project writes versions, such as an exact version. Then work
@@ -537,6 +527,9 @@ In 0.0.15, props could hold a `Date` or a function, but the arguments and result
 | `undefined` before another argument | `null` | `undefined` | Check for `undefined`; a default parameter value now applies |
 | Trailing `undefined` arguments | `null` | Left out | Do not rely on `arguments.length` |
 | `undefined` as an array entry, in props too | `null` | Rejects | Send `null` and accept it with `.nullable()` |
+| `Error`, `DOMException`, in props too | `{}` | An `Error`; its name and code are in `cause` | Nothing. See [Errors and regular expressions](props.md#errors-and-regular-expressions) |
+| `RegExp`, in props too | `{}` | A `RegExp` | Nothing |
+| An error with a `toJSON()` method, such as one from Axios | That method's result | An `Error` with its message, name and code only | If the other side reads more, pass `error.toJSON()`, and first check what it gives away |
 | A `URL` as a prop | `{}` | Its address, as a string | Read a string |
 | `BigInt` or a cycle | An error, or a call that never settled | Rejects with `VALIDATION` | Send a string, or plain data |
 
@@ -551,8 +544,6 @@ The rule covers props, exports, arguments and results, at any depth, under `prop
 | A native DOM event | `{ isTrusted: true }` | Nothing, or the fields you need. See [Check click handlers first](#check-click-handlers-first) |
 | `Map` | `{}` | `Object.fromEntries(map)`, or `[...map]` when keys are not strings |
 | `Set` | `{}` | `[...set]` |
-| `Error`, `DOMException` | `{}` | `{ name: error.name, message: error.message }`. Throwing an error from a callback still works |
-| `RegExp` | `{}` | `{ source: re.source, flags: re.flags }` |
 | `Promise` inside a value or as an argument | `{}` | The awaited value. A callback may still return a promise |
 | `Blob`, `File` | `{}` | A Base64 string, or a URL that the other window can fetch |
 | `ArrayBuffer`, `SharedArrayBuffer`, `DataView` | `{}` | A Base64 string, or an array of numbers |

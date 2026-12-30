@@ -5,7 +5,7 @@ desc: Message admission, request handling, and the function bridge's identity, c
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-30T08:15:31Z
+updated: 2026-12-30T09:13:08Z
 ---
 
 # Messages and remote callbacks
@@ -91,7 +91,7 @@ Peer exports use a separate `PEER_CALL` bridge with the same source checks. Whic
 
 Props, exports, and the arguments and results of calls share one recursive codec (`communication/value-codec.ts`). The caller decides how functions register: props and exports use the transport's serialization batch, calls use [their own pool](#functions-in-calls), and calls through a peer's exports refuse functions. [Serialization](serialization.md) covers how values convert to JSON.
 
-- **Markers.** Functions and `Date`s are framed as marker records. A record is a marker when it has the reserved field `__forgeframe_wire_type__`, and only the codec writes a marker. Decoding ignores extra marker fields, and rejects a malformed marker or an unknown type with `VALIDATION`. A later 3.x release can therefore add fields to a marker; a new marker type needs a [feature](#versions-and-features), so that it is never sent to a window that cannot read it.
+- **Markers.** Functions, `Date`s, errors and regular expressions are framed as marker records. A record is a marker when it has the reserved field `__forgeframe_wire_type__`, and only the codec writes a marker. Decoding ignores extra marker fields, and rejects a malformed marker or an unknown type with `VALIDATION`. A later 3.x release can therefore add fields to a marker; a new marker type needs a [feature](#versions-and-features), so that it is never sent to a window that cannot read it.
 - **Escaping.** Every ordinary record that has the reserved field is escaped after its fields are converted, whatever the field's value, so user data never reads as a marker. Decoding restores it as data.
 - **Rejected values.** Encoding rejects a value that JSON would change without an error, with its path; see [Serialization](serialization.md#rejected-values).
 - **Call arguments.** Trailing `undefined` arguments are left out. One before another argument crosses as an `"undefined"` marker, which only that position accepts. The window that owns the function decodes the arguments before it checks them, and encodes the result after the callback has settled, outside the `try` that handles the callback's own error.
