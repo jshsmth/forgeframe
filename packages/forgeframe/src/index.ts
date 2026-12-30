@@ -89,6 +89,7 @@ export type {
 	OriginMatcher,
 	PageRestored,
 	PeerInfo,
+	PopupFeatures,
 	PrerenderTemplate,
 	PropDefinition,
 	PropDelivery,

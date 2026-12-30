@@ -5,7 +5,7 @@ desc: Package exports, component options, instance methods, lifecycle, and ifram
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T23:52:09Z
+updated: 2026-12-30T08:51:44Z
 ---
 
 # API Reference
@@ -47,6 +47,7 @@ interface ComponentOptions<P> {
   containerTemplate?: (ctx: TemplateContext<P>) => HTMLElement | null;
   prerenderTemplate?: (ctx: TemplateContext<P>) => HTMLElement | null;
   popupPrerenderTemplate?: (ctx: TemplateContext<P>) => HTMLElement | null; // Loading content inside the popup window
+  popupFeatures?: { left?: number; top?: number } | ((props: P) => { left?: number; top?: number }); // Where the popup opens; centered by default
   fadeDuration?: number;       // Length of each reveal fade in ms (default 50); 0 reveals at once
   hostOrigins?: OriginMatcher; // Consumer-side trusted host origins; required when url is a function
   peers?: 'same-origin' | OriginMatcher; // Opt in to peer discovery; a matcher also admits those host origins

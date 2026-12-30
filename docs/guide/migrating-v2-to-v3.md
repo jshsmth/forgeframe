@@ -5,7 +5,7 @@ desc: Upgrading from any 2.x version to v3, with a prompt for coding agents, eve
 tags: []
 sources: []
 created: 2026-12-29T23:52:09Z
-updated: 2026-12-30T08:48:55Z
+updated: 2026-12-30T08:51:44Z
 ---
 
 # Upgrading from v2 to v3
@@ -317,6 +317,8 @@ Plain data that happens to look like ForgeFrame's internal markers still arrives
 - **Host defaults.** A host can declare a prop with a default before the consumer knows the prop. In v2 that host failed to start. See [Defining props](props.md#defining-props).
 
 - **Loading events.** Instances emit `prerender` when the loading content is about to show and `prerendered` when it is in place. v1 had events with these names, before `render`; now `render` comes first. See [Events](../../README.md#4-handle-events).
+
+- **Popup position.** `popupFeatures: { left, top }` places a popup on the screen. Without it, the popup is centered as before. See [Popup position](advanced.md#popup-position).
 
 ## What did not change
 

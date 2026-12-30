@@ -5,7 +5,7 @@ desc: Popup windows, origin security and sandboxing, pre-render checks, and nest
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T08:15:31Z
+updated: 2026-12-30T08:51:44Z
 ---
 
 # Advanced Features
@@ -59,10 +59,34 @@ button.addEventListener('click', async () => {
 - **Blocked popup:** `window.open()` returned `null`, so `render()` rejects with `POPUP_BLOCKED`, and the iframe fallback above works. An `undefined` window means that ForgeFrame opens the popup itself.
 - **Closed popup:** if the user closed it while you were waiting, `render()` rejects with `CLOSED` and leaves the instance open.
 - **Loading content:** you can draw your own in `popup.document` while you wait. ForgeFrame replaces it with its loading content when it renders. To keep yours until the host page arrives, return `null` from [`popupPrerenderTemplate`](templates.md#popup-loading-content).
-- **Size:** the popup keeps the size you opened it at; `dimensions` does not apply.
+- **Size and position:** the popup keeps those you opened it with; `dimensions` and `popupFeatures` do not apply.
 - **Closing:** the instance closes the popup as it closes one that it opened. If your own work fails first, or `render()` rejects and [leaves the instance open](api-reference.md#instance-lifecycle), close it yourself, as above.
 
 The [React component](react.md) renders when it mounts and has no option for this. Call `render()` on an instance instead.
+
+### Popup position
+
+A popup opens centered over your page's window. Set `popupFeatures` to place it elsewhere on the screen, in CSS pixels:
+
+```typescript
+import { create } from 'forgeframe';
+
+const SignInPopup = create({
+  tag: 'sign-in-popup',
+  url: 'https://accounts.example.com/sign-in',
+  context: 'popup',
+  dimensions: { width: 420, height: 560 },
+  // Beside the left edge of the page's window, wherever the user moved it
+  popupFeatures: () => ({ left: window.screenX + 20, top: window.screenY + 80 }),
+});
+```
+
+- **`left` and `top`** are the only features, as an object or as a function of the props that runs each time the popup opens. A side that you leave out stays centered.
+- **Size** still comes from `dimensions`.
+- **Off the screen:** browsers move a popup back onto the screen. On a second screen, `left` and `top` can be negative. Chromium keeps the popup on the screen of the page's window unless the user allowed window management. Safari's positions on several screens are [reported as unreliable](https://developer.mozilla.org/en-US/docs/Web/API/Window/open#browser_compatibility).
+- **`noopener` and `noreferrer`** throw `VALIDATION`, because the popup and your page could no longer reach each other. So does any other name.
+- **Not offered:** current versions of Chromium and Firefox ignore `resizable`, `scrollbars`, `location`, `toolbar`, `menubar`, `status` and `fullscreen`. The user can always resize the popup and see its address.
+- **Ignored** for an iframe, and for a popup that you opened yourself: give those features to your own `window.open()`.
 
 ### Popup size and lifetime
 

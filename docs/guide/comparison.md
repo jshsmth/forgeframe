@@ -5,7 +5,7 @@ desc: How ForgeFrame differs from zoid 11, zoid 10, and postMessage libraries, a
 tags: []
 sources: []
 created: 2026-12-28T09:26:46Z
-updated: 2026-12-30T08:48:55Z
+updated: 2026-12-30T08:51:44Z
 ---
 
 # Comparing ForgeFrame with zoid and messaging libraries
@@ -36,6 +36,7 @@ zoid has two maintained packages, and they differ:
 | React | Maintained wrapper, `forgeframe/react` | Write your own | Driver |
 | Vue and Angular | Write your own | Write your own | Drivers |
 | Automatic iframe resizing | [`autoResize`](host-api.md#sizing-the-iframe-to-its-content) in `initHost()`; height only | `autoResize` option | `autoResize` option |
+| Popup position | [`popupFeatures`](advanced.md#popup-position), typed and checked, from 3.0 | `attributes.popup`, untyped | `attributes.popup`, untyped |
 | Loading content inside the popup window | Yes | Yes | Yes |
 | Events when loading content starts and is in place | [`prerender` and `prerendered`](../../README.md#4-handle-events), from 3.0 | Both, and `display` | Both, and `display` |
 | Render into a window you already opened | [Yes](advanced.md#opening-the-popup-before-asynchronous-work), blank popups, from 2.5.0 | `window` prop | `window` prop |

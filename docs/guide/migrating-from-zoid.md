@@ -5,7 +5,7 @@ desc: How zoid 10 and 11 options, props, events, and xprops map to ForgeFrame, a
 tags: []
 sources: []
 created: 2026-12-28T09:26:46Z
-updated: 2026-12-30T08:48:55Z
+updated: 2026-12-30T08:51:44Z
 ---
 
 # Migrating from zoid
@@ -65,7 +65,8 @@ export const SignInForm = create({
 | `allowedParentDomains` | `consumerOrigins` in `initHost()`; required |
 | `defaultContext` | `context` |
 | `autoResize` | [`autoResize: true`](host-api.md#sizing-the-iframe-to-its-content) in `initHost()`. It follows the height only |
-| `attributes: { iframe: { ... } }` | `attributes: { ... }`. There is no option for popup window features |
+| `attributes: { iframe: { ... } }` | `attributes: { ... }` |
+| `attributes: { popup: { left, top, ... } }` | [`popupFeatures: { left, top }`](advanced.md#popup-position). The size comes from `dimensions`. Leave out the others, such as `resizable` or `toolbar`: browsers ignore them, and ForgeFrame refuses them |
 | `containerTemplate` | `containerTemplate`. The context has no `event` or `state`, and `prerenderFrame` is an element rather than an iframe |
 | `prerenderTemplate` | `prerenderTemplate`. It renders on the consumer page. For a popup, use [`popupPrerenderTemplate`](templates.md#popup-loading-content). Return an element such as a `div`, not an `html` document |
 | `eligible` | Throw from `validate`, and check the same condition before you render |

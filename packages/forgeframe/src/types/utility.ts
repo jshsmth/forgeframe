@@ -46,6 +46,27 @@ export interface Dimensions {
 }
 
 /**
+ * Features of the popup window that ForgeFrame opens.
+ *
+ * @remarks
+ * Only the features that browsers act on are here. Current browsers ignore
+ * requests for bars, scrolling, resizing or full screen. The size comes from
+ * `dimensions`. `noopener` and `noreferrer` are refused, because the popup and
+ * the page could not reach each other.
+ *
+ * @public
+ */
+export interface PopupFeatures {
+	/**
+	 * Distance from the left of the screen in CSS pixels. On a second screen it
+	 * can be negative. Omitted, the popup is centered over the page's window.
+	 */
+	left?: number | undefined;
+	/** Distance from the top of the screen in CSS pixels. Omitted, it is centered. */
+	top?: number | undefined;
+}
+
+/**
  * HTML attributes that can be applied to an iframe element.
  *
  * @remarks

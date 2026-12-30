@@ -20,6 +20,7 @@ export interface NormalizedOptions<P extends Record<string, unknown>> {
 	containerTemplate?: ComponentOptions<P>["containerTemplate"];
 	prerenderTemplate?: ComponentOptions<P>["prerenderTemplate"];
 	popupPrerenderTemplate?: ComponentOptions<P>["popupPrerenderTemplate"];
+	popupFeatures?: ComponentOptions<P>["popupFeatures"];
 	fadeDuration: number;
 	validate?: ComponentOptions<P>["validate"];
 	attributes?: ComponentOptions<P>["attributes"];

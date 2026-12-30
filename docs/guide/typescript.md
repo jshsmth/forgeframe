@@ -5,7 +5,7 @@ desc: Type inference from schemas, typing helpers, and typing the host.
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T08:48:55Z
+updated: 2026-12-30T08:51:44Z
 ---
 
 # TypeScript
@@ -57,6 +57,7 @@ import {
   type PageRestored,      // Payload of the 'restored' event
   type TemplateContext,
   type Dimensions,
+  type PopupFeatures,     // { left?, top? } for a popup
   type GetPeerInstancesOptions,
   type PeerInfo,
 } from 'forgeframe';

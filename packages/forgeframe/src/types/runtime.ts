@@ -13,6 +13,7 @@ import type {
 	IframeAttributes,
 	IframeStyles,
 	OriginMatcher,
+	PopupFeatures,
 } from "./utility";
 
 /** Whether two types are identical, not only assignable to each other. @internal */
@@ -361,6 +362,23 @@ export interface ComponentBaseOptions<P = Record<string, unknown>> {
 	 * `prerenderTemplate`. Iframes ignore this option.
 	 */
 	popupPrerenderTemplate?: PrerenderTemplate<P>;
+
+	/**
+	 * Where a popup opens on the screen. Omitted, it is centered over the page's
+	 * window, and so is a side that is left out.
+	 *
+	 * @remarks
+	 * A function runs each time ForgeFrame opens a popup, so it can read where
+	 * the page's window is at that moment. Browsers move a popup that would be off
+	 * the screen. Iframes, and a popup that the page opened itself, ignore this
+	 * option.
+	 *
+	 * @example
+	 * ```typescript
+	 * popupFeatures: () => ({ left: window.screenX + 40, top: window.screenY + 80 })
+	 * ```
+	 */
+	popupFeatures?: PopupFeatures | ((props: P) => PopupFeatures);
 
 	/**
 	 * Milliseconds each fade of the iframe's reveal takes: the loading content

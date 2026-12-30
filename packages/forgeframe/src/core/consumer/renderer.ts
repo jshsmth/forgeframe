@@ -24,6 +24,7 @@ import {
 	resizePopup,
 	watchPopupClose,
 } from "../../render/popup";
+import { assertPopupFeatures } from "../../render/popup-layout";
 import {
 	applyDimensions,
 	defaultContainerTemplate,
@@ -31,7 +32,7 @@ import {
 	swapPrerenderContent,
 } from "../../render/templates";
 import type { TemplateContext } from "../../types/templates";
-import type { Dimensions } from "../../types/utility";
+import type { Dimensions, PopupFeatures } from "../../types/utility";
 import { dimensionsInsideWrapper } from "../../utils/dimension";
 import type { NormalizedOptions } from "./types";
 
@@ -429,9 +430,12 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 	): Window {
 		const windowName = params.buildWindowName();
 		params.assertActive();
+		const supplied = this.suppliedPopup;
+		// Before the dimensions, which check the props again.
+		const position = supplied ? {} : this.resolvePopupFeatures();
+		params.assertActive();
 		const dimensions = this.resolveDimensions();
 		params.assertActive();
-		const supplied = this.suppliedPopup;
 		const opensDirectly =
 			!supplied && !hasBodyParams && mustOpenPopupDirectly();
 		// Either way the popup is blank at first, so content can be drawn in it.
@@ -442,6 +446,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 					url: opensDirectly ? url : "about:blank",
 					name: windowName,
 					dimensions,
+					position,
 				});
 		if (supplied) popup.name = windowName;
 
@@ -467,6 +472,14 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		);
 
 		return popup;
+	}
+
+	private resolvePopupFeatures(): PopupFeatures {
+		const { popupFeatures = {} } = this.options;
+		if (typeof popupFeatures !== "function") return popupFeatures;
+		const features = popupFeatures(this.getProps());
+		assertPopupFeatures(features);
+		return features;
 	}
 
 	/** Draws the loading content that a popup shows until its host page arrives. */

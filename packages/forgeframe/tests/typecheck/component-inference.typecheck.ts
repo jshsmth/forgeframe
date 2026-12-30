@@ -18,6 +18,7 @@ import {
 	type ExportsOf,
 	type InputOf,
 	initHost,
+	type PopupFeatures,
 	type PropDefinition,
 	type PropsDefinition,
 	type PropsOf,
@@ -809,3 +810,27 @@ void loginInstance.render("#container", "popup", { window: window.open() });
 void loginInstance.render("#container", undefined, {} satisfies RenderOptions);
 // @ts-expect-error A window name is not a window.
 void loginInstance.render("#container", "popup", { window: "popup" });
+
+// Popup features are typed, and the function form reads the component's props.
+void create({
+	tag: "popup-features",
+	url: "https://example.com/popup",
+	props: { offset: prop.number() },
+	popupFeatures: ({ offset }) => ({ left: offset, top: undefined }),
+});
+export const popupFeatures: IsEqual<
+	PopupFeatures,
+	{ left?: number | undefined; top?: number | undefined }
+> = true;
+void create({
+	tag: "popup-features-noopener",
+	url: "https://example.com/popup",
+	// @ts-expect-error noopener would cut the popup off from this page
+	popupFeatures: { noopener: true },
+});
+void create({
+	tag: "popup-features-size",
+	url: "https://example.com/popup",
+	// @ts-expect-error the size comes from dimensions
+	popupFeatures: { width: 400 },
+});

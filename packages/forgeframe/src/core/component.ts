@@ -15,6 +15,7 @@ import {
 	assertIframeAttributeNames,
 	assertSandboxOption,
 } from "../render/iframe-configuration";
+import { assertPopupFeatures } from "../render/popup-layout";
 import type {
 	InferHostProps,
 	InferProps,
@@ -154,6 +155,12 @@ function assertComponentFields<P>(options: ComponentOptions<P>): void {
 		assertDimensions("create() dimensions", options.dimensions);
 
 	if (
+		options.popupFeatures !== undefined &&
+		typeof options.popupFeatures !== "function"
+	)
+		assertPopupFeatures(options.popupFeatures);
+
+	if (
 		options.cspNonce !== undefined &&
 		(typeof options.cspNonce !== "string" || options.cspNonce === "")
 	) {
@@ -217,6 +224,7 @@ const COMPONENT_OPTIONS: Readonly<Record<keyof ComponentOptions, true>> = {
 	containerTemplate: true,
 	prerenderTemplate: true,
 	popupPrerenderTemplate: true,
+	popupFeatures: true,
 	fadeDuration: true,
 	validate: true,
 	attributes: true,

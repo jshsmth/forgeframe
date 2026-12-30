@@ -33,6 +33,63 @@ describe("unknown create() options", () => {
 		);
 	});
 
+	it.each([
+		["noopener", true],
+		["noreferrer", true],
+		["noopener", false],
+	])("says why popupFeatures cannot have %s: %s", (name, value) => {
+		expect(() => createWith({ popupFeatures: { [name]: value } })).toThrow(
+			forgeFrameError(
+				"VALIDATION",
+				`create() popupFeatures cannot have "${name}": the popup could not reach this page, and this page could not reach the popup`,
+			),
+		);
+	});
+
+	it.each([
+		["width", 400],
+		["scrollbars", "yes"],
+		["popup", true],
+	])(
+		"refuses the popup feature %s and says where the size comes from",
+		(name, value) => {
+			expect(() => createWith({ popupFeatures: { [name]: value } })).toThrow(
+				forgeFrameError(
+					"VALIDATION",
+					`create() popupFeatures has no option "${name}". It takes left and top; set the size with dimensions.`,
+				),
+			);
+		},
+	);
+
+	it.each([
+		[
+			"left=10",
+			"create() popupFeatures must be an object, such as { left: 100, top: 50 }, or a function that returns one",
+		],
+		[[10, 20], "must be an object"],
+		[null, "must be an object"],
+		[
+			{ left: "10" },
+			"create() popupFeatures: left must be a finite number of pixels",
+		],
+		[{ top: Number.NaN }, "top must be a finite number"],
+		[{ left: Number.POSITIVE_INFINITY }, "left must be a finite number"],
+	])("refuses popupFeatures %o", (popupFeatures, message) => {
+		expect(() => createWith({ popupFeatures })).toThrow(
+			forgeFrameError("VALIDATION", message),
+		);
+	});
+
+	it.each([
+		undefined,
+		{},
+		{ left: 10, top: undefined },
+		{ noopener: undefined },
+	])("accepts popupFeatures %o", (popupFeatures) => {
+		expect(() => createWith({ popupFeatures })).not.toThrow();
+	});
+
 	it.each(["colour", "src", "toString"])(
 		"names %s without a suggestion when no name is close",
 		(name) => {
