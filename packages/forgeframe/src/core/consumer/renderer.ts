@@ -98,19 +98,19 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 	#suppliedPopup: Window | null = null;
 
 	/** Explicit visibility requests remain separate from the loading placeholder. */
-	private hidden = false;
+	#hidden = false;
 
 	/** Explicit controls take precedence over configured visibility after loading. */
-	private visibilityRequested = false;
+	#visibilityRequested = false;
 
 	/** Caller styles temporarily changed by loading concealment and animation. */
-	private loadingFrameStyles: Record<
+	#loadingFrameStyles: Record<
 		"display" | "visibility" | "opacity" | "transition",
 		{ value: string; priority: string }
 	> | null = null;
 
 	/** Caller `display`, kept for the iframe's lifetime so every show can restore it. */
-	private configuredDisplay: ConfiguredDisplay | null = null;
+	#configuredDisplay: ConfiguredDisplay | null = null;
 
 	constructor(
 		private options: NormalizedOptions<P>,
@@ -209,8 +209,8 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 			this.iframe = this.createIframeElement(windowName);
 			assertActive();
 			this.#concealLoadingFrame(this.iframe);
-			if (this.visibilityRequested && !this.hidden)
-				showIframe(this.iframe, this.configuredDisplay);
+			if (this.#visibilityRequested && !this.#hidden)
+				showIframe(this.iframe, this.#configuredDisplay);
 		}
 
 		const prerenderContext = this.#createTemplateContext(
@@ -236,7 +236,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 
 		// Computed display exists only once attached. Shown frames must be visible,
 		// and lazy frames need a layout box before navigation, even while hidden.
-		const shown = this.visibilityRequested && !this.hidden;
+		const shown = this.#visibilityRequested && !this.#hidden;
 		if (this.iframe && (shown || this.iframe.loading === "lazy"))
 			ensureIframeBox(this.iframe);
 	}
@@ -248,9 +248,9 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 			value: frameStyle.getPropertyValue(property),
 			priority: frameStyle.getPropertyPriority(property),
 		});
-		this.configuredDisplay = capture("display");
-		this.loadingFrameStyles = {
-			display: this.configuredDisplay,
+		this.#configuredDisplay = capture("display");
+		this.#loadingFrameStyles = {
+			display: this.#configuredDisplay,
 			visibility: capture("visibility"),
 			opacity: capture("opacity"),
 			transition: capture("transition"),
@@ -267,7 +267,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 
 	/** Restores loading styles while retaining explicit visibility control precedence. */
 	#restoreLoadingFrameStyles(frame: HTMLIFrameElement): void {
-		if (!this.loadingFrameStyles) return;
+		if (!this.#loadingFrameStyles) return;
 		for (const property of [
 			"display",
 			"visibility",
@@ -275,18 +275,18 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 			"transition",
 		] as const) {
 			if (
-				this.visibilityRequested &&
+				this.#visibilityRequested &&
 				(property === "display" || property === "visibility")
 			)
 				continue;
-			const { value, priority } = this.loadingFrameStyles[property];
+			const { value, priority } = this.#loadingFrameStyles[property];
 			frame.style.setProperty(
 				property,
 				property === "visibility" && !value ? "visible" : value,
 				priority,
 			);
 		}
-		this.loadingFrameStyles = null;
+		this.#loadingFrameStyles = null;
 	}
 
 	/** The dimensions for what goes into the container, which may have them too. */
@@ -525,16 +525,16 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 				// The default reveal temporarily replaces these styles. Caller-styled
 				// frames become ready by restoring their styles without that reveal.
 				() =>
-					!this.hidden &&
-					Object.values(this.loadingFrameStyles ?? {}).every(
+					!this.#hidden &&
+					Object.values(this.#loadingFrameStyles ?? {}).every(
 						({ value }) => !value,
 					),
 				this.options.fadeDuration,
 			);
 			this.prerenderElement = null;
-			if (this.iframe && this.loadingFrameStyles) {
+			if (this.iframe && this.#loadingFrameStyles) {
 				this.#restoreLoadingFrameStyles(this.iframe);
-				if (this.hidden) hideIframe(this.iframe);
+				if (this.#hidden) hideIframe(this.iframe);
 			}
 		} else if (this.context === CONTEXT.POPUP) {
 			this.prerenderElement?.remove();
@@ -663,16 +663,16 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 
 	show(): void {
 		// Recorded in any context: a popup default can still render as an iframe.
-		this.hidden = false;
-		this.visibilityRequested = true;
-		if (this.iframe) showIframe(this.iframe, this.configuredDisplay);
+		this.#hidden = false;
+		this.#visibilityRequested = true;
+		if (this.iframe) showIframe(this.iframe, this.#configuredDisplay);
 	}
 
 	hide(): void {
-		this.hidden = true;
-		this.visibilityRequested = true;
+		this.#hidden = true;
+		this.#visibilityRequested = true;
 		if (this.iframe) {
-			if (this.loadingFrameStyles && this.iframe.loading === "lazy")
+			if (this.#loadingFrameStyles && this.iframe.loading === "lazy")
 				this.iframe.style.visibility = "hidden";
 			else hideIframe(this.iframe);
 		}
@@ -701,8 +701,8 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 
 		this.container = null;
 		this.#mountContainer = null;
-		this.loadingFrameStyles = null;
-		this.configuredDisplay = null;
+		this.#loadingFrameStyles = null;
+		this.#configuredDisplay = null;
 	}
 }
 

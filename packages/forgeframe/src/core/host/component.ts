@@ -53,7 +53,7 @@ export class HostComponent<P extends Record<string, unknown>> {
 
 	public readonly tag: string;
 
-	private readonly consumerWindow: Window;
+	readonly #consumerWindow: Window;
 
 	/** Selected and checked before BOOTSTRAP is sent; fixed for the session. */
 	public readonly consumerOrigin: string;
@@ -63,37 +63,37 @@ export class HostComponent<P extends Record<string, unknown>> {
 
 	private readonly propsRuntime: HostPropsRuntime<P>;
 
-	private destroyed = false;
+	#destroyed = false;
 
 	/** The consumer window from a completed bootstrap until `destroy()`. */
 	verifiedConsumerWindow: Window | null = null;
 
-	private readonly consumerOrigins: OriginMatcher;
+	readonly #consumerOrigins: OriginMatcher;
 
-	private readonly exportsSchema: StandardSchemaV1 | undefined;
+	readonly #exportsSchema: StandardSchemaV1 | undefined;
 
 	#stopAutoResize: (() => void) | undefined;
 
 	#stopWatchingPageCache: (() => void) | undefined;
 
-	private readonly onDestroy: (() => void) | undefined;
+	readonly #onDestroy: (() => void) | undefined;
 
 	/** Selects and checks the consumer origin, then requests BOOTSTRAP. */
 	constructor(payload: WindowNamePayload, options: HostRuntimeOptions<P>) {
 		this.uid = payload.uid;
 		this.tag = payload.tag;
 		this.event = new EventEmitter();
-		this.consumerOrigins = options.consumerOrigins;
-		this.exportsSchema = options.exportsSchema;
-		this.onDestroy = options.onDestroy;
+		this.#consumerOrigins = options.consumerOrigins;
+		this.#exportsSchema = options.exportsSchema;
+		this.#onDestroy = options.onDestroy;
 
-		this.consumerWindow = options.consumerWindow;
+		this.#consumerWindow = options.consumerWindow;
 
 		// The bootstrap exchange verifies this target before any props arrive.
 		this.consumerOrigin = resolveMessagingConsumerContext({
-			consumerWindow: this.consumerWindow,
+			consumerWindow: this.#consumerWindow,
 			claimedConsumerOrigin: payload.consumerDomain,
-			consumerOrigins: this.consumerOrigins,
+			consumerOrigins: this.#consumerOrigins,
 			tag: this.tag,
 		});
 
@@ -101,14 +101,14 @@ export class HostComponent<P extends Record<string, unknown>> {
 			uid: this.uid,
 			context: payload.context,
 			event: this.event,
-			consumerWindow: this.consumerWindow,
+			consumerWindow: this.#consumerWindow,
 			consumerOrigin: this.consumerOrigin,
 			beforeInit: () => this.ready,
 		});
 
 		this.propsRuntime = new HostPropsRuntime(options.props, {
 			event: this.event,
-			getConsumerWindow: () => this.consumerWindow,
+			getConsumerWindow: () => this.#consumerWindow,
 			getConsumerOrigin: () => this.consumerOrigin,
 			getBridge: () => this.transport.bridge,
 		});
@@ -144,7 +144,7 @@ export class HostComponent<P extends Record<string, unknown>> {
 	}
 
 	#startAutoResize(options: AutoResizeOptions): void {
-		if (this.destroyed) return;
+		if (this.#destroyed) return;
 		this.#stopAutoResize = watchContentSize(options, (size) =>
 			this.transport.fitContent(size),
 		);
@@ -160,12 +160,12 @@ export class HostComponent<P extends Record<string, unknown>> {
 			this.transport.reportInitFailure(failure);
 			throw failure;
 		}
-		if (this.destroyed)
+		if (this.#destroyed)
 			throw new ForgeFrameError(
 				"CLOSED",
 				"Host destroyed before bootstrap completed",
 			);
-		this.verifiedConsumerWindow = this.consumerWindow;
+		this.verifiedConsumerWindow = this.#consumerWindow;
 		return this.propsRuntime.props;
 	}
 
@@ -179,7 +179,7 @@ export class HostComponent<P extends Record<string, unknown>> {
 	async #receiveBootstrap(): Promise<HostBootstrapData> {
 		try {
 			const data = await this.transport.requestBootstrap();
-			if (this.destroyed)
+			if (this.#destroyed)
 				throw new ForgeFrameError(
 					"CLOSED",
 					"Host destroyed before bootstrap completed",
@@ -188,13 +188,13 @@ export class HostComponent<P extends Record<string, unknown>> {
 			// Defence in depth: the origin was checked before BOOTSTRAP was sent, and
 			// the messenger accepts this response only from that origin.
 			assertAllowedConsumerOrigin(
-				this.consumerOrigins,
+				this.#consumerOrigins,
 				this.consumerOrigin,
 				this.tag,
 			);
 			return data;
 		} catch (error) {
-			if (this.destroyed) throw error;
+			if (this.#destroyed) throw error;
 			const failure = toHandshakeFailure(error);
 			this.transport.emitInitFailure(failure);
 			throw failure;
@@ -206,8 +206,8 @@ export class HostComponent<P extends Record<string, unknown>> {
 	 * them, so an invalid export rejects here without being sent.
 	 */
 	async export(exports: unknown): Promise<void> {
-		validateExports(this.exportsSchema, exports);
-		return this.transport.exportData(exports, this.exportsSchema);
+		validateExports(this.#exportsSchema, exports);
+		return this.transport.exportData(exports, this.#exportsSchema);
 	}
 
 	/** Subscribes to committed prop updates; returns the unsubscribe function. */
@@ -221,14 +221,14 @@ export class HostComponent<P extends Record<string, unknown>> {
 	}
 
 	destroy(): void {
-		if (this.destroyed) {
+		if (this.#destroyed) {
 			return;
 		}
 
-		this.destroyed = true;
+		this.#destroyed = true;
 		this.verifiedConsumerWindow = null;
 		// Release this runtime first, so teardown never clears a replacement.
-		this.onDestroy?.();
+		this.#onDestroy?.();
 		this.#stopAutoResize?.();
 		this.#stopWatchingPageCache?.();
 		this.transport.destroy();

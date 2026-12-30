@@ -174,13 +174,13 @@ export class Messenger {
 
 	private handlers = new Map<string, MessageHandler>();
 
-	private listener: ((event: MessageEvent) => void) | null = null;
+	#listener: ((event: MessageEvent) => void) | null = null;
 
 	private destroyed = false;
 
 	readonly #nextRequestId = createRequestIds(generateShortUID());
 
-	private readonly received = new ReceivedRequests();
+	readonly #received = new ReceivedRequests();
 
 	/** Answers held while the browser keeps this page; `null` while it is shown. */
 	#heldResponses: HeldResponse[] | null = null;
@@ -240,8 +240,8 @@ export class Messenger {
 	 * {@link Messenger.destroy} do nothing.
 	 */
 	listen(): void {
-		if (this.listener || this.destroyed) return;
-		this.listener = (event: MessageEvent) => {
+		if (this.#listener || this.destroyed) return;
+		this.#listener = (event: MessageEvent) => {
 			const admitted = this.#readTrustedMessage(event);
 			if (admitted)
 				void this.#handleMessage(
@@ -250,16 +250,16 @@ export class Messenger {
 					event.origin,
 				);
 		};
-		this.win.addEventListener("message", this.listener);
+		this.win.addEventListener("message", this.#listener);
 		this.#stopWatchingPageCache = watchPageCache(
 			this.win,
-			() => this.suspend(),
-			() => this.resume(),
+			() => this.#suspend(),
+			() => this.#resume(),
 		);
 	}
 
 	/** Holds messages and stops the timeouts while the browser keeps this page. */
-	private suspend(): void {
+	#suspend(): void {
 		this.#heldResponses = [];
 		for (const pending of this.pending.values()) clearTimeout(pending.timeout);
 	}
@@ -269,7 +269,7 @@ export class Messenger {
 	 * notice goes first: a held message can make the other window send a new
 	 * request, and its lost ones must arrive before that.
 	 */
-	private resume(): void {
+	#resume(): void {
 		const responses = this.#heldResponses ?? [];
 		this.#heldResponses = null;
 		if (this.#restoreListener)
@@ -530,7 +530,7 @@ export class Messenger {
 			});
 			return;
 		}
-		const admission = this.received.admit(sourceWin, message.id);
+		const admission = this.#received.admit(sourceWin, message.id);
 		if (admission === "running") return;
 		if (typeof admission === "object") {
 			this.#postResponse(sourceWin, origin, admission.answer);
@@ -558,7 +558,7 @@ export class Messenger {
 			responseData,
 			responseError,
 		);
-		this.received.settle(sourceWin, message.id, serialized);
+		this.#received.settle(sourceWin, message.id, serialized);
 		this.#postResponse(sourceWin, origin, serialized);
 	}
 
@@ -654,9 +654,9 @@ export class Messenger {
 		if (this.destroyed) return;
 		this.destroyed = true;
 
-		if (this.listener) {
-			this.win.removeEventListener("message", this.listener);
-			this.listener = null;
+		if (this.#listener) {
+			this.win.removeEventListener("message", this.#listener);
+			this.#listener = null;
 		}
 		this.#stopWatchingPageCache?.();
 

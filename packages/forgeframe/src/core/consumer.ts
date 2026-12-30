@@ -504,7 +504,7 @@ export class ConsumerComponent<
 			resolveUrl: (nextProps) => this.resolveUrl(nextProps),
 			resolveUrlOrigin: (url) => this.resolveUrlOrigin(url),
 			assertStableRenderedOrigin: (nextHostOrigin) =>
-				this.assertStableRenderedOrigin(nextHostOrigin),
+				this.#assertStableRenderedOrigin(nextHostOrigin),
 			validateTransportProps: (props, hostOrigin) => {
 				// Teardown clears the host origins, so a closed instance reports
 				// itself closed before an origin is chosen.
@@ -550,7 +550,7 @@ export class ConsumerComponent<
 	 * Prevents origin changes after render for security and routing consistency.
 	 * @internal
 	 */
-	private assertStableRenderedOrigin(nextHostOrigin: string): void {
+	#assertStableRenderedOrigin(nextHostOrigin: string): void {
 		const openedHostOrigin = this.transport.openedHostOrigin;
 
 		if (openedHostOrigin && nextHostOrigin !== openedHostOrigin) {
