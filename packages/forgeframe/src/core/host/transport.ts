@@ -53,16 +53,16 @@ export class HostTransport {
 
 	public bridge: FunctionBridge;
 
-	private peerBridge: FunctionBridge;
+	#peerBridge: FunctionBridge;
 
 	/** The consumer's version and features, from its BOOTSTRAP response. */
 	public consumerRelease: RemoteRelease = new RemoteRelease();
 
 	private destroyed = false;
 
-	private initSent = false;
+	#initSent = false;
 
-	private exportQueue: Promise<void> = Promise.resolve();
+	#exportQueue: Promise<void> = Promise.resolve();
 	private session: HostSession = {
 		sessionId: generateShortUID(),
 		...LOCAL_RELEASE,
@@ -82,17 +82,17 @@ export class HostTransport {
 				this.session,
 			);
 		this.bridge = new FunctionBridge(this.messenger, (source) =>
-			this.isConsumerSource(source),
+			this.#isConsumerSource(source),
 		);
-		this.peerBridge = new FunctionBridge(
+		this.#peerBridge = new FunctionBridge(
 			this.messenger,
-			(source) => this.isConsumerSource(source),
+			(source) => this.#isConsumerSource(source),
 			MESSAGE_NAME.PEER_CALL,
 		);
 	}
 
 	/** Whether a verified message came from the consumer window at its origin. */
-	private isConsumerSource(source: VerifiedMessageSource): boolean {
+	#isConsumerSource(source: VerifiedMessageSource): boolean {
 		return (
 			source.window === this.options.consumerWindow &&
 			source.domain === this.options.consumerOrigin
@@ -103,7 +103,7 @@ export class HostTransport {
 		this.messenger.on<SerializedProps>(
 			MESSAGE_NAME.PROPS,
 			(serializedProps, source) => {
-				if (!this.isConsumerSource(source))
+				if (!this.#isConsumerSource(source))
 					throw unexpectedWindowError(MESSAGE_NAME.PROPS);
 				return handler.applySerializedProps(serializedProps);
 			},
@@ -112,16 +112,16 @@ export class HostTransport {
 
 	/** Sends INIT once the verified bootstrap completes; later calls do nothing. */
 	sendInitOnce(): void {
-		if (this.destroyed || this.initSent) {
+		if (this.destroyed || this.#initSent) {
 			return;
 		}
 
-		this.initSent = true;
-		void this.sendInit();
+		this.#initSent = true;
+		void this.#sendInit();
 	}
 
 	async requestBootstrap(): Promise<HostBootstrapData> {
-		const response = await this.sendMessage<HostBootstrapData>(
+		const response = await this.#sendMessage<HostBootstrapData>(
 			MESSAGE_NAME.BOOTSTRAP,
 			this.session,
 		);
@@ -130,12 +130,12 @@ export class HostTransport {
 	}
 
 	async close(): Promise<void> {
-		await this.sendMessage(MESSAGE_NAME.CLOSE, {});
+		await this.#sendMessage(MESSAGE_NAME.CLOSE, {});
 	}
 
 	async focus(): Promise<void> {
 		window.focus();
-		const ack = await this.sendMessage<{ focused?: boolean } | undefined>(
+		const ack = await this.#sendMessage<{ focused?: boolean } | undefined>(
 			MESSAGE_NAME.FOCUS,
 			{},
 		);
@@ -143,12 +143,12 @@ export class HostTransport {
 		// frame focus can arrive after this acknowledgement.
 		if (ack?.focused === false) return;
 		// Before INIT the consumer keeps the iframe concealed, however long this waits.
-		await waitForWindowFocus(window, FRAME_FOCUS_WAIT_MS, this.initSent);
+		await waitForWindowFocus(window, FRAME_FOCUS_WAIT_MS, this.#initSent);
 	}
 
 	/** Resizes the iframe so that this content fits inside its border. */
 	async fitContent(size: ContentSize): Promise<void> {
-		await this.sendMessage(MESSAGE_NAME.RESIZE, { ...size, content: true });
+		await this.#sendMessage(MESSAGE_NAME.RESIZE, { ...size, content: true });
 	}
 
 	async resize(dimensions: {
@@ -158,19 +158,19 @@ export class HostTransport {
 		assertDimensions("host.resize()", dimensions);
 		// The consumer cannot resize a cross-origin popup, so the popup resizes itself.
 		if (this.options.context === CONTEXT.POPUP) resizePopup(window, dimensions);
-		await this.sendMessage(MESSAGE_NAME.RESIZE, dimensions);
+		await this.#sendMessage(MESSAGE_NAME.RESIZE, dimensions);
 	}
 
 	async show(): Promise<void> {
-		await this.sendMessage(MESSAGE_NAME.SHOW, {});
+		await this.#sendMessage(MESSAGE_NAME.SHOW, {});
 	}
 
 	async hide(): Promise<void> {
-		await this.sendMessage(MESSAGE_NAME.HIDE, {});
+		await this.#sendMessage(MESSAGE_NAME.HIDE, {});
 	}
 
 	async reportError(error: Error): Promise<void> {
-		await this.sendMessage(MESSAGE_NAME.ERROR, applicationWireError(error));
+		await this.#sendMessage(MESSAGE_NAME.ERROR, applicationWireError(error));
 	}
 
 	/** Reports a failed start or INIT delivery on the host `error` event, keeping its code. */
@@ -192,7 +192,7 @@ export class HostTransport {
 	 */
 	reportInitFailure(error: Error): void {
 		if (this.destroyed) return;
-		void this.sendMessage(MESSAGE_NAME.ERROR, {
+		void this.#sendMessage(MESSAGE_NAME.ERROR, {
 			message: `Host initialization failed: ${error.message}`,
 			initFailed: true,
 			code: toWireError(error).code,
@@ -201,14 +201,14 @@ export class HostTransport {
 
 	/** Queues an export; `schema` declares the call checks of its functions. */
 	exportData<T>(exports: T, schema?: StandardSchemaV1): Promise<void> {
-		const operation = this.exportQueue.then(() =>
-			this.sendExportBatch(exports, schema),
+		const operation = this.#exportQueue.then(() =>
+			this.#sendExportBatch(exports, schema),
 		);
-		this.exportQueue = operation.catch(() => undefined);
+		this.#exportQueue = operation.catch(() => undefined);
 		return operation;
 	}
 
-	private async sendExportBatch<T>(
+	async #sendExportBatch<T>(
 		exports: T,
 		schema: StandardSchemaV1 | undefined,
 	): Promise<void> {
@@ -216,7 +216,7 @@ export class HostTransport {
 		let deliveryAttempted = false;
 		try {
 			const serialized = serializeFunctions(exports, this.bridge, schema);
-			await this.sendMessage(MESSAGE_NAME.EXPORT, serialized, () => {
+			await this.#sendMessage(MESSAGE_NAME.EXPORT, serialized, () => {
 				deliveryAttempted = true;
 			});
 			this.bridge.finishBatch();
@@ -232,7 +232,7 @@ export class HostTransport {
 		options?: GetPeerInstancesOptions,
 	): Promise<PeerInfo[]> {
 		assertPeerInstancesOptions(options);
-		const response = await this.sendMessage<PeerInfo[] | undefined>(
+		const response = await this.#sendMessage<PeerInfo[] | undefined>(
 			MESSAGE_NAME.GET_PEERS,
 			{ options },
 		);
@@ -241,7 +241,7 @@ export class HostTransport {
 		// deserializing replaces function references and keeps its shape.
 		return deserializeFunctions(
 			response ?? [],
-			this.peerBridge,
+			this.#peerBridge,
 			this.options.consumerWindow,
 			this.options.consumerOrigin,
 		) as PeerInfo[];
@@ -267,10 +267,10 @@ export class HostTransport {
 		}
 		this.messenger.destroy();
 		this.bridge.destroy();
-		this.peerBridge.destroy();
+		this.#peerBridge.destroy();
 	}
 
-	private async sendInit(): Promise<void> {
+	async #sendInit(): Promise<void> {
 		try {
 			await this.options.beforeInit();
 		} catch {
@@ -278,7 +278,7 @@ export class HostTransport {
 			return;
 		}
 		try {
-			await this.sendMessage(MESSAGE_NAME.INIT, {
+			await this.#sendMessage(MESSAGE_NAME.INIT, {
 				sessionId: this.session.sessionId,
 			});
 		} catch (error) {
@@ -290,7 +290,7 @@ export class HostTransport {
 	}
 
 	/** Sends to the consumer and resolves with its response. */
-	private async sendMessage<Response>(
+	async #sendMessage<Response>(
 		name: string,
 		data: unknown,
 		onDeliveryAttempt?: () => void,

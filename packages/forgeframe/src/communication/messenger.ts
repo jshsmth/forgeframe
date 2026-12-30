@@ -178,26 +178,26 @@ export class Messenger {
 
 	private destroyed = false;
 
-	private readonly nextRequestId = createRequestIds(generateShortUID());
+	readonly #nextRequestId = createRequestIds(generateShortUID());
 
 	private readonly received = new ReceivedRequests();
 
 	/** Answers held while the browser keeps this page; `null` while it is shown. */
-	private heldResponses: HeldResponse[] | null = null;
+	#heldResponses: HeldResponse[] | null = null;
 
-	private stopWatchingPageCache: (() => void) | undefined;
+	#stopWatchingPageCache: (() => void) | undefined;
 
 	/** The window to tell when this page is shown again, and what to tell it. */
-	private restoreListener:
+	#restoreListener:
 		| { win: Window; origin: string; notice: HostSession }
 		| undefined;
 
-	private allowedOrigins: Set<string> = new Set();
+	#allowedOrigins: Set<string> = new Set();
 
-	private allowedOriginPatterns: RegExp[] = [];
+	#allowedOriginPatterns: RegExp[] = [];
 
 	/** The channel UID as it appears inside a serialized message. */
-	private encodedUid: string;
+	#encodedUid: string;
 
 	/**
 	 * Creates a new Messenger instance.
@@ -220,8 +220,8 @@ export class Messenger {
 		trustedOrigins?: OriginMatcher,
 		listenImmediately = true,
 	) {
-		this.encodedUid = JSON.stringify(channelUid).slice(1, -1);
-		if (!isOpaqueOrigin(origin)) this.allowedOrigins.add(origin);
+		this.#encodedUid = JSON.stringify(channelUid).slice(1, -1);
+		if (!isOpaqueOrigin(origin)) this.#allowedOrigins.add(origin);
 
 		if (trustedOrigins) {
 			this.addTrustedOrigin(trustedOrigins);
@@ -232,7 +232,7 @@ export class Messenger {
 
 	/** Names the window to tell when the browser shows this page again. */
 	tellWhenRestored(win: Window, origin: string, notice: HostSession): void {
-		this.restoreListener = { win, origin, notice };
+		this.#restoreListener = { win, origin, notice };
 	}
 
 	/**
@@ -242,16 +242,16 @@ export class Messenger {
 	listen(): void {
 		if (this.listener || this.destroyed) return;
 		this.listener = (event: MessageEvent) => {
-			const admitted = this.readTrustedMessage(event);
+			const admitted = this.#readTrustedMessage(event);
 			if (admitted)
-				void this.handleMessage(
+				void this.#handleMessage(
 					admitted.message,
 					admitted.sourceWin,
 					event.origin,
 				);
 		};
 		this.win.addEventListener("message", this.listener);
-		this.stopWatchingPageCache = watchPageCache(
+		this.#stopWatchingPageCache = watchPageCache(
 			this.win,
 			() => this.suspend(),
 			() => this.resume(),
@@ -260,7 +260,7 @@ export class Messenger {
 
 	/** Holds messages and stops the timeouts while the browser keeps this page. */
 	private suspend(): void {
-		this.heldResponses = [];
+		this.#heldResponses = [];
 		for (const pending of this.pending.values()) clearTimeout(pending.timeout);
 	}
 
@@ -270,17 +270,17 @@ export class Messenger {
 	 * request, and its lost ones must arrive before that.
 	 */
 	private resume(): void {
-		const responses = this.heldResponses ?? [];
-		this.heldResponses = null;
-		if (this.restoreListener)
+		const responses = this.#heldResponses ?? [];
+		this.#heldResponses = null;
+		if (this.#restoreListener)
 			this.post(
-				this.restoreListener.win,
-				this.restoreListener.origin,
+				this.#restoreListener.win,
+				this.#restoreListener.origin,
 				MESSAGE_NAME.RESTORED,
-				this.restoreListener.notice,
+				this.#restoreListener.notice,
 			);
 		for (const { targetWin, origin, serialized } of responses)
-			this.postResponse(targetWin, origin, serialized);
+			this.#postResponse(targetWin, origin, serialized);
 		this.repeatPending();
 	}
 
@@ -290,16 +290,16 @@ export class Messenger {
 	 */
 	repeatPending(targetWin?: Window): void {
 		// While this page is kept too, it sends them once it is restored itself.
-		if (this.heldResponses) return;
+		if (this.#heldResponses) return;
 		for (const [id, pending] of this.pending) {
 			if (targetWin && pending.targetWin !== targetWin) continue;
 			clearTimeout(pending.timeout);
-			this.dispatchRequest(id, pending);
+			this.#dispatchRequest(id, pending);
 		}
 	}
 
 	/** Posts a request and starts its timeout; one that cannot be posted rejects. */
-	private dispatchRequest(id: string, pending: PendingRequest): void {
+	#dispatchRequest(id: string, pending: PendingRequest): void {
 		const { name, timeoutMs, targetWin, expectedOrigin, serialized } = pending;
 		if (timeoutMs !== null)
 			pending.timeout = setTimeout(() => {
@@ -324,12 +324,12 @@ export class Messenger {
 		if (typeof origin === "string") {
 			const wildcardPattern = compileWildcardOriginPattern(origin);
 			if (wildcardPattern) {
-				this.allowedOriginPatterns.push(wildcardPattern);
+				this.#allowedOriginPatterns.push(wildcardPattern);
 			} else {
-				this.allowedOrigins.add(origin);
+				this.#allowedOrigins.add(origin);
 			}
 		} else if (origin instanceof RegExp) {
-			this.allowedOriginPatterns.push(origin);
+			this.#allowedOriginPatterns.push(origin);
 		} else {
 			for (const d of origin) {
 				this.addTrustedOrigin(d);
@@ -343,18 +343,18 @@ export class Messenger {
 	 * @param origin - Origin string to remove
 	 */
 	removeTrustedOrigin(origin: string): void {
-		this.allowedOrigins.delete(origin);
+		this.#allowedOrigins.delete(origin);
 	}
 
-	private isOriginTrusted(origin: string): boolean {
+	#isOriginTrusted(origin: string): boolean {
 		// Every opaque document serializes as "null", so no matcher, including
 		// '*', can identify one.
 		if (isOpaqueOrigin(origin)) return false;
-		if (this.allowedOrigins.has(origin)) {
+		if (this.#allowedOrigins.has(origin)) {
 			return true;
 		}
 
-		for (const pattern of this.allowedOriginPatterns) {
+		for (const pattern of this.#allowedOriginPatterns) {
 			if (testRegExpStateless(pattern, origin)) {
 				return true;
 			}
@@ -393,7 +393,7 @@ export class Messenger {
 		}
 
 		const expectedOrigin = resolveTargetOrigin(target, name);
-		const id = this.nextRequestId();
+		const id = this.#nextRequestId();
 		const message = createRequestMessage(id, name, data, {
 			uid: this.channelUid,
 			domain: this.origin,
@@ -414,7 +414,7 @@ export class Messenger {
 		};
 		onDeliveryAttempt?.();
 		this.pending.set(id, pending);
-		if (!this.heldResponses) this.dispatchRequest(id, pending);
+		if (!this.#heldResponses) this.#dispatchRequest(id, pending);
 
 		return deferred.promise;
 	}
@@ -441,7 +441,7 @@ export class Messenger {
 		}
 
 		const targetOrigin = resolveTargetOrigin(target, name);
-		const id = this.nextRequestId();
+		const id = this.#nextRequestId();
 		const message = createRequestMessage(id, name, data, {
 			uid: this.channelUid,
 			domain: this.origin,
@@ -470,12 +470,12 @@ export class Messenger {
 	 * origins. Every instance on a page sees every message, so another channel's
 	 * traffic is dropped before parsing where its text already rules it out.
 	 */
-	private readTrustedMessage(
+	#readTrustedMessage(
 		event: MessageEvent,
 	): { message: Message; sourceWin: Window } | null {
 		if (event.source === this.win) return null;
-		if (!this.isOriginTrusted(event.origin)) return null;
-		const message = deserializeMessage(event.data, this.encodedUid);
+		if (!this.#isOriginTrusted(event.origin)) return null;
+		const message = deserializeMessage(event.data, this.#encodedUid);
 		if (!message || message.source.uid !== this.channelUid) return null;
 		const sourceWin = event.source;
 		if (
@@ -487,20 +487,20 @@ export class Messenger {
 	}
 
 	/** Routes an admitted message to one request/response responsibility. */
-	private async handleMessage(
+	async #handleMessage(
 		message: Message,
 		sourceWin: Window,
 		origin: string,
 	): Promise<void> {
 		if (message.type === MESSAGE_TYPE.RESPONSE) {
-			this.settlePendingResponse(message, sourceWin, origin);
+			this.#settlePendingResponse(message, sourceWin, origin);
 			return;
 		}
-		await this.handleRequest(message, sourceWin, origin);
+		await this.#handleRequest(message, sourceWin, origin);
 	}
 
 	/** Settles a correlated request only after window and origin verification. */
-	private settlePendingResponse(
+	#settlePendingResponse(
 		message: Message,
 		sourceWin: Window,
 		origin: string,
@@ -515,7 +515,7 @@ export class Messenger {
 		else pending.deferred.resolve(message.data);
 	}
 
-	private async handleRequest(
+	async #handleRequest(
 		message: Message,
 		sourceWin: Window,
 		origin: string,
@@ -533,7 +533,7 @@ export class Messenger {
 		const admission = this.received.admit(sourceWin, message.id);
 		if (admission === "running") return;
 		if (typeof admission === "object") {
-			this.postResponse(sourceWin, origin, admission.answer);
+			this.#postResponse(sourceWin, origin, admission.answer);
 			return;
 		}
 		const handler = this.handlers.get(message.name);
@@ -553,17 +553,17 @@ export class Messenger {
 		} catch (error) {
 			responseError = toWireError(error);
 		}
-		const serialized = this.serializeResponse(
+		const serialized = this.#serializeResponse(
 			message,
 			responseData,
 			responseError,
 		);
 		this.received.settle(sourceWin, message.id, serialized);
-		this.postResponse(sourceWin, origin, serialized);
+		this.#postResponse(sourceWin, origin, serialized);
 	}
 
 	/** An invalid handler result still produces the existing serializable error response. */
-	private serializeResponse(
+	#serializeResponse(
 		message: Message,
 		data: unknown,
 		error?: WireError,
@@ -591,13 +591,9 @@ export class Messenger {
 		}
 	}
 
-	private postResponse(
-		sourceWin: Window,
-		origin: string,
-		serialized: string,
-	): void {
-		if (this.heldResponses) {
-			this.heldResponses.push({ targetWin: sourceWin, origin, serialized });
+	#postResponse(sourceWin: Window, origin: string, serialized: string): void {
+		if (this.#heldResponses) {
+			this.#heldResponses.push({ targetWin: sourceWin, origin, serialized });
 			return;
 		}
 		try {
@@ -616,7 +612,7 @@ export class Messenger {
 	 * @param error - The rejection reason
 	 */
 	rejectPending(name: string, targetWin: Window, error: Error): void {
-		for (const pending of this.takePending(name, targetWin))
+		for (const pending of this.#takePending(name, targetWin))
 			pending.deferred.reject(error);
 	}
 
@@ -630,12 +626,12 @@ export class Messenger {
 	 * @param value - The response the requests resolve with
 	 */
 	resolvePending(name: string, value: unknown): void {
-		for (const pending of this.takePending(name))
+		for (const pending of this.#takePending(name))
 			pending.deferred.resolve(value);
 	}
 
 	/** Removes and returns one message type's pending requests, to one window if given. */
-	private takePending(name: string, targetWin?: Window): PendingRequest[] {
+	#takePending(name: string, targetWin?: Window): PendingRequest[] {
 		const taken: PendingRequest[] = [];
 		for (const [id, pending] of this.pending) {
 			if (pending.name !== name) continue;
@@ -662,7 +658,7 @@ export class Messenger {
 			this.win.removeEventListener("message", this.listener);
 			this.listener = null;
 		}
-		this.stopWatchingPageCache?.();
+		this.#stopWatchingPageCache?.();
 
 		for (const pending of this.pending.values()) {
 			clearTimeout(pending.timeout);

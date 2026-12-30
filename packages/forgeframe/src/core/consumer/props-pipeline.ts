@@ -76,13 +76,13 @@ export class ConsumerPropsPipeline<P extends Record<string, unknown>> {
 	public inputProps: Record<string, unknown>;
 
 	/** Construction-time schema failure retained until an update succeeds. */
-	private pendingNormalizationError: { error: unknown } | null = null;
+	#pendingNormalizationError: { error: unknown } | null = null;
 
 	/** Settled tail of all admitted prop work, including disconnected updates. */
-	private pendingPropsUpdate: Promise<void> | null = null;
+	#pendingPropsUpdate: Promise<void> | null = null;
 
 	/** The render attempt holding the queue, if any. */
-	private renderHold: ActiveRenderHold | null = null;
+	#renderHold: ActiveRenderHold | null = null;
 
 	constructor(
 		private options: NormalizedOptions<P>,
@@ -96,7 +96,7 @@ export class ConsumerPropsPipeline<P extends Record<string, unknown>> {
 			// cleared by a successful update. These props are not `P` yet: every
 			// reader calls revalidateSchemaValues() first, which rethrows this
 			// failure, and only an update merges into them.
-			this.pendingNormalizationError = { error };
+			this.#pendingNormalizationError = { error };
 			this.props = {} as P;
 		}
 	}
@@ -107,10 +107,10 @@ export class ConsumerPropsPipeline<P extends Record<string, unknown>> {
 	 * snapshot.
 	 */
 	revalidateSchemaValues(): void {
-		if (this.pendingNormalizationError) {
-			throw this.pendingNormalizationError.error;
+		if (this.#pendingNormalizationError) {
+			throw this.#pendingNormalizationError.error;
 		}
-		this.validateSnapshot(this.inputProps, this.props);
+		this.#validateSnapshot(this.inputProps, this.props);
 	}
 
 	/**
@@ -124,11 +124,11 @@ export class ConsumerPropsPipeline<P extends Record<string, unknown>> {
 		const normalized = normalizeProps(
 			inputProps,
 			this.options.props,
-			selectNormalizationKeys(patch, this.pendingNormalizationError !== null),
+			selectNormalizationKeys(patch, this.#pendingNormalizationError !== null),
 		);
 		// Normalization returns reset keys too, so they replace previous values.
 		const props = { ...this.props, ...normalized };
-		this.validateSnapshot(inputProps, props, new Set(Object.keys(normalized)));
+		this.#validateSnapshot(inputProps, props, new Set(Object.keys(normalized)));
 		this.validateComponent(props);
 		return { inputProps, props };
 	}
@@ -162,7 +162,7 @@ export class ConsumerPropsPipeline<P extends Record<string, unknown>> {
 	 * Rechecks supplied inputs, then each normalized output contract.
 	 * Keys an update has just normalized were checked by normalization.
 	 */
-	private validateSnapshot(
+	#validateSnapshot(
 		inputProps: Record<string, unknown>,
 		props: P,
 		normalizedKeys?: ReadonlySet<string>,
@@ -187,20 +187,20 @@ export class ConsumerPropsPipeline<P extends Record<string, unknown>> {
 		newProps: Record<string, unknown>,
 		hooks: ConsumerPropsUpdateHooks<P>,
 	): Promise<void> {
-		return this.queuePropsUpdate(async () => {
+		return this.#queuePropsUpdate(async () => {
 			hooks.assertActive();
 			const candidate = this.buildCandidate(newProps);
-			if (this.options.validate) this.recheckCandidate(candidate, hooks);
+			if (this.options.validate) this.#recheckCandidate(candidate, hooks);
 			const resolvedUrl = hooks.resolveUrl(candidate.props);
 			const nextHostOrigin = hooks.resolveUrlOrigin(resolvedUrl);
 			hooks.assertStableRenderedOrigin(nextHostOrigin);
 			if (typeof this.options.url === "function") {
-				this.recheckCandidate(candidate, hooks);
+				this.#recheckCandidate(candidate, hooks);
 			}
 			hooks.validateTransportProps(candidate.props, nextHostOrigin);
 			hooks.assertActive();
 
-			this.commitCandidate(candidate);
+			this.#commitCandidate(candidate);
 
 			if (hooks.shouldSendPropsToHost()) {
 				await hooks.sendPropsUpdateToHost(candidate.props);
@@ -215,20 +215,20 @@ export class ConsumerPropsPipeline<P extends Record<string, unknown>> {
 	 * function ran, because either can change the props it receives. An update
 	 * without them skips this cost.
 	 */
-	private recheckCandidate(
+	#recheckCandidate(
 		candidate: PropsCandidate<P>,
 		hooks: ConsumerPropsUpdateHooks<P>,
 	): void {
 		// The function may have closed the instance; run no schema after that.
 		hooks.assertActive();
-		this.validateSnapshot(candidate.inputProps, candidate.props);
+		this.#validateSnapshot(candidate.inputProps, candidate.props);
 	}
 
 	/** Commits only a completely validated, origin-checked candidate. */
-	private commitCandidate(candidate: PropsCandidate<P>): void {
+	#commitCandidate(candidate: PropsCandidate<P>): void {
 		this.inputProps = candidate.inputProps;
 		this.props = candidate.props;
-		this.pendingNormalizationError = null;
+		this.#pendingNormalizationError = null;
 	}
 
 	/**
@@ -245,10 +245,10 @@ export class ConsumerPropsPipeline<P extends Record<string, unknown>> {
 			this.revalidateSchemaValues();
 			return read(this.props);
 		};
-		const hold = this.renderHold;
+		const hold = this.#renderHold;
 		return hold
-			? this.appendOwnWork(hold, hold.ownWork.then(readSnapshot))
-			: this.queuePropsUpdate(readSnapshot);
+			? this.#appendOwnWork(hold, hold.ownWork.then(readSnapshot))
+			: this.#queuePropsUpdate(readSnapshot);
 	}
 
 	/**
@@ -260,26 +260,23 @@ export class ConsumerPropsPipeline<P extends Record<string, unknown>> {
 	 * order, without running user code, until `release`.
 	 */
 	holdForRender(): RenderHold {
-		const earlierWork = this.pendingPropsUpdate;
+		const earlierWork = this.#pendingPropsUpdate;
 		const hold: ActiveRenderHold = {
 			gate: createDeferred<void>(),
 			tail: null,
 			ownWork: Promise.resolve(),
 			unsettled: 0,
 		};
-		if (earlierWork) this.appendOwnWork(hold, earlierWork);
-		this.renderHold = hold;
-		hold.tail = this.trackPendingUpdate(
+		if (earlierWork) this.#appendOwnWork(hold, earlierWork);
+		this.#renderHold = hold;
+		hold.tail = this.#trackPendingUpdate(
 			hold.ownWork.then(() => hold.gate.promise),
 		);
-		return { earlierWork, release: () => this.releaseRenderHold(hold) };
+		return { earlierWork, release: () => this.#releaseRenderHold(hold) };
 	}
 
 	/** Extends the hold's own work, counting the entry until it settles. */
-	private appendOwnWork<R>(
-		hold: ActiveRenderHold,
-		work: Promise<R>,
-	): Promise<R> {
+	#appendOwnWork<R>(hold: ActiveRenderHold, work: Promise<R>): Promise<R> {
 		hold.unsettled += 1;
 		const settle = () => {
 			hold.unsettled -= 1;
@@ -293,11 +290,11 @@ export class ConsumerPropsPipeline<P extends Record<string, unknown>> {
 	 * running, the queue is idle at once, so the next update starts
 	 * synchronously as it would without a render.
 	 */
-	private releaseRenderHold(hold: ActiveRenderHold): void {
-		if (this.renderHold !== hold) return;
-		this.renderHold = null;
-		if (this.pendingPropsUpdate === hold.tail && hold.unsettled === 0) {
-			this.pendingPropsUpdate = null;
+	#releaseRenderHold(hold: ActiveRenderHold): void {
+		if (this.#renderHold !== hold) return;
+		this.#renderHold = null;
+		if (this.#pendingPropsUpdate === hold.tail && hold.unsettled === 0) {
+			this.#pendingPropsUpdate = null;
 		}
 		void hold.ownWork.then(hold.gate.resolve);
 	}
@@ -307,45 +304,45 @@ export class ConsumerPropsPipeline<P extends Record<string, unknown>> {
 	 * every held update settles; each rejects when its turn checks activity.
 	 */
 	abandonPending(): void {
-		this.pendingPropsUpdate = null;
-		this.renderHold?.gate.resolve();
-		this.renderHold = null;
+		this.#pendingPropsUpdate = null;
+		this.#renderHold?.gate.resolve();
+		this.#renderHold = null;
 	}
 
 	/**
 	 * Installs queue ownership before user callbacks, even without a connected host.
 	 */
-	private queuePropsUpdate<R>(updateFn: () => Promise<R>): Promise<R> {
-		if (!this.pendingPropsUpdate) {
+	#queuePropsUpdate<R>(updateFn: () => Promise<R>): Promise<R> {
+		if (!this.#pendingPropsUpdate) {
 			// Install the queue entry before running user code such as schema
 			// transforms or the component validate: it may synchronously enqueue
 			// another update while this snapshot is built.
 			const pending = createDeferred<R>();
-			this.trackPendingUpdate(pending.promise);
+			this.#trackPendingUpdate(pending.promise);
 			const immediateUpdate = updateFn();
 			void immediateUpdate.then(pending.resolve, pending.reject);
 			return immediateUpdate;
 		}
 
-		const queuedUpdate = this.pendingPropsUpdate.then(updateFn, updateFn);
-		this.trackPendingUpdate(queuedUpdate);
+		const queuedUpdate = this.#pendingPropsUpdate.then(updateFn, updateFn);
+		this.#trackPendingUpdate(queuedUpdate);
 		return queuedUpdate;
 	}
 
 	/**
 	 * Tracks a promise as the active queued update and clears it when settled.
 	 */
-	private trackPendingUpdate(updatePromise: Promise<unknown>): Promise<void> {
+	#trackPendingUpdate(updatePromise: Promise<unknown>): Promise<void> {
 		const settledUpdate = updatePromise.then(
 			() => undefined,
 			() => undefined,
 		);
 
-		this.pendingPropsUpdate = settledUpdate;
+		this.#pendingPropsUpdate = settledUpdate;
 
 		settledUpdate.finally(() => {
-			if (this.pendingPropsUpdate === settledUpdate) {
-				this.pendingPropsUpdate = null;
+			if (this.#pendingPropsUpdate === settledUpdate) {
+				this.#pendingPropsUpdate = null;
 			}
 		});
 		return settledUpdate;

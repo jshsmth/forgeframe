@@ -89,13 +89,13 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 	public prerenderElement: HTMLElement | null = null;
 
 	/** Wrapper element created and owned by the renderer. */
-	private ownedContainer: HTMLElement | null = null;
+	#ownedContainer: HTMLElement | null = null;
 
 	/** Caller mount retained while templates replace the active container. */
-	private mountContainer: HTMLElement | null = null;
+	#mountContainer: HTMLElement | null = null;
 
 	/** A popup the page opened itself, held while a render may still use it. */
-	private suppliedPopup: Window | null = null;
+	#suppliedPopup: Window | null = null;
 
 	/** Explicit visibility requests remain separate from the loading placeholder. */
 	private hidden = false;
@@ -146,13 +146,13 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 			);
 		}
 		claimedPopups.add(popup);
-		this.suppliedPopup = popup;
+		this.#suppliedPopup = popup;
 	}
 
 	/** Gives up a supplied popup that no render needs any more. */
 	releasePopup(): void {
-		if (this.suppliedPopup) claimedPopups.delete(this.suppliedPopup);
-		this.suppliedPopup = null;
+		if (this.#suppliedPopup) claimedPopups.delete(this.#suppliedPopup);
+		this.#suppliedPopup = null;
 	}
 
 	resolveContainer(container?: string | HTMLElement): HTMLElement {
@@ -192,7 +192,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		if (!this.container) return;
 
 		const mountContainer = this.container;
-		this.mountContainer = mountContainer;
+		this.#mountContainer = mountContainer;
 
 		const props = this.getProps();
 		const prerenderTemplateFn =
@@ -208,22 +208,22 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 			assertActive();
 			this.iframe = this.createIframeElement(windowName);
 			assertActive();
-			this.concealLoadingFrame(this.iframe);
+			this.#concealLoadingFrame(this.iframe);
 			if (this.visibilityRequested && !this.hidden)
 				showIframe(this.iframe, this.configuredDisplay);
 		}
 
-		const prerenderContext = this.createTemplateContext(
+		const prerenderContext = this.#createTemplateContext(
 			props,
 			this.options.prerenderTemplate
 				? dimensions
-				: this.contentDimensions(dimensions),
+				: this.#contentDimensions(dimensions),
 			mountContainer,
 			null,
 		);
 		this.prerenderElement = prerenderTemplateFn(prerenderContext);
 		assertActive();
-		const templateContext = this.createTemplateContext(
+		const templateContext = this.#createTemplateContext(
 			props,
 			dimensions,
 			mountContainer,
@@ -232,7 +232,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 
 		const containerEl = containerTemplateFn(templateContext);
 		assertActive();
-		this.mountPrerenderContent(mountContainer, containerEl, assertActive);
+		this.#mountPrerenderContent(mountContainer, containerEl, assertActive);
 
 		// Computed display exists only once attached. Shown frames must be visible,
 		// and lazy frames need a layout box before navigation, even while hidden.
@@ -242,7 +242,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 	}
 
 	/** Saves caller styles and conceals loading frames according to navigation needs. */
-	private concealLoadingFrame(frame: HTMLIFrameElement): void {
+	#concealLoadingFrame(frame: HTMLIFrameElement): void {
 		const frameStyle = frame.style;
 		const capture = (property: string) => ({
 			value: frameStyle.getPropertyValue(property),
@@ -266,7 +266,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 	}
 
 	/** Restores loading styles while retaining explicit visibility control precedence. */
-	private restoreLoadingFrameStyles(frame: HTMLIFrameElement): void {
+	#restoreLoadingFrameStyles(frame: HTMLIFrameElement): void {
 		if (!this.loadingFrameStyles) return;
 		for (const property of [
 			"display",
@@ -290,14 +290,14 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 	}
 
 	/** The dimensions for what goes into the container, which may have them too. */
-	private contentDimensions(dimensions: Dimensions): Dimensions {
+	#contentDimensions(dimensions: Dimensions): Dimensions {
 		return this.options.containerTemplate
 			? dimensions
 			: dimensionsInsideWrapper(dimensions);
 	}
 
 	/** Constructs template data without invoking user templates. */
-	private createTemplateContext(
+	#createTemplateContext(
 		props: P,
 		dimensions: Dimensions,
 		container: HTMLElement,
@@ -320,14 +320,14 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 	}
 
 	/** Mounts only renderer-owned artifacts, checking cancellation after each DOM action. */
-	private mountPrerenderContent(
+	#mountPrerenderContent(
 		mountContainer: HTMLElement,
 		containerEl: HTMLElement | null | undefined,
 		assertActive: () => void,
 	): void {
 		if (containerEl) {
 			if (containerEl !== mountContainer) {
-				if (!containerEl.parentNode) this.ownedContainer = containerEl;
+				if (!containerEl.parentNode) this.#ownedContainer = containerEl;
 				mountContainer.appendChild(containerEl);
 				assertActive();
 			}
@@ -348,7 +348,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 	 * Creates an iframe element without setting src (for prerender phase).
 	 */
 	createIframeElement(windowName: string): HTMLIFrameElement {
-		const dimensions = this.contentDimensions(this.resolveDimensions());
+		const dimensions = this.#contentDimensions(this.resolveDimensions());
 		const props = this.getProps();
 		const attributes =
 			typeof this.options.attributes === "function"
@@ -383,11 +383,11 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		const hasBodyParams = bodyParams.toString().length > 0;
 
 		return this.context === CONTEXT.IFRAME
-			? this.openIframe(params, url, bodyParams, hasBodyParams)
+			? this.#openIframe(params, url, bodyParams, hasBodyParams)
 			: this.openPopup(params, url, bodyParams, hasBodyParams);
 	}
 
-	private openIframe(
+	#openIframe(
 		params: ConsumerOpenParams,
 		url: string,
 		bodyParams: URLSearchParams,
@@ -430,9 +430,9 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 	): Window {
 		const windowName = params.buildWindowName();
 		params.assertActive();
-		const supplied = this.suppliedPopup;
+		const supplied = this.#suppliedPopup;
 		// Before the dimensions, which check the props again.
-		const position = supplied ? {} : this.resolvePopupFeatures();
+		const position = supplied ? {} : this.#resolvePopupFeatures();
 		params.assertActive();
 		const dimensions = this.resolveDimensions();
 		params.assertActive();
@@ -452,7 +452,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 
 		try {
 			params.assertActive();
-			this.showPopupLoading(popup, dimensions);
+			this.#showPopupLoading(popup, dimensions);
 			params.assertActive();
 			params.onPopupLoadingShown();
 			if (hasBodyParams) this.submitBodyForm(windowName, url, bodyParams);
@@ -474,7 +474,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		return popup;
 	}
 
-	private resolvePopupFeatures(): PopupFeatures {
+	#resolvePopupFeatures(): PopupFeatures {
 		const { popupFeatures = {} } = this.options;
 		if (typeof popupFeatures !== "function") return popupFeatures;
 		const features = popupFeatures(this.getProps());
@@ -483,14 +483,14 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 	}
 
 	/** Draws the loading content that a popup shows until its host page arrives. */
-	private showPopupLoading(popup: Window, dimensions: Dimensions): void {
+	#showPopupLoading(popup: Window, dimensions: Dimensions): void {
 		const doc = readBlankPopupDocument(popup);
 		if (!doc?.body) return;
 		// What the page drew in a popup it opened itself.
 		const pageContent = [...doc.body.childNodes];
 		const template = this.options.popupPrerenderTemplate;
 		const context = {
-			...this.createTemplateContext(
+			...this.#createTemplateContext(
 				this.getProps(),
 				dimensions,
 				doc.body,
@@ -533,16 +533,16 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 			);
 			this.prerenderElement = null;
 			if (this.iframe && this.loadingFrameStyles) {
-				this.restoreLoadingFrameStyles(this.iframe);
+				this.#restoreLoadingFrameStyles(this.iframe);
 				if (this.hidden) hideIframe(this.iframe);
 			}
 		} else if (this.context === CONTEXT.POPUP) {
 			this.prerenderElement?.remove();
 			this.prerenderElement = null;
-			if (this.ownedContainer && !this.options.containerTemplate) {
-				this.ownedContainer.remove();
-				this.ownedContainer = null;
-				this.container = this.mountContainer;
+			if (this.#ownedContainer && !this.options.containerTemplate) {
+				this.#ownedContainer.remove();
+				this.#ownedContainer = null;
+				this.container = this.#mountContainer;
 			}
 		}
 	}
@@ -629,7 +629,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 			fitted.width = content.width + readEdges("left", "right");
 			const wrapper = this.options.containerTemplate
 				? null
-				: this.ownedContainer;
+				: this.#ownedContainer;
 			for (const box of [iframe, wrapper])
 				if (box && getComputedStyle(box).maxWidth === "none")
 					box.style.maxWidth = "100%";
@@ -643,12 +643,12 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 
 	resize(dimensions: Dimensions, hostWindow: Window | null): ResizeOutcome {
 		if (this.context === CONTEXT.IFRAME && this.iframe) {
-			const contentDimensions = this.contentDimensions(dimensions);
+			const contentDimensions = this.#contentDimensions(dimensions);
 			// The page may have moved the iframe out of the wrapper.
-			const wrapped = this.iframe.parentNode === this.ownedContainer;
+			const wrapped = this.iframe.parentNode === this.#ownedContainer;
 			applyDimensions(this.iframe, wrapped ? contentDimensions : dimensions);
-			if (this.ownedContainer && !this.options.containerTemplate) {
-				applyDimensions(this.ownedContainer, dimensions);
+			if (this.#ownedContainer && !this.options.containerTemplate) {
+				applyDimensions(this.#ownedContainer, dimensions);
 			}
 			if (this.prerenderElement && !this.options.prerenderTemplate) {
 				applyDimensions(this.prerenderElement, contentDimensions);
@@ -691,16 +691,16 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 			closePopup(hostWindow);
 		}
 		// Also covers a render that ends before it reaches the supplied popup.
-		if (this.suppliedPopup) closePopup(this.suppliedPopup);
+		if (this.#suppliedPopup) closePopup(this.#suppliedPopup);
 		this.releasePopup();
 
 		this.prerenderElement?.remove();
 		this.prerenderElement = null;
-		this.ownedContainer?.remove();
-		this.ownedContainer = null;
+		this.#ownedContainer?.remove();
+		this.#ownedContainer = null;
 
 		this.container = null;
-		this.mountContainer = null;
+		this.#mountContainer = null;
 		this.loadingFrameStyles = null;
 		this.configuredDisplay = null;
 	}

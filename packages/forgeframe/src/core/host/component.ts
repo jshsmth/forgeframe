@@ -72,9 +72,9 @@ export class HostComponent<P extends Record<string, unknown>> {
 
 	private readonly exportsSchema: StandardSchemaV1 | undefined;
 
-	private stopAutoResize: (() => void) | undefined;
+	#stopAutoResize: (() => void) | undefined;
 
-	private stopWatchingPageCache: (() => void) | undefined;
+	#stopWatchingPageCache: (() => void) | undefined;
 
 	private readonly onDestroy: (() => void) | undefined;
 
@@ -118,7 +118,7 @@ export class HostComponent<P extends Record<string, unknown>> {
 				this.propsRuntime.applySerializedProps(serializedProps),
 		});
 
-		this.ready = this.initializeFromConsumer();
+		this.ready = this.#initializeFromConsumer();
 		// Callers can await ready; a failed start must not create an unhandled
 		// rejection when the embedding consumer has already closed.
 		void this.ready.catch(() => undefined);
@@ -129,7 +129,7 @@ export class HostComponent<P extends Record<string, unknown>> {
 		// A popup is closed when its page is left, and it keeps the size it opened
 		// with. Any other context, also one a later release adds, is embedded.
 		if (payload.context === CONTEXT.POPUP) return;
-		this.stopWatchingPageCache = watchPageCache(
+		this.#stopWatchingPageCache = watchPageCache(
 			window,
 			() => this.event.emit(EVENT.CACHED, undefined),
 			(cachedMs) => this.event.emit(EVENT.RESTORED, { cachedMs }),
@@ -137,21 +137,21 @@ export class HostComponent<P extends Record<string, unknown>> {
 		const { autoResize } = options;
 		if (autoResize) {
 			void this.ready.then(
-				() => this.startAutoResize(autoResize),
+				() => this.#startAutoResize(autoResize),
 				() => undefined,
 			);
 		}
 	}
 
-	private startAutoResize(options: AutoResizeOptions): void {
+	#startAutoResize(options: AutoResizeOptions): void {
 		if (this.destroyed) return;
-		this.stopAutoResize = watchContentSize(options, (size) =>
+		this.#stopAutoResize = watchContentSize(options, (size) =>
 			this.transport.fitContent(size),
 		);
 	}
 
-	private async initializeFromConsumer(): Promise<RemoteValue<P>> {
-		const data = await this.receiveBootstrap();
+	async #initializeFromConsumer(): Promise<RemoteValue<P>> {
+		const data = await this.#receiveBootstrap();
 		try {
 			this.propsRuntime.applyBootstrap(data);
 		} catch (error) {
@@ -176,7 +176,7 @@ export class HostComponent<P extends Record<string, unknown>> {
 	 * A failure here is reported on the `error` event, unless the host was
 	 * destroyed; a schema rejection is reported by the props runtime instead.
 	 */
-	private async receiveBootstrap(): Promise<HostBootstrapData> {
+	async #receiveBootstrap(): Promise<HostBootstrapData> {
 		try {
 			const data = await this.transport.requestBootstrap();
 			if (this.destroyed)
@@ -229,8 +229,8 @@ export class HostComponent<P extends Record<string, unknown>> {
 		this.verifiedConsumerWindow = null;
 		// Release this runtime first, so teardown never clears a replacement.
 		this.onDestroy?.();
-		this.stopAutoResize?.();
-		this.stopWatchingPageCache?.();
+		this.#stopAutoResize?.();
+		this.#stopWatchingPageCache?.();
 		this.transport.destroy();
 		this.event.dispose();
 		this.propsRuntime.destroy();
