@@ -68,10 +68,10 @@ export type RemoteValue<T> = T extends (...args: infer Args) => infer Result
 		: T extends Date | RegExp
 			? T
 			: T extends Error
-				? // Data that only looks like an error has no stack.
-					T extends { message: unknown; stack?: never }
-					? RemoteObject<T>
-					: Error
+				? // Data that only looks like an error has no `cause`.
+					keyof Error extends keyof T
+					? Error
+					: RemoteObject<T>
 				: RemoteObject<T>;
 
 /** A received value that is neither a function nor has a type of its own. @internal */

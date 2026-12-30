@@ -5,7 +5,7 @@ desc: Upgrading from any 2.x version to v3, with a prompt for coding agents, eve
 tags: []
 sources: []
 created: 2026-12-29T23:52:09Z
-updated: 2026-12-30T09:33:15Z
+updated: 2026-12-30T10:03:24Z
 ---
 
 # Upgrading from v2 to v3
@@ -47,7 +47,7 @@ Search the host for every place that hands over a callback without calling it, i
 
 Search the consumer too, for methods from `instance.exports` that are used this way. A callback that takes no arguments, declared with `args: []`, is affected as well.
 
-A callback that receives an `Error`, such as `props.onError(error)`, needs no change: the error now arrives, with its message, name and code. In 2.x it arrived as `{}`, so code that sends `{ name: error.name, message: error.message }` instead can stay as it is. See [Errors and regular expressions](props.md#errors-and-regular-expressions).
+A callback that receives an `Error`, such as `props.onError(error)`, now sends an `Error` with its message, and with the name and the code in `cause`. In 2.x only the fields that your code had added arrived, such as `code`, and often that was `{}`. So on the other side, **change `error.code` to `error.cause?.code`**, and send any other field as plain data: `props.onError({ message: error.message, declineReason: error.declineReason })`. Nothing reports the old form. Code that sends `{ name: error.name, message: error.message }` can stay as it is. See [Errors and regular expressions](props.md#errors-and-regular-expressions).
 
 ## Upgrade with a coding agent
 
@@ -80,7 +80,10 @@ If you cannot open the guide, stop and tell me. Do not work from memory.
    each callback through your own components too. Change each one to
    () => props.onCancel(). The type checker does not find these.
    Errors, promises and regular expressions can cross in v3. Leave code that sends
-   { name: error.name, message: error.message } as it is.
+   { name: error.name, message: error.message } as it is. Where an Error itself is
+   sent, find what the other side reads from it: error.code becomes
+   error.cause?.code, and any other field of the error must be sent as plain
+   data. Nothing reports the old form.
 5. Install the latest 3.x. Keep the way the project writes versions, such as
    an exact version. Then work through the guide's upgrade checklist.
 6. For each prop.function<T>() and prop.function(), write the args and returns
@@ -155,7 +158,7 @@ Within 3.x, this stays easier: every 3.x version uses protocol 4, so two differe
 | `onPick(date.toISOString())` with `args: [prop.string()]` | `onPick(date)` with `args: [prop.date()]` | Send the `Date`; keeping the string also works |
 | `onPick(date)` with `args: [prop.string()]` | Rejects: expected string | Change the schema to `prop.date()` |
 | `onLoad(undefined, 1)` arrived as `(null, 1)` | Arrives as `(undefined, 1)` | Check for `undefined`, or send `null` |
-| `onError(error)` arrived as `{}` | Arrives as an `Error`; its name and code are in `cause` | Nothing. `{ name: error.name, message: error.message }` also still works |
+| `onError(error)` arrived as `{}`, or with only the fields you had added, such as `code` | Arrives as an `Error`; its name and code are in `cause`, and other fields stay behind | Read `error.cause?.code`, and send other fields as plain data. `{ name: error.name, message: error.message }` still works |
 | `onFilter(new Set(ids))` arrived as `{}` | Rejects | Send `[...ids]` |
 
 ## Callback definitions
@@ -292,7 +295,7 @@ The rule covers props, exports, arguments and results, at any depth, under `prop
 
 An object with its own `toJSON()` method sends that method's result, so a class that extends one of these can choose what crosses.
 
-An `Error`, a `DOMException`, a `RegExp` and a `Promise` arrived as `{}` in 2.x and cross in v3; see [Errors and regular expressions](props.md#errors-and-regular-expressions) and [Promises](props.md#promises). An error with a `toJSON()` method, such as one from Axios, used to arrive as that method's result. It now arrives as an `Error` with only its message, name and code. If the other side reads more, pass `error.toJSON()`, and first check what it gives away.
+An `Error`, a `DOMException`, a `RegExp` and a `Promise` arrived as `{}` in 2.x, or with only the fields you had added to them, and cross in v3; see [Errors and regular expressions](props.md#errors-and-regular-expressions) and [Promises](props.md#promises). An error with a `toJSON()` method, such as one from Axios, used to arrive as that method's result. It now arrives as an `Error` with only its message, name and code. If the other side reads more, pass `error.toJSON()`, and first check what it gives away.
 
 Plain data that happens to look like ForgeFrame's internal markers still arrives as plain data. If your own code reads or writes raw ForgeFrame messages, stop: the format changed.
 

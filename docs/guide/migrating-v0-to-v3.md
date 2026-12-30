@@ -5,7 +5,7 @@ desc: Going straight from ForgeFrame 0.0.15 to v3, with a complete before and af
 tags: []
 sources: []
 created: 2026-12-29T23:52:09Z
-updated: 2026-12-30T09:22:08Z
+updated: 2026-12-30T10:03:24Z
 ---
 
 # Upgrading from 0.0.15 to v3
@@ -43,7 +43,7 @@ Search the host for every place that hands over a callback without calling it, i
 - `@click="onCancel"` in Vue, `on:click={onCancel}` in Svelte, and the same in other frameworks
 - a component of your own that receives the callback and passes it on to a handler
 
-A callback that receives an `Error`, such as `props.onPaymentError(error)` or `props.onCloseModal({ error })`, needs no change. In 0.0.15 the consumer received `{}`. Now it receives an `Error` with the message, and with the name and the code in `cause`. Code that sends `{ name: error.name, message: error.message }` instead also still works.
+A callback that receives an `Error`, such as `props.onPaymentError(error)` or `props.onCloseModal({ error })`, now sends an `Error` with its message, and with the name and the code in `cause`. In 0.0.15 only the fields that your code had added arrived, such as `code`, and often that was `{}`. So on the other side, **change `error.code` to `error.cause?.code`**, and send any other field as plain data: `props.onPaymentError({ message: error.message, declineReason: error.declineReason })`. Nothing reports the old form. Code that sends `{ name: error.name, message: error.message }` still works.
 
 The built-in `hostProps.onError(error)` is different. It becomes `host.reportError(error)`, and keeps the `Error`.
 
@@ -85,7 +85,10 @@ If you cannot open the guide, stop and tell me. Do not work from memory.
    each callback through your own components too. Change each one to
    () => props.onCancel(). The type checker does not find these.
    Errors, promises and regular expressions can cross in v3. Leave code that sends
-   { name: error.name, message: error.message } as it is.
+   { name: error.name, message: error.message } as it is. Where an Error itself is
+   sent, find what the other side reads from it: error.code becomes
+   error.cause?.code, and any other field of the error must be sent as plain
+   data. Nothing reports the old form.
    The built-in hostProps.onError(error) becomes host.reportError(error).
 5. Install the latest 3.x directly. Do not install a version in between. Keep
    the way the project writes versions, such as an exact version. Then work
@@ -527,7 +530,7 @@ In 0.0.15, props could hold a `Date` or a function, but the arguments and result
 | `undefined` before another argument | `null` | `undefined` | Check for `undefined`; a default parameter value now applies |
 | Trailing `undefined` arguments | `null` | Left out | Do not rely on `arguments.length` |
 | `undefined` as an array entry, in props too | `null` | Rejects | Send `null` and accept it with `.nullable()` |
-| `Error`, `DOMException`, in props too | `{}` | An `Error`; its name and code are in `cause` | Nothing. See [Errors and regular expressions](props.md#errors-and-regular-expressions) |
+| `Error`, `DOMException`, in props too | `{}`, or only the fields you had added, such as `code` | An `Error`; its name and code are in `cause`, and other fields stay behind | Read `error.cause?.code`, and send other fields as plain data. See [Errors and regular expressions](props.md#errors-and-regular-expressions) |
 | `RegExp`, in props too | `{}` | A `RegExp` | Nothing |
 | `Promise` inside a value or as an argument, in props too | `{}` | A promise | Handle its rejection. See [Promises](props.md#promises) |
 | An error with a `toJSON()` method, such as one from Axios | That method's result | An `Error` with its message, name and code only | If the other side reads more, pass `error.toJSON()`, and first check what it gives away |
