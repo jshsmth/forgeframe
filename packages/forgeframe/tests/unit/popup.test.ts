@@ -91,31 +91,37 @@ describe("openPopup", () => {
 
 	it.each([
 		["closed", () => popupWindow(() => true)],
-		[
-			"zero-dimension",
-			() => {
-				const win = popupWindow();
-				vi.spyOn(win, "innerWidth", "get").mockReturnValue(0);
-				vi.spyOn(win, "innerHeight", "get").mockReturnValue(0);
-				return win;
-			},
-		],
 		["inaccessible", () => popupWindow(throwAccessDenied)],
-	])("should throw POPUP_BLOCKED for a %s popup window", (label, createWin) => {
-		const mockWin = createWin();
-		vi.spyOn(window, "open").mockReturnValue(mockWin);
-		const close = vi.fn<Window["close"]>();
-		mockWin.close = close;
+	])(
+		"should throw POPUP_BLOCKED for a %s popup window",
+		(_label, createWin) => {
+			vi.spyOn(window, "open").mockReturnValue(createWin());
 
-		expect(() =>
+			expect(() =>
+				openPopup({
+					url: "https://example.com",
+					name: "test-popup",
+					dimensions: { width: 500, height: 600 },
+				}),
+			).toThrow(forgeFrameError("POPUP_BLOCKED"));
+		},
+	);
+
+	it("keeps a popup that has no size yet, as in WebKit just after it opens", () => {
+		const win = popupWindow();
+		vi.spyOn(win, "innerWidth", "get").mockReturnValue(0);
+		vi.spyOn(win, "innerHeight", "get").mockReturnValue(0);
+		win.close = vi.fn<Window["close"]>();
+		vi.spyOn(window, "open").mockReturnValue(win);
+
+		expect(
 			openPopup({
 				url: "https://example.com",
 				name: "test-popup",
 				dimensions: { width: 500, height: 600 },
 			}),
-		).toThrow(forgeFrameError("POPUP_BLOCKED"));
-		// A window that only looked blocked is closed, not left untracked.
-		if (label === "zero-dimension") expect(close).toHaveBeenCalledOnce();
+		).toBe(win);
+		expect(win.close).not.toHaveBeenCalled();
 	});
 
 	it("should handle string dimensions", () => {

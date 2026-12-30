@@ -8,7 +8,8 @@ import { closeServers, listen } from "./servers";
  * A popup whose visitor moves between pages with the browser's own Back button,
  * while the page that opened it stays. Only WebKit keeps the pages of such a
  * popup in a way a test can start: Firefox loads them again, and Chromium
- * blocks a popup that no click opened.
+ * blocks a popup that no click opened. Playwright's own WebKit pages also never show a
+ * new window without a size, as this one does.
  */
 
 /** A step of one page that another page waits for, over the server. */
@@ -87,7 +88,7 @@ const consumerPage = (hostOrigin: string) => `<div id="mount"></div>
 			return "paid " + amount;
 		},
 	});
-	await instance.render("#mount", "popup", {window: open("", "", "width=400,height=400")});
+	await instance.render("#mount", "popup");
 	await fetch("/when-at-bank");
 	track("validated", instance.exports.validate());
 	await fetch("/called");
