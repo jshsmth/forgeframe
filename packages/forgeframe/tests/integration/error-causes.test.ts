@@ -270,6 +270,28 @@ describe("errors thrown by application code", () => {
 		});
 	});
 
+	it.each([
+		["code", { code: "retry" }, { name: "PaymentError", code: "retry" }],
+		["name", { name: "Retry" }, { name: "Retry", code: "card_declined" }],
+	])(
+		"sends the %s that a callback gave the error it passes on",
+		async (_field, own, expected) => {
+			const callBack = async (confirm: Call) => {
+				await confirm().catch((error: Error) => {
+					throw Object.assign(error, own);
+				});
+			};
+			const { run } = await connect(callBack as () => unknown);
+			const confirm = throwing(new PaymentError("Declined", "card_declined"));
+
+			const error = await failure(
+				(run as (fn: unknown) => Promise<unknown>)(confirm),
+			);
+
+			expect(error.cause).toEqual(expected);
+		},
+	);
+
 	it("leaves an error that ForgeFrame raised with its own code and no cause", async () => {
 		const { run } = await connect(() => new Map());
 

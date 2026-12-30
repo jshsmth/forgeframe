@@ -85,15 +85,16 @@ const rebuiltErrors = new WeakSet<Error>();
 
 /**
  * Describes an error that application code threw or reported. One that came
- * from another window keeps the first error's name and code, not its own.
+ * from another window keeps the first error's name and code, unless the
+ * application gave it its own.
  * @internal
  */
 export function applicationWireError(thrown: unknown): WireError {
-	const original =
-		isInstance(thrown, Error) && rebuiltErrors.has(thrown)
-			? thrown.cause
-			: thrown;
-	return { message: readErrorMessage(thrown), cause: readErrorCause(original) };
+	const own = readErrorCause(thrown);
+	const isRebuilt = isInstance(thrown, Error) && rebuiltErrors.has(thrown);
+	if (isRebuilt && own?.name === "Error") delete own.name;
+	const cause = isRebuilt ? { ...readErrorCause(thrown.cause), ...own } : own;
+	return { message: readErrorMessage(thrown), cause };
 }
 
 /** A remote call's failure, already described for the window that made the call. */
