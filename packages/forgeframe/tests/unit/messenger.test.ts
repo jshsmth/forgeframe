@@ -13,7 +13,7 @@ import {
 	serializeMessage,
 } from "@/communication/protocol";
 import type { WireError } from "@/communication/wire-error";
-import { MESSAGE_TYPE } from "@/constants";
+import { MESSAGE_NAME, MESSAGE_TYPE } from "@/constants";
 import { ForgeFrameError } from "@/errors";
 import { forgeFrameError } from "../forgeframe-error";
 import { createFrameWindow } from "../frame-window";
@@ -479,6 +479,22 @@ describe("Messenger", () => {
 				10_000,
 				forgeFrameError("CLOSED"),
 			);
+		});
+	});
+
+	describe("a window that says its page is shown again", () => {
+		it("gets its unanswered requests again, and no other window does", () => {
+			const [restored, other] = [createSourceWindow(), createSourceWindow()];
+			for (const target of [restored, other])
+				messenger
+					.send(target, "https://host.com", "pay")
+					.catch(() => undefined);
+			const [first] = restored.postMessage.mock.calls;
+
+			dispatchMessage(encodeRequest(MESSAGE_NAME.RESTORED), restored);
+
+			expect(restored.postMessage.mock.calls[1]).toEqual(first);
+			expect(other.postMessage).toHaveBeenCalledOnce();
 		});
 	});
 

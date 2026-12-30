@@ -67,6 +67,11 @@ export class HostTransport {
 			window.location.origin,
 			this.options.consumerOrigin,
 		);
+		if (this.options.context === CONTEXT.POPUP)
+			this.messenger.tellWhenRestored(
+				this.options.consumerWindow,
+				this.options.consumerOrigin,
+			);
 		this.bridge = new FunctionBridge(this.messenger, (source) =>
 			this.isConsumerSource(source),
 		);

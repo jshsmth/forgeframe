@@ -452,3 +452,137 @@ describe("work that is open while the page is kept", () => {
 		expect(owned.deref()).toBeUndefined();
 	});
 });
+
+describe("a popup whose page is left and shown again", () => {
+	const pay = prop.function({ args: [prop.number()], returns: prop.string() });
+	const validate = prop.function({ args: [], returns: prop.string() });
+	let popups = 0;
+
+	/** Renders a popup that calls `pay` and `later`, and exports `validate`. */
+	const openPopup = async (
+		onPay: (amount: number) => string | Promise<string> = String,
+	) => {
+		const harness = createPopupIntegrationHarness();
+		const container = document.createElement("div");
+		document.body.append(container);
+		const Widget = create({
+			tag: `page-cache-popup-${popups++}`,
+			url,
+			props: { pay, later: props.later },
+			exports: prop.object({ validate }),
+		});
+		const instance = Widget({
+			pay: onPay as (amount: number) => string,
+			later: () => undefined,
+		});
+		const rendering = instance.render(container, "popup");
+		const { host, hostProps } = await harness.bootstrapPopupHost(Widget);
+		await rendering;
+		await host.export({ validate: () => "valid" });
+		const { hostWindow } = harness;
+		const { postMessage } = hostWindow;
+		const lost = vi.fn();
+		return {
+			harness,
+			instance,
+			hostProps,
+			/** The popup shows another page, which the browser gives no messages. */
+			leave() {
+				transition(hostWindow, "pagehide");
+				hostWindow.postMessage = lost;
+			},
+			lost,
+			receiveMessages() {
+				hostWindow.postMessage = postMessage;
+			},
+			comeBack() {
+				this.receiveMessages();
+				transition(hostWindow, "pageshow");
+			},
+		};
+	};
+
+	it("does not run a callback again when another widget page was shown meanwhile", async () => {
+		const amounts: number[] = [];
+		let finish = (_value: string): void => undefined;
+		const popup = await openPopup((amount) => {
+			amounts.push(amount);
+			if (amount !== 100) return `paid ${amount}`;
+			return new Promise<string>((resolve) => (finish = resolve));
+		});
+		const result = popup.hostProps.pay(100);
+		await popup.harness.flushMessages();
+		popup.leave();
+
+		// The second page is a new document, so it loads the library again.
+		popup.receiveMessages();
+		vi.resetModules();
+		const library = await import("@/index");
+		const second = popup.harness.withHostGlobals(() =>
+			library.initHost({
+				props: {
+					pay: library.prop.function({
+						args: [library.prop.number()],
+						returns: library.prop.string(),
+					}),
+				},
+				consumerOrigins: popup.harness.consumerOrigin,
+			}),
+		);
+		const secondProps = await second?.ready;
+		await expect(secondProps?.pay(1)).resolves.toBe("paid 1");
+		// The second page gets this answer and ignores it.
+		finish("paid 100");
+		await popup.harness.flushMessages();
+		popup.comeBack();
+
+		await expect(result).resolves.toBe("paid 100");
+		expect(amounts).toEqual([100, 1]);
+	});
+
+	it("delivers an export call made while the popup showed a bank page", async () => {
+		const popup = await openPopup();
+		vi.useFakeTimers();
+		popup.leave();
+		const result = popup.instance.exports?.validate();
+		// The liveness check goes out meanwhile too, and nothing answers it.
+		await vi.advanceTimersByTimeAsync(12_000);
+		popup.comeBack();
+		await vi.advanceTimersByTimeAsync(60_000);
+
+		await expect(result).resolves.toBe("valid");
+	});
+
+	it("delivers an update made while the popup showed a bank page", async () => {
+		const popup = await openPopup();
+		popup.leave();
+		const update = popup.instance.updateProps({ pay: () => "new" });
+		await popup.harness.flushMessages();
+		popup.comeBack();
+
+		await expect(update).resolves.toBeUndefined();
+		await expect(popup.hostProps.pay(1)).resolves.toBe("new");
+	});
+
+	it("releases a function that was collected during a long bank visit", async () => {
+		const popup = await openPopup();
+		const owned = await (async () => {
+			const fn = () => "value";
+			await popup.hostProps.later(fn);
+			return new WeakRef(fn);
+		})();
+		await popup.harness.flushMessages();
+
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		popup.leave();
+		void collectGarbage();
+		await vi.waitFor(() => expect(popup.lost).toHaveBeenCalled());
+		await vi.advanceTimersByTimeAsync(600_000);
+		vi.useRealTimers();
+		popup.comeBack();
+		await popup.harness.flushMessages();
+		await collectGarbage();
+
+		expect(owned.deref()).toBeUndefined();
+	});
+});

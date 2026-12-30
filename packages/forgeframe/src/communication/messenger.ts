@@ -1,4 +1,4 @@
-import { MESSAGE_TYPE, VERSION } from "../constants";
+import { MESSAGE_NAME, MESSAGE_TYPE, VERSION } from "../constants";
 import { ForgeFrameError } from "../errors";
 import type { OriginMatcher } from "../types/utility";
 import { normalizeError } from "../utils/error";
@@ -162,8 +162,9 @@ function resolveTargetOrigin(target: string, name: string): string {
  * cache, and timers can run out before the answers that waited with them are
  * read. While the page is kept, the messenger therefore posts nothing and lets
  * no timeout run. Once it is restored, it sends every unanswered request again
- * under its ID and starts the timeouts anew. The receiver runs a request once
- * and repeats its answer.
+ * under its ID and starts the timeouts anew. A popup also tells the window that
+ * opened it, whose own page was shown all along, so that it does the same. The
+ * receiver runs a request once and repeats its answer.
  *
  * @internal
  */
@@ -184,6 +185,9 @@ export class Messenger {
 	private heldResponses: HeldResponse[] | null = null;
 
 	private stopWatchingPageCache: (() => void) | undefined;
+
+	/** The window to tell when this page is shown again. */
+	private restoreListener: { win: Window; origin: string } | undefined;
 
 	private allowedOrigins: Set<string> = new Set();
 
@@ -220,7 +224,16 @@ export class Messenger {
 			this.addTrustedOrigin(trustedOrigins);
 		}
 
+		this.on(MESSAGE_NAME.RESTORED, (_data, source) =>
+			this.repeatPending(source.window),
+		);
+
 		if (listenImmediately) this.listen();
+	}
+
+	/** Names the window to tell when the browser shows this page again. */
+	tellWhenRestored(win: Window, origin: string): void {
+		this.restoreListener = { win, origin };
 	}
 
 	/**
@@ -252,16 +265,30 @@ export class Messenger {
 		for (const pending of this.pending.values()) clearTimeout(pending.timeout);
 	}
 
-	/**
-	 * Sends what was held or may be lost. Requests go in the order they were
-	 * made, which {@link ReceivedRequests} depends on.
-	 */
+	/** Sends what was held, and lets both windows send what may be lost. */
 	private resume(): void {
 		const responses = this.heldResponses ?? [];
 		this.heldResponses = null;
 		for (const { targetWin, origin, serialized } of responses)
 			this.postResponse(targetWin, origin, serialized);
+		this.repeatPending();
+		if (this.restoreListener)
+			this.post(
+				this.restoreListener.win,
+				this.restoreListener.origin,
+				MESSAGE_NAME.RESTORED,
+			);
+	}
+
+	/**
+	 * Sends the unanswered requests again, or only those to one window. They go
+	 * in the order they were made, which {@link ReceivedRequests} depends on.
+	 */
+	private repeatPending(targetWin?: Window): void {
+		// While this page is kept too, it sends them once it is restored itself.
+		if (this.heldResponses) return;
 		for (const [id, pending] of this.pending) {
+			if (targetWin && pending.targetWin !== targetWin) continue;
 			clearTimeout(pending.timeout);
 			this.dispatchRequest(id, pending);
 		}

@@ -6,24 +6,33 @@
 import { setBounded } from "../utils/bounded-map";
 
 /**
- * Answers kept per sender. Only answers posted just before the page was kept
+ * Answers kept per window. Only answers posted just before the page was kept
  * can be lost, so few are ever needed.
  */
 const MAX_ANSWERS = 50;
 
 /**
- * Characters kept per sender, over all its answers before the newest. An answer
+ * Characters kept per window, over all its answers before the newest. An answer
  * can hold a whole document or image, which must not stay in memory for the
  * session. The newest one stays whatever its size, because it is the likeliest
  * to be lost.
  */
 const MAX_ANSWER_CHARACTERS = 5_000_000;
 
-/** The messenger in the other window that sends the requests. */
-interface Sender {
-	id: string;
-	/** Number of the newest request; messages arrive in the order they were sent. */
-	latest: number;
+/**
+ * Documents remembered per window. The user can go back to an earlier page of
+ * a window, which then sends its unanswered requests again. A session history
+ * holds at most 50 pages, so none that can come back is ever forgotten.
+ */
+const MAX_SENDERS = 100;
+
+/** The requests one window sent, from every document it showed. */
+interface WindowRequests {
+	/**
+	 * Number of the newest request of each sender, which is one document's
+	 * messenger. Messages arrive in the order they were sent.
+	 */
+	latest: Map<string, number>;
 	running: Set<string>;
 	answers: Map<string, string>;
 }
@@ -61,33 +70,33 @@ export function createRequestIds(sender: string): () => string {
  * @internal
  */
 export class ReceivedRequests {
-	#senders = new WeakMap<Window, Sender>();
+	#windows = new WeakMap<Window, WindowRequests>();
 
 	/** Classifies a request and, when it is new, records that it runs. */
 	admit(source: Window, requestId: string): Admission {
-		const { sender: id, number } = parseRequestId(requestId);
-		let sender = this.#senders.get(source);
-		// A new document in the window counts its requests from the start.
-		if (sender?.id !== id) {
-			sender = { id, latest: 0, running: new Set(), answers: new Map() };
-			this.#senders.set(source, sender);
+		const { sender, number } = parseRequestId(requestId);
+		let requests = this.#windows.get(source);
+		if (!requests) {
+			requests = { latest: new Map(), running: new Set(), answers: new Map() };
+			this.#windows.set(source, requests);
 		}
-		if (number <= sender.latest) {
-			if (sender.running.has(requestId)) return "running";
-			const answer = sender.answers.get(requestId);
+		// A new document in the window counts its requests from the start.
+		if (number <= (requests.latest.get(sender) ?? 0)) {
+			if (requests.running.has(requestId)) return "running";
+			const answer = requests.answers.get(requestId);
 			return answer === undefined ? "forgotten" : { answer };
 		}
-		sender.latest = number;
-		sender.running.add(requestId);
+		setBounded(requests.latest, sender, number, MAX_SENDERS);
+		requests.running.add(requestId);
 		return "new";
 	}
 
 	/** Keeps the answer to a request in case the other window asks again. */
 	settle(source: Window, requestId: string, answer: string): void {
-		const sender = this.#senders.get(source);
-		if (!sender?.running.delete(requestId)) return;
-		setBounded(sender.answers, requestId, answer, MAX_ANSWERS);
-		dropOversizedHistory(sender.answers);
+		const requests = this.#windows.get(source);
+		if (!requests?.running.delete(requestId)) return;
+		setBounded(requests.answers, requestId, answer, MAX_ANSWERS);
+		dropOversizedHistory(requests.answers);
 	}
 }
 

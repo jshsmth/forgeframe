@@ -26,6 +26,23 @@ describe("ReceivedRequests", () => {
 		expect(received.admit(source, second)).toBe("running");
 	});
 
+	it("still knows a document's requests after another document used the window", () => {
+		const { received, source, nextId } = setup();
+		const [settled, open, unseen] = [nextId(), nextId(), nextId()];
+		received.admit(source, settled);
+		received.settle(source, settled, "the answer");
+		received.admit(source, open);
+
+		const nextIdOfOther = createRequestIds("other");
+		expect(received.admit(source, nextIdOfOther())).toBe("new");
+		expect(received.admit(source, open)).toBe("running");
+		received.settle(source, open, "a late answer");
+
+		expect(received.admit(source, settled)).toEqual({ answer: "the answer" });
+		expect(received.admit(source, open)).toEqual({ answer: "a late answer" });
+		expect(received.admit(source, unseen)).toBe("new");
+	});
+
 	it("reports an answer it no longer has, instead of running the request again", () => {
 		const { received, source, nextId } = setup();
 		const ids = Array.from({ length: 51 }, nextId);
@@ -71,8 +88,6 @@ describe("ReceivedRequests", () => {
 		const reloaded = createRequestIds("reloaded");
 
 		expect(received.admit(source, reloaded())).toBe("new");
-		// An answer that finishes for the old document is not kept.
-		received.settle(source, old, "late");
 		expect(received.admit(source, reloaded())).toBe("new");
 	});
 

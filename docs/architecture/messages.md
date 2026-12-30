@@ -5,7 +5,7 @@ desc: Message admission, request handling, and the function bridge's identity, c
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-30T03:39:31Z
+updated: 2026-12-30T03:50:19Z
 ---
 
 # Messages and remote callbacks
@@ -37,10 +37,11 @@ A messenger drops self-sent and untrusted messages before decoding them. Every i
 
 A browser can keep a page and its iframes in the back/forward cache. Messages sent around that moment can be lost in both directions, and timers that ran out meanwhile can run before the messages that waited are delivered. The messenger owns the recovery, so nothing above it knows about kept pages.
 
-- **While kept** (`pagehide` with `persisted`), a messenger stops its timeouts and posts nothing except a TEARDOWN. New requests become pending, and answers are held. The other window asks again only when its own page was kept too, so a popup that comes back from a bank page still has to send its answers.
+- **While kept** (`pagehide` with `persisted`), a messenger stops its timeouts and posts nothing except a TEARDOWN. New requests become pending, and answers are held. A popup that comes back from a bank page still has to send them.
 - **Once restored** (`pageshow` with `persisted`), it posts the held answers, then every unanswered request again under its ID, in order, with a full timeout. The liveness check is such a request too, so it cannot reject calls for the time in the cache.
-- **One run per request.** A request ID is the messenger's own random ID and a number that counts up. `ReceivedRequests` compares numbers, so it recognizes a repeated request without a list of all IDs. It ignores one that still runs, repeats a kept answer, and otherwise answers `CLOSED`, because running a payment twice is worse than an error. It keeps the last 50 answers of each window, and fewer when those before the newest are larger than 5,000,000 characters together. The newest one always stays.
-- **New documents** have another random ID, so their numbers start again.
+- **The window that stayed.** A popup's page can be kept while the page that opened it is not, and messages sent to the popup meanwhile are lost. A restored popup therefore posts `forgeframe_restored`, and the consumer's messenger then repeats its unanswered requests to that window.
+- **One run per request.** A request ID is the messenger's own random ID and a number that counts up. `ReceivedRequests` compares numbers, so it recognizes a repeated request without a list of all IDs. It ignores one that still runs, repeats a kept answer, and otherwise answers `CLOSED`, because running a payment twice is worse than an error. It keeps the last 50 answers of each window, and fewer when those before the newest are larger than 5,000,000 characters together. The newest one always stays. A new request that overtakes a lost one also makes the lost one reject.
+- **New documents** in a window have another random ID, so their numbers start again. The numbers of earlier documents stay, because Back can restore a page that a later document of the same widget had replaced. An answer without functions still goes to such a page, although its session ended.
 
 ## Versions and features
 

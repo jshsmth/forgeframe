@@ -5,7 +5,7 @@ desc: Popup windows, origin security and sandboxing, pre-render checks, and nest
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T02:22:45Z
+updated: 2026-12-30T03:50:19Z
 ---
 
 # Advanced Features
@@ -116,11 +116,19 @@ host?.on('restored', ({ cachedMs }) => {
 - **`restored`** runs when the page is shown again. `cachedMs` includes time in which the device slept.
 - **A `restored` may never follow.** The browser can discard a kept page at any time, and then loads it again from the start. Do not wait for `restored` to undo something important.
 - An ordinary load, reload or navigation emits neither. They come from an instance between `render` and `close`, and from a host until `destroy()`.
-- **Popups emit neither**, because a popup closes when its page is left. See [Popup size and lifetime](#popup-size-and-lifetime).
+- **Popups emit neither**, because a popup closes when the page that opened it is left. See [Popup size and lifetime](#popup-size-and-lifetime).
 
 ForgeFrame itself never stops a browser from keeping the page. An `unload` listener or a `Cache-Control: no-store` header can, on either page.
 
 **Open work continues.** Calls and updates that were waiting finish after the page is restored, and one made in a `cached` handler is sent then. Timeouts start again, so the time in the cache does not count. Some browsers lose messages while they keep a page, so ForgeFrame sends unanswered ones again, and each callback still runs once. If the answer can no longer be found, for example after more than 50 calls at once or very large answers, the call rejects with `CLOSED` and the callback may have run.
+
+**A popup that goes to another page and back** works the same way. When the visitor returns from a bank page, both windows send what was not answered. A call that waits longer than about 20 seconds for a popup elsewhere rejects with `CLOSED`, and an update after 10 seconds. If the popup showed another page that calls `initHost()` in between, that page's exports replaced the earlier ones. Export them again when the earlier page returns:
+
+```typescript
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) void host?.export(exports);
+});
+```
 
 ## Origin Security
 

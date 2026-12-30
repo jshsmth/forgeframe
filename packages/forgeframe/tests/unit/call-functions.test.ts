@@ -204,8 +204,23 @@ describe("the release message", () => {
 				"https://host.example",
 				MESSAGE_NAME.RELEASE,
 				[["f1", 1]],
+				null,
 			);
 		});
+	});
+
+	it("stops waiting for an answer when the session ends", async () => {
+		const { bridge, messenger, receive, trusted } = createBridge();
+		await receive(MESSAGE_NAME.CALL, {
+			id: bridge.serialize(() => {}).id,
+			args: [{ __forgeframe_wire_type__: "function", id: "f1", name: "f" }],
+		});
+		bridge.clearCallFunctions();
+		expect(messenger.rejectPending).toHaveBeenCalledExactlyOnceWith(
+			MESSAGE_NAME.RELEASE,
+			trusted,
+			forgeFrameError("CLOSED", "The session ended"),
+		);
 	});
 
 	it("does not exist for peer calls, which refuse a function another window sends", async () => {

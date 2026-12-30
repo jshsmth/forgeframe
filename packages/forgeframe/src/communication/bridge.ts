@@ -215,9 +215,10 @@ export class FunctionBridge {
 		const callFunctions = new CallFunctions((releases) => {
 			if (!this.#callPeer) return;
 			const { win, origin } = this.#callPeer;
-			// A window that never answers is gone, and its functions with it.
+			// No timeout: a popup that shows a bank page for minutes still gets it
+			// on its return. The end of the session rejects it.
 			this.messenger
-				.send(win, origin, MESSAGE_NAME.RELEASE, releases)
+				.send(win, origin, MESSAGE_NAME.RELEASE, releases, null)
 				.catch(() => undefined);
 		});
 		this.messenger.on(MESSAGE_NAME.RELEASE, (releases, source) => {
@@ -508,15 +509,10 @@ export class FunctionBridge {
 				} catch (error) {
 					throw callFailure(error, remoteWrappers.has(fn));
 				}
-				// Nobody is left to receive the result, or to release its functions.
-				if (this.#callFunctions?.session !== session)
-					throw new ForgeFrameError(
-						"CLOSED",
-						"The session ended before the call completed",
-					);
 				return this.#encodeCallResult(
 					checks ? checks.resultToSend(result) : result,
 					checks?.returns,
+					session,
 				);
 			},
 		);
@@ -531,16 +527,31 @@ export class FunctionBridge {
 		});
 	}
 
-	/** Encodes a result, keeping its functions only when it can be sent. */
+	/**
+	 * Encodes a result, keeping its functions only when it can be sent.
+	 *
+	 * @param session - The session the call arrived in. Once it has ended,
+	 * nobody is left to release functions. Data still goes out, because the
+	 * browser can show the page that made the call again.
+	 */
 	#encodeCallResult(
 		result: unknown,
 		schema: StandardSchemaV1 | undefined,
+		session: object | undefined,
 	): unknown {
 		const registered: string[] = [];
+		const encodeFunction = this.#encodeCallFunction(registered);
 		try {
 			const encoded = encodeResult(
 				result,
-				this.#encodeCallFunction(registered),
+				(fn, checks, path) => {
+					if (this.#callFunctions?.session !== session)
+						throw new ForgeFrameError(
+							"CLOSED",
+							"The session ended before the call returned a function",
+						);
+					return encodeFunction(fn, checks, path);
+				},
 				schema,
 			);
 			// The response is encoded after this handler returns, where a value
@@ -658,6 +669,12 @@ export class FunctionBridge {
 	/** Forgets the functions that crossed in calls, once their session has ended. */
 	clearCallFunctions(): void {
 		this.#callFunctions?.clear();
+		if (this.#callPeer)
+			this.messenger.rejectPending(
+				MESSAGE_NAME.RELEASE,
+				this.#callPeer.win,
+				new ForgeFrameError("CLOSED", "The session ended"),
+			);
 	}
 
 	/** Whether a window's session ended and no new one has started. */
