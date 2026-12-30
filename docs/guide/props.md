@@ -5,7 +5,7 @@ desc: Prop schemas, Standard Schema libraries, defaults, URL and body props, upd
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T10:03:24Z
+updated: 2026-12-30T10:32:36Z
 ---
 
 # Props System
@@ -119,7 +119,7 @@ Validation rules:
 - `prop.object(shape)` copies the fields of its input, so it rejects objects that copying would change:
   - An object that inherits a `toJSON()` method, such as a `Date`, a `URL` or a class that uses it to hide fields. Pass its `toJSON()` result, or use `prop.any()`, which delivers that result unchecked.
   - A `Map`, `Set`, `WeakMap`, `WeakSet`, `Promise` or `RegExp`.
-- `prop.object(shape)` accepts other class instances by their own fields.
+- `prop.object(shape)` accepts other class instances by their own fields. One without any [cannot cross](#values-that-cannot-cross), also when every field of the shape is optional.
 - Enum values, object shapes, and the item and branch arrays passed to `prop.tuple()` and `prop.union()` are copied when the schema is created. Changing the original array or object later does not affect the schema or the clones made by `.optional()`, `.nullable()`, and `.default()`.
 - `Date` props and exports accept dates created in another window, and record schemas accept plain objects from another window; class instances are rejected.
 - Literal and enum errors describe the rejected input without calling its `toJSON()`, so a later `prop.union()` branch can still accept it.
@@ -318,8 +318,23 @@ These values reject in props, exports, and the arguments and results of calls, a
 | A window, such as `iframe.contentWindow`, open or closed, and another site's `location` | Nothing; each window has its own objects |
 | A DOM or React event | The fields you need, or [nothing](#click-events) |
 | Any other built-in object without fields of its own: `AbortSignal`, `MessagePort`, `FileList`, an iterator such as `map.values()`, a generator, a DOM node, `WeakMap` | The data the other window needs from it, such as `[...map.values()]` |
+| A class instance without enumerable fields of its own, such as one whose fields are all `#private`, and an empty instance | A plain object with the data, or add a `toJSON()` method to the class |
 
-An object with a `toJSON()` method sends that method's result, so a class that extends one of these can choose what it sends. An `undefined` object field is left out. Other class instances cross by their own enumerable fields. A class whose fields are all private arrives as `{}`, so give it a `toJSON()`.
+An object with a `toJSON()` method sends that method's result, so a class that extends one of these can choose what it sends. An `undefined` object field is left out. Plain objects cross when they are empty too.
+
+Other class instances cross by their own enumerable fields only. **Private fields and getters are left out without an error,** because ForgeFrame cannot see them. An instance with public and private fields sends only the public ones:
+
+```typescript
+class Price {
+  currency = 'AUD';
+  #amount = 5;
+
+  // Without this method, the other window gets { currency: 'AUD' }.
+  toJSON() {
+    return { currency: this.currency, amount: this.#amount };
+  }
+}
+```
 
 ## Passing Props via URL or POST Body (Advanced)
 

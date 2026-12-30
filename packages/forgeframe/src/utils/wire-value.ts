@@ -170,6 +170,40 @@ function describeUnsendable(value: unknown): string | undefined {
 		: tag;
 }
 
+/**
+ * Whether a value is a class instance that would arrive as `{}`. Its data can
+ * be in private fields, which nothing tells apart from an empty instance. One
+ * with a `toJSON()` has chosen what it sends. A dictionary whose prototype is
+ * itself empty, as some query parsers return, is no instance.
+ */
+function isDatalessInstance(value: unknown): boolean {
+	if (
+		!isNonArrayObject(value) ||
+		isPlainObject(value) ||
+		Object.prototype.toString.call(value) !== "[object Object]" ||
+		Object.keys(value).length > 0 ||
+		typeof (value as { toJSON?: unknown }).toJSON === "function"
+	)
+		return false;
+	const prototype: object = Object.getPrototypeOf(value);
+	return (
+		Object.getPrototypeOf(prototype) !== null ||
+		Reflect.ownKeys(prototype).length > 0
+	);
+}
+
+/**
+ * Whether {@link assertSendable} rejects an object that has no enumerable
+ * field, which a copy of its fields would hide.
+ * @internal
+ */
+export function isDataless(value: object): boolean {
+	return (
+		Object.keys(value).length === 0 &&
+		(describeUnsendable(value) !== undefined || isDatalessInstance(value))
+	);
+}
+
 /** Recognizes a browser event from any window, and React's wrapper around one. */
 function isDomEvent(value: unknown): boolean {
 	const isNativeEvent = (event: unknown): boolean =>
@@ -242,6 +276,11 @@ export function assertSendable(value: unknown, path: readonly string[]): void {
 		);
 	const kind = describeUnsendable(value);
 	if (kind) throw unsendable(kind, path);
+	if (isDatalessInstance(value))
+		throw new ForgeFrameError(
+			"VALIDATION",
+			`Cannot send a value at ${describePath(path)}: a class instance without enumerable fields would arrive as {}. Send a plain object, or give its class a toJSON() method.`,
+		);
 }
 
 /**

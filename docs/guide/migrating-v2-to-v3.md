@@ -5,7 +5,7 @@ desc: Upgrading from any 2.x version to v3, with a prompt for coding agents, eve
 tags: []
 sources: []
 created: 2026-12-29T23:52:09Z
-updated: 2026-12-30T10:03:24Z
+updated: 2026-12-30T10:32:36Z
 ---
 
 # Upgrading from v2 to v3
@@ -98,6 +98,11 @@ If you cannot open the guide, stop and tell me. Do not work from memory.
 7. Look at what every callback and exported method sends and returns. Find each
    value in the guide's "Values that v3 rejects" table, and each Date that the
    code converts to or from a string.
+   Do the same for every class instance in props, exports, arguments and
+   results. One without enumerable fields of its own, such as one whose fields
+   are all #private, rejects: send a plain object, or add a toJSON() method to
+   its class. One with public and private fields sends only the public ones,
+   without an error: list each of these for me.
 8. Run the same checks again. If you can run a browser, also check render, a
    prop update, each callback, and close.
 
@@ -289,11 +294,14 @@ The rule covers props, exports, arguments and results, at any depth, under `prop
 | `Request`, `Response`, streams | `{}` | The data you read from it |
 | A DOM node | `{}` | The data the other window needs, such as `input.value` |
 | `AbortSignal`, `MessagePort`, `FileList`, iterators such as `map.values()`, `WeakMap`, and any other built-in object without fields of its own | `{}` | The data the other window needs, such as `[...map.values()]` |
+| A class instance without enumerable fields of its own, such as one whose fields are all `#private`, and an empty instance | `{}` | A plain object with the data, or add a `toJSON()` method to the class |
 | `NaN`, `Infinity`, `-Infinity` | `null` | `null`, with a schema that accepts it |
 | A symbol | `null`, or a missing field | A string |
 | `undefined` as an array entry in a call | `null` | `null`, with `.nullable()` |
 
 An object with its own `toJSON()` method sends that method's result, so a class that extends one of these can choose what crosses.
+
+An instance with public and private fields still sends only the public ones, as in 2.x. ForgeFrame cannot see the private ones, so no error says that they are missing. Add a `toJSON()` if the other side needs them.
 
 An `Error`, a `DOMException`, a `RegExp` and a `Promise` arrived as `{}` in 2.x, or with only the fields you had added to them, and cross in v3; see [Errors and regular expressions](props.md#errors-and-regular-expressions) and [Promises](props.md#promises). An error with a `toJSON()` method, such as one from Axios, used to arrive as that method's result. It now arrives as an `Error` with only its message, name and code. If the other side reads more, pass `error.toJSON()`, and first check what it gives away.
 

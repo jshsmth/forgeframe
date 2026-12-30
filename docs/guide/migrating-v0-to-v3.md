@@ -5,7 +5,7 @@ desc: Going straight from ForgeFrame 0.0.15 to v3, with a complete before and af
 tags: []
 sources: []
 created: 2026-12-29T23:52:09Z
-updated: 2026-12-30T10:03:24Z
+updated: 2026-12-30T10:32:36Z
 ---
 
 # Upgrading from 0.0.15 to v3
@@ -105,6 +105,11 @@ If you cannot open the guide, stop and tell me. Do not work from memory.
 7. Look at what every callback and exported method sends and returns. Find each
    value in the guide's "Values that v3 rejects" table, and each Date that the
    code converts to or from a string.
+   Do the same for every class instance in props, exports, arguments and
+   results. One without enumerable fields of its own, such as one whose fields
+   are all #private, rejects: send a plain object, or add a toJSON() method to
+   its class. One with public and private fields sends only the public ones,
+   without an error: list each of these for me.
 8. Go through "Behavior that changes without an error" line by line, and tell
    me which lines apply to this project.
 9. Run the same checks again. If you can run a browser, also check render, a
@@ -555,8 +560,11 @@ The rule covers props, exports, arguments and results, at any depth, under `prop
 | `Request`, `Response`, streams | `{}` | The data you read from it |
 | A DOM node | `{}` | The data the other window needs, such as `input.value` |
 | `AbortSignal`, `MessagePort`, `FileList`, iterators such as `map.values()`, `WeakMap`, and any other built-in object without fields of its own | `{}` | The data the other window needs, such as `[...map.values()]` |
+| A class instance without enumerable fields of its own, such as one whose fields are all `#private`, and an empty instance | `{}` | A plain object with the data, or add a `toJSON()` method to the class |
 | `NaN`, `Infinity`, `-Infinity` | `null` | `null`, with a schema that accepts it |
 | A symbol | `null`, or a missing field | A string |
+
+An instance with public and private fields still sends only the public ones. ForgeFrame cannot see the private ones, so no error says that they are missing. Add a `toJSON()` if the other side needs them.
 
 The 0.0.15 documentation typed a callback as `(data: FormData) => void`. If you copied that, the host sent an empty object. Send `Object.fromEntries(formData)` instead.
 

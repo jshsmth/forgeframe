@@ -185,6 +185,25 @@ describe("functions between peers", () => {
 		expect(stopped).toHaveBeenCalledOnce();
 	});
 
+	it("reject a class instance without fields in arguments and results", async () => {
+		class Money {
+			#amount = 5;
+			get amount() {
+				return this.#amount;
+			}
+		}
+		const run = vi.fn((make: boolean) => (make ? [new Money()] : "ran"));
+		const { call } = await connect(run);
+		await expect(call({ price: new Money() })).rejects.toEqual(
+			failure("VALIDATION", "price: a class instance without enumerable"),
+		);
+		expect(run).not.toHaveBeenCalled();
+		await expect(call(true)).rejects.toEqual(
+			failure("VALIDATION", "0: a class instance without enumerable"),
+		);
+		await expect(call(false)).resolves.toBe("ran");
+	});
+
 	it("arrive as the same function each time", async () => {
 		const received: unknown[] = [];
 		const { call } = await connect((fn: unknown) => {

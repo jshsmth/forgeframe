@@ -4,6 +4,7 @@ import {
 	isNonArrayObject,
 	isPlainObject,
 } from "../../utils/realm-values";
+import { isDataless } from "../../utils/wire-value";
 import type {
 	StandardSchemaV1,
 	StandardSchemaV1Issue,
@@ -261,7 +262,11 @@ export class ObjectSchema<
 			return {
 				issues: [{ message: `Unknown key: ${unknownKey}`, path: [unknownKey] }],
 			};
-		return validateObjectFields<T>(obj, {}, this._fields);
+		const result = validateObjectFields<T>(obj, {}, this._fields);
+		// Its copy would be sent as an empty object instead of being rejected.
+		return !result.issues && isDatalessInput(obj, this._fields)
+			? { value: value as T }
+			: result;
 	}
 
 	/**
@@ -367,6 +372,17 @@ function checkFlattenableObject(
 				"Expected object without a toJSON() method. Pass its toJSON() result, or use prop.any() to send that result unchecked",
 		};
 	return null;
+}
+
+/** Whether an object has none of the shape's fields and cannot cross itself. */
+function isDatalessInput(
+	obj: Record<string, unknown>,
+	shape: Record<string, PropSchema<unknown, unknown>>,
+): boolean {
+	return (
+		isDataless(obj) &&
+		!Object.keys(shape).some((key) => Object.hasOwn(obj, key))
+	);
 }
 
 /** Decides strict-key policy without executing child schemas. */

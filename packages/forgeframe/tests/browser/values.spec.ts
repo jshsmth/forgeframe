@@ -168,6 +168,59 @@ test("errors and regular expressions arrive as what they are, everywhere", async
 	expect(await inHost(`(${describeValue})(window.received)`)).toEqual(expected);
 });
 
+test("a class instance without fields rejects everywhere, and no other object does", async ({
+	page,
+}) => {
+	const host = await render(page);
+	/** Classes of this window and of another one. */
+	const classes = `(() => {
+		const frame = document.body.appendChild(document.createElement("iframe"));
+		const code = "({" +
+			"Money: class { #amount = 5; get amount() { return this.#amount; } }," +
+			"Empty: class {}," +
+			"Mixed: class { currency = 'AUD'; #amount = 5; get amount() { return this.#amount; } }," +
+			"Encoded: class { #amount = 5; toJSON() { return {amount: this.#amount}; } }," +
+			"plain: () => [{}, Object.create(null), new Date(0), Object('')]})";
+		return [window, frame.contentWindow].map((realm) => realm.eval(code));
+	})()`;
+	const sends = [
+		[page, "(value) => window.instance.updateProps({value})"],
+		[host, "window.exportValue"],
+		[host, "window.props.echo"],
+		[page, "window.instance.exports.echo"],
+	] as const;
+	const refusal = expect.stringMatching(
+		/^VALIDATION Cannot send a value at (\S+\.)?deep\.0: a class instance without enumerable fields would arrive as {}\. Send a plain object, or give its class a toJSON\(\) method\.$/,
+	);
+	for (const [side, send] of sends)
+		expect(
+			await side.evaluate(`(async () => {
+				const failures = [];
+				for (const {Money, Empty} of ${classes})
+					for (const value of [new Money(), new Empty()])
+						failures.push(await (${send})({deep: [value]}).then(
+							() => "crossed", (error) => error.code + " " + error.message));
+				return failures;
+			})()`),
+		).toEqual([refusal, refusal, refusal, refusal]);
+	for (const [side, send, arrived] of [
+		[...sends[0], () => host.evaluate("window.props.value")],
+		[...sends[1], () => page.evaluate("window.instance.exports.value")],
+		[...sends[2], () => page.evaluate("window.received")],
+		[...sends[3], () => host.evaluate("window.received")],
+	] as const) {
+		await side.evaluate(
+			`(${send})(${classes}.map(({Mixed, Encoded, plain}) => [new Mixed(), new Encoded(), plain()])).then(() => {})`,
+		);
+		const expected = [
+			{ currency: "AUD" },
+			{ amount: 5 },
+			[{}, {}, new Date(0), ""],
+		];
+		expect(await arrived()).toEqual([expected, expected]);
+	}
+});
+
 /** Makes one promise that resolves and one that rejects, once `settle()` runs. */
 const MAKE_PROMISES = `(() => {
 	const [good, bad] = [Promise.withResolvers(), Promise.withResolvers()];

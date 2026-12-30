@@ -254,12 +254,6 @@ describe("values that cannot cross", () => {
 			encoded: { toJSON: () => ({ at: new Date(0) }) },
 			empty: { list: [], foreign: foreign("[]"), record: Object.create(null) },
 			boxed: [Object(""), Object(0), Object(false), foreign("Object('')")],
-			unnamed: new (class Hidden {
-				#secret = 1;
-				read() {
-					return this.#secret;
-				}
-			})(),
 			named: Object.assign(new Money(1), { currency: "AUD" }),
 		});
 		expect(hostProps.payload).toEqual({
@@ -271,7 +265,6 @@ describe("values that cannot cross", () => {
 			encoded: { at: new Date(0) },
 			empty: { list: [], foreign: [], record: {} },
 			boxed: ["", 0, false, ""],
-			unnamed: {},
 			named: { currency: "AUD" },
 		});
 		expect(Object.keys(hostProps.payload as object)).not.toContain("omitted");

@@ -150,6 +150,7 @@ Most of these suites run a consumer and a host in separate jsdom windows, throug
 | `error-values.test.ts` | Errors and regular expressions as values, in every place a value can go, with and without a schema. |
 | `promise-values.test.ts` | Promises as values, in every place a value can go: checks, updates, limits, rejections, and the end of a session. |
 | `peer-functions.test.ts` | Functions and promises in calls between two widgets that the page relays: checks, who can call them, limits, collection, and the end of either session. |
+| `class-instances.test.ts` | Class instances without enumerable fields, from this window or another, which reject wherever a value can cross, and the similar objects that still cross. |
 | `rejected-values.test.ts` | Values that JSON would change, from this window or another, in props and exports, and user data with the reserved marker field. |
 | `destroyed-host-updates.test.ts` | Updates after `host.destroy()`: nothing is sent, the next host session gets the latest props, and restarts with updates in flight. |
 | `schema-self-acceptance.test.ts` | The rule that a schema accepts its own output, through `create()`, rendering, updates, and the host, and host defaults for props that were not sent. |
