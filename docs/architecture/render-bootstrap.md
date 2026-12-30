@@ -5,7 +5,7 @@ desc: The render sequence, verified host bootstrap, loading, and visibility.
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-30T03:39:31Z
+updated: 2026-12-30T06:55:27Z
 ---
 
 # Render and verified bootstrap
@@ -35,9 +35,9 @@ ForgeFrame never calls props by name. Instances have no built-in props, and only
 
 ## Failures
 
-- **Retryable.** A URL, configuration, or validation error before the `render` event rejects and leaves the instance open. So does a blocked popup (`POPUP_BLOCKED`), after its resources are released; a window that only looked blocked is closed. A popup passed to `render()` is claimed before validation: teardown closes it, and a retryable failure gives it back open. A later failure closes the instance.
+- **Retryable.** A URL, configuration, or validation error before the `render` event rejects and leaves the instance open. So does a blocked popup (`POPUP_BLOCKED`), after its resources are released. Only a missing or closed window counts as blocked: WebKit reports a new window as 0x0 until it is on screen. A popup passed to `render()` is claimed before validation: teardown closes it, and a retryable failure gives it back open. A later failure closes the instance.
 - **Host schemas reject the props.** The host sends the verified consumer an ERROR marked `initFailed`, with the error's code. The host's `error` event and `ready` receive the same `ForgeFrameError`; a failure that is not one, such as a throwing schema, is wrapped as `VALIDATION`. The consumer records the reason and keeps waiting, because the host can retry on the same page. A successful retry reports nothing. A timeout reports once, as `INIT_TIMEOUT`, with the host's reason in its message and the host's coded error as `cause`.
-- **Consumer props cannot be sent.** When the first-render props cannot be encoded, such as a `BigInt`, the consumer rejects the pending handshake at once, because a host that retries would read the same props.
+- **Consumer props cannot be sent.** When the first-render props cannot be encoded, such as a cycle, the consumer rejects the pending handshake at once, because a host that retries would read the same props.
 - **Other failed starts.** A failed BOOTSTRAP request, an invalid response, or a failed INIT delivery is reported on the host `error` event as a `ForgeFrameError` with the failure's code, and the failure as `cause`.
 - **Timeout start.** `initTimeout` runs from the moment the host page is requested. A lazy iframe is an exception, because the browser puts its request off without saying so: the timeout starts when the iframe comes into view or its page has loaded, whichever is first. On a page Chromium prerenders, which holds back cross-origin iframes, the same wait starts at `prerenderingchange`, for eager iframes too. Until then the render stays pending and holds updates.
 - **Unanswered requests.** `handshake-failure.ts` turns an unanswered BOOTSTRAP or INIT into `INIT_TIMEOUT`.

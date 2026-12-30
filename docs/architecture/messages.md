@@ -5,7 +5,7 @@ desc: Message admission, request handling, and the function bridge's identity, c
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-30T05:00:25Z
+updated: 2026-12-30T06:57:00Z
 ---
 
 # Messages and remote callbacks
@@ -16,7 +16,7 @@ A messenger drops self-sent and untrusted messages before decoding them. Every i
 
 ## Requests and responses
 
-- **Encoding.** Every outgoing message is JSON-encoded through `stringifyForWire`, so an unencodable value such as a `BigInt` rejects as `VALIDATION` with the encoder's error as `cause`. A request is encoded before it becomes pending, and it signals the delivery attempt immediately before posting.
+- **Encoding.** Every outgoing message is JSON-encoded through `stringifyForWire`, so a value that JSON cannot encode rejects as `VALIDATION` with the encoder's error as `cause`. A request is encoded before it becomes pending, and it signals the delivery attempt immediately before posting.
 - **Unknown requests.** A request without a handler is answered with `VERSION_MISMATCH` and this window's version, so a newer peer fails fast instead of at its timeout.
 - **Failed responses.** When a result cannot be encoded, the requester gets a `VALIDATION` error response. Unknown thrown values are normalized without letting their conversion to text throw, so a callback error always reaches the caller.
 - **Error codes.** An error response carries the code of an error ForgeFrame raised, and the receiver rebuilds a `ForgeFrameError` with it. The code can be one that only a later 3.x release knows. A remote callback's own failure is sent without that code, even when it is a `ForgeFrameError`, so callers receive a plain `Error`.
@@ -40,7 +40,8 @@ A browser can keep a page and its iframes in the back/forward cache. Messages se
 - **While kept** (`pagehide` with `persisted`), a messenger stops its timeouts and posts nothing except a TEARDOWN. New requests become pending, and answers are held. A popup that comes back from a bank page still has to send them.
 - **Once restored** (`pageshow` with `persisted`), it posts the held answers, then every unanswered request again under its ID, in order, with a full timeout. The liveness check is such a request too, so it cannot reject calls for the time in the cache.
 - **The window that stayed.** A popup's page can be kept while the page that opened it is not, and messages sent to the popup meanwhile are lost. A restored popup therefore posts `forgeframe_restored`, and the consumer then repeats its unanswered requests to that window. The notice goes out before everything the popup held: a held call can make the consumer send a new request, which would overtake the lost ones. It takes no part in the numbering below, because its own number is higher than those of the popup's older requests that follow it.
-- **Which page came back.** The notice carries the session ID and release that BOOTSTRAP carries. If another page of the widget had connected since, the consumer switches back as it does for a new session: it rejects calls to the replaced page, forgets its exports, and takes the origin of the page that returned. It then sends the current props once. It does the same when the last update failed, and otherwise sends none, so an ordinary bank visit causes no extra `onProps`. A failure of this update has no caller, so it goes to the instance's `error` event.
+- **Which page came back.** The notice carries the session ID and release that BOOTSTRAP carries. If another page of the widget had connected since, the consumer switches back as it does for a new session: it rejects calls to the replaced page, forgets its exports, and takes the origin of the page that returned. It then sends the current props once. It does the same when the last update may not have arrived. Otherwise it sends none, so an ordinary bank visit causes no extra `onProps`, and props that the page refused are not refused again. A failure of this update has no caller, so it goes to the instance's `error` event.
+- **A page left before it had its props.** An update can go to a new page before its BOOTSTRAP is answered, so the page's origin counts from its request. The page becomes the current one only if it is still shown when its props are ready. The messenger keeps the answer, so Forward can still start that page.
 - **One run per request.** A request ID is the messenger's own random ID and a number that counts up. `ReceivedRequests` compares numbers, so it recognizes a repeated request without a list of all IDs. It ignores one that still runs, repeats a kept answer, and otherwise answers `CLOSED`, because running a payment twice is worse than an error. It keeps the last 50 answers of each window, and fewer when those before the newest are larger than 5,000,000 characters together. The newest one always stays. A new request that overtakes a lost one also makes the lost one reject.
 - **New documents** in a window have another random ID, so their numbers start again. The numbers of earlier documents stay, because Back can restore a page that a later document of the same widget had replaced. An answer without functions still goes to such a page, although its session ended.
 
