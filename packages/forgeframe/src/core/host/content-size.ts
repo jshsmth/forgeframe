@@ -131,20 +131,21 @@ function readFixedWidth(element: MeasuredElement): number | undefined {
 }
 
 /**
- * Measures the width that the element takes when nothing limits it. Limits in
+ * Measures the size that the element has when nothing limits its width. Limits in
  * pixels, such as `max-width: 600px`, still apply. Shares of the width around it
  * do not, because that width is the one being looked for.
  */
-export function measureNaturalWidth(
+export function measureNaturalSize(
 	element: MeasuredElement,
 	scroll: ScrollKeeper,
-): number {
+): { width: number; height: number } {
 	return scroll.keep(() => {
 		const fixed =
 			element === document.documentElement
 				? undefined
 				: readFixedWidth(element);
-		if (fixed !== undefined) return fixed;
+		if (fixed !== undefined)
+			return { width: fixed, height: element.getBoundingClientRect().height };
 		const { display, maxWidth, minWidth } = getComputedStyle(element);
 		return withStyles(
 			element,
@@ -155,7 +156,7 @@ export function measureNaturalWidth(
 				"max-width": maxWidth.includes("%") && "none",
 				"min-width": minWidth.includes("%") && "0",
 			},
-			() => widthOf(element),
+			() => element.getBoundingClientRect(),
 		);
 	});
 }

@@ -5,7 +5,7 @@ desc: initHost(), the host handle and its controls, deferred init, and exporting
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T09:33:15Z
+updated: 2026-12-30T09:49:39Z
 ---
 
 # Host Window API
@@ -232,7 +232,7 @@ For the size to match the content:
 
 - **Start the host page with `<!doctype html>`.** Without it, some browsers never let the page get shorter than the iframe.
 - **Do not size anything from the viewport,** for example with `min-height: 100vh`, `height: 100%` or `width: 100vw`. The content's size would follow the iframe's. If it does not settle, `autoResize` stops and logs a console warning.
-- **Leave room for content outside the normal flow.** Absolutely positioned elements, such as an open dropdown, and margins on `html` are not counted.
+- **Leave room for content outside the normal flow.** Absolutely positioned elements, such as an open dropdown, and margins on `html` are not counted. Neither are glyphs that are taller than their line, which `line-height: 1` can cause: the iframe then shows a scroll bar for the few pixels that stick out.
 
 #### Following the width
 

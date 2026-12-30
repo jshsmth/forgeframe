@@ -7,7 +7,7 @@ import type { AutoResizeOptions } from "../../types/utility";
 import {
 	createScrollKeeper,
 	type MeasuredElement,
-	measureNaturalWidth,
+	measureNaturalSize,
 	measureScrollBars,
 	toFrameWidth,
 } from "./content-size";
@@ -75,7 +75,9 @@ const mayFollowWindow = (next: ContentSize, last: ContentSize): boolean =>
  * the CSS object model are not seen.
  *
  * A scroll bar takes room from the content. It is counted only when it stays
- * after a report was applied: until then the iframe may just be too small.
+ * after a report was applied: until then the iframe may just be too small. One
+ * in an iframe that is large enough for the content also counts: something sticks
+ * out of it, such as glyphs that are taller than their line.
  *
  * @param options - Which sides to follow, and of which element
  * @param report - Sends one size, and settles once the consumer applied it; a
@@ -131,18 +133,27 @@ export function watchContentSize(
 		const { height } = target.getBoundingClientRect();
 		if (height === 0) return undefined;
 		if (!scroll) return { height: Math.ceil(height) };
-		const width = measureNaturalWidth(target, scroll);
+		const natural = measureNaturalSize(target, scroll);
+		const width = toFrameWidth(natural.width);
 		// The records of its own style changes would request another frame.
 		changes.takeRecords();
 		const bars = measureScrollBars();
+		// The iframe is large enough, and the bar alone may be what wraps the text.
+		const sticksOut =
+			bars.width > 0 &&
+			window.innerWidth >= width &&
+			window.innerHeight >= natural.height;
 		const barStays =
+			sticksOut ||
 			!followsHeight ||
 			capped.height ||
 			getComputedStyle(root).overflowY === "scroll";
 		return {
-			width: toFrameWidth(width) + (barStays ? bars.width : 0),
+			width: width + (barStays ? bars.width : 0),
 			...(followsHeight && {
-				height: Math.ceil(height) + (capped.width ? bars.height : 0),
+				height:
+					Math.ceil(sticksOut ? natural.height : height) +
+					(capped.width ? bars.height : 0),
 			}),
 		};
 	};

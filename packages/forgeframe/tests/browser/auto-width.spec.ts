@@ -181,12 +181,13 @@ test("text takes one line while there is room, and wraps in a narrow container",
 }) => {
 	const host = await render(page, {
 		body: '<div id="card">words that can wrap in a narrow page</div>',
-		css: "body{font:16px/20px sans-serif}",
+		// Room for the glyphs of any font, which would stick out of a tight line.
+		css: "body{font:16px/32px sans-serif}",
 		around: '<div id="mount" style="width:600px"></div>',
 	});
 	const width = async () => Number((await iframeSize(page)).split("x")[0]);
 	const height = async () => Number((await iframeSize(page)).split("x")[1]);
-	await expect.poll(height).toBe(20);
+	await expect.poll(height).toBe(32);
 	const oneLine = await width();
 	expect(oneLine).toBeGreaterThan(150);
 	expect(oneLine).toBeLessThan(400);
@@ -195,13 +196,13 @@ test("text takes one line while there is room, and wraps in a narrow container",
 		mount.style.width = "120px";
 	});
 	await expect.poll(width).toBe(120);
-	await expect.poll(height).toBeGreaterThan(20);
+	await expect.poll(height).toBeGreaterThan(32);
 	await expectNoOverflow(host);
 
 	await page.locator("#mount").evaluate((mount) => {
 		mount.style.width = "600px";
 	});
-	await expect.poll(() => iframeSize(page)).toBe(`${oneLine}x20`);
+	await expect.poll(() => iframeSize(page)).toBe(`${oneLine}x32`);
 });
 
 for (const [name, around] of [
@@ -664,6 +665,30 @@ test.describe("scroll bars that take space", () => {
 						),
 					),
 				).toBe(true);
+			},
+		);
+	});
+
+	test("leave text its line when its glyphs are taller than that line", async ({
+		browserName,
+	}) => {
+		await inOwnBrowser(
+			browserName,
+			onDisplay(browserName),
+			{},
+			async (page) => {
+				const host = await render(page, {
+					css: "body{font:40px/20px sans-serif}",
+					body: '<div style="height:80px"></div><div id="card">Pay now please</div>',
+				});
+				await expect.poll(() => barWidth(host)).toBeGreaterThan(5);
+				const cardHeight = () =>
+					host.evaluate(() => card.getBoundingClientRect().height);
+				await expect.poll(cardHeight).toBe(20);
+				await page.waitForTimeout(800);
+				expect(await cardHeight()).toBe(20);
+				expect((await iframeSize(page)).split("x")[1]).toBe("100");
+				expect(await page.evaluate(() => window.sizes.length)).toBeLessThan(5);
 			},
 		);
 	});
