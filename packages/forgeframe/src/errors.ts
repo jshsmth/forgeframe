@@ -35,26 +35,14 @@ export type ForgeFrameErrorCode =
 	| "CLOSED"
 	| "CAPACITY";
 
-/** Every code once; the record type fails to compile if one is missing. */
-const ERROR_CODES: Readonly<Record<ForgeFrameErrorCode, true>> = {
-	POPUP_BLOCKED: true,
-	INIT_TIMEOUT: true,
-	VALIDATION: true,
-	VERSION_MISMATCH: true,
-	ORIGIN_REJECTED: true,
-	CANCELLED: true,
-	CLOSED: true,
-	CAPACITY: true,
-};
-
 /**
  * An error ForgeFrame raised, with a `code` to branch on.
  *
  * @remarks
  * The `message` is for people and may change in any release; branch on
- * `code`. Minor releases may add codes, so keep a `default` branch. A code
- * this version does not know, received from a newer peer, arrives as a plain
- * `Error` with the peer's message. The standard `cause` holds the underlying
+ * `code`. Minor releases may add codes, so keep a `default` branch. The other
+ * window can run a later release, so `code` can also be one that this version's
+ * types do not list. The standard `cause` holds the underlying
  * failure, when there is one. Errors thrown by your own templates and URL
  * functions reach you unchanged. A remote callback that throws arrives as a
  * plain `Error` with its message.
@@ -90,13 +78,6 @@ export class ForgeFrameError extends Error {
 		this.name = "ForgeFrameError";
 		this.code = code;
 	}
-}
-
-/** Whether a value names one of the error codes, as a received code must. @internal */
-export function isForgeFrameErrorCode(
-	value: unknown,
-): value is ForgeFrameErrorCode {
-	return typeof value === "string" && Object.hasOwn(ERROR_CODES, value);
 }
 
 /** Whether an error is a {@link ForgeFrameError} with the given code. @internal */

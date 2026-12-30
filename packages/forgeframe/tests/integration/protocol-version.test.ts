@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { deserializeMessage } from "@/communication/protocol";
 import { MESSAGE_NAME, PROTOCOL_VERSION } from "@/constants";
 import { getHost } from "@/core/host/bootstrap";
-import { create, isHost, prop } from "@/index";
+import { create, isHost, prop, VERSION } from "@/index";
 import { forgeFrameError } from "../forgeframe-error";
 import {
 	createIframeIntegrationHarness,
@@ -263,7 +263,7 @@ describe("Bootstrap protocol version", () => {
 					type: "response",
 					error: {
 						code: "VERSION_MISMATCH",
-						message: `This window's ForgeFrame does not support the "${unknownRequest}" request; run the same ForgeFrame version in both windows`,
+						message: `The other window runs ForgeFrame ${VERSION}, which does not support the "${unknownRequest}" request. Upgrade ForgeFrame there to use it.`,
 					},
 				});
 				await instance.close();

@@ -40,6 +40,28 @@ describe("ReceivedRequests", () => {
 		});
 	});
 
+	it("drops the oldest answers once they are large together, but never the newest", () => {
+		const { received, source, nextId } = setup();
+		const answer = "x".repeat(2_000_000);
+		const ids = Array.from({ length: 4 }, nextId);
+		for (const id of ids) {
+			received.admit(source, id);
+			received.settle(source, id, answer);
+		}
+		expect(ids.map((id) => received.admit(source, id))).toEqual([
+			"forgotten",
+			"forgotten",
+			{ answer },
+			{ answer },
+		]);
+
+		const large = nextId();
+		received.admit(source, large);
+		received.settle(source, large, answer.repeat(4));
+		expect(received.admit(source, ids[3] as string)).toBe("forgotten");
+		expect(received.admit(source, large)).toEqual({ answer: answer.repeat(4) });
+	});
+
 	it("starts over for a new document in the same window", () => {
 		const { received, source, nextId } = setup();
 		const old = nextId();

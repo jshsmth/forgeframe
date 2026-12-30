@@ -448,7 +448,7 @@ if (host) {
 - **Identity:** the same function arrives as the same remote function while the other window still holds it, so `unsubscribe(onPrice)` above finds the listener. Share one schema between the two arguments, as `listener` does here. A function sent under two schemas arrives as two functions.
 - **Lifetime:** a remote function works for as long as your code holds it. When the browser collects it as garbage, ForgeFrame tells the window that owns the function, which can then collect its own. There is nothing to release by hand.
 - **End of the session:** when the instance closes, or the host is destroyed or reloads, both windows drop these functions, and copies reject with `CLOSED`. A callback that finishes after that has its result discarded.
-- **Limit:** a window holds at most 50,000 functions for the other one at a time, apart from the 500 of [props and exports](#callback-capacity). A call that would pass the limit rejects with `CAPACITY`, and no held function is dropped. Only code that keeps every function it receives gets there.
+- **Limit:** a window holds at most 500,000 functions for the other one at a time, apart from the 500 of [props and exports](#callback-capacity). A call that would pass the limit rejects with `CAPACITY`, and no held function is dropped. In practice only code that keeps every function it receives gets there, because the browser collects the others long before.
 - **A cycle between windows is not collected.** When a listener uses its own `unsubscribe`, each window holds a function that keeps the other one alive. Both stay until the session ends, so many such subscriptions in a long session add up.
 
 Functions cannot cross in calls to a [peer's exports](host-api.md#peer-discovery).

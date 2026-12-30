@@ -29,7 +29,16 @@ export const LOCAL_RELEASE: ReleaseData = {
 	features: SUPPORTED_FEATURES,
 };
 
-/** The ForgeFrame release at the other end of one session. @internal */
+/**
+ * The ForgeFrame release at the other end of one session.
+ *
+ * @remarks
+ * Nothing in 3.0 asks for a feature, because it has none. The reader ships with
+ * the handshake so that the first feature only has to add its name and a
+ * `require()`.
+ *
+ * @internal
+ */
 export class RemoteRelease {
 	/** The other window's package version, or `undefined` when it sent none. */
 	readonly version: string | undefined;

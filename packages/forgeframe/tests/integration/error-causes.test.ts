@@ -2,11 +2,12 @@
  * Integration tests for what an application's error carries to the other
  * window: its message, and its name and code as `cause`, never anything else.
  */
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, type MockInstance, vi } from "vitest";
 import {
 	createResponseMessage,
 	serializeMessage,
 } from "@/communication/protocol";
+import type { WireError } from "@/communication/wire-error";
 import { create, ForgeFrameError, prop } from "@/index";
 import { forgeFrameError } from "../forgeframe-error";
 import { requireValue } from "../require-value";
@@ -154,6 +155,36 @@ describe("errors thrown by application code", () => {
 		}
 	});
 
+	it("answers a call when a schema throws a value that cannot even be inspected", async () => {
+		const hostile = new Proxy(new Error("No"), {
+			getPrototypeOf: throwing(new Error("hidden")),
+		});
+		const run = prop.function({
+			args: [
+				{
+					"~standard": {
+						version: 1 as const,
+						vendor: "test",
+						validate: throwing(hostile),
+					},
+				},
+			],
+		});
+		const harness = createIframeIntegrationHarness();
+		const Widget = create({
+			tag: "error-causes-hostile-schema",
+			url: "https://host.example.com/widget",
+			props: { run },
+		});
+		const { hostProps } = await harness.renderHost(
+			Widget({ run: () => undefined }),
+			Widget,
+		);
+
+		const error = await failure((hostProps.run as (value: 1) => never)(1));
+		expect(error).not.toBeInstanceOf(ForgeFrameError);
+	});
+
 	it("sends nothing but the message, name and code", async () => {
 		const error = new PaymentError("Card declined", "card_declined");
 		const { harness, host, run } = await connect(throwing(error));
@@ -232,7 +263,28 @@ describe("host.reportError()", () => {
 });
 
 describe("a cause that another version or a broken peer sends", () => {
-	const source = { uid: "peer", domain: "https://host.example.com" };
+	/** Answers the host's first request with an error, as the consumer. */
+	function answer(
+		harness: Awaited<ReturnType<typeof connect>>["harness"],
+		toConsumer: MockInstance<typeof window.postMessage>,
+		error: WireError,
+	): void {
+		const request = JSON.parse(
+			String(toConsumer.mock.calls[0]?.[0]).replace("forgeframe:", ""),
+		);
+		const response = createResponseMessage(request.id, undefined, {
+			uid: request.source.uid,
+			domain: harness.consumerOrigin,
+		});
+		response.error = error;
+		harness.hostWindow.dispatchEvent(
+			new harness.hostWindow.MessageEvent("message", {
+				data: serializeMessage(response),
+				origin: harness.consumerOrigin,
+				source: harness.consumerWindow,
+			}),
+		);
+	}
 
 	it.each<[unknown, unknown]>([
 		[undefined, undefined],
@@ -246,25 +298,39 @@ describe("a cause that another version or a broken peer sends", () => {
 		const { harness, run } = await connect(() => new Promise(() => undefined));
 		const toConsumer = vi.spyOn(harness.consumerWindow, "postMessage");
 		const result = failure(run());
-		const request = JSON.parse(
-			String(toConsumer.mock.calls[0]?.[0]).replace("forgeframe:", ""),
-		);
-		const response = createResponseMessage(request.id, undefined, {
-			...source,
-			uid: request.source.uid,
-		});
-		response.error = { message: "No", cause: cause as never };
-		harness.hostWindow.dispatchEvent(
-			new harness.hostWindow.MessageEvent("message", {
-				data: serializeMessage(response),
-				origin: harness.consumerOrigin,
-				source: harness.consumerWindow,
-			}),
-		);
+		answer(harness, toConsumer, { message: "No", cause: cause as never });
 
 		const error = await result;
 		expect(error.message).toBe("No");
 		expect(error.cause).toStrictEqual(expected);
+	});
+
+	it("keeps a ForgeFrame code that only a later 3.x release knows", async () => {
+		const { harness, run } = await connect(() => new Promise(() => undefined));
+		const toConsumer = vi.spyOn(harness.consumerWindow, "postMessage");
+		const result = failure(run());
+		answer(harness, toConsumer, {
+			message: "Too many calls",
+			code: "RATE_LIMITED",
+		});
+
+		const error = await result;
+		expect(error).toBeInstanceOf(ForgeFrameError);
+		expect(error).toMatchObject({
+			code: "RATE_LIMITED",
+			message: "Too many calls",
+		});
+	});
+
+	it("treats an empty code as an application's error", async () => {
+		const { harness, run } = await connect(() => new Promise(() => undefined));
+		const toConsumer = vi.spyOn(harness.consumerWindow, "postMessage");
+		const result = failure(run());
+		answer(harness, toConsumer, { message: "No", code: "" });
+
+		const error = await result;
+		expect(error).not.toBeInstanceOf(ForgeFrameError);
+		expect(error.message).toBe("No");
 	});
 
 	it("still reports an error with a malformed cause", async () => {

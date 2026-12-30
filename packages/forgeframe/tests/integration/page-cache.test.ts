@@ -314,6 +314,59 @@ describe("work that is open while the page is kept", () => {
 		await expect(update).resolves.toBeUndefined();
 	});
 
+	it("holds a request made while the page is kept, with its timeout", async () => {
+		const page = await connect();
+		vi.useFakeTimers();
+		let resized: Promise<unknown> | undefined;
+		page.host.on("cached", () => {
+			resized = page.host.resize({ width: 1, height: 1 });
+			// Without this, a wrong timeout would be an unhandled rejection.
+			resized.catch(() => undefined);
+		});
+
+		page.leave();
+		await vi.advanceTimersByTimeAsync(600_000);
+		page.comeBack();
+		await vi.advanceTimersByTimeAsync(0);
+
+		await expect(resized).resolves.toBeUndefined();
+	});
+
+	it("sends a popup's answer that finished while the popup's page was kept", async () => {
+		const harness = createPopupIntegrationHarness();
+		const container = document.createElement("div");
+		document.body.append(container);
+		const instance = create({
+			tag: "page-cache-popup-answer",
+			url,
+			exports: prop.object({
+				pay: prop.function({ args: [], returns: prop.string() }),
+			}),
+		})();
+		const rendering = instance.render(container, "popup");
+		const { host } = await harness.bootstrapPopupHost();
+		await rendering;
+		let finish = (_value: string): void => undefined;
+		await host.export({
+			pay: () => new Promise<string>((resolve) => (finish = resolve)),
+		});
+		const result = instance.exports?.pay();
+		await harness.flushMessages();
+
+		// The popup visits a bank page and comes back. The page that opened it
+		// stays, so it has no reason to send its call again.
+		const { consumerWindow, hostWindow } = harness;
+		const { postMessage } = consumerWindow;
+		transition(hostWindow, "pagehide");
+		consumerWindow.postMessage = () => undefined;
+		finish("paid");
+		await harness.flushMessages();
+		consumerWindow.postMessage = postMessage;
+		transition(hostWindow, "pageshow");
+
+		await expect(result).resolves.toBe("paid");
+	});
+
 	it("still times out after a restore when the other window never answers", async () => {
 		const page = await connect();
 		vi.useFakeTimers();

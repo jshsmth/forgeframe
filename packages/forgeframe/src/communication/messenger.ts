@@ -1,4 +1,4 @@
-import { MESSAGE_TYPE } from "../constants";
+import { MESSAGE_TYPE, VERSION } from "../constants";
 import { ForgeFrameError } from "../errors";
 import type { OriginMatcher } from "../types/utility";
 import { normalizeError } from "../utils/error";
@@ -54,7 +54,11 @@ interface PendingRequest {
 	serialized: string;
 }
 
-/** An answer that waits until the browser restores this page. */
+/**
+ * An answer that waits until the browser restores this page. The other window
+ * asks again only when its own page was kept too. A popup that visits a bank
+ * page and comes back was kept alone, so its answers must not be lost.
+ */
 interface HeldResponse {
 	targetWin: Window;
 	origin: string;
@@ -627,10 +631,10 @@ function lostAnswer(): ForgeFrameError {
 	);
 }
 
-/** The reply to a request this window has no handler for. */
+/** The reply to a request this window has no handler for, worded for its sender. */
 function unsupportedRequest(name: string): ForgeFrameError {
 	return new ForgeFrameError(
 		"VERSION_MISMATCH",
-		`This window's ForgeFrame does not support the "${name}" request; run the same ForgeFrame version in both windows`,
+		`The other window runs ForgeFrame ${VERSION}, which does not support the "${name}" request. Upgrade ForgeFrame there to use it.`,
 	);
 }

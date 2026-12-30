@@ -32,7 +32,7 @@ Paths are relative to `packages/forgeframe/src`. The table shows where each kind
 | Props and schemas | `props/normalize.ts`, `props/exports.ts`, `props/prop/`, `props/definition-checks.ts` | Normalization, the unchanged-output check for props and exports, the delivery policy, the `prop.*` builders, issue paths, and the declaration checks that `create()` and `initHost()` share. Only compiled definitions are cached. |
 | React adapter | `react.ts` (`forgeframe/react`), `drivers/react.ts` | Hook and ref ordering, the refs, and React render state. `drivers/react/lifecycle.ts` coordinates a mounted instance and its `instanceRef` handle; `drivers/react/prop-sync.ts` owns the commit queue. |
 | Supporting operations | `window/`, `utils/`, `events/` | Window adapters and `window.name` metadata, dimensions, origin matching and validation (`utils/origin-pattern.ts`), the opaque-origin check (`utils/origin.ts`), JSON encoding (`utils/json.ts`), wire values, promises and cleanup, IDs, and event subscriptions. |
-| Errors | `errors.ts` | `ForgeFrameError`, the `ForgeFrameErrorCode` union, and the helpers that send and rebuild a coded error. |
+| Errors | `errors.ts` | `ForgeFrameError`, the `ForgeFrameErrorCode` union, and the one check for a code. |
 
 ## Component definitions
 

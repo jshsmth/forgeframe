@@ -131,12 +131,12 @@ Most of these suites run a consumer and a host in separate jsdom windows, throug
 | `protocol-version.test.ts` | `window.name` metadata, `isHost()`, and errors between different ForgeFrame versions. |
 | `v2-release.test.ts` | The published 2.x release (`forgeframe-v2`, an npm alias in the root `package.json`) against this version: neither pairing starts, and both sides say why. |
 | `release-handshake.test.ts` | The version and features exchanged in BOOTSTRAP, and a later 3.x release that sends an extra field and an unknown feature. |
-| `error-causes.test.ts` | What an application's error carries to the other window: message, name and code, getters that throw, forwarding, and a malformed `cause`. |
+| `error-causes.test.ts` | What an application's error carries to the other window: message, name and code, getters that throw, forwarding, a malformed `cause`, and a ForgeFrame code from a later release. |
 | `naming-and-errors.test.ts` | Option names end to end, and the error code and `cause` of each kind of failure. |
 | `secure-defaults.test.ts` | Default origin and sandbox behavior: a `'*'` host, function URLs, and each `sandbox` value. |
 | `lifecycle-events.test.ts` | Event order across a real host, the `exports` event, and `cspNonce`. |
 | `instance-tracking.test.ts` | `closeAll()`, `Component.instances`, and the removed `eligible` and `children` options. |
-| `page-cache.test.ts` | A page kept in the back/forward cache, with simulated events: `cached` and `restored`, and calls, updates, timeouts, liveness checks and releases that were open. |
+| `page-cache.test.ts` | A page kept in the back/forward cache, with simulated events: `cached` and `restored`, and calls, updates, timeouts, liveness checks and releases that were open or made meanwhile, also when only a popup's page is kept. |
 | `teardown.test.ts` | Listeners, frames, and watchers that `close()` removes, a popup closed by `pagehide`, and when `autoResize` measures. |
 
 ### Props, callbacks, and exports
@@ -145,7 +145,7 @@ Most of these suites run a consumer and a host in separate jsdom windows, throug
 |-------|--------|
 | `props-sync.test.ts` | Updates after connection: host snapshots, rejection and recovery, withheld or undeclared fields, `undefined`, and `onProps` subscriptions. |
 | `undeclared-props.test.ts` | A prop the component does not declare, at creation and in updates, and a host that drops one it does not know. |
-| `call-functions.test.ts` | Functions in the arguments and results of calls: their checks and identity, how long each window keeps them, the limit of 50,000, and what a session end drops. |
+| `call-functions.test.ts` | Functions in the arguments and results of calls: their checks and identity, how long each window keeps them, the limit of 500,000, and what a session end drops. |
 | `call-values.test.ts` | Dates, `undefined`, marker-shaped data, rejected values and events in the arguments and results of callback props and exported methods. |
 | `rejected-values.test.ts` | Values that JSON would change, from this window or another, in props and exports, and user data with the reserved marker field. |
 | `destroyed-host-updates.test.ts` | Updates after `host.destroy()`: nothing is sent, the next host session gets the latest props, and restarts with updates in flight. |

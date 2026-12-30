@@ -4,7 +4,7 @@
  * application's with its message, name and code, and never anything else.
  */
 
-import { ForgeFrameError, isForgeFrameErrorCode } from "../errors";
+import { ForgeFrameError, type ForgeFrameErrorCode } from "../errors";
 
 /**
  * What the caller learns about an error that application code threw in the
@@ -49,6 +49,18 @@ function readField(value: unknown, name: string): unknown {
 		return (value as Record<string, unknown> | null | undefined)?.[name];
 	} catch {
 		return undefined;
+	}
+}
+
+/** An `instanceof` that is false, not a throw, for a proxy that hides its type. */
+function isInstance<T>(
+	value: unknown,
+	type: abstract new (...args: never[]) => T,
+): value is T {
+	try {
+		return value instanceof type;
+	} catch {
+		return false;
 	}
 }
 
@@ -102,7 +114,7 @@ class CallFailure extends Error {
  */
 export function callFailure(thrown: unknown, relayed: boolean): Error {
 	if (!relayed) return new CallFailure(applicationWireError(thrown));
-	if (thrown instanceof ForgeFrameError) return thrown;
+	if (isInstance(thrown, ForgeFrameError)) return thrown;
 	return new CallFailure({
 		message: readErrorMessage(thrown),
 		cause: readErrorCause(readField(thrown, "cause")),
@@ -111,20 +123,21 @@ export function callFailure(thrown: unknown, relayed: boolean): Error {
 
 /** Describes any failure of a request for the window that sent it. @internal */
 export function toWireError(thrown: unknown): WireError {
-	if (thrown instanceof CallFailure) return thrown.wire;
-	return thrown instanceof ForgeFrameError
+	if (isInstance(thrown, CallFailure)) return thrown.wire;
+	return isInstance(thrown, ForgeFrameError)
 		? { message: readErrorMessage(thrown), code: thrown.code }
 		: applicationWireError(thrown);
 }
 
 /**
  * Rebuilds an error received from the other window: a `ForgeFrameError` when
- * it carries a known code, otherwise a plain `Error` with a
- * {@link RemoteErrorCause}, if it has one.
+ * it carries a code, even one that only a later 3.x release knows, otherwise a
+ * plain `Error` with a {@link RemoteErrorCause}, if it has one.
  * @internal
  */
 export function errorFromWire({ message, code, cause }: WireError): Error {
-	if (isForgeFrameErrorCode(code)) return new ForgeFrameError(code, message);
+	if (typeof code === "string" && code !== "")
+		return new ForgeFrameError(code as ForgeFrameErrorCode, message);
 	const remote = readErrorCause(cause);
 	return new Error(message, remote && { cause: remote });
 }

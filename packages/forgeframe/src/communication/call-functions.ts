@@ -5,7 +5,7 @@
  * @remarks
  * Nothing replaces these functions, as an update replaces the callbacks of the
  * previous props. The window that owns one therefore keeps it until the other
- * window has collected its wrapper. A one-way message says so, with the number
+ * window has collected its wrapper. A message says so, with the number
  * of times the function had arrived, because the owner can send it again while
  * that message is on its way.
  */
@@ -17,10 +17,11 @@ import type { CallableFunction, FunctionRef } from "./types";
 
 /**
  * Functions one window keeps for the other in a session. It bounds what a
- * window that never collects its wrappers can hold, so it is far above what a
- * busy page reaches between two collections.
+ * window that never releases its wrappers can hold. A busy page must not reach
+ * it between two collections: Firefox, whose collector waits longest, peaked at
+ * about 70,000 in 400,000 calls made without a pause.
  */
-const MAX_CALL_FUNCTIONS = 50_000;
+const MAX_CALL_FUNCTIONS = 500_000;
 
 /** A function this window sent, until every copy of it is released. */
 interface SentFunction {

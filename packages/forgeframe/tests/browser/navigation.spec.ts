@@ -1585,7 +1585,7 @@ test("legacy hosts cannot bypass the verified bootstrap handshake", async ({
 	);
 });
 
-test("a v2 host refuses a 1.x consumer's payload without contacting it", async ({
+test("a host refuses a 1.x consumer's payload without contacting it", async ({
 	page,
 }) => {
 	await page.goto(consumerOrigin);

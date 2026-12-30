@@ -232,7 +232,7 @@ Arguments and results of callback props and exported methods now follow the rule
 | A function in a call to a peer's exports | `null`, or a missing field | The call rejects with `VALIDATION` | Send data; peer calls do not carry functions yet |
 | A function under a key that a `strict()` object does not list | The key was lost, so the check passed | The call rejects | List the key, or do not send it |
 
-A function that you pass in a call stays available for as long as the other window keeps it. ForgeFrame frees it after that. If one side holds 50,000 of them at once, the next call that passes one rejects with `CAPACITY`, and the ones already sent keep working. See [Functions in arguments and results](props.md#functions-in-arguments-and-results) for the one pattern that keeps them longer than needed.
+A function that you pass in a call stays available for as long as the other window keeps it. ForgeFrame frees it after that. If one side holds 500,000 of them at once, the next call that passes one rejects with `CAPACITY`, and the ones already sent keep working. See [Functions in arguments and results](props.md#functions-in-arguments-and-results) for the one pattern that keeps them longer than needed.
 
 ## Values that v3 rejects
 

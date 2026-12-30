@@ -287,23 +287,25 @@ describe("how long a function sent in a call lives", () => {
 		).rejects.toThrow(forgeFrameError("CAPACITY"));
 	});
 
-	it("rejects a call past 50,000 held functions and keeps every held one", async () => {
+	it("rejects a call past 500,000 held functions and keeps every held one", async () => {
 		const held: Call[] = [];
 		const { run } = await connect({
-			run: (fns: Call[]) => void held.push(...fns),
+			run: (fns: Call[]) => {
+				for (const fn of fns) held.push(fn);
+			},
 		});
 		const batch = (length: number) =>
 			Array.from({ length }, (_, index) => () => index);
-		await run(batch(49_999));
+		await run(batch(499_999));
 		await expect(run(batch(2))).rejects.toThrow(
-			forgeFrameError("CAPACITY", "50000"),
+			forgeFrameError("CAPACITY", "500000"),
 		);
-		expect(held).toHaveLength(49_999);
+		expect(held).toHaveLength(499_999);
 		await expect(held[0]?.()).resolves.toBe(0);
 		// The refused call left no registrations, so one more still fits.
 		await run(batch(1));
-		await expect(held[49_999]?.()).resolves.toBe(0);
-	}, 30_000);
+		await expect(held[499_999]?.()).resolves.toBe(0);
+	}, 60_000);
 });
 
 describe("the end of a session", () => {
