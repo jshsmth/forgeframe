@@ -306,8 +306,8 @@ export function getPropSchema(
  */
 const LIFECYCLE_PROP_EVENTS: Readonly<Record<string, string>> = {
 	onRender: "render",
-	onPrerender: "render",
-	onPrerendered: "render",
+	onPrerender: "prerender",
+	onPrerendered: "prerendered",
 	onRendered: "rendered",
 	onDisplay: "rendered",
 	onClose: "close",
