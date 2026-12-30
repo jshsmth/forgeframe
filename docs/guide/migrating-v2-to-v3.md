@@ -5,7 +5,7 @@ desc: Upgrading from any 2.x version to v3, with a prompt for coding agents, eve
 tags: []
 sources: []
 created: 2026-12-29T23:52:09Z
-updated: 2026-12-30T08:51:44Z
+updated: 2026-12-30T08:53:31Z
 ---
 
 # Upgrading from v2 to v3
@@ -319,6 +319,8 @@ Plain data that happens to look like ForgeFrame's internal markers still arrives
 - **Loading events.** Instances emit `prerender` when the loading content is about to show and `prerendered` when it is in place. v1 had events with these names, before `render`; now `render` comes first. See [Events](../../README.md#4-handle-events).
 
 - **Popup position.** `popupFeatures: { left, top }` places a popup on the screen. Without it, the popup is centered as before. See [Popup position](advanced.md#popup-position).
+
+- **The consumer's window.** `host.getConsumerWindow()` returns the verified window of the embedding page, for messages of your own. See [The consumer's window](host-api.md#the-consumers-window).
 
 ## What did not change
 

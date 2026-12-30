@@ -189,6 +189,7 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | `page-cleanup.spec.ts` | What the page does without `close()`: leaving or reloading it while a popup is open, removing the iframe, and short removals that keep it. |
 | `slow-network.spec.ts` | An iframe or popup host whose page or script is slow, fails, or is cut off partway, and a browser that goes offline: just before and after `initTimeout`, a dialog open for longer than it, a retry, an offline update, and an update during a slow reload. |
 | `impatient-visitor.spec.ts` | Double-clicks, quick opening and closing, 200 updates while loading, and closing an iframe or popup in every phase of loading: how each promise settles, which events fire, and that no iframe, popup, timer or listener is left. |
+| `consumer-window.spec.ts` | Messages a widget sends through `host.getConsumerWindow()`, to the right and to the wrong origin, before and after a reload. |
 | `loading-events.spec.ts` | What an iframe or popup shows when `prerender` and `prerendered` fire, and closing it then. |
 | `popup-features.spec.ts` | Where `popupFeatures` places a popup. WebKit on Linux does not place windows, so there it checks only what ForgeFrame asks for. |
 | `popup-loading.spec.ts` | The spinner or `popupPrerenderTemplate` a popup shows until its host page arrives, also under a nonce CSP and `Cross-Origin-Opener-Policy`, and closing it before then. |

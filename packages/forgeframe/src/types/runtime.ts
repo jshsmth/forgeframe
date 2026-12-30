@@ -980,6 +980,26 @@ export interface Host<P = Record<string, unknown>, Exports = unknown> {
 	readonly consumerOrigin: string;
 
 	/**
+	 * The window of the page that embeds this host: the iframe's parent, or the
+	 * popup's opener.
+	 *
+	 * @remarks
+	 * `null` until `ready` resolves, which is when the bootstrap exchange has
+	 * verified the window, and after `destroy()`. After a reload or a move, the
+	 * new page's own host returns it again.
+	 *
+	 * Messages sent through it skip every ForgeFrame check, and the page has to
+	 * check them itself. Send them to `consumerOrigin`, never to `"*"`: the
+	 * window can meanwhile show another site.
+	 *
+	 * @example
+	 * ```typescript
+	 * host.getConsumerWindow()?.postMessage(message, host.consumerOrigin);
+	 * ```
+	 */
+	getConsumerWindow(): Window | null;
+
+	/**
 	 * Closes the component.
 	 *
 	 * @returns Promise that resolves when closed

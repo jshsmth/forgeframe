@@ -72,6 +72,10 @@ export const hostEventSource: IsEqual<
 	PaymentHost["on"],
 	EventSubscriber<HostEvents>["on"]
 > = true;
+export const consumerWindow: IsEqual<
+	ReturnType<Host["getConsumerWindow"]>,
+	Window | null
+> = true;
 export const hostErrorPayload: IsEqual<HostEvents["error"], Error> = true;
 
 if (host) {

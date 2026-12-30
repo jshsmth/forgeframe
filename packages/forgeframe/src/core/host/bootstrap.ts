@@ -225,6 +225,7 @@ function createHost(runtime: HostComponent<Record<string, unknown>>): Host {
 		uid: runtime.uid,
 		tag: runtime.tag,
 		consumerOrigin: runtime.consumerOrigin,
+		getConsumerWindow: () => runtime.verifiedConsumerWindow,
 		close: () => runtime.transport.close(),
 		focus: () => runtime.transport.focus(),
 		resize: (dimensions: Dimensions) => runtime.transport.resize(dimensions),

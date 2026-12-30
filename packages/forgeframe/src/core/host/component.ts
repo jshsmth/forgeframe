@@ -65,6 +65,9 @@ export class HostComponent<P extends Record<string, unknown>> {
 
 	private destroyed = false;
 
+	/** The consumer window from a completed bootstrap until `destroy()`. */
+	verifiedConsumerWindow: Window | null = null;
+
 	private readonly consumerOrigins: OriginMatcher;
 
 	private readonly exportsSchema: StandardSchemaV1 | undefined;
@@ -161,6 +164,7 @@ export class HostComponent<P extends Record<string, unknown>> {
 				"CLOSED",
 				"Host destroyed before bootstrap completed",
 			);
+		this.verifiedConsumerWindow = this.consumerWindow;
 		return this.propsRuntime.props;
 	}
 
@@ -221,6 +225,7 @@ export class HostComponent<P extends Record<string, unknown>> {
 		}
 
 		this.destroyed = true;
+		this.verifiedConsumerWindow = null;
 		// Release this runtime first, so teardown never clears a replacement.
 		this.onDestroy?.();
 		this.stopAutoResize?.();

@@ -5,7 +5,7 @@ desc: How ForgeFrame differs from zoid 11, zoid 10, and postMessage libraries, a
 tags: []
 sources: []
 created: 2026-12-28T09:26:46Z
-updated: 2026-12-30T08:51:44Z
+updated: 2026-12-30T08:53:31Z
 ---
 
 # Comparing ForgeFrame with zoid and messaging libraries
@@ -41,6 +41,7 @@ zoid has two maintained packages, and they differ:
 | Events when loading content starts and is in place | [`prerender` and `prerendered`](../../README.md#4-handle-events), from 3.0 | Both, and `display` | Both, and `display` |
 | Render into a window you already opened | [Yes](advanced.md#opening-the-popup-before-asynchronous-work), blank popups, from 2.5.0 | `window` prop | `window` prop |
 | Render into another frame | No | `renderTo()` | `renderTo()` |
+| The embedding page's window, for your own messages | [`host.getConsumerWindow()`](host-api.md#the-consumers-window), verified, from 3.0 | `xprops.getParent()` | `xprops.getParent()` |
 | Closes when the page removes the iframe | Yes | Yes | Yes |
 | Closes its popup when the consumer page navigates away | Yes | Yes | Yes |
 | Back/forward cache events | [Yes](advanced.md#the-backforward-cache), on both sides, from 3.0 | Yes | Yes |

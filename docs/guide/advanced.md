@@ -5,7 +5,7 @@ desc: Popup windows, origin security and sandboxing, pre-render checks, and nest
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T08:51:44Z
+updated: 2026-12-30T08:53:31Z
 ---
 
 # Advanced Features
@@ -340,6 +340,19 @@ import { CardField } from './shared/card-field';
 
 // The child's consumer is the parent host page.
 const host = initHost(CardField, { consumerOrigins: ['https://checkout.example.com'] });
+```
+
+The child sees only what its parent gives it. To pass a value of the outer page to the child, or the child's methods to the outer page, hand them on in the parent host:
+
+> **`Parent host`**
+
+```typescript
+const props = await host.ready;
+const card = CardField({ currency: props.currency, onValid: props.onCardValid });
+card.event.on('exports', ({ clear }: { clear: () => Promise<void> }) => {
+  void host.export({ clearCard: () => clear() });
+});
+await card.render('#card-container');
 ```
 
 ## Hot Reload

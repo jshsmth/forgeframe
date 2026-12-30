@@ -5,7 +5,7 @@ desc: Each subsystem's entry points and the state and work it owns.
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-30T03:50:19Z
+updated: 2026-12-30T08:53:31Z
 ---
 
 # Subsystem state ownership
@@ -53,7 +53,7 @@ Paths are relative to `packages/forgeframe/src`. The table shows where each kind
 
 ## Host handle
 
-Callers reach the host runtime only through the frozen `Host` handle: `ready`, `uid`, `tag`, `consumerOrigin`, the host controls, `onProps()`, `init()`, `destroy()`, `on()`, and `once()`. `ready` resolves to the consumer's props alone. Because the controls are not on the props, only `then` and `children` are reserved prop names (`core/host/reserved-props.ts`).
+Callers reach the host runtime only through the frozen `Host` handle: `ready`, `uid`, `tag`, `consumerOrigin`, `getConsumerWindow()`, the host controls, `onProps()`, `init()`, `destroy()`, `on()`, and `once()`. `ready` resolves to the consumer's props alone. Because the controls are not on the props, only `then` and `children` are reserved prop names (`core/host/reserved-props.ts`).
 
 ## React adapter
 

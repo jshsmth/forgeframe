@@ -5,7 +5,7 @@ desc: initHost(), the host handle and its controls, deferred init, and exporting
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T06:55:27Z
+updated: 2026-12-30T08:53:31Z
 ---
 
 # Host Window API
@@ -156,6 +156,7 @@ if (host) {
   host.uid;
   host.tag;
   host.consumerOrigin;
+  host.getConsumerWindow();
 
   await host.close();
   await host.focus();
@@ -174,6 +175,33 @@ if (host) {
 `onProps()` does not replay. An update that arrives before you subscribe never reaches the handler. Subscribe before you await `ready`, or right after it with no other `await` between. If you must subscribe later, read the object that `ready` resolved to when you subscribe: it is updated in place, so it is always current. See [When to subscribe](props.md#when-to-subscribe).
 
 `resize()` takes `width`, `height` or both, each a CSS string or a finite number of pixels. It rejects anything else with `VALIDATION`, such as `NaN` from a failed measurement.
+
+### The consumer's window
+
+`host.getConsumerWindow()` returns the window of the page that embeds the widget. Use it when that page also runs code that talks `postMessage` without ForgeFrame, such as an analytics or chat script. Props and exports are the better choice for everything else.
+
+> **`Host`**
+
+```typescript
+const host = initHost(LoginForm, { consumerOrigins });
+if (host) {
+  await host.ready;
+  host.getConsumerWindow()?.postMessage({ type: 'login-shown' }, host.consumerOrigin);
+}
+```
+
+> **`Consumer page`**
+
+```typescript
+window.addEventListener('message', (event) => {
+  if (event.origin !== 'https://accounts.example.com') return;
+  if (event.data?.type === 'login-shown') console.log('Login form shown');
+});
+```
+
+- **When:** it returns `null` before `ready` resolves, when `ready` rejects, and after `destroy()`. In between it is the window that ForgeFrame verified. A reloaded or moved widget starts a new host, which has its own.
+- **These messages skip every ForgeFrame check.** No schema checks them, no error reports a lost one, and the receiver must check `event.origin` itself, as above.
+- **Always pass `host.consumerOrigin`, never `"*"`.** The window stays the same object when it goes to another site. With `"*"`, that site would get your message; with the origin, the browser drops it.
 
 ### Focus
 

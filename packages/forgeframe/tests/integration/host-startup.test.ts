@@ -442,6 +442,37 @@ describe("Explicit host start-up", () => {
 		});
 	});
 
+	describe("host.getConsumerWindow()", () => {
+		it("returns the consumer's window from ready until destroy(), and not for a later host", async () => {
+			const { Component, rendering } = await renderConsumer("consumer-window");
+			const host = harness.bootstrapHost(Component);
+			if (!host) throw new Error("Expected a host");
+			expect(host.getConsumerWindow()).toBeNull();
+
+			await host.ready;
+			expect(host.getConsumerWindow()).toBe(harness.consumerWindow);
+			await rendering;
+
+			harness.withHostGlobals(() => host.destroy());
+			expect(host.getConsumerWindow()).toBeNull();
+
+			const next = harness.bootstrapHost(Component);
+			if (!next) throw new Error("Expected a second host");
+			await next.ready;
+			expect(next.getConsumerWindow()).toBe(harness.consumerWindow);
+			expect(host.getConsumerWindow()).toBeNull();
+		});
+
+		it("returns null when the host's schemas reject the props", async () => {
+			await renderConsumer("consumer-window-rejected");
+			const host = harness.bootstrapHost({ missing: prop.string() });
+			if (!host) throw new Error("Expected a host");
+
+			await expect(host.ready).rejects.toThrow(forgeFrameError("VALIDATION"));
+			expect(host.getConsumerWindow()).toBeNull();
+		});
+	});
+
 	describe("Host object", () => {
 		it("exposes only the documented members and defines no window global", async () => {
 			const { Component, rendering } = await renderConsumer("narrow-host");
@@ -455,6 +486,7 @@ describe("Explicit host start-up", () => {
 				"destroy",
 				"export",
 				"focus",
+				"getConsumerWindow",
 				"getPeerInstances",
 				"hide",
 				"init",
