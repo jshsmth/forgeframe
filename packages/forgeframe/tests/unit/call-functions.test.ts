@@ -87,6 +87,10 @@ describe("sent functions", () => {
 	});
 });
 
+/** Nothing limits how long a busy machine needs for a collection. */
+const COLLECTION_TIMEOUT_MS = 15_000;
+vi.setConfig({ testTimeout: 2 * COLLECTION_TIMEOUT_MS });
+
 describe("received functions", () => {
 	const posted = vi.fn<(releases: FunctionReleases) => void>();
 	const ref = (id: string) => ({
@@ -121,13 +125,80 @@ describe("received functions", () => {
 			expect(posted.mock.calls.flatMap(([releases]) => releases)).toHaveLength(
 				2,
 			);
-		});
+		}, COLLECTION_TIMEOUT_MS);
 		expect(posted).toHaveBeenCalledOnce();
 		expect(posted.mock.calls[0]?.[0].sort()).toEqual([
 			["once", 1],
 			["twice", 2],
 		]);
 		expect(receive(functions, "held")).toBe(held);
+	});
+
+	it("keep the newer record when an older wrapper is reported late", () => {
+		const collected: ((entry: unknown) => void)[] = [];
+		const entries: unknown[] = [];
+		vi.stubGlobal(
+			"FinalizationRegistry",
+			class {
+				constructor(callback: (entry: unknown) => void) {
+					collected.push(callback);
+				}
+				register(_wrapper: object, entry: unknown) {
+					entries.push(entry);
+				}
+			},
+		);
+		vi.stubGlobal(
+			"WeakRef",
+			class {
+				#gone = false;
+				constructor(readonly target: object) {
+					weakRefs.push(() => (this.#gone = true));
+				}
+				deref() {
+					return this.#gone ? undefined : this.target;
+				}
+			},
+		);
+		const weakRefs: (() => void)[] = [];
+		const functions = new CallFunctions(() => {});
+		const collect = (index: number) => {
+			weakRefs[index]?.();
+			return () => collected[0]?.(entries[index]);
+		};
+
+		receive(functions, "a");
+		const reportFirst = collect(0);
+		// The function arrives again before the engine reports the first wrapper.
+		const second = receive(functions, "a");
+		reportFirst();
+		expect(receive(functions, "a")).toBe(second);
+	});
+
+	it("keep no record of a function once its wrapper is reported", async () => {
+		let report = (): void => undefined;
+		let record: WeakRef<object> | undefined;
+		vi.stubGlobal(
+			"FinalizationRegistry",
+			class {
+				constructor(private callback: (entry: object) => void) {}
+				register(_wrapper: object, entry: object) {
+					record = new WeakRef(entry);
+					report = () => this.callback(entry);
+				}
+			},
+		);
+		const functions = new CallFunctions(() => {});
+		receive(functions, "a");
+		report();
+		report = () => undefined;
+
+		await vi.waitFor(async () => {
+			await collectGarbage();
+			expect(record?.deref()).toBeUndefined();
+		}, COLLECTION_TIMEOUT_MS);
+		// The registry of functions itself is still in use.
+		expect(receive(functions, "b")).toBeTypeOf("function");
 	});
 
 	it("report nothing after their session ended", async () => {
@@ -206,7 +277,7 @@ describe("the release message", () => {
 				[["f1", 1]],
 				null,
 			);
-		});
+		}, COLLECTION_TIMEOUT_MS);
 	});
 
 	it("stops waiting for an answer when the session ends", async () => {

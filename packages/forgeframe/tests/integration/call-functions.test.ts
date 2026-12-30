@@ -63,6 +63,10 @@ function weakFunction<T>(use: (fn: () => string) => T): {
 	return { ref: new WeakRef(fn), used: use(fn) };
 }
 
+/** Nothing limits how long a busy machine needs for a collection. */
+const COLLECTION_TIMEOUT_MS = 15_000;
+vi.setConfig({ testTimeout: 2 * COLLECTION_TIMEOUT_MS });
+
 /**
  * Waits until nothing holds the functions. A collection takes a few passes, and
  * each one is slow on a busy machine. A function that is still held never passes.
@@ -74,10 +78,23 @@ async function expectCollected(
 	await vi.waitFor(async () => {
 		await collectGarbage();
 		expect(refs.map((ref) => ref?.deref())).toEqual(refs.map(() => undefined));
-	}, 4000);
+	}, COLLECTION_TIMEOUT_MS);
 }
 
 describe("functions in calls", () => {
+	it("keeps a function that a callback saved before it failed", async () => {
+		let saved: Call | undefined;
+		const { run } = await connect({
+			run: (listener: Call) => {
+				saved = listener;
+				throw new Error("The rest failed");
+			},
+		});
+		await expect(run(() => "still here")).rejects.toThrow("The rest failed");
+
+		await expect(saved?.()).resolves.toBe("still here");
+	});
+
 	it("arrive callable in arguments and results, at any depth, both ways", async () => {
 		const { harness, host, instance, run } = await connect({
 			run: async (input: { on: { done: Call } }) => {

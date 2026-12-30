@@ -30,6 +30,13 @@ function transition(
 	win.dispatchEvent(Object.assign(new win.Event(type), { persisted }));
 }
 
+/** Waits for a collection, however long a busy machine needs for it. */
+const expectCollected = (ref: WeakRef<object>) =>
+	vi.waitFor(async () => {
+		await collectGarbage();
+		expect(ref.deref()).toBeUndefined();
+	}, 15_000);
+
 let renders = 0;
 
 async function connect(save: (value: string) => unknown = (value) => value) {
@@ -447,10 +454,8 @@ describe("work that is open while the page is kept", () => {
 		page.leave();
 		page.comeBack();
 		await page.harness.flushMessages();
-		await collectGarbage();
-
-		expect(owned.deref()).toBeUndefined();
-	});
+		await expectCollected(owned);
+	}, 30_000);
 });
 
 describe("a popup whose page is left and shown again", () => {
@@ -581,8 +586,6 @@ describe("a popup whose page is left and shown again", () => {
 		vi.useRealTimers();
 		popup.comeBack();
 		await popup.harness.flushMessages();
-		await collectGarbage();
-
-		expect(owned.deref()).toBeUndefined();
-	});
+		await expectCollected(owned);
+	}, 30_000);
 });
