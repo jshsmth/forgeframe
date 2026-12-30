@@ -140,7 +140,19 @@ describe("Explicit host start-up", () => {
 						consumerOrigins: "*",
 						autoStart: true,
 					}),
-				message: 'initHost() does not accept the "autoStart" option',
+				message: 'initHost() has no option "autoStart".',
+				namesCallShape: false,
+			},
+			{
+				label: "a misspelled option",
+				call: (component: unknown) =>
+					callInitHost(component, {
+						consumerOrigins: "*",
+						autoResise: true,
+					}),
+				message:
+					'initHost() has no option "autoResise". Did you mean "autoResize"?',
+				namesCallShape: false,
 			},
 			{
 				label: "a v1 definitions map",
@@ -148,7 +160,8 @@ describe("Explicit host start-up", () => {
 					callInitHost({
 						amount: prop.number(),
 					}),
-				message: 'initHost() does not accept the "amount" option',
+				message: 'initHost() has no option "amount".',
+				namesCallShape: false,
 			},
 			{
 				label: "the v1 positional allowlist",

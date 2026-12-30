@@ -51,14 +51,15 @@ const HOST_SCRIPT = `${SHARED_SCRIPT}
 
 const consumerScript = (hostOrigin: string) => `${SHARED_SCRIPT}
 	let finishOpenCall;
+	const openCall = Promise.withResolvers();
 	const saved = [];
 	const instance = create({tag: "kept-widget", url: "${hostOrigin}/", props})({
 		label: "first",
 		save(value) {
 			saved.push(value);
-			return value === "open"
-				? new Promise((resolve) => (finishOpenCall = () => resolve(value)))
-				: value;
+			if (value !== "open") return value;
+			openCall.resolve();
+			return new Promise((resolve) => (finishOpenCall = () => resolve(value)));
 		},
 	});
 	watch(instance.event.on);
@@ -73,7 +74,13 @@ const consumerScript = (hostOrigin: string) => `${SHARED_SCRIPT}
 	});
 	await instance.render("#mount");
 	document.title = "rendered";
-	if (!location.search) setTimeout(() => (location.href = "/next"), 500);
+	await openCall.promise;
+	// Leaving before the page has loaded would replace its history entry.
+	const leave = () => setTimeout(() => (location.href = "/next"));
+	if (!location.search) {
+		if (document.readyState === "complete") leave();
+		else addEventListener("load", leave);
+	}
 	`;
 
 interface Report {

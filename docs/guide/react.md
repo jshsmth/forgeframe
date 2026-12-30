@@ -31,7 +31,7 @@ The handle `instanceRef` receives (`ReactInstance<Exports>`) has the instance's 
 
 Pass only these props and the ones the component declares. Anything else, including `children`, `data-*` and `aria-*`, fails the render and reaches `onError` as `VALIDATION`. Put such attributes on an element around the wrapper.
 
-These names are reserved: `createReactComponent` throws a `VALIDATION` error for a component that declares a prop named `onRendered`, `onError`, `onClose`, `context`, `instanceRef`, `className`, `style`, `ref` or `key` (React keeps `ref` and `key` for itself). Give such a prop another name, such as `onHostClose`.
+These names are reserved: `createReactComponent` throws a `VALIDATION` error for a component that declares a prop named `onRendered`, `onError`, `onClose`, `context`, `instanceRef`, `className`, `style`, `ref` or `key` (React keeps `ref` and `key` for itself). Give such a prop another name, such as `onHostClose`. The list does not grow in 3.x: if a minor release adds a wrapper prop, a component that already declares that name keeps its own.
 
 ### Prop changes
 

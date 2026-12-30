@@ -77,6 +77,8 @@ function isContext(value: unknown): value is ContextType {
  * also carry the channel fields every older consumer wrote: a non-empty `uid`
  * and `tag`, a valid `context`, and a non-empty `consumerDomain`. A newer
  * payload needs only a non-empty `tag`, because its other fields are unknown.
+ * A current payload can have any non-empty `context`, so that a host still
+ * starts when a later 3.x consumer opens it in a new kind of frame.
  * Anything else, including a current payload with missing or malformed
  * metadata, is invalid.
  *
@@ -92,13 +94,20 @@ export function classifyWindowNamePayload(
 	const { uid, tag, protocolVersion, context, consumerDomain } = value;
 	const hasChannelFields =
 		isNonEmptyString(uid) &&
-		isContext(context) &&
+		isNonEmptyString(context) &&
 		isNonEmptyString(consumerDomain);
 	if (protocolVersion === PROTOCOL_VERSION) {
 		return hasChannelFields
 			? {
 					kind: "current",
-					payload: { uid, tag, protocolVersion, context, consumerDomain },
+					payload: {
+						uid,
+						tag,
+						protocolVersion,
+						// A later 3.x release can add a context this one does not list.
+						context: context as ContextType,
+						consumerDomain,
+					},
 				}
 			: INVALID_PAYLOAD;
 	}
@@ -115,7 +124,7 @@ export function classifyWindowNamePayload(
 	}
 	const isNewer =
 		protocolVersion !== undefined && protocolVersion > PROTOCOL_VERSION;
-	if (!isNewer && !hasChannelFields) {
+	if (!isNewer && !(hasChannelFields && isContext(context))) {
 		return INVALID_PAYLOAD;
 	}
 

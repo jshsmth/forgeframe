@@ -271,7 +271,7 @@ Plain data that happens to look like ForgeFrame's internal markers still arrives
 | Parameters of a remote function | A `Date` or a function did not compile | Both compile. A function that you pass may be synchronous or `async` | Remove casts that you added |
 | A function that your callback receives as an argument | Not possible | Typed as returning a promise | `await` it |
 | Checked callback without `returns` | The result was `unknown` | The result is `void` | Add `returns` |
-| `InitHostOptions` | `props` was optional | `props` is required | Pass it. For the options without it, use `Omit<InitHostOptions, 'props'>` |
+| `InitHostOptions<P>` | One type for both forms of `initHost()`, with an optional `props` | `InitHostOptions` is for `initHost(Component, options)` and has no `props`. `InitHostOptionsWithProps<P>` is for `initHost({ props, consumerOrigins })` and requires it | Use the type of the form you call |
 
 ## New in v3
 

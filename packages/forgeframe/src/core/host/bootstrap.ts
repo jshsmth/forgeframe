@@ -122,7 +122,7 @@ const HOST_ALREADY_ACTIVE_ERROR =
  */
 export function initHost<C extends AnyComponent>(
 	component: C,
-	options: Omit<InitHostOptions, "props">,
+	options: InitHostOptions,
 ): HostOf<C> | null;
 /**
  * Starts the host runtime for a window opened for any tag.
@@ -163,7 +163,7 @@ export function initHost<const D extends InferablePropsDefinition = never>(
 ): Host<
 	[D] extends [never] ? Record<string, unknown> : InferHostProps<D>
 > | null;
-export function initHost(...args: unknown[]): unknown {
+export function initHost(...args: unknown[]): Host | null {
 	const start = readInitHostArguments(args);
 	if (!hasBrowserWindow()) return null;
 	if (hostInstance)

@@ -34,7 +34,8 @@ import {
   type ComponentBaseOptions,
   type ComponentUrlOptions,
   type Host,
-  type InitHostOptions,
+  type InitHostOptions,          // For initHost(Component, options)
+  type InitHostOptionsWithProps, // For initHost({ props, consumerOrigins })
   ForgeFrameError,
   type RemoteErrorCause,  // The `cause` of an error thrown in the other window
   type ForgeFrameErrorCode, // 'POPUP_BLOCKED' | 'INIT_TIMEOUT' | ... | 'CAPACITY'; keep a default branch

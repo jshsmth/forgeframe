@@ -84,6 +84,7 @@ export type {
 	InferProps,
 	InferPropsInput,
 	InitHostOptions,
+	InitHostOptionsWithProps,
 	InputOf,
 	OriginMatcher,
 	PageRestored,

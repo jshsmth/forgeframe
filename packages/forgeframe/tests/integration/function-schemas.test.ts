@@ -230,16 +230,17 @@ describe("prop.function schemas", () => {
 
 		it("waits for a returned promise and passes its rejection on", async () => {
 			let finish = (_error?: Error): void => {};
-			const { call } = await renderWithHost(silent, {
-				onDone: () =>
+			const onDone = vi.fn(
+				() =>
 					new Promise<void>((resolve, reject) => {
 						finish = (error) => (error ? reject(error) : resolve());
 					}),
-			});
+			);
+			const { call } = await renderWithHost(silent, { onDone });
 			const settled = vi.fn();
 			const first = call("onDone");
 			void first?.then(settled);
-			await vi.waitFor(() => expect(finish).not.toHaveLength(0));
+			await vi.waitFor(() => expect(onDone).toHaveBeenCalledOnce());
 			await new Promise((resolve) => setTimeout(resolve, 20));
 			expect(settled).not.toHaveBeenCalled();
 			finish();

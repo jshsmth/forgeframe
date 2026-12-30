@@ -836,13 +836,12 @@ export interface GetPeerInstancesOptions {
 }
 
 /**
- * Options for `initHost()`.
- *
- * @typeParam P - The host props type
+ * Options for `initHost(Component, options)`. The form without a component
+ * takes {@link InitHostOptionsWithProps}.
  *
  * @public
  */
-export interface InitHostOptions<P = Record<string, unknown>> {
+export interface InitHostOptions {
 	/**
 	 * Consumer origins allowed to embed this host.
 	 *
@@ -879,14 +878,22 @@ export interface InitHostOptions<P = Record<string, unknown>> {
 	 */
 	autoResize?: boolean;
 
+	/** The component supplies the prop definitions, so this form takes none. */
+	props?: undefined;
+}
+
+/**
+ * Options for the tag-agnostic `initHost({ props, consumerOrigins })`.
+ *
+ * @typeParam P - The host props type
+ *
+ * @public
+ */
+export interface InitHostOptionsWithProps<P = Record<string, unknown>>
+	extends Omit<InitHostOptions, "props"> {
 	/**
-	 * Prop definitions that validate the consumer's props.
-	 *
-	 * @remarks
-	 * Only for the tag-agnostic `initHost({ props, consumerOrigins })` form.
-	 * `initHost(Component, options)` uses the component's definitions and
-	 * throws when this is passed. Pass `"unchecked"` to accept every field
-	 * without validation.
+	 * Prop definitions that validate the consumer's props. Pass `"unchecked"`
+	 * to accept every field without validation.
 	 */
 	props: PropsDefinition<P> | "unchecked";
 }

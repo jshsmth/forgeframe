@@ -19,6 +19,7 @@ import ForgeFrame, {
 	type HostPropsOf,
 	type InferHostProps,
 	type InitHostOptions,
+	type InitHostOptionsWithProps,
 	type InputOf,
 	initHost,
 	type PropDefinition,
@@ -162,11 +163,17 @@ if (exportingHost) {
 	void loose;
 }
 
-const options: InitHostOptions<{ label: string }> = {
+const options: InitHostOptionsWithProps<{ label: string }> = {
 	consumerOrigins: "https://app.example.com",
 	props: { label: prop.string() },
 };
 void initHost(options);
+const componentOptions: InitHostOptions = { consumerOrigins: "*" };
+void initHost(PaymentForm, componentOptions);
+// @ts-expect-error the component form supplies its own prop definitions.
+void initHost(PaymentForm, options);
+// @ts-expect-error the form without a component needs props.
+void initHost(componentOptions);
 
 // @ts-expect-error a bare initHost() has no consumer allowlist.
 initHost();

@@ -6,8 +6,8 @@
  * This internal module checks `initHost()` arguments without reading the
  * browser environment, so a v1 call shape fails closed everywhere. It resolves
  * the component form's tag and definitions from the registry. Every error
- * names the current call shape, except the shared prop-definition errors, which name
- * the prop.
+ * names the current call shape, except the shared ones for an unknown option and
+ * for a prop definition, which name the option or the prop.
  */
 
 import { ForgeFrameError } from "../../errors";
@@ -16,7 +16,9 @@ import type { StandardSchemaV1 } from "../../props/schema";
 import type { PropsDefinition } from "../../types/props";
 import type { OriginMatcher } from "../../types/utility";
 import { normalizeError } from "../../utils/error";
+import { assertKnownOptions } from "../../utils/known-options";
 import { assertOriginMatcher } from "../../utils/origin-pattern";
+import { hasOwnDeclaredField } from "../../utils/own-field";
 import { getComponentOptions } from "../component-registry";
 import { assertPropDefinitionsObject } from "./reserved-props";
 import type { HostPropDefinitions } from "./types";
@@ -118,22 +120,18 @@ function readInitHostOptions(
 			"initHost() requires an options object with consumerOrigins.",
 		);
 	}
-	for (const key of Object.keys(value)) {
-		if (key === "props" && !acceptsProps) {
-			throw callShapeError(
-				"initHost(Component, options) does not take props; the component supplies its own prop definitions.",
-			);
-		}
-		if (Object.hasOwn(REMOVED_INIT_HOST_OPTIONS, key))
-			throw callShapeError(REMOVED_INIT_HOST_OPTIONS[key] as string);
-		if (!INIT_HOST_OPTIONS.includes(key)) {
-			throw callShapeError(`initHost() does not accept the "${key}" option.`);
-		}
-	}
+	// Removed names come first, so a renamed option is reported by its new name.
+	for (const [name, message] of Object.entries(REMOVED_INIT_HOST_OPTIONS))
+		if (hasOwnDeclaredField(value, name)) throw callShapeError(message);
+	assertKnownOptions("initHost()", value, INIT_HOST_OPTIONS);
 	const { consumerOrigins, autoInit, autoResize, props } = value as Record<
 		string,
 		unknown
 	>;
+	if (props !== undefined && !acceptsProps)
+		throw callShapeError(
+			"initHost(Component, options) does not take props; the component supplies its own prop definitions.",
+		);
 	if (consumerOrigins === undefined) {
 		throw callShapeError(
 			"initHost() requires consumerOrigins, the consumer origins allowed to embed this host; pass '*' to allow any origin. See https://github.com/jshsmth/forgeframe#origin-security.",
