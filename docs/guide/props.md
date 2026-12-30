@@ -5,7 +5,7 @@ desc: Prop schemas, Standard Schema libraries, defaults, URL and body props, upd
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T09:22:08Z
+updated: 2026-12-30T09:33:15Z
 ---
 
 # Props System
@@ -516,7 +516,7 @@ if (host) {
 - **Limit:** a window holds at most 500,000 functions for the other one at a time, apart from the 500 of [props and exports](#callback-capacity). A call that would pass the limit rejects with `CAPACITY`, and no held function is dropped. In practice only code that keeps every function it receives gets there, because the browser collects the others long before.
 - **A cycle between windows is not collected.** When a listener uses its own `unsubscribe`, each window holds a function that keeps the other one alive. Both stay until the session ends, so many such subscriptions in a long session add up.
 
-Functions cannot cross in calls to a [peer's exports](host-api.md#peer-discovery).
+Functions also cross in [calls between widgets](host-api.md#calls-between-widgets), which the page relays, with a limit of 100,000 for each pair. The same limit applies when a page passes one widget's function on to another widget.
 
 ### Checked callbacks
 

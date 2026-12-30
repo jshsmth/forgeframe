@@ -24,10 +24,19 @@ import { createFunctionRef } from "./value-codec";
  */
 const MAX_CALL_FUNCTIONS = 500_000;
 
+/**
+ * Functions of one widget that another one keeps, which this window relays. A
+ * separate share, so that no widget can use up that of this window or of
+ * another widget.
+ */
+const MAX_RELAYED_FUNCTIONS = 100_000;
+
 /** A function this window sent, until every copy of it is released. */
 interface SentFunction {
 	fn: CallableFunction;
 	checks: FunctionChecks | undefined;
+	/** The session of the third window that it came from, if any. */
+	owner: CallFunctions | undefined;
 	/** Times it was sent and not yet released. */
 	copies: number;
 }
@@ -52,6 +61,10 @@ export type FunctionReleases = [id: string, copies: number][];
  */
 export class CallFunctions {
 	#sent = new Map<string, SentFunction>();
+	/** The IDs in `#sent`, by owner. */
+	#shares = new Map<CallFunctions | undefined, Set<string>>();
+	/** The sessions in which functions of this one are sent. */
+	#relays = new Set<CallFunctions>();
 	/** A sent function's IDs: one per set of checks. */
 	#sentIds = new WeakMap<
 		CallableFunction,
@@ -78,24 +91,31 @@ export class CallFunctions {
 	 * checks keeps its ID while it is held, so it arrives as the same wrapper.
 	 *
 	 * @param registered - Collects the ID, for {@link rollBack}
+	 * @param origin - The session that the function came from
 	 * @throws ForgeFrameError `CAPACITY` when the other window holds too many
 	 */
 	send(
 		fn: CallableFunction,
 		checks: FunctionChecks | undefined,
 		registered: string[],
+		origin?: CallFunctions,
 	): FunctionRef {
 		const ids = this.#sentIds.get(fn) ?? new Map();
 		const id: string = ids.get(checks) ?? generateShortUID();
 		let entry = this.#sent.get(id);
 		if (!entry) {
-			if (this.#sent.size >= MAX_CALL_FUNCTIONS)
+			const owner = origin === this ? undefined : origin;
+			const share = this.#shares.get(owner) ?? new Set();
+			const limit = owner ? MAX_RELAYED_FUNCTIONS : MAX_CALL_FUNCTIONS;
+			if (share.size >= limit)
 				throw new ForgeFrameError(
 					"CAPACITY",
-					`The other window already holds ${MAX_CALL_FUNCTIONS} functions from earlier calls`,
+					`The other window already holds ${limit} functions from earlier calls`,
 				);
-			entry = { fn, checks, copies: 0 };
+			entry = { fn, checks, owner, copies: 0 };
 			this.#sent.set(id, entry);
+			this.#shares.set(owner, share.add(id));
+			if (owner) owner.#relays.add(this);
 			this.#sentIds.set(fn, ids.set(checks, id));
 		}
 		entry.copies++;
@@ -131,6 +151,14 @@ export class CallFunctions {
 		if (entry.copies > 0) return;
 		this.#sent.delete(id);
 		this.#sentIds.get(entry.fn)?.delete(entry.checks);
+		this.#shares.get(entry.owner)?.delete(id);
+	}
+
+	/** Forgets the functions of another session, which has ended. */
+	#endShare(owner: CallFunctions): void {
+		for (const id of this.#shares.get(owner) ?? [])
+			this.#removeCopies(id, Number.POSITIVE_INFINITY);
+		this.#shares.delete(owner);
 	}
 
 	/** Returns the live wrapper of a received function, or a new one. */
@@ -176,11 +204,17 @@ export class CallFunctions {
 	}
 
 	/**
-	 * Ends the session: forgets every function on both ends. IDs are never used
-	 * again, so a late message of the old session finds nothing.
+	 * Ends the session: forgets every function on both ends, and those that other
+	 * windows got from this one. IDs are never used again, so a late message of
+	 * the old session finds nothing.
 	 */
 	clear(): void {
 		this.#session = {};
+		for (const relay of this.#relays) relay.#endShare(this);
+		this.#relays.clear();
+		for (const owner of this.#shares.keys())
+			if (owner) owner.#relays.delete(this);
+		this.#shares.clear();
 		this.#sent.clear();
 		this.#sentIds = new WeakMap();
 		this.#received.clear();

@@ -110,14 +110,6 @@ function follow(promise: Promise<unknown>, waiter: WeakRef<Waiter>): void {
 	);
 }
 
-/** Refuses a function or a promise in a call that carries data only, on either side. */
-function rejectFunction(path: readonly string[] = []): never {
-	throw new ForgeFrameError(
-		"VALIDATION",
-		`Cannot send a function or a promise${path.length > 0 ? ` at ${path.join(".")}` : ""}: calls to a peer's exports carry data only`,
-	);
-}
-
 /**
  * Encodes a call's result. A failure of the result's own code, such as a
  * `toJSON()` that throws, reaches the caller as `VALIDATION`, because the
@@ -180,8 +172,8 @@ export class FunctionBridge {
 	#endedSessions = new WeakMap<Window, string>();
 	/** Windows with pending calls, checked periodically for a listener. */
 	#callWatches = new Map<Window, CallWatch>();
-	/** Functions in calls; `undefined` for a channel whose calls carry data only. */
-	readonly #callFunctions: CallFunctions | undefined;
+	/** Functions in calls. */
+	readonly #callFunctions: CallFunctions;
 	/** Keeps the waiters for results alive until {@link destroy}. */
 	readonly #waiters = new Set<Waiter>();
 	/** The window whose functions this bridge received in calls. */
@@ -202,15 +194,14 @@ export class FunctionBridge {
 		) => boolean,
 		private callMessageName: string = MESSAGE_NAME.CALL,
 	) {
-		if (callMessageName === MESSAGE_NAME.CALL)
-			this.#callFunctions = this.#createCallFunctions();
+		this.#callFunctions = this.#createCallFunctions();
 		this.#setupCallHandler();
 	}
 
 	/**
-	 * Functions in calls live until the other window collects them. A peer's
-	 * exports are relayed through the consumer, so releases would need relaying
-	 * too; those calls carry data only.
+	 * Functions in calls live until the other window collects them. The consumer
+	 * relays calls between peers: it holds a peer's function only for the other
+	 * peer, so its own collection tells the first one.
 	 */
 	#createCallFunctions(): CallFunctions {
 		const callFunctions = new CallFunctions((releases) => {
@@ -219,10 +210,10 @@ export class FunctionBridge {
 			// No timeout: a popup that shows a bank page for minutes still gets it
 			// on its return. The end of the session rejects it.
 			this.messenger
-				.send(win, origin, MESSAGE_NAME.RELEASE, releases, null)
+				.send(win, origin, this.#releaseMessageName, releases, null)
 				.catch(() => undefined);
 		});
-		this.messenger.on(MESSAGE_NAME.RELEASE, (releases, source) => {
+		this.messenger.on(this.#releaseMessageName, (releases, source) => {
 			if (this.isExpectedSource(source)) callFunctions.acceptReleases(releases);
 		});
 		return callFunctions;
@@ -230,20 +221,19 @@ export class FunctionBridge {
 
 	/** Registers a call's functions, and collects their IDs in case it is not sent. */
 	#encodeCallFunction(registered: string[]): FunctionEncoder {
-		return (fn, checks, path) =>
-			this.#callFunctions
-				? this.#callFunctions.send(fn, checks, registered)
-				: rejectFunction(path);
+		return (fn, checks) =>
+			this.#callFunctions.send(fn, checks, registered, remoteWrappers.get(fn));
 	}
 
 	/** Creates the wrappers for functions a call from `win` carries. */
 	#decodeCallFunction(win: Window, origin: string): FunctionDecoder {
 		return (ref, checks) => {
-			if (!this.#callFunctions) return rejectFunction();
 			this.#callPeer = { win, origin };
-			return this.#callFunctions.receive(ref, checks, () =>
-				this.#createRemoteWrapper(ref, win, origin, checks),
-			);
+			return this.#callFunctions.receive(ref, checks, () => {
+				const wrapper = this.#createRemoteWrapper(ref, win, origin, checks);
+				remoteWrappers.set(wrapper, this.#callFunctions);
+				return wrapper;
+			});
 		};
 	}
 
@@ -399,7 +389,7 @@ export class FunctionBridge {
 				);
 				return checks ? checks.checkResult(result) : result;
 			} catch (error) {
-				if (!posted) this.#callFunctions?.rollBack(registered);
+				if (!posted) this.#callFunctions.rollBack(registered);
 				throw error;
 			} finally {
 				unwatch?.();
@@ -461,6 +451,10 @@ export class FunctionBridge {
 		}, CALL_LIVENESS_MS);
 	}
 
+	get #releaseMessageName(): string {
+		return `${this.callMessageName}_release`;
+	}
+
 	/** Liveness checks use a channel of their own, answered by the same source guard. */
 	get #livenessMessageName(): string {
 		return `${this.callMessageName}_liveness`;
@@ -484,7 +478,7 @@ export class FunctionBridge {
 				if (typeof id !== "string" || !Array.isArray(args))
 					throw new ForgeFrameError("VALIDATION", "Malformed function call");
 				const entry =
-					this.#localFunctions.get(id) ?? this.#callFunctions?.find(id);
+					this.#localFunctions.get(id) ?? this.#callFunctions.find(id);
 				// Decoded even for a missing function, so that the ones the
 				// arguments carry are collected and released.
 				const decodedArgs = decodeArguments(
@@ -503,7 +497,7 @@ export class FunctionBridge {
 				const checkedArgs = checks
 					? checks.checkArguments(decodedArgs)
 					: decodedArgs;
-				const session = this.#callFunctions?.session;
+				const session = this.#callFunctions.session;
 				let result: unknown;
 				try {
 					result = await this.#waitFor(fn(...checkedArgs));
@@ -565,7 +559,7 @@ export class FunctionBridge {
 			return encodeResult(
 				result,
 				(fn, checks, path) => {
-					if (this.#callFunctions?.session !== session)
+					if (this.#callFunctions.session !== session)
 						throw new ForgeFrameError(
 							"CLOSED",
 							"The session ended before the call returned a function",
@@ -575,7 +569,7 @@ export class FunctionBridge {
 				schema,
 			);
 		} catch (error) {
-			this.#callFunctions?.rollBack(registered);
+			this.#callFunctions.rollBack(registered);
 			throw error;
 		}
 	}
@@ -684,10 +678,10 @@ export class FunctionBridge {
 
 	/** Forgets the functions that crossed in calls, once their session has ended. */
 	clearCallFunctions(): void {
-		this.#callFunctions?.clear();
+		this.#callFunctions.clear();
 		if (this.#callPeer)
 			this.messenger.rejectPending(
-				MESSAGE_NAME.RELEASE,
+				this.#releaseMessageName,
 				this.#callPeer.win,
 				new ForgeFrameError("CLOSED", "The session ended"),
 			);

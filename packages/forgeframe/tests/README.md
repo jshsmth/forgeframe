@@ -149,6 +149,7 @@ Most of these suites run a consumer and a host in separate jsdom windows, throug
 | `call-values.test.ts` | Dates, `undefined`, marker-shaped data, rejected values and events in the arguments and results of callback props and exported methods. |
 | `error-values.test.ts` | Errors and regular expressions as values, in every place a value can go, with and without a schema. |
 | `promise-values.test.ts` | Promises as values, in every place a value can go: checks, updates, limits, rejections, and the end of a session. |
+| `peer-functions.test.ts` | Functions and promises in calls between two widgets that the page relays: checks, who can call them, limits, collection, and the end of either session. |
 | `rejected-values.test.ts` | Values that JSON would change, from this window or another, in props and exports, and user data with the reserved marker field. |
 | `destroyed-host-updates.test.ts` | Updates after `host.destroy()`: nothing is sent, the next host session gets the latest props, and restarts with updates in flight. |
 | `schema-self-acceptance.test.ts` | The rule that a schema accepts its own output, through `create()`, rendering, updates, and the host, and host defaults for props that were not sent. |
@@ -216,6 +217,8 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | `script-tag.spec.ts` | The classic script on both pages, under a nonce CSP and an integrity hash: iframe and popup journeys, two copies of the script on one page, a refused file, and the one global it adds. Also runs the HTML examples in the script tag guide. |
 | `call-values.spec.ts` | A `Date` and a function in arguments and results, through a callback prop and an exported method, in an iframe and a popup, browser objects and windows that reject because JSON cannot see their data, and a function that is collected once the other window lets go of it. |
 | `peer-exports.spec.ts` | Peer discovery and callable peer exports, for same-origin hosts and across host origins. |
+| `peer-calls.spec.ts` | Every kind of value in one call between widgets of two origins, collection across both hops, a widget that closes, reloads or moves with calls open, and the heap after thousands of calls. |
+| `peer-page-cache.spec.ts` | Open calls, functions and promises between two widgets when the browser keeps their page and Back restores it. |
 | `react-journey.spec.ts` | React and the production `forgeframe/react` entry, in normal and StrictMode, also hidden behind a Suspense fallback. It uses development React on purpose, because only that build replays effects. |
 
 Shared files:

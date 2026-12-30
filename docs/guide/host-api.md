@@ -5,7 +5,7 @@ desc: initHost(), the host handle and its controls, deferred init, and exporting
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T09:22:08Z
+updated: 2026-12-30T09:33:15Z
 ---
 
 # Host Window API
@@ -295,7 +295,55 @@ Admission is one-way: the matcher on the listed component decides who may see it
 
 The call lists instances of the host's own component tag. Pass `{ allTags: true }` to add other tags; only components that set `peers` are included. It resolves to `PeerInfo[]`, each with `uid`, `tag`, and `exports`. A peer whose host is still loading is listed without exports; call `getPeerInstances()` again once it is ready.
 
-Peer exports keep data, `Date` values, and nested methods. Methods return promises and are relayed through the consumer. Their arguments and results can hold data and `Date` values, but not functions or promises, which reject with `VALIDATION`. They survive unrelated prop updates, but reject after the peer replaces its exports or reconnects, so call `getPeerInstances()` again then. Discovery counts toward the relay limit in [Callback Capacity](props.md#callback-capacity).
+Peer exports keep data and nested methods. Methods return promises and survive unrelated prop updates. They reject after the peer replaces its exports or reconnects, so call `getPeerInstances()` again then. Discovery counts toward the relay limit in [Callback Capacity](props.md#callback-capacity).
+
+#### Calls between widgets
+
+The consumer relays calls to a peer's exports. Their arguments and results follow the [rules of every call](props.md#cross-window-callback-values), so they can also hold functions, promises, errors and regular expressions:
+
+```typescript
+// Cart widget: exports a method that takes a listener and returns a function.
+import { initHost, prop } from 'forgeframe';
+
+const consumerOrigins = ['https://shop.example.com'];
+const cart = initHost({ props: {}, consumerOrigins });
+const listeners = new Set<(total: number) => Promise<void>>();
+if (cart) {
+  await cart.ready;
+  await cart.export({
+    watchTotal: (listener: (total: number) => Promise<void>) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+  });
+}
+```
+
+```typescript
+// Checkout widget: finds the cart and listens to it.
+import { initHost } from 'forgeframe';
+
+type CartExports = {
+  watchTotal(listener: (total: number) => void): Promise<() => Promise<void>>;
+};
+
+const consumerOrigins = ['https://shop.example.com'];
+const checkout = initHost({ props: {}, consumerOrigins });
+if (checkout) {
+  await checkout.ready;
+  const peers = await checkout.getPeerInstances({ allTags: true });
+  const cart = peers.find((peer) => peer.tag === 'cart')?.exports as CartExports;
+  const stop = await cart.watchTotal((total) => {
+    document.querySelector('#total')!.textContent = String(total);
+  });
+  document.querySelector('#pay')!.addEventListener('click', () => stop());
+}
+```
+
+- **Who can call a function.** Only the peer that got it, for as long as that peer holds it. The consumer relays the call but its own code never gets the function. A peer can wrap the function in one of its own and pass that on, as with any function you hand to other code, so give a peer only what it may use.
+- **Checks.** A declared [`args` or `returns` schema](props.md#checked-callbacks) in the exporting component's `exports` applies on the page and in a host started with that component. A host started with `props` checks nothing it receives from a peer, so treat it as untrusted input.
+- **Lifetime.** A function is freed when the other widget no longer uses it. When either widget closes, reloads or moves, open calls and promises between the two reject with `CLOSED`, and so do calls to functions that the other one still holds. After Back, they continue.
+- **Limit.** One widget can have 100,000 functions and promises in another widget at a time. The next call that passes one rejects with `CAPACITY`. Each pair of widgets has its own share, so a widget cannot use up that of another widget or of the page.
 
 ## Exporting Data to Consumer
 

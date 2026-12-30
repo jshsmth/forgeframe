@@ -315,14 +315,12 @@ describe("Host controls and routing integration", () => {
 		const { failure, pattern, later } = requireValue(peer).exports as {
 			failure: Error;
 			pattern: RegExp;
-			later: Promise<unknown>;
+			later: Promise<{ run: () => Promise<string> }>;
 		};
 		expect(failure.cause).toEqual({ name: "TypeError" });
 		expect(pattern).toEqual(/a/g);
-		// What a promise gives follows the rules of a peer's results.
-		await expect(later).rejects.toThrow(
-			forgeFrameError("VALIDATION", "Cannot send a function"),
-		);
+		const { run } = await later;
+		await expect(run()).resolves.toBe("ran");
 	});
 
 	it("rolls back peer registrations when final response encoding fails", async () => {
@@ -442,7 +440,7 @@ describe("Host controls and routing integration", () => {
 		await updates;
 	});
 
-	it("carries Dates in peer calls and rejects functions with VALIDATION", async () => {
+	it("names the place of a value that cannot cross in a peer call, on both sides", async () => {
 		const Component = create({
 			tag: "integration-peer-call-values",
 			peers: "same-origin",
@@ -450,41 +448,28 @@ describe("Host controls and routing integration", () => {
 		});
 		const requester = Component();
 		const sibling = Component();
-		const nextDay = vi.fn((day: unknown) =>
-			day instanceof Date ? new Date(day.getTime() + 86_400_000) : day,
-		);
+		const save = vi.fn();
 		(sibling as { exports?: unknown }).exports = {
-			nextDay,
-			nested: { subscribe: () => ({ unsubscribe: () => {} }) },
+			save,
+			nested: { read: () => ({ list: new Set() }) },
 		};
 		const { host } = await harness.renderHost(requester);
 		setVerifiedHostOrigin(getVerifiedHostOrigin(requester), sibling);
-		const [peer] = await harness.withHostGlobalsAsync(() =>
-			host.getPeerInstances(),
-		);
-		const exports = peer?.exports as {
-			nextDay: (day: unknown) => Promise<unknown>;
-			nested: { subscribe: () => Promise<unknown> };
+		const [peer] = await host.getPeerInstances();
+		const exports = requireValue(peer).exports as {
+			save: (value: unknown) => Promise<unknown>;
+			nested: { read: () => Promise<unknown> };
 		};
-		await expect(exports.nextDay(new Date(0))).resolves.toEqual(
-			new Date(86_400_000),
-		);
-
-		nextDay.mockClear();
 		const posted = vi.spyOn(window, "postMessage");
-		await expect(exports.nextDay({ listener: () => {} })).rejects.toThrow(
-			forgeFrameError(
-				"VALIDATION",
-				"Cannot send a function or a promise at args.0.listener: calls to a peer's exports carry data only",
-			),
+		await expect(
+			exports.save({ run: () => {}, seen: new Map() }),
+		).rejects.toThrow(
+			forgeFrameError("VALIDATION", "Cannot send a value at args.0.seen"),
 		);
 		expect(posted).not.toHaveBeenCalled();
-		expect(nextDay).not.toHaveBeenCalled();
-		await expect(exports.nested.subscribe()).rejects.toThrow(
-			forgeFrameError(
-				"VALIDATION",
-				"Cannot send a function or a promise at result.unsubscribe",
-			),
+		expect(save).not.toHaveBeenCalled();
+		await expect(exports.nested.read()).rejects.toThrow(
+			forgeFrameError("VALIDATION", "Cannot send a value at result.list"),
 		);
 	});
 

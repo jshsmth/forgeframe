@@ -5,7 +5,7 @@ desc: Upgrading from any 2.x version to v3, with a prompt for coding agents, eve
 tags: []
 sources: []
 created: 2026-12-29T23:52:09Z
-updated: 2026-12-30T09:22:08Z
+updated: 2026-12-30T09:33:15Z
 ---
 
 # Upgrading from v2 to v3
@@ -263,7 +263,7 @@ Arguments and results of callback props and exported methods now follow the rule
 | `undefined` as an object field | Left out | Left out | None |
 | An object with `toJSON()`, such as a `URL` | The result of `toJSON()` | The same | None |
 | `BigInt` or a cycle | Rejected | Rejected | None |
-| A function in a call to a peer's exports | `null`, or a missing field | The call rejects with `VALIDATION` | Send data; peer calls do not carry functions yet |
+| A function in a call to a peer's exports | `null`, or a missing field | A function that returns a promise | Nothing breaks. See [Calls between widgets](host-api.md#calls-between-widgets) |
 | A function under a key that a `strict()` object does not list | The key was lost, so the check passed | The call rejects | List the key, or do not send it |
 
 A function that you pass in a call stays available for as long as the other window keeps it. ForgeFrame frees it after that. If one side holds 500,000 of them at once, the next call that passes one rejects with `CAPACITY`, and the ones already sent keep working. See [Functions in arguments and results](props.md#functions-in-arguments-and-results) for the one pattern that keeps them longer than needed.
@@ -315,6 +315,8 @@ Plain data that happens to look like ForgeFrame's internal markers still arrives
 - **Host defaults.** A host can declare a prop with a default before the consumer knows the prop. In v2 that host failed to start. See [Defining props](props.md#defining-props).
 
 - **Promises as values.** A promise inside a prop, an export, an argument or a result arrives as a promise, and `prop.promise(schema)` checks its value. See [Promises](props.md#promises).
+
+- **Functions in calls between widgets.** The arguments and results of a [peer's](host-api.md#peer-discovery) exported methods can hold functions and promises. See [Calls between widgets](host-api.md#calls-between-widgets).
 
 - **Errors and regular expressions as values.** Both cross in props, exports, arguments and results, and `prop.error()` and `prop.regexp()` check them. See [Errors and regular expressions](props.md#errors-and-regular-expressions).
 

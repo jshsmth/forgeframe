@@ -196,6 +196,11 @@ export class ConsumerTransport<
 		return this.activeHostOrigin ?? this.openedHostOrigin;
 	}
 
+	/** Both live and end with the host's session. */
+	get #bridges(): FunctionBridge[] {
+		return [this.bridge, this.#peerBridge];
+	}
+
 	/** Whether the current host page has received its props, so it can call functions. */
 	get hostHasProps(): boolean {
 		return this.#bootstrapSessionId !== null;
@@ -460,7 +465,8 @@ export class ConsumerTransport<
 				}
 				this.activeHostOrigin = source.domain;
 				this.hostInitialized = true;
-				this.bridge.resumeRemoteSession(source.window);
+				for (const bridge of this.#bridges)
+					bridge.resumeRemoteSession(source.window);
 				if (this.initPromise) {
 					this.initPromise.resolve();
 				}
@@ -471,7 +477,7 @@ export class ConsumerTransport<
 
 		this.#onHostControl(MESSAGE_NAME.TEARDOWN, (_data, source) => {
 			// Calls into the destroyed runtime, queued or running, are never answered.
-			this.bridge.endRemoteSession(
+			this.#endRemoteSession(
 				source.window,
 				"Host was destroyed before the call completed",
 			);
@@ -590,20 +596,29 @@ export class ConsumerTransport<
 		this.activeHostOrigin = source.domain;
 		this.#hostLoss = null;
 		this.hostRelease = new RemoteRelease(data);
-		this.bridge.resumeRemoteSession(source.window);
+		for (const bridge of this.#bridges)
+			bridge.resumeRemoteSession(source.window);
+	}
+
+	/** Rejects calls to a window whose session ended, its peers' calls too. */
+	#endRemoteSession(hostWindow: Window, message: string): void {
+		for (const bridge of this.#bridges)
+			bridge.endRemoteSession(hostWindow, message);
 	}
 
 	/** Settles what waits for a page that another page of the window replaced. */
 	#endReplacedSession(hostWindow: Window): void {
-		this.bridge.clearCallFunctions();
-		// Calls into the replaced host session can never be answered.
-		this.bridge.rejectRemoteCalls(
-			hostWindow,
-			new ForgeFrameError(
-				"CLOSED",
-				"Host reconnected before the call completed",
-			),
-		);
+		for (const bridge of this.#bridges) {
+			bridge.clearCallFunctions();
+			// Calls into the replaced host session can never be answered.
+			bridge.rejectRemoteCalls(
+				hostWindow,
+				new ForgeFrameError(
+					"CLOSED",
+					"Host reconnected before the call completed",
+				),
+			);
+		}
 		// A props update still waiting may never be answered either, but the
 		// snapshot that the new page gets already carries it, so it counts as
 		// delivered and the snapshot no longer waits behind it.
@@ -661,7 +676,7 @@ export class ConsumerTransport<
 		const frameWindow = this.#readFrameWindow?.();
 		if (!this.hostWindow || !frameWindow || frameWindow === this.hostWindow)
 			return;
-		this.bridge.endRemoteSession(
+		this.#endRemoteSession(
 			this.hostWindow,
 			"The host's iframe was moved before the call completed",
 		);
@@ -734,7 +749,6 @@ export class ConsumerTransport<
 	 */
 	destroy(): void {
 		this.messenger.destroy();
-		this.bridge.destroy();
-		this.#peerBridge.destroy();
+		for (const bridge of this.#bridges) bridge.destroy();
 	}
 }

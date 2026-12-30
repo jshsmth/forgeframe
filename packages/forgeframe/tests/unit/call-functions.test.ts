@@ -212,6 +212,82 @@ describe("received functions", () => {
 	});
 });
 
+describe("functions of another session", () => {
+	const send = (functions: CallFunctions, owner?: CallFunctions) => {
+		const fn = () => {};
+		return { fn, id: functions.send(fn, undefined, [], owner).id };
+	};
+	const create = () => new CallFunctions(vi.fn());
+
+	it("have a share of their own, for each session", () => {
+		const functions = create();
+		const [first, second] = [create(), create()];
+		for (let index = 0; index < 100_000; index++) send(functions, first);
+		expect(() => send(functions, first)).toThrow(
+			forgeFrameError("CAPACITY", "already holds 100000 functions"),
+		);
+		const other = send(functions, second);
+		const own = send(functions);
+		expect(functions.find(other.id)?.fn).toBe(other.fn);
+		expect(functions.find(own.id)?.fn).toBe(own.fn);
+	});
+
+	it("free their share when they are released", () => {
+		const functions = create();
+		const owner = create();
+		const ids = Array.from(
+			{ length: 100_000 },
+			() => send(functions, owner).id,
+		);
+		functions.acceptReleases([[ids[0], 1]]);
+		send(functions, owner);
+		expect(() => send(functions, owner)).toThrow(forgeFrameError("CAPACITY"));
+	});
+
+	it("are forgotten when that session ends, and only they", () => {
+		const functions = create();
+		const [ended, other] = [create(), create()];
+		const gone = [send(functions, ended), send(functions, ended)];
+		const kept = [send(functions, other), send(functions)];
+		ended.clear();
+		expect(gone.map(({ id }) => functions.find(id))).toEqual([
+			undefined,
+			undefined,
+		]);
+		for (const { id, fn } of kept) expect(functions.find(id)?.fn).toBe(fn);
+		// The same function can be sent again, as a new one.
+		const again = functions.send(gone[0]?.fn as never, undefined, [], other);
+		expect(again.id).not.toBe(gone[0]?.id);
+	});
+
+	it("do not keep an ended session in memory", async () => {
+		const owner = create();
+		const ref = (() => {
+			const functions = create();
+			send(functions, owner);
+			functions.clear();
+			return new WeakRef(functions);
+		})();
+		await vi.waitFor(async () => {
+			await collectGarbage();
+			expect(ref.deref()).toBeUndefined();
+		}, COLLECTION_TIMEOUT_MS);
+		owner.clear();
+	});
+
+	it("count as their own when they go back to where they came from", () => {
+		const functions = create();
+		const { id, fn } = send(functions, functions);
+		for (let index = 0; index < 100_000; index++) send(functions, functions);
+		expect(functions.find(id)?.fn).toBe(fn);
+		functions.clear();
+		expect(functions.find(id)).toBeUndefined();
+	});
+});
+
+/** The message with which a window releases functions of ordinary calls. */
+const RELEASE = "forgeframe_call_release";
+
 describe("the release message", () => {
 	/** A bridge, and what its messenger was given. */
 	function createBridge(callMessageName?: string) {
@@ -251,11 +327,11 @@ describe("the release message", () => {
 			args: [{ id: string }];
 		};
 		const { id } = args[0];
-		receive(MESSAGE_NAME.RELEASE, [[id, 1]], {} as Window);
+		receive(RELEASE, [[id, 1]], {} as Window);
 		await expect(receive(MESSAGE_NAME.CALL, { id, args: [] })).resolves.toBe(
 			"listener",
 		);
-		receive(MESSAGE_NAME.RELEASE, [[id, 1]]);
+		receive(RELEASE, [[id, 1]]);
 		await expect(receive(MESSAGE_NAME.CALL, { id, args: [] })).rejects.toThrow(
 			forgeFrameError("CLOSED", "not found"),
 		);
@@ -273,7 +349,7 @@ describe("the release message", () => {
 			expect(messenger.send).toHaveBeenCalledExactlyOnceWith(
 				trusted,
 				"https://host.example",
-				MESSAGE_NAME.RELEASE,
+				RELEASE,
 				[["f1", 1]],
 				null,
 			);
@@ -288,25 +364,30 @@ describe("the release message", () => {
 		});
 		bridge.clearCallFunctions();
 		expect(messenger.rejectPending).toHaveBeenCalledExactlyOnceWith(
-			MESSAGE_NAME.RELEASE,
+			RELEASE,
 			trusted,
 			forgeFrameError("CLOSED", "The session ended"),
 		);
 	});
 
-	it("does not exist for peer calls, which refuse a function another window sends", async () => {
-		const { bridge, handlers, receive } = createBridge(MESSAGE_NAME.PEER_CALL);
-		expect(handlers.has(MESSAGE_NAME.RELEASE)).toBe(false);
-		const method = vi.fn();
-		const { id } = bridge.serialize(method);
-		await expect(
-			receive(MESSAGE_NAME.PEER_CALL, {
-				id,
-				args: [{ __forgeframe_wire_type__: "function", id: "f1", name: "f" }],
-			}),
-		).rejects.toThrow(
-			forgeFrameError("VALIDATION", "calls to a peer's exports"),
+	it("has a name of its own for peer calls", async () => {
+		const { bridge, handlers, messenger, receive, trusted } = createBridge(
+			MESSAGE_NAME.PEER_CALL,
 		);
-		expect(method).not.toHaveBeenCalled();
+		expect(handlers.has(RELEASE)).toBe(false);
+		await receive(MESSAGE_NAME.PEER_CALL, {
+			id: bridge.serialize(() => {}).id,
+			args: [{ __forgeframe_wire_type__: "function", id: "f1", name: "f" }],
+		});
+		await vi.waitFor(async () => {
+			await collectGarbage();
+			expect(messenger.send).toHaveBeenCalledExactlyOnceWith(
+				trusted,
+				"https://host.example",
+				"forgeframe_peer_call_release",
+				[["f1", 1]],
+				null,
+			);
+		}, COLLECTION_TIMEOUT_MS);
 	});
 });

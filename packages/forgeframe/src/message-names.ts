@@ -42,9 +42,6 @@ export const EXPORT = "forgeframe_export";
 /** Cross-domain function call. @internal */
 export const CALL = "forgeframe_call";
 
-/** Reports that functions received in calls were collected. @internal */
-export const RELEASE = "forgeframe_release";
-
 /** Relayed peer export method call. @internal */
 export const PEER_CALL = "forgeframe_peer_call";
 

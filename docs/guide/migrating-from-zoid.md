@@ -5,7 +5,7 @@ desc: How zoid 10 and 11 options, props, events, and xprops map to ForgeFrame, a
 tags: []
 sources: []
 created: 2026-12-28T09:26:46Z
-updated: 2026-12-30T09:22:08Z
+updated: 2026-12-30T09:33:15Z
 ---
 
 # Migrating from zoid
@@ -156,7 +156,7 @@ if (host) {
 | A promise as an argument, a prop or a result | The same. Handle its rejection: see [Promises](props.md#promises) |
 | `uid`, `tag` | `host.uid`, `host.tag` |
 | `getParentDomain()` | `host.consumerOrigin` |
-| `getSiblings()` | `host.getPeerInstances()`, after you set the component's [`peers` option](host-api.md#peer-discovery) |
+| `getSiblings()` | `host.getPeerInstances()`, after you set the component's [`peers` option](host-api.md#peer-discovery). It gives the exports, not the props. Its methods return promises, and [can take and return functions](host-api.md#calls-between-widgets) |
 | `getParent()` | [`host.getConsumerWindow()`](host-api.md#the-consumers-window). Pass `host.consumerOrigin` to its `postMessage()` |
 | `parent.props`, `parent.export()` of a nested component | The page in the middle passes them on: see [Nested components](advanced.md#nested-components) |
 | `parent.props`, `parent.export` | None; pass what the child needs as its own props |

@@ -5,7 +5,7 @@ desc: How ForgeFrame differs from zoid 11, zoid 10, and postMessage libraries, a
 tags: []
 sources: []
 created: 2026-12-28T09:26:46Z
-updated: 2026-12-30T09:22:08Z
+updated: 2026-12-30T09:33:15Z
 ---
 
 # Comparing ForgeFrame with zoid and messaging libraries
@@ -32,6 +32,7 @@ zoid has two maintained packages, and they differ:
 | Functions and `Date`s in callback arguments and results | Yes | Yes | Yes |
 | Errors and regular expressions as values | [Yes](props.md#errors-and-regular-expressions), with schemas, from 3.0 | Yes | Yes |
 | Promises as values | [Yes](props.md#promises), with schemas for their values, from 3.0 | Yes | Yes |
+| Calls between widgets on one page | [`getPeerInstances()`](host-api.md#calls-between-widgets), opt-in, also between origins that you admit; functions and promises cross from 3.0 | `getSiblings()`, one origin only, always on | `getSiblings()`, one origin only, always on |
 | Values that JSON would damage, such as a `Map` | [Rejected with an error](props.md#values-that-cannot-cross) that names the value | A `Map` arrives as `{}` | A `Map` arrives as `{}` |
 | Error codes | Yes, `ForgeFrameError.code` | No | No |
 | What the other site learns about an error you throw or send | [Message, name and code](../../README.md#errors) | Message, name, stack, `cause` and every field | Message, stack, `code` and `data` |

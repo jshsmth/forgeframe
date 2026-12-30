@@ -5,7 +5,7 @@ desc: Message admission, request handling, and the function bridge's identity, c
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-30T09:22:08Z
+updated: 2026-12-30T09:33:15Z
 ---
 
 # Messages and remote callbacks
@@ -68,7 +68,7 @@ A browser can keep a page and its iframes in the back/forward cache. Messages se
 Functions in the arguments and results of calls have a separate pool, `communication/call-functions.ts`, with IDs of its own. No later snapshot replaces them, so their lifetime follows the other window's garbage collector.
 
 - **Counting.** The owner counts how often it sent each function. The receiver keeps one record per live wrapper, with the copies that arrived as that wrapper, and a `FinalizationRegistry` that reports the record when the wrapper is collected. The owner subtracts the reported copies and drops the function at zero. A function sent again while a release is on its way therefore survives.
-- **Release message.** `forgeframe_release` carries `[id, copies]` pairs, one request for a whole collection. It is acknowledged so that one lost with a kept page is sent again, and counted once. Nobody waits for the answer. It is accepted only from the expected window, and malformed pairs are ignored. A window that never sends one only fills its own share of the pool.
+- **Release message.** `forgeframe_call_release` carries `[id, copies]` pairs, one request for a whole collection. It is acknowledged so that one lost with a kept page is sent again, and counted once. Nobody waits for the answer. It is accepted only from the expected window, and malformed pairs are ignored. A window that never sends one only fills its own share of the pool.
 - **Identity.** A function keeps its ID, one for each set of checks, while it is in the pool. The receiver reuses the live wrapper for a known ID and the same checks.
 - **Capacity.** The pool holds 500,000 functions and rejects the next one with `CAPACITY`. It never evicts, because the other window may still call any of them. Firefox can leave 70,000 dropped wrappers uncollected in a burst of calls, so the limit is well above that.
 - **Rollback.** A call or a result that fails before it is posted takes back only its own copies. Functions in an answer that was lost with a kept page, and then dropped from the kept answers, stay until the session ends. So do functions in an answer that arrives after a failed liveness check has rejected the call, because nobody decodes it. The limit bounds both.
@@ -78,7 +78,17 @@ Functions in the arguments and results of calls have a separate pool, `communica
     - **Identity.** Each side keeps weak maps between a promise and its function. A received promise holds its function, so sending it again gives the same promise. One that rejected with `CLOSED` is asked for again.
     - **Rejections.** Recognizing a promise marks its rejection as handled in the window that sends it, and the receiver marks its own.
     - **Promises that never settle.** The owner waits for each result through a `WeakRef`. The app can keep such a promise for ever, and it would otherwise hold every closed instance that waited for it.
-- **Peer calls** have no pool. The consumer relays them, so releases would need relaying too. The codec refuses functions and promises there in both directions. A later release can add them as a [feature](#versions-and-features).
+- **Peer calls** use a second pool in each transport, on the `PEER_CALL` bridge, with `forgeframe_peer_call_release`.
+
+### Functions between peers
+
+The consumer relays a peer call as two calls, so a function crosses twice. Each hop counts its own copies, and no message of the relay names the other hop.
+
+- **Ownership.** The widget that created the function owns it. The page holds only a wrapper of it, and only in the pool of the widget that receives it. Its ID there means nothing to any other channel, so neither the page's code nor a third widget can reach the function.
+- **Release.** When the receiver collects its copy, it releases the page's. Nothing else on the page holds the wrapper, so the page collects it and releases the owner's. The second release needs no code of its own.
+- **Shares.** A pool counts the functions of each third session apart, through the session recorded with every wrapper (`communication/remote-wrappers.ts`), up to 100,000 each. The page's own functions keep the 500,000. One widget therefore cannot use up the share of another one or of the page.
+- **Session end.** A pool that is cleared also removes its functions from the pools it was relayed into. Later calls to them reject with `CLOSED`, and the page does not keep a closed widget's functions until the other widget happens to collect them. The transport ends, resumes and clears both of its bridges together.
+- **Page's own relays.** Application code on the page that passes one widget's function to another widget follows the same rules.
 
 ## Peer relay
 
@@ -93,7 +103,7 @@ Peer exports use a separate `PEER_CALL` bridge with the same source checks. Whic
 
 ## Wire codec
 
-Props, exports, and the arguments and results of calls share one recursive codec (`communication/value-codec.ts`). The caller decides how functions register: props and exports use the transport's serialization batch, calls use [their own pool](#functions-in-calls), and calls through a peer's exports refuse functions and promises. [Serialization](serialization.md) covers how values convert to JSON.
+Props, exports, and the arguments and results of calls share one recursive codec (`communication/value-codec.ts`). The caller decides how functions register: props and exports use the transport's serialization batch, and calls use [their own pools](#functions-in-calls). [Serialization](serialization.md) covers how values convert to JSON.
 
 - **Markers.** Functions, promises, `Date`s, errors and regular expressions are framed as marker records. A record is a marker when it has the reserved field `__forgeframe_wire_type__`, and only the codec writes a marker. Decoding ignores extra marker fields, and rejects a malformed marker or an unknown type with `VALIDATION`. A later 3.x release can therefore add fields to a marker; a new marker type needs a [feature](#versions-and-features), so that it is never sent to a window that cannot read it.
 - **Escaping.** Every ordinary record that has the reserved field is escaped after its fields are converted, whatever the field's value, so user data never reads as a marker. Decoding restores it as data.

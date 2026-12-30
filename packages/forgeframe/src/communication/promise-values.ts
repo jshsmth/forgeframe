@@ -25,7 +25,8 @@ export function promiseToFunction(promise: Promise<unknown>): CallableFunction {
 	if (!source) {
 		source = () => promise;
 		sources.set(promise, source);
-		if (origins.has(promise)) remoteWrappers.add(source);
+		const origin = origins.get(promise);
+		if (origin) remoteWrappers.set(source, remoteWrappers.get(origin));
 	}
 	return source;
 }
