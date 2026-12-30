@@ -3,6 +3,7 @@
 import { create, prop } from "forgeframe";
 import { createReactComponent, type ReactInstance } from "forgeframe/react";
 import * as React from "react";
+import { flushSync } from "react-dom";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -70,6 +71,23 @@ function ShopWithForm({
 				},
 			})
 		: null;
+}
+
+/** A page that changes the wrapper's props as soon as it has mounted. */
+function ChangesAtOnce({
+	Wrapped,
+	onClose,
+	change,
+}: {
+	Wrapped: React.ComponentType<Record<string, unknown>>;
+	onClose: () => void;
+	change: Record<string, unknown> | null;
+}): React.ReactElement | null {
+	const [first, setFirst] = React.useState(true);
+	React.useLayoutEffect(() => setFirst(false), []);
+	if (!first && !change) return null;
+	const props = { key: "a", title: "hello", onClose };
+	return React.createElement(Wrapped, { ...props, ...(first ? {} : change) });
 }
 
 describe("React commits across the host boundary", () => {
@@ -370,6 +388,71 @@ describe("React commits across the host boundary", () => {
 			await React.act(async () => host.close());
 			expect(onClose).toHaveBeenCalledOnce();
 			expect(container.querySelector("iframe")).toBeNull();
+		},
+	);
+
+	const modes = [
+		{ mode: "plain", Mode: React.Fragment },
+		{ mode: "StrictMode", Mode: React.StrictMode },
+	];
+
+	it.each(
+		modes.flatMap((mode) => [
+			{ ...mode, what: "hides it", change: null },
+			{ ...mode, what: "changes its key", change: { key: "b" } },
+			{ ...mode, what: "changes its context", change: { context: "popup" } },
+		]),
+	)(
+		"calls onClose once when the page $what as soon as it mounts ($mode)",
+		async ({ Mode, what, change }) => {
+			vi.spyOn(harness.consumerWindow, "open").mockReturnValue(
+				harness.hostWindow,
+			);
+			const { Component, Wrapped } = createTitleComponent(
+				`react-driver-at-once-${Mode === React.StrictMode}-${what.replaceAll(" ", "-")}`,
+			);
+			const onClose = vi.fn();
+			await commit(
+				React.createElement(
+					Mode,
+					null,
+					React.createElement(ChangesAtOnce, {
+						Wrapped: Wrapped as never,
+						onClose,
+						change,
+					}),
+				),
+			);
+
+			expect(onClose).toHaveBeenCalledOnce();
+			expect(Component.instances).toHaveLength(change ? 1 : 0);
+			await commit(null);
+			expect(onClose).toHaveBeenCalledTimes(change ? 2 : 1);
+		},
+	);
+
+	it.each(modes)(
+		"calls onClose once when it is unmounted in the task that mounts it ($mode)",
+		async ({ Mode }) => {
+			const { Component, Wrapped } = createTitleComponent(
+				`react-driver-same-task-${Mode === React.StrictMode}`,
+			);
+			const onClose = vi.fn();
+			await React.act(async () => {
+				flushSync(() =>
+					root.render(
+						React.createElement(
+							Mode,
+							null,
+							React.createElement(Wrapped, { title: "hello", onClose }),
+						),
+					),
+				);
+				flushSync(() => root.render(null));
+			});
+
+			expect(onClose).toHaveBeenCalledOnce();
+			expect(Component.instances).toEqual([]);
 		},
 	);
 

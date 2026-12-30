@@ -37,6 +37,15 @@ export interface ReactMountState {
 	target: Ref<ReactInstance> | undefined;
 	/** The cleanup a callback `target` returned for the published handle. */
 	targetCleanup: (() => void) | undefined;
+	/** The last mount that ended in the task that began it. */
+	briefMount: BriefMount | null;
+}
+
+/** A mount that ended at once. StrictMode does that, and so can an app. */
+interface BriefMount {
+	context: ContextType | undefined;
+	/** Whether the same wrapper mounted again at once, which only StrictMode does. */
+	replayed: boolean;
 }
 
 /**
@@ -65,6 +74,7 @@ export function createMountState(
 		published: null,
 		target,
 		targetCleanup: undefined,
+		briefMount: null,
 	};
 }
 
@@ -216,6 +226,8 @@ export function mountReactInstance(
 		setError: (error: Error) => void;
 	},
 ): (() => void) | undefined {
+	const { briefMount } = mount;
+	if (briefMount && briefMount.context === context) briefMount.replayed = true;
 	let instance: ComponentInstance;
 	try {
 		instance = createInstance(initialProps);
@@ -229,8 +241,6 @@ export function mountReactInstance(
 	const handle = createInstanceHandle(instance);
 	mount.syncState = syncState;
 
-	// StrictMode mounts, unmounts and mounts again in one task. The instance that
-	// it throws away closes nothing the app has seen open, so nobody hears of it.
 	let opened = false;
 	queueMicrotask(() => {
 		opened = true;
@@ -264,7 +274,18 @@ export function mountReactInstance(
 
 	return () => {
 		deactivatePropSyncState(syncState);
-		if (!opened) unsubscribeClose();
+		if (!opened) {
+			// StrictMode mounts, unmounts and mounts again in one task. The instance
+			// that it throws away closes nothing the app has seen open, so nobody
+			// hears of it. An app that really unmounts at once hears of the close, but
+			// only the end of the task tells the two apart.
+			unsubscribeClose();
+			const ended: BriefMount = { context, replayed: false };
+			mount.briefMount = ended;
+			queueMicrotask(() => {
+				if (!ended.replayed) callReactCallback("onClose", observers.onClose);
+			});
+		}
 		instance.close().catch(() => undefined);
 		unsubscribeClose();
 		unsubscribeError();

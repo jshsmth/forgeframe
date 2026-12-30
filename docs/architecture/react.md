@@ -28,7 +28,7 @@ The container element's ref is a callback created once per forwarded ref. React 
 
 - **Set** only after the current mount's `render()` resolves, immediately before `onRendered`. It is never set after a failed render.
 - **Cleared** before `onClose` when the instance closes, whether the host, the user, the handle, or cleanup closed it, and when the wrapper unmounts or `context` remounts it.
-- **StrictMode.** The instance that React throws away in the task that mounted it reports no `onClose`: an app that hides the wrapper on `onClose` would otherwise never show it.
+- **StrictMode.** React throws one instance away and mounts the same wrapper again in one task. That instance reports no `onClose`: an app that hides the wrapper on `onClose` would otherwise never show it. An app can also really unmount the wrapper in the task that mounted it. The cleanup cannot tell the two apart, so it decides in a microtask, once the second mount would have happened, and then reports the close.
 - **Written** only by the current mount. A callback ref's React 19 cleanup replaces its `null` call. A callback ref that throws is logged like the other wrapper callbacks, so `onRendered` and `onClose` still run.
 
 A render failure that also arrives on the `error` event is reported to `onError` once.
