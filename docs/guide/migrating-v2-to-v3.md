@@ -5,7 +5,7 @@ desc: Upgrading from any 2.x version to v3, with a prompt for coding agents, eve
 tags: []
 sources: []
 created: 2026-12-29T23:52:09Z
-updated: 2026-12-30T10:32:36Z
+updated: 2026-12-30T12:29:38Z
 ---
 
 # Upgrading from v2 to v3
@@ -160,6 +160,7 @@ Within 3.x, this stays easier: every 3.x version uses protocol 4, so two differe
 | `initHost({ consumerOrigins })` | `initHost({ props: 'unchecked', consumerOrigins })` | Better: pass the component or its prop definitions |
 | `Widget({ titel: 'Hi' })`, silently dropped | Rejects: `titel` is not declared | Fix the name, declare the prop, or remove it |
 | `create({ ..., dimension: {} })`, silently ignored | Throws and suggests `dimensions` | Fix or remove the option |
+| `prop.string().pattern('^a')`, which accepted every text | Throws when the schema is created | Pass a regular expression: `/^a/` |
 | `onPick(date.toISOString())` with `args: [prop.string()]` | `onPick(date)` with `args: [prop.date()]` | Send the `Date`; keeping the string also works |
 | `onPick(date)` with `args: [prop.string()]` | Rejects: expected string | Change the schema to `prop.date()` |
 | `onLoad(undefined, 1)` arrived as `(null, 1)` | Arrives as `(undefined, 1)` | Check for `undefined`, or send `null` |
@@ -216,13 +217,13 @@ onSuccess: (txn) => fetch('/save', { method: 'POST', body: txn.id }),
 
 In 2.x the host received `{}` and went on. In v3 the callback runs, and then the host's call rejects because a `Response` cannot be sent. A host that awaits `onSuccess` before it closes the form then stops there, after a successful payment. If other people write these callbacks, you cannot find them by searching your own code.
 
-Declare the callbacks in `create()` on the consumer side. Without `returns`, the result is dropped, and fields that the object does not list still arrive:
+Declare the callbacks in `create()` on the consumer side. Without `returns`, the result is dropped, and fields that the object does not list still arrive. List every argument that the host sends, because an extra one rejects the call; `.optional()` allows a call without it:
 
 ```typescript
 const props = {
   attributes: prop.object({
     onSuccess: prop.function({ args: [prop.any()] }).optional(),
-    onCloseModal: prop.function({ args: [] }).optional(),
+    onCloseModal: prop.function({ args: [prop.any().optional()] }).optional(),
   }).optional(),
 };
 ```

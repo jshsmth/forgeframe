@@ -5,7 +5,7 @@ desc: Package exports, component options, instance methods, lifecycle, and ifram
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T08:51:44Z
+updated: 2026-12-30T12:29:38Z
 ---
 
 # API Reference
@@ -76,7 +76,7 @@ await instance.updateProps(newProps)         // Merge a patch; undefined resets 
 
 instance.uid                                 // Unique ID
 instance.event                               // Subscribe with on() and once()
-instance.exports                             // Host exports (read-only)
+instance.exports                             // Host exports; only the host sets them, so do not assign it
 
 MyComponent.instances                        // Frozen snapshot of live instances, in creation order
 await closeAll()                             // Close every live instance of every component; AggregateError if any close fails

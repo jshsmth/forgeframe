@@ -5,7 +5,7 @@ desc: Popup windows, origin security and sandboxing, pre-render checks, and nest
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T08:53:31Z
+updated: 2026-12-30T12:29:38Z
 ---
 
 # Advanced Features
@@ -101,7 +101,7 @@ Browsers do not let one origin resize another origin's window, so resize a cross
 
 To finish a popup from its own page, report the result and then close: `await props.onDone(result)` followed by `await host.close()`. The `await` also tells the page whether the callback failed. A call made from the popup's `pagehide` listener can be lost; the consumer's `close` event covers that case.
 
-A popup closes with the consumer page. When the user reloads the page, leaves it or closes it, ForgeFrame closes the instance and its popup. It does so even if the browser keeps the page for the Back button, so a restored page shows a closed instance and has already seen its `close` event. If the page ends without running its unload handlers, for example in a crash, the popup stays open and its calls to the consumer reject with `CLOSED`.
+A popup closes when the user reloads the consumer page or leaves it: ForgeFrame closes the instance and its popup. It does so even if the browser keeps the page for the Back button, so a restored page shows a closed instance and has already seen its `close` event. When the user closes the whole tab, the browser decides: Chrome, for example, keeps the popup open. The popup also stays open when the page crashes. Its calls to the consumer then reject with `CLOSED`.
 
 `initTimeout` also runs while a popup shows a page that does not call `initHost()`, such as a sign-in page before the widget. A visitor who needs longer sees the popup close while they type. Call `initHost()` on the first page too, or raise `initTimeout`.
 
