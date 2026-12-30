@@ -503,7 +503,50 @@ describe("watchContentSize", () => {
 			}
 		});
 
-		it("measures again when a font or an image arrives", async () => {
+		it("measures again when fonts arrive, until it stops", async () => {
+			let arrive = () => {};
+			const load = () => {
+				fonts.ready = new Promise<void>((resolve) => {
+					arrive = resolve;
+				});
+			};
+			const fonts = Object.assign(new EventTarget(), {
+				ready: Promise.resolve(),
+			});
+			load();
+			Object.defineProperty(document, "fonts", {
+				configurable: true,
+				value: fonts,
+			});
+			try {
+				const arriveWith = async (width: number) => {
+					natural = width;
+					await vi.advanceTimersByTimeAsync(20);
+					expect(report).not.toHaveBeenLastCalledWith({ width });
+					arrive();
+					await vi.advanceTimersByTimeAsync(20);
+				};
+				// Already loading at the start, without an event.
+				const report = follow({ width: true });
+				await arriveWith(300);
+				expect(report).toHaveBeenLastCalledWith({ width: 300 });
+
+				load();
+				fonts.dispatchEvent(new Event("loading"));
+				await arriveWith(310);
+				expect(report).toHaveBeenLastCalledWith({ width: 310 });
+
+				load();
+				fonts.dispatchEvent(new Event("loading"));
+				stops.at(-1)?.();
+				await arriveWith(320);
+				expect(report).toHaveBeenLastCalledWith({ width: 310 });
+			} finally {
+				Reflect.deleteProperty(document, "fonts");
+			}
+		});
+
+		it("measures again when an image arrives", async () => {
 			const report = follow({ width: true });
 			natural = 300;
 			document.body.dispatchEvent(new Event("load"));

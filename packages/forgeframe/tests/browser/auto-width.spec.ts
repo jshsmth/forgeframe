@@ -11,6 +11,7 @@ import {
 import type { ComponentInstance } from "@/types";
 import { hostFrame } from "./host-frame";
 import { closeServers } from "./servers";
+import { TEST_FONT } from "./test-font";
 import { startWidgetServers } from "./widget-fixture";
 
 /**
@@ -35,6 +36,15 @@ const BOTH: AutoResize = { width: true, height: true };
 
 let consumerOrigin: string;
 let hostOrigin: string;
+/** Answers the host page's requests for its font, once a test lets it. */
+let sendFont: () => void;
+let fontSent: Promise<void>;
+
+test.beforeEach(() => {
+	fontSent = new Promise((resolve) => {
+		sendFont = resolve;
+	});
+});
 
 test.beforeAll(async () => {
 	({ consumerOrigin, hostOrigin } = await startWidgetServers(
@@ -54,6 +64,10 @@ test.beforeAll(async () => {
 						import {initHost} from "/library.js";
 						initHost({props:{}, consumerOrigins:"*", autoResize: ${query.get("autoResize")}});
 					</script>`);
+			},
+			"/font.ttf": (_req, res) => {
+				res.setHeader("Access-Control-Allow-Origin", "*");
+				void fontSent.then(() => res.end(TEST_FONT));
 			},
 		},
 	));
@@ -161,6 +175,39 @@ test("the iframe follows content that gets wider and narrower", async ({
 		{ width: 150, height: 40 },
 	]);
 });
+
+// One line in a box that keeps its own size, so only the font changes the width.
+for (const [change, text, size] of [
+	["wider", "xxxxxx", "480x50"],
+	["narrower", "mmmmmmmmmm", "40x50"],
+] as const)
+	for (const start of ["before", "after"] as const)
+		test(`the iframe follows text that gets ${change} by a font requested ${start} the widget starts`, async ({
+			page,
+		}) => {
+			const face =
+				'@font-face{font-family:Late;src:url("/font.ttf");font-display:swap}';
+			const requested = page.waitForRequest(/font\.ttf/);
+			const host = await render(page, {
+				css: `#card{font:40px/50px Late,monospace;white-space:nowrap} ${start === "before" ? face : ""}`,
+				body: `<div id="card">${text}</div>${start === "before" ? '<script>document.fonts.load("40px Late", "xm")</script>' : ""}`,
+			});
+			if (start === "after")
+				await host.evaluate((face) => {
+					const style = document.createElement("style");
+					style.textContent = face;
+					document.head.append(style);
+				}, face);
+			await requested;
+			// The width of the first font, which the browser chooses.
+			await expect.poll(() => iframeSize(page)).toMatch(/^\d+x50$/);
+			await page.waitForTimeout(300);
+			expect(await iframeSize(page)).not.toBe(size);
+
+			sendFont();
+			await expectSize(page, size);
+			await expectNoOverflow(host);
+		});
 
 test("following only the width leaves the height alone, and the other way round", async ({
 	page,

@@ -305,11 +305,15 @@ export function watchContentSize(
 		const options = { capture: true, signal: listening.signal };
 		for (const name of CONTENT_EVENTS)
 			root.addEventListener(name, requestObservation, options);
-		document.fonts?.addEventListener(
-			"loadingdone",
-			requestObservation,
-			options,
-		);
+		// Not `loadingdone`, which WebKit never sends. A font can also be loading
+		// already, so that its `loading` event is gone.
+		const observeWithFonts = (): void => {
+			void document.fonts?.ready.then(() => {
+				if (!stopped) requestObservation();
+			});
+		};
+		document.fonts?.addEventListener("loading", observeWithFonts, options);
+		observeWithFonts();
 	}
 	findTarget();
 
