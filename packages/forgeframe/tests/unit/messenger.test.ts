@@ -12,7 +12,9 @@ import {
 	deserializeMessage,
 	serializeMessage,
 } from "@/communication/protocol";
+import type { WireError } from "@/communication/wire-error";
 import { MESSAGE_TYPE } from "@/constants";
+import { ForgeFrameError } from "@/errors";
 import { forgeFrameError } from "../forgeframe-error";
 import { createFrameWindow } from "../frame-window";
 import { requireValue } from "../require-value";
@@ -115,13 +117,13 @@ describe("Messenger", () => {
 			origin = "https://target.com",
 			source = target,
 			error,
-		}: { origin?: string; source?: Window; error?: { message: string } } = {},
+		}: { origin?: string; source?: Window; error?: unknown } = {},
 	): void {
 		const response = createResponseMessage(
 			readPosted(target).id,
 			data,
 			{ uid: "test-uid", domain: origin },
-			error,
+			error as WireError,
 		);
 		dispatchMessage(serializeMessage(response), source, origin);
 	}
@@ -249,6 +251,34 @@ describe("Messenger", () => {
 			expect(targetWindow.postMessage).not.toHaveBeenCalled();
 			expect(vi.getTimerCount()).toBe(0);
 		});
+
+		// A later release may give an error another shape. Dropping the answer
+		// would leave the caller waiting for ever.
+		it.each([
+			[{ message: "Declined", code: 42 }, Error, "Declined"],
+			[{ message: "Declined", code: ["a"] }, Error, "Declined"],
+			[{ code: "LATER_CODE" }, ForgeFrameError, "without a message"],
+			[{ message: 1 }, Error, "without a message"],
+			["Declined", Error, "without a message"],
+			[[], Error, "without a message"],
+			[null, Error, "without a message"],
+		])(
+			"rejects when an answer carries the unusual error %j",
+			async (error, type, message) => {
+				const targetWindow = createSourceWindow();
+				const sendPromise = messenger.send(
+					targetWindow,
+					"https://target.com",
+					"errorTest",
+					{},
+				);
+				respondTo(targetWindow, null, { error });
+				const failure = await sendPromise.catch((reason: unknown) => reason);
+				expect(failure).toBeInstanceOf(Error);
+				expect((failure as Error).constructor).toBe(type);
+				expect((failure as Error).message).toContain(message);
+			},
+		);
 
 		it("should propagate errors from response", async () => {
 			vi.useFakeTimers();

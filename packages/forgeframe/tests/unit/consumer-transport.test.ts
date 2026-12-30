@@ -130,20 +130,22 @@ describe("ConsumerTransport", () => {
 		}).get(MESSAGE_NAME.BOOTSTRAP);
 		if (!handler) throw new Error("Missing bootstrap handler");
 		const request = { sessionId: "session" };
-		expect(
-			await handler(request, {
-				uid: "consumer-transport-uid",
-				domain: window.location.origin,
-				window: hostWindow,
-			}),
-		).toEqual({ success: false });
-		expect(
-			await handler(request, {
-				uid: "consumer-transport-uid",
-				domain: "https://host.example.com",
-				window,
-			}),
-		).toEqual({ success: false });
+		await expect(
+			(async () =>
+				handler(request, {
+					uid: "consumer-transport-uid",
+					domain: window.location.origin,
+					window: hostWindow,
+				}))(),
+		).rejects.toThrow(forgeFrameError("ORIGIN_REJECTED"));
+		await expect(
+			(async () =>
+				handler(request, {
+					uid: "consumer-transport-uid",
+					domain: "https://host.example.com",
+					window,
+				}))(),
+		).rejects.toThrow(forgeFrameError("ORIGIN_REJECTED"));
 		expect(onBootstrap).not.toHaveBeenCalled();
 		expect(await handler(request, hostSource(hostWindow))).toEqual({
 			props: { secret: "private" },
@@ -166,34 +168,38 @@ describe("ConsumerTransport", () => {
 		expect(transport.activeHostOrigin).toBe(HOST_ORIGIN);
 
 		// Not moved: another window at the host's origin is refused.
-		expect(
-			await bootstrap({ sessionId: "stranger" }, hostSource(stranger)),
-		).toEqual({ success: false });
+		await expect(
+			(async () =>
+				bootstrap({ sessionId: "stranger" }, hostSource(stranger)))(),
+		).rejects.toThrow(forgeFrameError("ORIGIN_REJECTED"));
 		expect(transport.hostWindow).toBe(opened);
 
 		// Detached: there is no window to follow, and none to deliver to.
 		frameWindow = null;
-		expect(
-			await bootstrap({ sessionId: "stranger" }, hostSource(stranger)),
-		).toEqual({ success: false });
+		await expect(
+			(async () =>
+				bootstrap({ sessionId: "stranger" }, hostSource(stranger)))(),
+		).rejects.toThrow(forgeFrameError("ORIGIN_REJECTED"));
 		expect(transport.hostWindow).toBe(opened);
 
 		// Moved: only the iframe's current window is admitted, at the host origin.
 		frameWindow = moved;
-		expect(
-			await bootstrap({ sessionId: "stranger" }, hostSource(stranger)),
-		).toEqual({ success: false });
+		await expect(
+			(async () =>
+				bootstrap({ sessionId: "stranger" }, hostSource(stranger)))(),
+		).rejects.toThrow(forgeFrameError("ORIGIN_REJECTED"));
 		expect(transport.hostWindow).toBe(moved);
 		expect(transport.activeHostOrigin).toBeNull();
-		expect(
-			await bootstrap(
-				{ sessionId: "second" },
-				{ ...hostSource(moved), domain: "https://attacker.example.com" },
-			),
-		).toEqual({ success: false });
-		expect(await bootstrap({ sessionId: "stale" }, hostSource(opened))).toEqual(
-			{ success: false },
-		);
+		await expect(
+			(async () =>
+				bootstrap(
+					{ sessionId: "second" },
+					{ ...hostSource(moved), domain: "https://attacker.example.com" },
+				))(),
+		).rejects.toThrow(forgeFrameError("ORIGIN_REJECTED"));
+		await expect(
+			(async () => bootstrap({ sessionId: "stale" }, hostSource(opened)))(),
+		).rejects.toThrow(forgeFrameError("ORIGIN_REJECTED"));
 		expect(await bootstrap({ sessionId: "second" }, hostSource(moved))).toEqual(
 			{ props: {}, version: VERSION, features: [] },
 		);
@@ -237,7 +243,10 @@ describe("ConsumerTransport", () => {
 		);
 		transport.bridge.finishBatch(true);
 		expectRecoveryPoolFull(transport);
-		await bootstrap({ sessionId: "spoofed" }, { ...source, window });
+		await expect(
+			(async () =>
+				bootstrap({ sessionId: "spoofed" }, { ...source, window }))(),
+		).rejects.toThrow(forgeFrameError("ORIGIN_REJECTED"));
 		expectRecoveryPoolFull(transport);
 		rejectBootstrap = true;
 		await expect(bootstrap({ sessionId: "second" }, source)).rejects.toThrow(
@@ -328,12 +337,14 @@ describe("ConsumerTransport", () => {
 		const init = handlers.get(MESSAGE_NAME.INIT);
 		const bootstrap = handlers.get(MESSAGE_NAME.BOOTSTRAP);
 		if (!init || !bootstrap) throw new Error("Missing handshake handlers");
-		expect(await init({}, source)).toEqual({ success: false });
+		await expect((async () => init({}, source))()).rejects.toThrow(
+			forgeFrameError("CLOSED"),
+		);
 		await bootstrap({ sessionId: "first" }, source);
 		await bootstrap({ sessionId: "second" }, source);
-		expect(await init({ sessionId: "first" }, source)).toEqual({
-			success: false,
-		});
+		await expect(
+			(async () => init({ sessionId: "first" }, source))(),
+		).rejects.toThrow(forgeFrameError("CLOSED"));
 		expect(transport.hostInitialized).toBe(false);
 		expect(await init({ sessionId: "second" }, source)).toEqual({
 			success: true,

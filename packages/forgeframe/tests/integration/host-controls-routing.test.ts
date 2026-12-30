@@ -13,7 +13,7 @@ import {
 	getVerifiedHostOrigin,
 	setVerifiedHostOrigin,
 } from "../peer-host-origin";
-import { createRecordingWindow, readResponseData } from "../posted-messages";
+import { createRecordingWindow, readResponseCode } from "../posted-messages";
 import { requireValue } from "../require-value";
 import {
 	createIframeIntegrationHarness,
@@ -454,16 +454,6 @@ describe("Host controls and routing integration", () => {
 			message: expect.stringMatching(/BigInt/),
 			cause: expect.any(TypeError),
 		});
-		await expect(
-			host.resize({
-				// @ts-expect-error A BigInt cannot be encoded in a message.
-				width: 1n,
-				height: 10,
-			}),
-		).rejects.toMatchObject({
-			code: "VALIDATION",
-			cause: expect.any(TypeError),
-		});
 		expect(instance.exports).toBe(previous);
 		await expect(previous.m0?.()).resolves.toBe(0);
 		await expect(previous.m499?.()).resolves.toBe(499);
@@ -640,9 +630,7 @@ describe("Host controls and routing integration", () => {
 		await harness.flushMessages();
 
 		expect(instance.exports).toBeUndefined();
-		expect(readResponseData(spoofedTrustedHostWindow)).toEqual({
-			success: false,
-		});
+		expect(readResponseCode(spoofedTrustedHostWindow)).toBe("ORIGIN_REJECTED");
 
 		const serializedProps = { label: "Spoofed" };
 
@@ -674,8 +662,8 @@ describe("Host controls and routing integration", () => {
 		await harness.flushMessages();
 
 		expect(hostProps.label).toBe("Original");
-		expect(readResponseData(spoofedTrustedConsumerWindow)).toEqual({
-			success: false,
-		});
+		expect(readResponseCode(spoofedTrustedConsumerWindow)).toBe(
+			"ORIGIN_REJECTED",
+		);
 	});
 });

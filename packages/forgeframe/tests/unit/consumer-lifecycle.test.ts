@@ -24,6 +24,7 @@ import { PEER_HOST_ORIGIN, setVerifiedHostOrigin } from "../peer-host-origin";
 import {
 	createRecordingWindow,
 	dispatchRequest,
+	readResponseCode,
 	readResponseData,
 	waitForReply,
 } from "../posted-messages";
@@ -361,7 +362,7 @@ describe("Consumer lifecycle behavior", () => {
 		await waitForReply(spoofedWindow);
 
 		expect(internal.transport.hostInitialized).toBe(false);
-		expect(readResponseData(spoofedWindow)).toEqual({ success: false });
+		expect(readResponseCode(spoofedWindow)).toBe("ORIGIN_REJECTED");
 
 		const waitPromise = internal.waitForHost.call(consumer);
 		dispatchHostMessage(MESSAGE_NAME.INIT, hostWindow, {
@@ -389,7 +390,7 @@ describe("Consumer lifecycle behavior", () => {
 		await waitForReply(spoofedWindow);
 
 		expect(closeSpy).not.toHaveBeenCalled();
-		expect(readResponseData(spoofedWindow)).toEqual({ success: false });
+		expect(readResponseCode(spoofedWindow)).toBe("ORIGIN_REJECTED");
 
 		dispatchHostMessage(MESSAGE_NAME.CLOSE, hostWindow, {
 			claimedUid: consumer.uid,
@@ -475,7 +476,7 @@ describe("Consumer lifecycle behavior", () => {
 		await waitForReply(spoofedWindow);
 
 		expect(onError).not.toHaveBeenCalled();
-		expect(readResponseData(spoofedWindow)).toEqual({ success: false });
+		expect(readResponseCode(spoofedWindow)).toBe("ORIGIN_REJECTED");
 
 		dispatchHostMessage(MESSAGE_NAME.ERROR, hostWindow, {
 			data: { message: "host failed" },
@@ -503,7 +504,7 @@ describe("Consumer lifecycle behavior", () => {
 		await waitForReply(spoofedWindow);
 
 		expect(consumer.exports).toBeUndefined();
-		expect(readResponseData(spoofedWindow)).toEqual({ success: false });
+		expect(readResponseCode(spoofedWindow)).toBe("ORIGIN_REJECTED");
 
 		dispatchHostMessage(MESSAGE_NAME.EXPORT, hostWindow, {
 			data: { ready: true },
@@ -545,7 +546,7 @@ describe("Consumer lifecycle behavior", () => {
 		});
 		await waitForReply(spoofedWindow);
 
-		expect(readResponseData(spoofedWindow)).toEqual({ success: false });
+		expect(readResponseCode(spoofedWindow)).toBe("ORIGIN_REJECTED");
 
 		dispatchHostMessage(MESSAGE_NAME.GET_PEERS, hostWindow, {
 			data: {

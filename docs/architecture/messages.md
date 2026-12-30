@@ -5,7 +5,7 @@ desc: Message admission, request handling, and the function bridge's identity, c
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-30T02:22:45Z
+updated: 2026-12-30T03:39:31Z
 ---
 
 # Messages and remote callbacks
@@ -46,6 +46,8 @@ A browser can keep a page and its iframes in the back/forward cache. Messages se
 
 - **One protocol for 3.x.** Every 3.x release keeps protocol 4, and a window refuses any other protocol before it sends anything. A 3.x release can add message fields and features, but it cannot change what the existing ones mean.
 - **Release handshake.** The BOOTSTRAP request and response each carry the sender's package version and the list of optional features it supports, which is empty in 3.0. They travel only in these verified messages, never in `window.name`. The receiver ignores unknown fields, unknown features, and malformed values.
+- **Request IDs.** An ID stays `<sender>.<number>`, a window sends its IDs in rising order, and one messenger serves each channel in a window. A 3.0 receiver relies on all three to recognize a repeated request, so a later release must keep them.
+- **Refusing.** A receiver refuses a request with an error, never with a result such as `{ success: false }`, which 3.0 reads as success. A caller accepts an error of any shape, so an answer is never dropped.
 - **Asking.** Each transport keeps the other window's `RemoteRelease` for the current session, and replaces it when the host reconnects. Before code uses a feature, it calls `require(feature)`. That throws `VERSION_MISMATCH` with both versions, before anything is registered or sent.
 
 ## Function bridge

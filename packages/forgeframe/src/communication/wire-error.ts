@@ -121,12 +121,19 @@ export function toWireError(thrown: unknown): WireError {
 /**
  * Rebuilds an error received from the other window: a `ForgeFrameError` when
  * it carries a code, even one that only a later 3.x release knows, otherwise a
- * plain `Error` with a {@link RemoteErrorCause}, if it has one.
+ * plain `Error` with a {@link RemoteErrorCause}, if it has one. It accepts any
+ * shape, because a dropped answer would leave the caller waiting for ever.
  * @internal
  */
-export function errorFromWire({ message, code, cause }: WireError): Error {
+export function errorFromWire(wire: unknown): Error {
+	const received = readField(wire, "message");
+	const message =
+		typeof received === "string"
+			? received
+			: "The other window reported an error without a message";
+	const code = readField(wire, "code");
 	if (typeof code === "string" && code !== "")
 		return new ForgeFrameError(code as ForgeFrameErrorCode, message);
-	const remote = readErrorCause(cause);
+	const remote = readErrorCause(readField(wire, "cause"));
 	return new Error(message, remote && { cause: remote });
 }

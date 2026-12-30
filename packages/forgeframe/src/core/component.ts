@@ -29,6 +29,7 @@ import type {
 	InferredComponentOptions,
 } from "../types/runtime";
 import { hasBrowserWindow } from "../utils/browser";
+import { assertDimensions } from "../utils/dimension";
 import { assertKnownOptions } from "../utils/known-options";
 import { assertOriginMatcher } from "../utils/origin-pattern";
 import { hasOwnDeclaredField } from "../utils/own-field";
@@ -148,6 +149,12 @@ function assertComponentFields<P>(options: ComponentOptions<P>): void {
 			"Component fadeDuration must be a number between 0 and 10000 milliseconds",
 		);
 	}
+
+	if (
+		options.dimensions !== undefined &&
+		typeof options.dimensions !== "function"
+	)
+		assertDimensions("create() dimensions", options.dimensions);
 
 	if (
 		options.cspNonce !== undefined &&

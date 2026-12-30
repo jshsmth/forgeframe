@@ -5,7 +5,7 @@ desc: The render sequence, verified host bootstrap, loading, and visibility.
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-29T09:13:02Z
+updated: 2026-12-30T03:39:31Z
 ---
 
 # Render and verified bootstrap
@@ -73,10 +73,10 @@ A browser discards an iframe's window when the iframe leaves the document, and g
 
 It never consults the registry for another definition, and nothing reconfigures a running host. After the bootstrap response, the allowlist is checked again as defence in depth.
 
-- **Channel metadata.** Protocol 3 `window.name` carries the consumer uid, tag, protocol, context, and claimed consumer origin. The host never rewrites it, so reloads and navigations keep the identity needed to reconnect.
+- **Channel metadata.** Protocol 4 `window.name` carries the consumer uid, tag, protocol, context, and claimed consumer origin. The host never rewrites it, so reloads and navigations keep the identity needed to reconnect.
 - **Other protocols.** A payload from another protocol throws a `VERSION_MISMATCH` upgrade error before any host state exists and before anything is sent to that unverified consumer. The error names the consumer's ForgeFrame version. In a window without a parent or opener there is no consumer to upgrade, so `initHost()` returns null.
 - **Consumer origin.** The host uses the consumer's origin when it can read it directly. Otherwise it uses the claimed one, which must be an exact HTTP(S) origin that passes the allowlist.
-- **Bootstrap response.** The consumer answers with `{ props }` only. The host requires that object and ignores other fields.
+- **Bootstrap response.** The consumer answers with `{ props, version, features }`. The host requires `props`, reads the other two as its [release](messages.md#versions-and-features), and ignores fields it does not know.
 - **Nested components.** These need no wire support. A host imports a child component and renders it as a consumer, and the child page starts its own host with the parent host's origin in `consumerOrigins`.
 
 ## Retry and teardown

@@ -91,6 +91,20 @@ describe("Component Creation", () => {
 	// Values the types reject too, as untyped JavaScript callers can pass them.
 	it.each([
 		{
+			patch: { dimensions: { width: Number.NaN } },
+			message:
+				"create() dimensions width must be a CSS string or a finite number",
+		},
+		{
+			patch: rejectedByTypes({ dimensions: { wdth: 1 } }),
+			message:
+				'create() dimensions has no option "wdth". Did you mean "width"?',
+		},
+		{
+			patch: rejectedByTypes({ dimensions: 400 }),
+			message: "create() dimensions must be an object with width and height",
+		},
+		{
 			patch: rejectedByTypes({ url: 123 }),
 			message: "Component url must be a string or a function",
 		},

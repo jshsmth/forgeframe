@@ -110,7 +110,7 @@ describe("HostTransport", () => {
 		ready.resolve();
 	});
 
-	it("should reject untrusted prop sources and apply serialized props for the consumer source", () => {
+	it("should reject untrusted prop sources and apply serialized props for the consumer source", async () => {
 		const { transport, consumerWindow } = createTransport();
 		const applySerializedProps = vi.fn(() => ({ success: true as const }));
 
@@ -122,21 +122,23 @@ describe("HostTransport", () => {
 		const foreignWindow = createRecordingWindow();
 		const payload = { amount: 42 };
 
-		expect(
-			handler?.(payload, {
-				uid: "foreign",
-				domain: "https://evil.example.com",
-				window: foreignWindow,
-			}),
-		).toEqual({ success: false });
+		await expect(
+			(async () =>
+				handler?.(payload, {
+					uid: "foreign",
+					domain: "https://evil.example.com",
+					window: foreignWindow,
+				}))(),
+		).rejects.toThrow(forgeFrameError("ORIGIN_REJECTED"));
 		expect(applySerializedProps).not.toHaveBeenCalled();
-		expect(
-			handler?.(payload, {
-				uid: "navigated",
-				domain: window.location.origin,
-				window: consumerWindow,
-			}),
-		).toEqual({ success: false });
+		await expect(
+			(async () =>
+				handler?.(payload, {
+					uid: "navigated",
+					domain: window.location.origin,
+					window: consumerWindow,
+				}))(),
+		).rejects.toThrow(forgeFrameError("ORIGIN_REJECTED"));
 		expect(applySerializedProps).not.toHaveBeenCalled();
 
 		expect(

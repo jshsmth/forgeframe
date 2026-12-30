@@ -73,14 +73,7 @@ export function deserializeMessage(
 			typeof message.source.uid !== "string" ||
 			!message.source.uid ||
 			typeof message.source.domain !== "string" ||
-			!message.source.domain ||
-			(message.error !== undefined &&
-				(!message.error ||
-					typeof message.error !== "object" ||
-					Array.isArray(message.error) ||
-					typeof message.error.message !== "string" ||
-					(message.error.code !== undefined &&
-						typeof message.error.code !== "string")))
+			!message.source.domain
 		) {
 			return null;
 		}

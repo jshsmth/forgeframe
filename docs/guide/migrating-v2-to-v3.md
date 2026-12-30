@@ -5,7 +5,7 @@ desc: Upgrading from any 2.x version to v3, with a prompt for coding agents, eve
 tags: []
 sources: []
 created: 2026-12-29T23:52:09Z
-updated: 2026-12-30T01:38:21Z
+updated: 2026-12-30T03:39:31Z
 ---
 
 # Upgrading from v2 to v3
@@ -213,6 +213,7 @@ initHost(PaymentForm, { consumerOrigins: ['https://shop.example.com'] });
 | Spreading a larger object into a component, such as `Widget({ ...user })` | Extra fields dropped | Rejected | Pick the fields that the component declares |
 | An unknown `create()` option | Ignored | Throws `VALIDATION`, such as `create() has no option "dimension". Did you mean "dimensions"?` | Fix or remove it |
 | An unknown option in the third argument of `render()` | Ignored | Rejects in the same way | Fix or remove it |
+| `NaN`, `null`, another type or an unknown field in `dimensions` or `resize()` | Reported success, and the size was cleared or did not change | Rejects with `VALIDATION`, such as `host.resize() height must be a CSS string or a finite number` | Pass `width` and `height` as CSS strings or finite numbers. Check a measurement before you use it |
 | A field that the host does not declare | Dropped | Still dropped, without an error | None. It lets two 3.x versions work together |
 
 ## What calls carry

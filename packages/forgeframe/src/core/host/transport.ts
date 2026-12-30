@@ -13,7 +13,10 @@ import {
 	FunctionBridge,
 	serializeFunctions,
 } from "../../communication/bridge";
-import { Messenger } from "../../communication/messenger";
+import {
+	Messenger,
+	unexpectedWindowError,
+} from "../../communication/messenger";
 import { LOCAL_RELEASE, RemoteRelease } from "../../communication/release";
 import {
 	applicationWireError,
@@ -25,6 +28,7 @@ import type { StandardSchemaV1 } from "../../props/schema";
 import type { SerializedProps } from "../../props/types";
 import { resizePopup } from "../../render/popup";
 import type { GetPeerInstancesOptions, PeerInfo } from "../../types/runtime";
+import { assertDimensions } from "../../utils/dimension";
 import { generateShortUID } from "../../utils/uid";
 import { waitForWindowFocus } from "../../window/helpers";
 import type { HostBootstrapData } from "../../window/types";
@@ -85,7 +89,8 @@ export class HostTransport {
 		this.messenger.on<SerializedProps>(
 			MESSAGE_NAME.PROPS,
 			(serializedProps, source) => {
-				if (!this.isConsumerSource(source)) return { success: false };
+				if (!this.isConsumerSource(source))
+					throw unexpectedWindowError(MESSAGE_NAME.PROPS);
 				return handler.applySerializedProps(serializedProps);
 			},
 		);
@@ -131,6 +136,7 @@ export class HostTransport {
 		width?: string | number;
 		height?: string | number;
 	}): Promise<void> {
+		assertDimensions("host.resize()", dimensions);
 		// The consumer cannot resize a cross-origin popup, so the popup resizes itself.
 		if (this.options.context === CONTEXT.POPUP) resizePopup(window, dimensions);
 		await this.sendMessage(MESSAGE_NAME.RESIZE, dimensions);

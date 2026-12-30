@@ -18,6 +18,7 @@ import { forgeFrameError } from "../forgeframe-error";
 import {
 	createRecordingWindow,
 	dispatchRequest,
+	readResponseCode,
 	readResponseData,
 	waitForReply,
 } from "../posted-messages";
@@ -131,7 +132,7 @@ describe("Host security", () => {
 		});
 		await waitForReply(spoofedWindow);
 
-		expect(readResponseData(spoofedWindow)).toEqual({ success: false });
+		expect(readResponseCode(spoofedWindow)).toBe("ORIGIN_REJECTED");
 		expect(await host.ready).toEqual({ amount: 10 });
 		expect(onProps).not.toHaveBeenCalled();
 		expect(onError).not.toHaveBeenCalled();

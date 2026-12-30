@@ -71,8 +71,6 @@ describe("deserializeMessage", () => {
 		{ source: "invalid" },
 		{ source: { uid: "uid", domain: 1 } },
 		{ source: { uid: [], domain: "https://example.com" } },
-		{ error: { message: [] } },
-		{ error: null },
 	])("rejects malformed envelope fields: %j", (patch) => {
 		const valid = createRequestMessage(
 			"id",

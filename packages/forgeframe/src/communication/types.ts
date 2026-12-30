@@ -40,7 +40,10 @@ export interface Message {
 	name: string;
 	/** Message payload */
 	data?: unknown;
-	/** Error information (for error responses) */
+	/**
+	 * Error information (for error responses). A later release may give it
+	 * another shape, so read it with `errorFromWire()`.
+	 */
 	error?: WireError | undefined;
 	/**
 	 * Message source metadata.

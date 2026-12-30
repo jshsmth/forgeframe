@@ -41,7 +41,9 @@ export function dispatchRequest(
 }
 
 /** Decodes the messages posted to a recording window, oldest first. */
-function readPostedMessages(win: Window): { id: string; data: unknown }[] {
+function readPostedMessages(
+	win: Window,
+): { id: string; data: unknown; error?: { code?: string } }[] {
 	return vi
 		.mocked(win.postMessage)
 		.mock.calls.map(([message]) =>
@@ -61,6 +63,11 @@ export async function waitForReply(sourceWindow: Window): Promise<void> {
 		readPostedMessages(sourceWindow).some(({ id }) => id === requestId);
 	for (let tick = 0; tick < 100 && !replied(); tick++) await Promise.resolve();
 	expect(replied()).toBe(true);
+}
+
+/** The error code of the last message posted to a recording window. */
+export function readResponseCode(sourceWindow: Window): unknown {
+	return readPostedMessages(sourceWindow).at(-1)?.error?.code;
 }
 
 /** The `data` of the last message posted to a recording window. */

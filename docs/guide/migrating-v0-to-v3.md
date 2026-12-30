@@ -5,7 +5,7 @@ desc: Going straight from ForgeFrame 0.0.15 to v3, with a complete before and af
 tags: []
 sources: []
 created: 2026-12-29T23:52:09Z
-updated: 2026-12-30T02:22:45Z
+updated: 2026-12-30T03:39:31Z
 ---
 
 # Upgrading from 0.0.15 to v3
@@ -357,6 +357,7 @@ Each side now has to say which origins it trusts.
 | `validate` could be `async`, and its result was then ignored | Has to be synchronous | Do asynchronous checks before `render()` |
 | `url` with any scheme | Only `http:` and `https:` | Use an http(s) URL |
 | `name`, `src` or `srcdoc` in `attributes` | Throw | Remove them |
+| `NaN`, `null` or an unknown field in `dimensions` or `resize()` did nothing or cleared the size | Rejects with `VALIDATION` and names the field | Pass `width` and `height` as CSS strings or finite numbers |
 | `cspNonce` passed as a prop | `create({ ..., cspNonce })` | Move it. It is no longer sent to the host |
 
 `tag`, `dimensions`, `style`, `attributes`, `containerTemplate` and `prerenderTemplate` work as before. In a template, `ctx.focus()` no longer returns a promise.

@@ -22,6 +22,7 @@ import type {
 } from "../types/runtime";
 import type { Dimensions } from "../types/utility";
 import { CleanupManager } from "../utils/cleanup";
+import { assertDimensions } from "../utils/dimension";
 import { normalizeError } from "../utils/error";
 import { assertKnownOptions } from "../utils/known-options";
 import { createDeferred, type Deferred } from "../utils/promise";
@@ -411,10 +412,11 @@ export class ConsumerComponent<
 	 * resize and its event happen before the call returns.
 	 *
 	 * @param dimensions - New width and height for the component
-	 * @throws ForgeFrameError `VALIDATION` if the browser denies resizing the
-	 * popup window
+	 * @throws ForgeFrameError `VALIDATION` for a size that cannot be applied, or
+	 * if the browser denies resizing the popup window
 	 */
 	resize(dimensions: Dimensions): void {
+		assertDimensions("instance.resize()", dimensions);
 		const outcome = this.renderer.resize(dimensions, this.transport.hostWindow);
 		if (outcome === "denied") {
 			throw new ForgeFrameError(
@@ -629,9 +631,11 @@ export class ConsumerComponent<
 		) {
 			this.propsPipeline.revalidateSchemaValues();
 		}
-		return typeof this.options.dimensions === "function"
-			? this.options.dimensions(this.propsPipeline.props)
-			: this.options.dimensions;
+		if (typeof this.options.dimensions !== "function")
+			return this.options.dimensions;
+		const dimensions = this.options.dimensions(this.propsPipeline.props);
+		assertDimensions("create() dimensions", dimensions);
+		return dimensions;
 	}
 
 	/**

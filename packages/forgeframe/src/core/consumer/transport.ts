@@ -12,7 +12,11 @@ import {
 	FunctionBridge,
 	serializeFunctions,
 } from "../../communication/bridge";
-import { type MessageHandler, Messenger } from "../../communication/messenger";
+import {
+	type MessageHandler,
+	Messenger,
+	unexpectedWindowError,
+} from "../../communication/messenger";
 import { LOCAL_RELEASE, RemoteRelease } from "../../communication/release";
 import { errorFromWire, type WireError } from "../../communication/wire-error";
 import type { ContextType } from "../../constants";
@@ -422,7 +426,10 @@ export class ConsumerTransport<
 					!this.#bootstrapSessionId ||
 					data?.sessionId !== this.#bootstrapSessionId
 				) {
-					return { success: false };
+					throw new ForgeFrameError(
+						"CLOSED",
+						"The consumer no longer expects this host session",
+					);
 				}
 				this.activeHostOrigin = source.domain;
 				this.hostInitialized = true;
@@ -543,11 +550,8 @@ export class ConsumerTransport<
 		name: string,
 		handler: MessageHandler<T, R>,
 	): void {
-		this.messenger.on<T, R | { success: false }>(name, (data, source) => {
-			if (!this.#isHostControlSource(source)) {
-				return { success: false };
-			}
-
+		this.messenger.on<T, R>(name, (data, source) => {
+			if (!this.#isHostControlSource(source)) throw unexpectedWindowError(name);
 			return handler(data, source);
 		});
 	}

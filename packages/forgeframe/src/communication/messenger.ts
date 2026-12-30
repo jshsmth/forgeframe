@@ -73,6 +73,14 @@ function isPendingResponseSourceMatch(
 	return sourceWin === pending.targetWin && origin === pending.expectedOrigin;
 }
 
+/** Refuses a request from a window that may not make it. @internal */
+export function unexpectedWindowError(name: string): ForgeFrameError {
+	return new ForgeFrameError(
+		"ORIGIN_REJECTED",
+		`The "${name}" request was rejected, because it came from an unexpected window`,
+	);
+}
+
 /** Timeouts this messenger raised itself, never errors received from a peer. */
 const acknowledgementTimeouts = new WeakSet<Error>();
 
@@ -471,7 +479,8 @@ export class Messenger {
 			return;
 		this.pending.delete(message.id);
 		clearTimeout(pending.timeout);
-		if (message.error) pending.deferred.reject(errorFromWire(message.error));
+		if (message.error !== undefined)
+			pending.deferred.reject(errorFromWire(message.error));
 		else pending.deferred.resolve(message.data);
 	}
 
