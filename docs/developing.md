@@ -5,7 +5,7 @@ desc: Local setup, the dev page, wiki maintenance, checks, and the release workf
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T23:52:09Z
+updated: 2026-12-31T01:47:36Z
 ---
 
 # Developing ForgeFrame
@@ -113,6 +113,16 @@ In CI, a failed browser test gets one retry. A test that passes only on retry st
 ### Bundle size
 
 Each entry (`forgeframe` and `forgeframe/react`) is measured with the shared chunks it imports, and so is the classic script `forgeframe.global.js`. The budgets are in `packages/forgeframe/scripts/check-bundle-size.mjs`; raise one only in the change that needs the extra bytes, and say why in its description.
+
+### Props benchmark
+
+Run this after a change to the validation in `src/props`, with the version to compare against first:
+
+```bash
+node packages/forgeframe/bench/run.mjs base=git:main new=packages/forgeframe
+```
+
+It compares outputs, identity, errors, and side effects on 40,000 seeded cases and a list of edge cases, then reports latency and allocated memory. It fails when any behavior differs; set `VERBOSE=1` to print the differences. It takes about half a minute and is not part of CI.
 
 ### TypeScript and Biome
 
