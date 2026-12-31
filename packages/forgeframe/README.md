@@ -449,7 +449,7 @@ The message, name and code of an error that you throw are therefore visible to t
 
 ForgeFrame follows semantic versioning for its public API. Breaking changes ship only in a new major version; minor and patch releases add features and fix bugs without breaking existing callers. Error message text is not part of the API: branch on `ForgeFrameError.code` (see [Errors](#errors)). Read the [GitHub release notes](https://github.com/jshsmth/forgeframe/releases) before upgrading.
 
-From 2.x on, each major version is supported for one year after the next major version is released. 3.x is the current version. The latest 2.x release keeps getting security and critical bug fixes for a year after 3.0.
+3.x is the only supported version. 2.x and older get no more fixes, so [upgrade to v3](#upgrading-to-v3). From 3.x on, each major version gets security and critical bug fixes for one year after the next major version is released.
 
 In 3.x:
 

@@ -8,14 +8,15 @@ any way to bypass them privately.
 
 | Version | Supported |
 | ------- | --------- |
-| 2.x     | Yes       |
+| 3.x     | Yes       |
+| 2.x     | No        |
 | 1.x     | No        |
 | 0.x     | No        |
 
-Fixes are released for the latest 2.x version only. From 2.x on, each major
+Fixes are released for the latest 3.x version only. From 3.x on, each major
 version gets security and critical bug fixes for one year after the next major
-version is released. Upgrade from 0.x or 1.x
-with the [upgrade guide](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-v1-to-v2.md).
+version is released. To upgrade from an older version, follow
+[Upgrading to v3](https://github.com/jshsmth/forgeframe#upgrading-to-v3).
 
 ## Reporting a vulnerability
 
