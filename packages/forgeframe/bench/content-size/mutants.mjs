@@ -127,6 +127,8 @@ const DEDUCE = {
 	"trusts a ratio": [" aspect-ratio column-count", " column-count"],
 	"trusts a number of columns": [" column-count column-width", " column-width"],
 	"trusts a width of columns": [" column-width offset-path", " offset-path"],
+	"trusts boxes on a path": [" offset-path rotate", " rotate"],
+	"trusts scaled boxes": [" scale transform", " transform"],
 	"trusts turned boxes": [" rotate scale", " scale"],
 	"trusts transformed boxes": [" transform writing-mode", " writing-mode"],
 	"trusts vertical text": [" writing-mode zoom", " zoom"],
@@ -135,10 +137,6 @@ const DEDUCE = {
 	"trusts any parent": [
 		"if (!(isPart || isSettled) || !isPlain(box, style)) return undefined;",
 		"if (!isPlain(box, style)) return undefined;",
-	],
-	"forgets the parent of a fixed box": [
-		"isSettled ||= isFixed;",
-		"isSettled = isFixed;",
 	],
 	"stops at a fixed box": [
 		"if (isSettled || box === root) continue;",

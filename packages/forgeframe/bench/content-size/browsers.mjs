@@ -32,7 +32,7 @@ export async function openHarness(browser, url, options = {}) {
 		...options,
 	});
 	const page = await context.newPage();
-	await page.goto(url);
+	await page.goto(url, { timeout: 120_000 });
 	for (const content of scripts) await page.addScriptTag({ content });
 	return page;
 }

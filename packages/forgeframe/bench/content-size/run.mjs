@@ -91,8 +91,10 @@ function report(engine, name, results) {
 
 /**
  * Plants mistakes in a version, one at a time, and shows which pages notice them. A
- * mistake counts as noticed when a page that the version passes differs, and
- * differs again in a tab of its own.
+ * mistake counts as noticed when the same thing differs on a page in every one of
+ * three more runs, and the version itself passes that page each time. A single
+ * repeat is not enough: with many versions on a page, a browser can be so late that
+ * a short transition differs for no reason, and any mistake would seem noticed.
  */
 async function mutants() {
 	const label = Object.keys(sources)[1];
@@ -131,20 +133,38 @@ async function mutants() {
 		const only = group.flatMap(([name]) =>
 			first
 				.filter((result) => differs(result, name))
-				.slice(0, 3)
+				.slice(0, 6)
 				.map(({ page }) => page.name),
 		);
-		const again = await checkEngine(engine, versions, {
-			...options,
-			only: [...new Set(only)],
-		});
+		const repeats = [];
+		for (let time = 0; time < 3; time++)
+			repeats.push(
+				await checkEngine(engine, versions, {
+					...options,
+					only: [...new Set(only)],
+				}),
+			);
+		/** What differs in every repeat, by the part before its values. */
+		const proofOf = (name, page) => {
+			const lines = repeats.map((results) => {
+				const result = results.find((one) => one.page.name === page);
+				return result && differs(result, name)
+					? result.versions[name].different
+					: [];
+			});
+			return lines[0].find((line) =>
+				lines.every((others) =>
+					others.some((other) => other.split(":")[0] === line.split(":")[0]),
+				),
+			);
+		};
 		for (const [name] of group) {
 			const count = first.filter((result) => differs(result, name)).length;
-			const proof = again.find((result) => differs(result, name));
-			if (proof)
+			const page = only.find((page) => proofOf(name, page));
+			if (page)
 				noticed.set(
 					name,
-					`${engine}, ${count} pages, such as ${proof.page.name}: ${proof.versions[name].different[0]}`,
+					`${engine}, ${count} pages, such as ${page}: ${proofOf(name, page)}`,
 				);
 		}
 	};

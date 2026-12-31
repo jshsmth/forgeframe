@@ -751,6 +751,58 @@ export const EDGE_PAGES = Object.entries({
 	"own width, broken over columns with a width": card("width:90px", LONG, {
 		css: "main{columns:120px}",
 	}),
+	// These lose their position only when long text beside them makes the page wide.
+	"scrolled frame beside long text": card(
+		"",
+		`${LONG}<iframe class="frame" id="f" style="width:100%;height:60px"></iframe>`,
+		{
+			step: {
+				before: `${scrollAll} document.querySelector("#f").contentDocument.scrollingElement.scrollTo(0,90)`,
+				settle: 60,
+			},
+		},
+	),
+	"scrolled text fields beside long text": card(
+		"",
+		`${LONG}<textarea class="scrolls" id="a" style="width:100%;height:40px">${TEXT.repeat(9)}</textarea><input class="scrolls" id="i" style="width:50%" value="${TEXT.repeat(3)}">`,
+		{ step: { before: scrollAll, settle: 60 } },
+	),
+	"turned a quarter by its own style": card("rotate:90deg;height:80px", LONG),
+	"on a path": card("offset-path:path('M0,0 L0,90');height:80px", LONG),
+	"scaled to nothing by its own style": card("scale:0 1;height:80px", LONG),
+	"share of a page of as many pixels": card("width:100%", LONG, {
+		page: { width: 100 },
+	}),
+	"in a wrapper with a width, in a row": card("", LONG, {
+		css: "main{display:flex} #wrap{width:270px}",
+		body: `<main><div id="wrap"><div id="card">${LONG}</div></div></main>`,
+	}),
+	"spread over a page, in a box with a width": card("", "x", {
+		css: "#mid{width:300px} main{position:absolute;left:0;right:0}",
+		body: `<div id="mid"><main><div id="card">x</div></main></div>`,
+	}),
+	"half of a float": card("width:50%", "x", { css: "main{float:left}" }),
+	"vertical text, half of it": card("width:50%", LONG, {
+		css: "main{writing-mode:vertical-rl;height:100px}",
+	}),
+	"vertical text with a height": card(
+		"writing-mode:vertical-rl;height:100px",
+		LONG,
+	),
+	"grows in a row that it fills now": card("width:400px;flex-grow:1", LONG, {
+		css: "main{display:flex}",
+		page: { width: 400 },
+	}),
+	"shrunk from its basis to its width": card(
+		"width:400px;flex-basis:600px",
+		LONG,
+		{ css: "main{display:flex}", page: { width: 400 } },
+	),
+	"padding as wide as its parent may be": card(
+		"box-sizing:border-box;padding:0 40px",
+		"x",
+		{ css: "main{max-width:80px}" },
+	),
 	"followed in a scaled drawing": card("", "", {
 		body: `<svg style="display:block;width:100%" viewBox="0 0 100 40"><foreignObject width="80" height="30"><div id="card" style="width:50px">x</div></foreignObject></svg>`,
 	}),
