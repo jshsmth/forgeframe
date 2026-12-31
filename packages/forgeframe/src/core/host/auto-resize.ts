@@ -109,6 +109,7 @@ export function watchContentSize(
 	let closeChanges = 0;
 	let testing = false;
 	let loopsFound = 0;
+	/** A timer or a frame can be forgotten below, so `observe` checks this. */
 	let stopped = false;
 	/** The sides on which the page keeps the iframe smaller than reported. */
 	let capped = { width: false, height: false };
@@ -146,6 +147,8 @@ export function watchContentSize(
 		const natural = measureNaturalSize(target, page);
 		// The records of its own style changes would request another frame.
 		changes.takeRecords();
+		// An element that hears of those style changes may have stopped this.
+		if (stopped) return undefined;
 		const hasWidth = natural.width > 0;
 		if (!hasWidth && !followsHeight) return undefined;
 		const width = toFrameWidth(natural.width);
@@ -193,7 +196,7 @@ export function watchContentSize(
 		);
 	};
 	const observe = (): void => {
-		if (testing) return;
+		if (stopped || testing) return;
 		const size = measure();
 		if (!size || isSameSize(reported, size) || isSameSize(doubted, size))
 			return;
