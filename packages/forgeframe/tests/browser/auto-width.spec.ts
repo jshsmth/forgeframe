@@ -399,6 +399,52 @@ test("measuring keeps the scroll positions inside the widget", async ({
 	expect(await positions()).toEqual(before);
 });
 
+test("measuring keeps the scroll positions of a text field and in a shadow root", async ({
+	page,
+}) => {
+	const host = await render(page, {
+		autoResize: { width: true },
+		around: '<div id="mount" style="width:300px"></div>',
+		css: "input{width:50%} textarea{width:100%;height:40px}",
+		body: `<input value="${"typed text ".repeat(20)}"><textarea>${"typed text ".repeat(60)}</textarea>
+			<div id="shadow"></div><p>${"more words ".repeat(100)}</p><p id="note">note</p>`,
+	});
+	await expect
+		.poll(() => iframeSize(page).then((size) => size.split("x")[0]))
+		.toBe("300");
+	const [before, after] = await host.evaluate(async () => {
+		const tree = document
+			.querySelector("#shadow")
+			?.attachShadow({ mode: "open" });
+		if (!tree) throw new Error("Expected a shadow root");
+		tree.innerHTML = `<div style="overflow:hidden;height:40px">${"words ".repeat(300)}</div>`;
+		const elements = [
+			document.querySelector("input"),
+			document.querySelector("textarea"),
+			tree.firstElementChild,
+		];
+		elements[0]?.scrollTo(50, 0);
+		elements[1]?.scrollTo(0, 30);
+		elements[2]?.scrollTo(0, 60);
+		const positions = () =>
+			elements.map((element) => [element?.scrollLeft, element?.scrollTop]);
+		const before = positions();
+		for (let step = 0; step < 5; step++) {
+			const note = document.querySelector("#note");
+			if (note) note.textContent = `note ${step}`;
+			await new Promise(requestAnimationFrame);
+			await new Promise(requestAnimationFrame);
+		}
+		return [before, positions()];
+	});
+	expect(before).toEqual([
+		[50, 0],
+		[0, 30],
+		[0, 60],
+	]);
+	expect(after).toEqual(before);
+});
+
 test("measuring does not keep a page busy that changes when it scrolls", async ({
 	page,
 }) => {
@@ -489,6 +535,57 @@ test.describe("one element", () => {
 		await expectSize(page, "180x60");
 	});
 
+	test("is measured again when its width stops being fixed, and when a parent gets one", async ({
+		page,
+	}) => {
+		const host = await render(page, {
+			css: "i{display:block;height:20px;width:260px} .fixed{width:310px}",
+			body: '<main><div id="card" class="fixed"><i></i></div></main>',
+			autoResize: { ...(BOTH as object), element },
+		});
+		await expectSize(page, "310x20");
+		await change(host, 'card.className = ""');
+		await expectSize(page, "260x20");
+		await change(host, 'card.parentElement.className = "fixed"');
+		await expectSize(page, "310x20");
+		await change(
+			host,
+			'card.parentElement.className = ""; card.firstChild.style.width = "240px"',
+		);
+		await expectSize(page, "240x20");
+	});
+
+	test("with a fixed width keeps the animations of its container queries", async ({
+		page,
+	}) => {
+		const host = await render(page, {
+			css: `#card{width:310px;container-type:inline-size}
+				@keyframes fade{from{opacity:.2}}
+				@container(min-width:300px){p{margin:0;animation:fade 60s}}`,
+			body: '<main><div id="card"><p id="note">x</p></div></main>',
+			autoResize: { width: true, element },
+		});
+		await expect
+			.poll(() => iframeSize(page).then((size) => size.split("x")[0]))
+			.toBe("310");
+		const kept = await host.evaluate(async () => {
+			const [animation] = document.getAnimations();
+			let starts = 0;
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			document.addEventListener("animationstart", () => starts++);
+			for (let step = 0; step < 5; step++) {
+				card.style.outline = `${step}px solid`;
+				await new Promise(requestAnimationFrame);
+				await new Promise(requestAnimationFrame);
+			}
+			return [
+				animation !== undefined && animation === document.getAnimations()[0],
+				starts,
+			];
+		});
+		expect(kept).toEqual([true, 0]);
+	});
+
 	for (const [name, css, content, size] of [
 		["with its own width", "#card{width:250px}", "x", "250"],
 		[
@@ -539,6 +636,31 @@ test.describe("one element", () => {
 			"main{display:contents}",
 			'<i style="display:block;width:215px"></i>',
 			"215",
+		],
+		// The styles alone seem to tell these widths, and would be wrong.
+		[
+			"with its own width and a smaller limit",
+			"#card{width:400px;max-width:285px}",
+			"x",
+			"285",
+		],
+		[
+			"with a limit, in a parent with a larger minimum",
+			"main{min-width:300px} #card{max-width:205px}",
+			"x",
+			"205",
+		],
+		[
+			"limited to a share of a parent with its own width",
+			"main{width:275px} #card{max-width:50%}",
+			"x",
+			"275",
+		],
+		[
+			"in a parent with a height and a ratio",
+			"main{height:90px;aspect-ratio:3}",
+			"x",
+			"270",
 		],
 	] as const) {
 		test(`${name} gets its width`, async ({ page }) => {

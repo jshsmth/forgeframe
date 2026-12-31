@@ -1,0 +1,118 @@
+import process from "node:process";
+import { ENGINES, openHarness, startServer } from "./browsers.mjs";
+import { EDGE_PAGES, randomPage } from "./pages.mjs";
+
+/** How many pages one tab runs at the same time. */
+const AT_ONCE = Number(process.env.AT_ONCE ?? 4);
+/** Screens to test on; the second has the pixels of a page zoomed to 125%. */
+const SCALES = [1, 1.25];
+
+/** What differs again when the page runs again in a tab of its own. */
+async function repeat(browser, url, versions, page, result) {
+	const names = Object.keys(result.versions).filter(
+		(name) => result.versions[name].different.length > 0,
+	);
+	const { none, base, control } = versions;
+	const suspects = { none, base, control };
+	for (const name of names) suspects[name] = versions[name];
+	const seen = Object.fromEntries(names.map((name) => [name, new Set()]));
+	for (const deviceScaleFactor of SCALES) {
+		const tab = await openHarness(browser, url, { deviceScaleFactor });
+		const [again] = await tab.evaluate(
+			([versions, page]) => globalThis.runPages(versions, [page], 1),
+			[suspects, page],
+		);
+		await tab.context().close();
+		for (const name of names)
+			for (const line of again.versions[name].different)
+				seen[name].add(line.split(":")[0]);
+	}
+	for (const name of names) {
+		const version = result.versions[name];
+		version.once = version.different.filter(
+			(line) => !seen[name].has(line.split(":")[0]),
+		);
+		version.different = version.different.filter(
+			(line) => !version.once.includes(line),
+		);
+	}
+}
+
+/**
+ * Runs all pages in one engine. `versions` maps a name to its code and needs a
+ * `base` and a `none`. Returns the results by page.
+ */
+export async function checkEngine(
+	engine,
+	versions,
+	{ seeds, from = 0, tabs = 4, edges = EDGE_PAGES, only, stop } = {},
+) {
+	const server = await startServer();
+	const browser = await ENGINES[engine].launch();
+	const pages = only
+		? only.map((name) => {
+				const [, kind, seed] = /^(seed|plain) (\d+)$/.exec(name) ?? [];
+				return kind
+					? randomPage(Number(seed), kind === "plain")
+					: edges.find((page) => page.name === name);
+			})
+		: [
+				...edges,
+				...Array.from({ length: seeds }, (_, index) => [
+					randomPage(from + index),
+					randomPage(from + index, true),
+				]).flat(),
+			];
+	const results = [];
+	const batches = [];
+	for (let from = 0; from < pages.length; from += 24)
+		batches.push(pages.slice(from, from + 24));
+	const work = async (_, tabIndex) => {
+		let index = 0;
+		for (let batch = batches.shift(); batch; batch = batches.shift()) {
+			// A new tab for each batch, so that no page inherits another's state.
+			const deviceScaleFactor = SCALES[(tabIndex + index++) % SCALES.length];
+			const tab = await openHarness(browser, server.url, { deviceScaleFactor });
+			results.push(
+				...(await tab.evaluate(
+					([versions, batch, width]) =>
+						globalThis.runPages(versions, batch, width),
+					[versions, batch, AT_ONCE],
+				)),
+			);
+			await tab.context().close();
+			if (stop?.(results)) break;
+		}
+	};
+	try {
+		await Promise.all(Array.from({ length: tabs }, work));
+		if (!stop) {
+			const suspects = results.filter(({ versions }) =>
+				Object.values(versions).some(({ different }) => different.length > 0),
+			);
+			const again = async () => {
+				for (let one = suspects.shift(); one; one = suspects.shift())
+					await repeat(browser, server.url, versions, one.page, one);
+			};
+			await Promise.all(Array.from({ length: tabs }, again));
+		}
+	} finally {
+		await browser.close();
+		server.close();
+	}
+	return results;
+}
+
+/** Counts and examples for each version, from the results of one engine. */
+export function summarize(results, name) {
+	const failed = results.filter(
+		({ versions }) => versions[name].different.length > 0,
+	);
+	const calmer = results.filter(
+		({ versions }) => versions[name].calmer.length > 0,
+	);
+	const once = results.filter(
+		({ versions }) => versions[name].once?.length > 0,
+	);
+	return { pages: results.length, failed, calmer, once };
+}
