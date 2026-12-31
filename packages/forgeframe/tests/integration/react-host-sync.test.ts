@@ -456,6 +456,23 @@ describe("React commits across the host boundary", () => {
 		},
 	);
 
+	it("calls onClose once when it closes and is unmounted in the task that mounts it", async () => {
+		const { Component, Wrapped } = createTitleComponent(
+			"react-driver-same-task-close",
+		);
+		const onClose = vi.fn();
+		await React.act(async () => {
+			flushSync(() =>
+				root.render(React.createElement(Wrapped, { title: "hello", onClose })),
+			);
+			void Component.instances[0]?.close();
+			flushSync(() => root.render(null));
+		});
+
+		expect(onClose).toHaveBeenCalledOnce();
+		expect(Component.instances).toEqual([]);
+	});
+
 	it("contains rejected lifecycle observers while rendering and teardown still complete", async () => {
 		const { Component, Wrapped } = createTitleComponent(
 			"react-rejected-lifecycle-observers",

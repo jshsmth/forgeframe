@@ -88,6 +88,28 @@ describe("Component Creation", () => {
 			expect(hasRegisteredComponent("invalid-runtime-options")).toBe(false);
 		},
 	);
+	it.each([
+		{ props: null },
+		{ props: 7 },
+		{ props: true },
+		{ props: "amount" },
+		{ props: [] },
+		{ props: () => ({}) },
+	])("rejects prop definitions that are not an object: $props", ({ props }) => {
+		expect(() =>
+			create({
+				tag: "invalid-prop-definitions",
+				url: "https://example.com",
+				...rejectedByTypes({ props }),
+			}),
+		).toThrow(
+			forgeFrameError(
+				"VALIDATION",
+				"Component props must be a prop definitions object",
+			),
+		);
+		expect(hasRegisteredComponent("invalid-prop-definitions")).toBe(false);
+	});
 	// Values the types reject too, as untyped JavaScript callers can pass them.
 	it.each([
 		{

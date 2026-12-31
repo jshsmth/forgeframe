@@ -5,6 +5,7 @@
  * caching/eviction and stateless `RegExp` evaluation for global and sticky
  * patterns.
  */
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import {
 	assertOriginMatcher,
@@ -90,6 +91,11 @@ describe("compileWildcardOriginPattern", () => {
 	});
 });
 
+/** A regular expression that another window's code made. */
+const foreignPattern: RegExp = runInNewContext(
+	"/^https:\\/\\/[a-z]+\\.example\\.com$/",
+);
+
 describe("assertOriginMatcher", () => {
 	it.each([
 		["https://*example.com", '"*" may only stand for leading host labels'],
@@ -144,6 +150,7 @@ describe("assertOriginMatcher", () => {
 		"https://[::1]:8443",
 		"capacitor://localhost",
 		"chrome-extension://abcdefghijklmnop",
+		foreignPattern,
 	])("accepts %s", (pattern) => {
 		expect(() => assertOriginMatcher(pattern, "Matcher")).not.toThrow();
 	});

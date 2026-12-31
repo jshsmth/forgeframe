@@ -8,6 +8,7 @@ import {
 	testRegExpStateless,
 } from "../utils/origin-pattern";
 import { createDeferred, type Deferred } from "../utils/promise";
+import { isRegExp } from "../utils/realm-values";
 import { generateShortUID } from "../utils/uid";
 import { isWindowClosed } from "../window/helpers";
 import { watchPageCache } from "../window/page-cache";
@@ -328,7 +329,7 @@ export class Messenger {
 			} else {
 				this.#allowedOrigins.add(origin);
 			}
-		} else if (origin instanceof RegExp) {
+		} else if (isRegExp(origin)) {
 			this.#allowedOriginPatterns.push(origin);
 		} else {
 			for (const d of origin) {

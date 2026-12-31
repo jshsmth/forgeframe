@@ -233,8 +233,15 @@ function createHost(runtime: HostComponent<Record<string, unknown>>): Host {
 		show: () => runtime.transport.show(),
 		hide: () => runtime.transport.hide(),
 		export: (exports: unknown) => runtime.export(exports),
-		onProps: (handler: (props: Record<string, unknown>) => void) =>
-			runtime.onProps(handler),
+		onProps: (handler: (props: Record<string, unknown>) => void) => {
+			if (typeof handler !== "function") {
+				throw new ForgeFrameError(
+					"VALIDATION",
+					"The onProps() handler must be a function",
+				);
+			}
+			return runtime.onProps(handler);
+		},
 		reportError: (error: Error) => runtime.transport.reportError(error),
 		getPeerInstances: (options?: GetPeerInstancesOptions) =>
 			runtime.transport.getPeerInstances(options),

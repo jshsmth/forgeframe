@@ -268,3 +268,17 @@ describe("call checks", () => {
 		await expect(run(result)).rejects.toThrow("cannot encode");
 	});
 });
+
+it("names the root when a DOM event is the whole export", async () => {
+	const definitions = { label: prop.string() };
+	const harness = createIframeIntegrationHarness();
+	const instance = create({
+		tag: "call-values-exported-event",
+		url: "https://host.example.com/widget",
+		props: definitions,
+	})({ label: "x" });
+	const { host } = await harness.renderHost(instance, definitions);
+	await expect(host.export(new Event("click") as never)).rejects.toThrow(
+		forgeFrameError("VALIDATION", "Cannot send a DOM event at the root. A"),
+	);
+});

@@ -528,6 +528,16 @@ describe("Popup host handshake integration", () => {
 				},
 				"Creating",
 			],
+			[
+				"shows the element of a cloned <template>",
+				({ doc }) => {
+					const template = doc.createElement("template");
+					template.innerHTML = "<p>Cloned</p>";
+					const fragment = doc.importNode(template.content, true);
+					return fragment.firstElementChild as HTMLElement;
+				},
+				"Cloned",
+			],
 		])("%s", async (_label, popupPrerenderTemplate, text) => {
 			const harness = createPopupIntegrationHarness();
 			const container = document.createElement("div");

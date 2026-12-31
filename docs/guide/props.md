@@ -5,7 +5,7 @@ desc: Prop schemas, Standard Schema libraries, defaults, URL and body props, upd
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T12:29:38Z
+updated: 2026-12-31T05:18:51Z
 ---
 
 # Props System
@@ -120,6 +120,7 @@ Validation rules:
 - `prop.object(shape)` copies the fields of its input, so it rejects objects that copying would change:
   - An object that inherits a `toJSON()` method, such as a `Date`, a `URL` or a class that uses it to hide fields. Pass its `toJSON()` result, or use `prop.any()`, which delivers that result unchecked.
   - A `Map`, `Set`, `WeakMap`, `WeakSet`, `Promise` or `RegExp`.
+  - A `File`, a `Blob`, a typed array or anything else that [cannot cross](#values-that-cannot-cross), also when it has fields of its own. A prop with `sendToHost: false` keeps the object itself.
 - `prop.object(shape)` accepts other class instances by their own fields. One without any [cannot cross](#values-that-cannot-cross), also when every field of the shape is optional.
 - Enum values, object shapes, and the item and branch arrays passed to `prop.tuple()` and `prop.union()` are copied when the schema is created. Changing the original array or object later does not affect the schema or the clones made by `.optional()`, `.nullable()`, and `.default()`.
 - `Date` props and exports accept dates created in another window, and record schemas accept plain objects from another window; class instances are rejected.
@@ -639,7 +640,7 @@ Each delivered props or exports snapshot can hold up to **500 distinct callbacks
 During an update, the previous snapshot stays callable while new references are staged:
 
 - If serialization fails, only the new registrations are removed.
-- If delivery fails, the host may already have installed the new snapshot, so old and possibly delivered references both stay callable in a **1,000-reference recovery pool**. The consumer's committed props are not rolled back.
+- If delivery fails, the host may already have installed the new snapshot, so old and possibly delivered references both stay callable in a **1,000-reference recovery pool**. The consumer's committed props are not rolled back. An update that the host refuses with `VALIDATION` is different: the host keeps its snapshot, so only the old references stay callable.
 - When that pool is full, new callbacks are rejected until an acknowledged retry that reuses retained callbacks, a new host session, or teardown frees capacity.
 
 Peer discovery has a separate cumulative limit of **500 references** per requesting host session. Repeated discovery reuses retained identities and keeps peer snapshots the host already holds. A discovery that would exceed the limit is rejected as a whole. Reconnection clears old relay identities, and a peer that replaces its exports retires its original callbacks.

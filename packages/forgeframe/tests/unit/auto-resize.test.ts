@@ -497,11 +497,20 @@ describe("watchContentSize", () => {
 				currentTime,
 				cancel: vi.fn(),
 			});
-			const old = [animation("runs", 700), animation("stays", 100)];
+			// `visibility 0s .3s`, which the page started and waits for.
+			const delayed = {
+				effect: { target: document.body },
+				transitionProperty: "visibility",
+				playState: "running",
+				currentTime: 200,
+				cancel: vi.fn(),
+			};
+			const old = [animation("runs", 700), animation("stays", 100), delayed];
 			const restarted = [
 				animation("runs", 0),
 				{ ...animation("stays", 0), playState: "finished" },
 				animation("ended", 0),
+				delayed,
 			];
 			let calls = 0;
 			Object.assign(document, {
@@ -520,17 +529,19 @@ describe("watchContentSize", () => {
 			try {
 				follow({ width: true });
 				expect(restarted.map(({ currentTime }) => currentTime)).toEqual([
-					700, 100, 0,
+					700, 100, 0, 200,
 				]);
 				expect(restarted[2]?.cancel).toHaveBeenCalledOnce();
 				expect(restarted[0]?.cancel).not.toHaveBeenCalled();
 
 				// The browser announces an end that the page heard before.
 				end("animationend", { animationName: "stays" });
-				end("transitionend", { elapsedTime: 0 });
+				end("transitionend", { propertyName: "opacity", elapsedTime: 0 });
 				expect(heard).toEqual([]);
+				end("transitionend", { propertyName: "visibility", elapsedTime: 0 });
+				expect(heard.splice(0)).toEqual(["transitionend"]);
 				end("animationend", { animationName: "runs" });
-				end("transitionend", { elapsedTime: 0.2 });
+				end("transitionend", { propertyName: "opacity", elapsedTime: 0.2 });
 				vi.advanceTimersByTime(200);
 				end("animationend", { animationName: "stays" });
 				expect(heard).toEqual([

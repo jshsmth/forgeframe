@@ -10,6 +10,7 @@
 import { ForgeFrameError } from "../errors";
 import type { OriginMatcher } from "../types/utility";
 import { setBounded } from "./bounded-map";
+import { isRegExp } from "./realm-values";
 
 /**
  * Compiled patterns by source string. `matchOrigin` takes the pattern as a
@@ -132,8 +133,7 @@ export function assertOriginMatcher(
 	emptyArray: "allowed" | "rejected" = "rejected",
 ): asserts value is OriginMatcher {
 	const isPattern = (entry: unknown): boolean =>
-		entry instanceof RegExp ||
-		(typeof entry === "string" && entry.trim() !== "");
+		isRegExp(entry) || (typeof entry === "string" && entry.trim() !== "");
 	if (Array.isArray(value) && value.length === 0 && emptyArray === "rejected") {
 		throw new ForgeFrameError(
 			"VALIDATION",

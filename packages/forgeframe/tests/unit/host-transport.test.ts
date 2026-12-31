@@ -409,7 +409,10 @@ describe("HostTransport", () => {
 		const { transport } = createTransport();
 		vi.spyOn(transport.messenger, "send").mockResolvedValue(undefined);
 		await expect(
-			transport.getPeerInstances({ later: undefined } as object),
+			transport.getPeerInstances({
+				later: undefined,
+				anyConsumer: undefined,
+			} as object),
 		).resolves.toEqual([]);
 		await expect(
 			transport.getPeerInstances({ allTag: true } as object),

@@ -187,15 +187,7 @@ export function callReactCallback(name: string, run: () => unknown): void {
 	const log = (error: unknown) =>
 		console.error(`Error in React ${name} callback:`, error);
 	try {
-		const result = run();
-		if (
-			result &&
-			typeof result === "object" &&
-			"catch" in result &&
-			typeof result.catch === "function"
-		) {
-			(result as Promise<unknown>).catch(log);
-		}
+		void Promise.resolve(run()).catch(log);
 	} catch (error) {
 		log(error);
 	}
@@ -264,8 +256,9 @@ export function mountReactInstance(
 			publishHandle(mount, handle);
 			callReactCallback("onRendered", observers.onRendered);
 		},
-		(err: Error) => {
+		(reason: unknown) => {
 			if (!syncState.active) return;
+			const err = normalizeError(reason);
 			deactivatePropSyncState(syncState);
 			observers.setError(err);
 			if (!reported.has(err)) observers.onError(err);
@@ -273,8 +266,9 @@ export function mountReactInstance(
 	);
 
 	return () => {
+		const closeUnreported = syncState.active;
 		deactivatePropSyncState(syncState);
-		if (!opened) {
+		if (!opened && closeUnreported) {
 			// StrictMode mounts, unmounts and mounts again in one task. The instance
 			// that it throws away closes nothing the app has seen open, so nobody
 			// hears of it. An app that really unmounts at once hears of the close, but

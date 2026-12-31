@@ -706,6 +706,30 @@ for (const [name, following] of [
 	});
 }
 
+test("the page hears its own transition end that has a delay and no duration", async ({
+	page,
+}) => {
+	const host = await render(page, {
+		css: `
+			#panel{height:60px;transition:height .3s,visibility 0s .3s}
+			#panel.closed{height:0;visibility:hidden}`,
+		body: box("width:200px;line-height:20px", '<div id="panel"></div>Pay'),
+	});
+	await expectSize(page, "200x80");
+	const heard = await host.evaluate(async () => {
+		const panel = document.querySelector("#panel") as HTMLElement;
+		const ended: string[] = [];
+		panel.addEventListener("transitionend", ({ propertyName }) =>
+			ended.push(propertyName),
+		);
+		panel.classList.add("closed");
+		await new Promise((resolve) => setTimeout(resolve, 1000));
+		return ended.sort();
+	});
+	expect(heard).toEqual(["height", "visibility"]);
+	await expectSize(page, "200x20");
+});
+
 test("a frame in the page that reports its size does not start endless measuring", async ({
 	page,
 }) => {

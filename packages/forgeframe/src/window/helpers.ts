@@ -4,6 +4,7 @@ import {
 	compileWildcardOriginPattern,
 	testRegExpStateless,
 } from "../utils/origin-pattern";
+import { isRegExp } from "../utils/realm-values";
 
 /**
  * Gets the origin of the specified window.
@@ -72,7 +73,7 @@ export function matchOrigin(pattern: OriginMatcher, origin: string): boolean {
 		return pattern === origin;
 	}
 
-	if (pattern instanceof RegExp) {
+	if (isRegExp(pattern)) {
 		return testRegExpStateless(pattern, origin);
 	}
 

@@ -34,6 +34,7 @@ import {
 import type { TemplateContext } from "../../types/templates";
 import type { Dimensions, PopupFeatures } from "../../types/utility";
 import { dimensionsInsideWrapper } from "../../utils/dimension";
+import { isWindowClosed } from "../../window/helpers";
 import type { NormalizedOptions } from "./types";
 
 const DETACHED_IFRAME_CONTAINER_ERROR =
@@ -71,6 +72,18 @@ export interface ConsumerOpenParams {
 	/** The page moved an iframe whose POST navigation the browser cannot repeat. */
 	onPostFrameLost: () => void;
 	registerCleanup: (cleanupFn: () => void) => void;
+}
+
+/**
+ * Whether the page has put an element somewhere, also in a shadow root. The
+ * fragment that a cloned `<template>` leaves its elements in is no such place.
+ */
+function isPlaced({ parentNode }: Element): boolean {
+	return (
+		parentNode !== null &&
+		(parentNode.nodeType !== Node.DOCUMENT_FRAGMENT_NODE ||
+			"host" in parentNode)
+	);
 }
 
 /**
@@ -327,14 +340,14 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 	): void {
 		if (containerEl) {
 			if (containerEl !== mountContainer) {
-				if (!containerEl.parentNode) this.#ownedContainer = containerEl;
+				if (!isPlaced(containerEl)) this.#ownedContainer = containerEl;
 				mountContainer.appendChild(containerEl);
 				assertActive();
 			}
 			this.container = containerEl;
 		}
 
-		if (this.prerenderElement && !this.prerenderElement.parentNode) {
+		if (this.prerenderElement && !isPlaced(this.prerenderElement)) {
 			(this.container as HTMLElement).appendChild(this.prerenderElement);
 			assertActive();
 		}
@@ -511,7 +524,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 			if (node.parentNode === doc.body && !node.contains(element))
 				node.remove();
 		}
-		if (!element.parentNode) doc.body.appendChild(element);
+		if (!isPlaced(element)) doc.body.appendChild(element);
 	}
 
 	/**
@@ -588,6 +601,11 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		}
 	}
 
+	/** The user can close a popup before the consumer notices. */
+	#isOpenPopup(hostWindow: Window | null): hostWindow is Window {
+		return this.context === CONTEXT.POPUP && !isWindowClosed(hostWindow);
+	}
+
 	/**
 	 * Focuses iframe/popup context.
 	 *
@@ -598,7 +616,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 			focusIframe(this.iframe);
 			return true;
 		}
-		if (this.context === CONTEXT.POPUP && hostWindow) {
+		if (this.#isOpenPopup(hostWindow)) {
 			focusPopup(hostWindow);
 			return true;
 		}
@@ -655,7 +673,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 			}
 			return "resized";
 		}
-		if (this.context === CONTEXT.POPUP && hostWindow) {
+		if (this.#isOpenPopup(hostWindow)) {
 			return resizePopup(hostWindow, dimensions) ? "resized" : "denied";
 		}
 		return "unmounted";

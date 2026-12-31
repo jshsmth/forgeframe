@@ -68,7 +68,7 @@ function validateComponentOptions<P>(options: ComponentOptions<P>): void {
 	resolveRenderContext(options.context, CONTEXT.IFRAME, "Component context");
 	assertSandboxOption(options.sandbox);
 	assertIframeAttributeNames(options.attributes);
-	assertPropDefinitionsObject(options.props ?? {});
+	assertComponentProps(options.props);
 	assertExportsSchema(options.exports);
 	validateStaticComponentUrl(options);
 	if (hasRegisteredComponent(options.tag)) {
@@ -77,6 +77,18 @@ function validateComponentOptions<P>(options: ComponentOptions<P>): void {
 			`Component "${options.tag}" is already registered`,
 		);
 	}
+}
+
+/** Checks `props`, which may be omitted. */
+function assertComponentProps(props: unknown): void {
+	if (props === undefined) return;
+	if (!isNonArrayObject(props)) {
+		throw new ForgeFrameError(
+			"VALIDATION",
+			"Component props must be a prop definitions object",
+		);
+	}
+	assertPropDefinitionsObject(props);
 }
 
 /** Rejects a `create()` argument that cannot hold component options. */

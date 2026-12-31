@@ -49,13 +49,17 @@ const isSameAnimation = (a: StyleAnimation, b: StyleAnimation): boolean =>
  * is there for a moment can switch a container query, and with it the animations
  * and transitions in its rules.
  *
- * @returns The animations that had ended already, which the browser announces again
+ * @returns The animations there were before, and those that had ended already,
+ * which the browser announces again
  */
-function keepAnimations(measure: () => void): StyleAnimation[] {
+function keepAnimations(measure: () => void): {
+	before: StyleAnimation[];
+	ended: StyleAnimation[];
+} {
 	const before = listAnimations();
 	const times = before.map(({ currentTime }) => currentTime);
 	measure();
-	return listAnimations().filter((animation) => {
+	const ended = listAnimations().filter((animation) => {
 		if (before.includes(animation)) return false;
 		const old = before.findIndex((other) => isSameAnimation(other, animation));
 		if (old < 0) animation.cancel();
@@ -63,6 +67,7 @@ function keepAnimations(measure: () => void): StyleAnimation[] {
 			animation.currentTime = times[old] ?? null;
 		return animation.playState === "finished";
 	});
+	return { before, ended };
 }
 
 /** Runs a measurement so that neither the user nor the page notices it. */
@@ -96,14 +101,24 @@ export function createPageKeeper(signal: AbortSignal): PageKeeper {
 			event.stopImmediatePropagation();
 		announced.set(element, [element.scrollLeft, element.scrollTop]);
 	};
-	let ended: StyleAnimation[] = [];
+	let { before, ended }: ReturnType<typeof keepAnimations> = {
+		before: [],
+		ended: [],
+	};
 	let endedAt = 0;
 	const onEnd = (event: Event): void => {
-		const { target, elapsedTime, animationName } = event as AnimationEvent;
+		const { target, elapsedTime, animationName, propertyName } =
+			event as AnimationEvent & TransitionEvent;
 		const isOld =
 			event.type === "transitionend"
 				? // Firefox ends a transition that never ran, instead of cancelling it.
-					elapsedTime === 0
+					// One of the page's own can take no time too, after a delay.
+					elapsedTime === 0 &&
+					!before.some(
+						(animation) =>
+							animation.effect?.target === target &&
+							animation.transitionProperty === propertyName,
+					)
 				: ended.some(
 						(animation) =>
 							animation.effect?.target === target &&
@@ -125,9 +140,9 @@ export function createPageKeeper(signal: AbortSignal): PageKeeper {
 					positions.push([element, [scrollLeft, scrollTop]]);
 			}
 			let measured!: ReturnType<typeof measure>;
-			ended = keepAnimations(() => {
+			({ before, ended } = keepAnimations(() => {
 				measured = measure();
-			});
+			}));
 			endedAt = performance.now();
 			for (const [element, position] of positions) {
 				if (isAt(element, position)) continue;

@@ -200,6 +200,19 @@ export function isDataless(value: object): boolean {
 	);
 }
 
+/**
+ * Whether {@link assertSendable} rejects an object as a whole, such as a `File`,
+ * even when it has fields of its own. An own `then` is one of those fields.
+ * @internal
+ */
+export function isUnsendable(value: object): boolean {
+	return (
+		!isPlainObject(value) &&
+		!Object.hasOwn(value, "then") &&
+		describeUnsendable(value) !== undefined
+	);
+}
+
 /** Recognizes a browser event from any window, and React's wrapper around one. */
 function isDomEvent(value: unknown): boolean {
 	return (
@@ -272,7 +285,7 @@ export function assertSendable(value: unknown, path: WirePath): void {
 	if (isDomEvent(value))
 		throw new ForgeFrameError(
 			"VALIDATION",
-			`Cannot send a DOM event at ${path.join(".")}. A click handler such as onClick={props.onCancel} passes its event to the callback; write onClick={() => props.onCancel()} instead.`,
+			`Cannot send a DOM event at ${describePath(path)}. A click handler such as onClick={props.onCancel} passes its event to the callback; write onClick={() => props.onCancel()} instead.`,
 		);
 	if (Array.isArray(value)) return;
 	const kind = describeUnsendable(value);
