@@ -9,11 +9,24 @@
  */
 
 import { EVENT } from "../../constants";
+import type { EventType } from "../../types/events";
 
 /** Names `instance.event.on()` and `once()` accept. @internal */
-export const CONSUMER_EVENT_NAMES: ReadonlySet<string> = new Set(
-	Object.values(EVENT),
-);
+export const CONSUMER_EVENT_NAMES: ReadonlySet<string> = new Set([
+	EVENT.RENDER,
+	EVENT.PRERENDER,
+	EVENT.PRERENDERED,
+	EVENT.RENDERED,
+	EVENT.ERROR,
+	EVENT.CLOSE,
+	EVENT.CLOSED,
+	EVENT.PROPS,
+	EVENT.RESIZE,
+	EVENT.FOCUS,
+	EVENT.EXPORTS,
+	EVENT.CACHED,
+	EVENT.RESTORED,
+] satisfies EventType[]);
 
 /**
  * Removed v1 event names and the events that replace them. In v1, `display`
