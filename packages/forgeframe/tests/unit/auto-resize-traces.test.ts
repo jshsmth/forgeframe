@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { watchContentSize } from "@/core/host/auto-resize";
 import { replay, SCENARIOS } from "../../bench/auto-resize/golden.mjs";
 import traces from "./auto-resize-traces.json";
@@ -13,6 +13,12 @@ const install = (globals: Record<string, unknown>) => {
 // The recorded traces come from `bench/auto-resize/record.mjs`. The comparison of
 // two versions over many more scenarios is `bench/auto-resize/run.mjs`.
 describe("autoResize in a simulated browser", () => {
+	// Not only before the next test, because the next file in this worker replaces
+	// the window first.
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
 	it("has a recorded trace for each scenario", () => {
 		expect(Object.keys(traces)).toEqual(SCENARIOS.map(({ name }) => name));
 	});
