@@ -274,7 +274,9 @@ var seekAnimations = (step) => {
 	for (const animation of document.getAnimations()) {
 		const { effect, playState } = animation;
 		const { duration } = effect.getComputedTiming();
-		if (playState !== "running" || typeof duration !== "number" || duration < 1000) continue;
+		// One that was paused on its way stopped wherever the clock was.
+		const isMidway = playState === "running" || (playState === "paused" && animation.currentTime > 0);
+		if (!isMidway || typeof duration !== "number" || duration < 1000) continue;
 		const name = labelOf(effect.target) + (effect.pseudoElement ?? "") + (animation.animationName ?? animation.transitionProperty);
 		const share = [...name].reduce((sum, letter) => (sum * 31 + letter.charCodeAt()) % 1000, 7);
 		animation.currentTime = 1000 + 500 * step + share;
@@ -302,7 +304,9 @@ var snapshot = (record, index, before, isEnd) => {
 			const kind = animation.animationName ?? animation.transitionProperty ?? "script";
 			const key = "animation " + index + " " + labelOf(effect.target) + (effect.pseudoElement ?? "") + " " + kind;
 			const isMoving = playState === "running" && animation.playbackRate !== 0;
-			record[key] = (isMoving ? "moving " : playState + " ") + currentTime;
+			// The clock of one that was put at its end goes on, also with the baseline.
+			const isPast = playState === "finished" && currentTime > effect.getComputedTiming().endTime + 0.01;
+			record[key] = isPast ? "finished, past its end" : (isMoving ? "moving " : playState + " ") + (currentTime === null ? null : Math.round(currentTime * 1000) / 1000);
 			if (before.size && tree === document) record[key + " kept"] = before.has(animation) ? 1 : 0;
 			// A short one is not put at a time of ours, so its look depends on the frame.
 			if (isMoving && effect.getComputedTiming().duration < 1000) continue;

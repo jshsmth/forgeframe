@@ -16,8 +16,10 @@ const HANDWRITTEN = [
 const AT_ONCE = Number(process.env.AT_ONCE ?? 4);
 /** Screens to test on; the second has the pixels of a page zoomed to 125%. */
 const SCALES = [1, 1.25];
+/** WebKit can lay out the same page in two ways, so once more is not enough. */
+const REPEATS = 2;
 
-/** What differs again when the page runs again in a tab of its own. */
+/** What differs every time when the page runs again in a tab of its own. */
 async function repeat(browser, url, versions, page, result) {
 	const names = Object.keys(result.versions).filter(
 		(name) => result.versions[name].different.length > 0,
@@ -27,15 +29,24 @@ async function repeat(browser, url, versions, page, result) {
 	for (const name of names) suspects[name] = versions[name];
 	const seen = Object.fromEntries(names.map((name) => [name, new Set()]));
 	for (const deviceScaleFactor of SCALES) {
-		const tab = await openHarness(browser, url, { deviceScaleFactor });
-		const [again] = await tab.evaluate(
-			([versions, page]) => globalThis.runPages(versions, [page], 1),
-			[suspects, page],
-		);
-		await tab.context().close();
-		for (const name of names)
-			for (const line of again.versions[name].different)
-				seen[name].add(line.split(":")[0]);
+		const repeats = [];
+		for (let count = 0; count < REPEATS; count++) {
+			const tab = await openHarness(browser, url, { deviceScaleFactor });
+			const [again] = await tab.evaluate(
+				([versions, page]) => globalThis.runPages(versions, [page], 1),
+				[suspects, page],
+			);
+			await tab.context().close();
+			repeats.push(again);
+		}
+		for (const name of names) {
+			const [first, ...others] = repeats.map(
+				({ versions }) =>
+					new Set(versions[name].different.map((line) => line.split(":")[0])),
+			);
+			for (const key of first)
+				if (others.every((keys) => keys.has(key))) seen[name].add(key);
+		}
 	}
 	for (const name of names) {
 		const version = result.versions[name];

@@ -68,6 +68,19 @@ export const NESTED_PAGES = Object.entries({
 			});`,
 		page: { steps: [{}, {}, {}] },
 	}),
+	"measured element that takes off its style once it is put back": card(
+		"",
+		'<x-tidy id="b" style="color:red">word</x-tidy>',
+		{
+			setup: `customElements.define("x-tidy", class extends HTMLElement {
+				static observedAttributes = ["style"];
+				attributeChangedCallback(_name, old, now) {
+					if (old?.includes("important") && !now.includes("important")) this.removeAttribute("style");
+				}
+			});`,
+			page: { target: "#b", steps: [{}, {}, {}] },
+		},
+	),
 }).map(([name, page]) => ({ ...page, name }));
 
 const KEYFRAMES = `@keyframes w1{from{width:100px}to{width:350px}} @keyframes w2{from{width:400px}to{width:50px}}
@@ -119,7 +132,7 @@ export function nestedPage(seed) {
 		return r.pick([
 			`${one}.animate({ opacity: [0.1, 0.7] }, { duration: 1e9, fill: "${r.pick(["none", "both"])}" })`,
 			`${one}.animate({ width: ["90px", "310px"] }, 1e9).currentTime = ${r.pick([0, 9000])}`,
-			`for (const animation of ${one}.getAnimations({ subtree: true })) animation.${r.pick(["finish()", "cancel()", "playbackRate = 0", "currentTime = 0"])}`,
+			`for (const animation of ${one}.getAnimations({ subtree: true })) ${r.pick(["if (animation.playbackRate) animation.finish()", "animation.cancel()", "animation.playbackRate = 0", "animation.currentTime = 0"])}`,
 			`${one}.style.cssText = "${style()}"`,
 			`${one}.classList.toggle("q")`,
 			`${one}.append("more words")`,
