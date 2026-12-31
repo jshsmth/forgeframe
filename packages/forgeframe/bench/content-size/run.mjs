@@ -74,7 +74,7 @@ function report(engine, name, results) {
 	const crashed = results.filter(({ crash }) => crash);
 	const rate = ((100 * failed.length) / pages).toFixed(1);
 	console.log(
-		`${engine.padEnd(9)} ${name.padEnd(9)} ${pages} pages, ${failed.length} different (${rate}%), ${calmer.length} calmer, ${once.length} not repeated${crashed.length ? `, ${crashed.length} CRASHED ${crashed[0].page.name} ${crashed[0].crash}` : ""}`,
+		`${engine.padEnd(9)} ${name.padEnd(9)} ${pages} pages, ${failed.length} different (${rate}%), ${calmer.length} calmer, ${once.length} chance${crashed.length ? `, ${crashed.length} CRASHED ${crashed[0].page.name} ${crashed[0].crash}` : ""}`,
 	);
 	if (failed.length + crashed.length > 0) process.exitCode = 1;
 	for (const { page, versions } of env.VERBOSE ? failed : failed.slice(0, 8))
@@ -82,7 +82,7 @@ function report(engine, name, results) {
 			`    ${page.name}\n      ${versions[name].different.slice(0, env.VERBOSE ? 9 : 3).join("\n      ")}`,
 		);
 	for (const { page, versions } of once)
-		console.log(`    not repeated: ${page.name}: ${versions[name].once[0]}`);
+		console.log(`    chance: ${page.name}: ${versions[name].once[0]}`);
 	if (env.CALMER)
 		for (const { page, versions } of calmer.slice(0, 8))
 			console.log(
@@ -92,10 +92,8 @@ function report(engine, name, results) {
 
 /**
  * Plants mistakes in a version, one at a time, and shows which pages notice them. A
- * mistake counts as noticed when the same thing differs on a page in every one of
- * three more runs, and the version itself passes that page each time. A single
- * repeat is not enough: with many versions on a page, a browser can be so late that
- * a short transition differs for no reason, and any mistake would seem noticed.
+ * mistake counts as noticed when a page still differs once it ran again many times,
+ * more often than by chance, and the version itself passes that page.
  */
 async function mutants() {
 	const label = Object.keys(sources)[1];
@@ -148,25 +146,14 @@ async function mutants() {
 				.slice(0, 6)
 				.map(({ page }) => page.name),
 		);
-		const repeats = [];
-		for (let time = 0; time < 3; time++)
-			repeats.push(
-				await checkEngine(engine, versions, {
-					...options,
-					only: [...new Set(only)],
-				}),
-			);
-		/** What differs in every repeat, by the part before its values. */
+		const again = await checkEngine(engine, versions, {
+			...options,
+			only: [...new Set(only)],
+		});
+		/** What still differs on a page after all repeats. */
 		const proofOf = (name, page) => {
-			const lines = repeats.map((results) => {
-				const result = results.find((one) => one.page.name === page);
-				return result ? differencesIn(result, name) : [];
-			});
-			return lines[0].find((line) =>
-				lines.every((others) =>
-					others.some((other) => other.split(":")[0] === line.split(":")[0]),
-				),
-			);
+			const result = again.find((one) => one.page.name === page);
+			return result && differencesIn(result, name)[0];
 		};
 		for (const [name] of group) {
 			const count = first.filter((result) => differs(result, name)).length;

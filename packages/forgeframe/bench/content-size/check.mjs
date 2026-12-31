@@ -18,46 +18,78 @@ const HANDWRITTEN = [
 const AT_ONCE = Number(process.env.AT_ONCE ?? 4);
 /** Screens to test on; the second has the pixels of a page zoomed to 125%. */
 const SCALES = [1, 1.25];
-/** WebKit can lay out the same page in two ways, so once more is not enough. */
-const REPEATS = 2;
+/** How often a page that differs runs again on each screen. */
+const REPEATS = 10;
+/** After this many, a difference that never came back is given up. */
+const FIRST_REPEATS = 3;
+/** How likely chance may be when a difference counts. */
+const CHANCE = 0.001;
 
-/** What differs every time when the page runs again in a tab of its own. */
+/** A version in a random place, because the first to start gets the calmest page. */
+const shuffle = (versions) =>
+	Object.fromEntries(
+		Object.entries(versions)
+			.map((entry) => ({ entry, place: Math.random() }))
+			.sort((a, b) => a.place - b.place)
+			.map(({ entry }) => entry),
+	);
+
+/** How likely it is that all of `more` and `less` out of `runs` each come from one rate. */
+export function chanceOf(more, less, runs) {
+	const choose = (from, count) => {
+		let ways = 1;
+		for (let i = 0; i < count; i++) ways *= (from - i) / (i + 1);
+		return ways;
+	};
+	const total = more + less;
+	let sum = 0;
+	for (let count = more; count <= Math.min(runs, total); count++)
+		sum += choose(runs, count) * choose(runs, total - count);
+	return sum / choose(2 * runs, total);
+}
+
+/**
+ * Runs a page again and leaves the differences that a version has more often than one
+ * more copy of the baseline. Browsers, most of all WebKit, lay out some pages in one
+ * of two ways each time, so that a difference can come back without any reason.
+ */
 async function repeat(browser, url, versions, page, result) {
 	const names = Object.keys(result.versions).filter(
 		(name) => result.versions[name].different.length > 0,
 	);
 	const { none, base, control } = versions;
-	const suspects = { none, base, control };
+	const suspects = { none, base, control, repeated: base };
 	for (const name of names) suspects[name] = versions[name];
-	const seen = Object.fromEntries(names.map((name) => [name, new Set()]));
+	const keysOf = (lines) => lines.map((line) => line.split(":")[0]);
+	const confirmed = Object.fromEntries(names.map((name) => [name, new Set()]));
 	for (const deviceScaleFactor of SCALES) {
-		const repeats = [];
-		for (let count = 0; count < REPEATS; count++) {
+		const counts = Object.fromEntries(
+			["repeated", ...names].map((name) => [name, new Map()]),
+		);
+		const countOf = (name, key) => counts[name].get(key) ?? 0;
+		for (let run = 1; run <= REPEATS; run++) {
 			const tab = await openHarness(browser, url, { deviceScaleFactor });
 			const [again] = await tab.evaluate(
 				([versions, page]) => globalThis.runPages(versions, [page], 1),
-				[suspects, page],
+				[shuffle(suspects), page],
 			);
 			await tab.context().close();
-			repeats.push(again);
+			for (const [name, count] of Object.entries(counts))
+				for (const key of keysOf(again.versions[name].different))
+					count.set(key, (count.get(key) ?? 0) + 1);
+			const hasComeBack = names.some((name) => counts[name].size > 0);
+			if (run === FIRST_REPEATS && !hasComeBack) break;
 		}
-		for (const name of names) {
-			const [first, ...others] = repeats.map(
-				({ versions }) =>
-					new Set(versions[name].different.map((line) => line.split(":")[0])),
-			);
-			for (const key of first)
-				if (others.every((keys) => keys.has(key))) seen[name].add(key);
-		}
+		for (const name of names)
+			for (const [key, more] of counts[name])
+				if (chanceOf(more, countOf("repeated", key), REPEATS) < CHANCE)
+					confirmed[name].add(key);
 	}
 	for (const name of names) {
 		const version = result.versions[name];
-		version.once = version.different.filter(
-			(line) => !seen[name].has(line.split(":")[0]),
-		);
-		version.different = version.different.filter(
-			(line) => !version.once.includes(line),
-		);
+		const isConfirmed = (line) => confirmed[name].has(line.split(":")[0]);
+		version.once = version.different.filter((line) => !isConfirmed(line));
+		version.different = version.different.filter(isConfirmed);
 	}
 }
 
@@ -131,9 +163,11 @@ export async function checkEngine(
 			const suspects = results.filter(({ versions }) =>
 				Object.values(versions).some(({ different }) => different.length > 0),
 			);
-			// One at a time, because a busy computer can swallow an event.
-			for (const one of suspects)
-				await repeat(browser, server.url, versions, one.page, one);
+			const next = async () => {
+				for (let one = suspects.shift(); one; one = suspects.shift())
+					await repeat(browser, server.url, versions, one.page, one);
+			};
+			await Promise.all(Array.from({ length: tabs }, next));
 		}
 	} finally {
 		await browser.close();
