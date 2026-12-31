@@ -481,6 +481,31 @@ test("measuring keeps the scroll positions of a page that made up its own perfor
 	expect(after).toEqual(before);
 });
 
+test("measuring does not download a font for text that is not shown", async ({
+	page,
+}) => {
+	const host = await render(page, {
+		around: '<div id="mount" style="width:300px"></div>',
+		css: `@font-face{font-family:hidden-font;src:url(/font.ttf)}
+			dialog p{font-family:hidden-font;max-width:60ch}`,
+		body: '<p id="note">note</p><dialog><p>help text</p></dialog>',
+		autoResize: { width: true },
+	});
+	const status = await host.evaluate(async () => {
+		// Scripts that report the memory do this in Firefox and Safari.
+		if (!("memory" in performance))
+			Object.defineProperty(performance, "memory", { value: {} });
+		for (let step = 0; step < 5; step++) {
+			const note = document.querySelector("#note");
+			if (note) note.textContent = `note ${step}`;
+			await new Promise(requestAnimationFrame);
+			await new Promise(requestAnimationFrame);
+		}
+		return [...document.fonts].map((font) => font.status);
+	});
+	expect(status).toEqual(["unloaded"]);
+});
+
 test("measuring does not keep a page busy that changes when it scrolls", async ({
 	page,
 }) => {
