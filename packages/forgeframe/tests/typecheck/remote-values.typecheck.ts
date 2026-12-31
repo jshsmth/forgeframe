@@ -209,6 +209,46 @@ Waiting({ quote: { total: 1 }, run: () => ({}) });
 void waitingProps.run(Promise.resolve(1));
 void [promiseTypes, ready, quote, done];
 
+// A branded primitive is still that primitive, so it arrives unchanged.
+type Id = string & { readonly __brand: "Id" };
+type Cents = number & { readonly __brand: "Cents" };
+type Order = {
+	id: Id;
+	total?: Cents;
+	lines: readonly [Id, Cents];
+	pay: (id: Id) => Cents;
+	refund: (id: Id) => Promise<Cents>;
+};
+declare const idSchema: StandardSchemaV1<Id, Id>;
+const Branded = create({
+	tag: "branded-values",
+	url: "https://example.com/widget",
+	props: {
+		id: idSchema,
+		charge: prop.function({
+			args: [prop.any<Id>()],
+			returns: prop.any<Cents>(),
+		}),
+		order: prop.any<Order>(),
+	},
+});
+declare const branded: HostPropsOf<typeof Branded>;
+const brandedTypes: [
+	IsEqual<RemoteValue<Id>, Id>,
+	IsEqual<RemoteValue<Cents | null>, Cents | null>,
+	IsEqual<typeof branded.id, Id>,
+	IsEqual<typeof branded.order.lines, readonly [Id, Cents]>,
+	IsEqual<typeof branded.order.total, Cents | undefined>,
+] = [true, true, true, true, true];
+const brandedResults: Promise<Cents>[] = [
+	branded.charge(branded.id),
+	branded.order.pay(branded.id),
+	branded.order.refund(branded.order.id),
+];
+// @ts-expect-error a brand is kept, so a plain string is not an ID.
+void branded.charge("plain");
+void [brandedTypes, brandedResults];
+
 void [
 	count,
 	optional,

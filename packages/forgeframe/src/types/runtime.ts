@@ -24,6 +24,13 @@ type IsIdentical<A, B> =
 		: false;
 
 /**
+ * What arrives unchanged. A branded primitive, such as
+ * `string & { __brand: "Id" }`, also extends `object`, so test for this first.
+ * @internal
+ */
+type Primitive = string | number | boolean | bigint | symbol | null | undefined;
+
+/**
  * A function received from the other window. A call returns a promise, and each
  * value changes sides once: an argument is received by the owner, so the
  * caller passes what the owner may receive, and the result comes back to the
@@ -75,11 +82,13 @@ export type RemoteValue<T> = T extends (...args: infer Args) => infer Result
 				: RemoteObject<T>;
 
 /** A received value that is neither a function nor has a type of its own. @internal */
-type RemoteObject<T> = T extends { toJSON(...args: never[]): infer Result }
-	? RemoteValue<Result>
-	: T extends object
-		? { [K in keyof T]: RemoteValue<T[K]> }
-		: T;
+type RemoteObject<T> = T extends Primitive
+	? T
+	: T extends { toJSON(...args: never[]): infer Result }
+		? RemoteValue<Result>
+		: T extends object
+			? { [K in keyof T]: RemoteValue<T[K]> }
+			: T;
 
 /**
  * A value this window passes to the other: the counterpart of
@@ -102,7 +111,7 @@ export type SentValue<T> = T extends (...args: infer Args) => infer Result
 			) => SentResult<Result>
 	: T extends Promise<infer Value>
 		? Promise<SentValue<Value>>
-		: T extends Date | RegExp
+		: T extends Primitive | Date | RegExp
 			? T
 			: T extends object
 				? { [K in keyof T]: SentValue<T[K]> }
