@@ -5,7 +5,7 @@ desc: Message admission, request handling, and the function bridge's identity, c
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-31T13:55:05Z
+updated: 2026-12-31T05:18:51Z
 ---
 
 # Messages and remote callbacks
