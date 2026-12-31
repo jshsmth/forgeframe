@@ -55,7 +55,7 @@ const ANIMATIONS = {
 	"lets an animation end twice": [": isOneOf(ended));", ": false);"],
 
 	"lets a transition end that never ran": ["elapsedTime === 0", "false"],
-	"hides ends for ever": ["frame &&", ""],
+	"hides ends for ever": ["frame > 0 &&", ""],
 	"waits for ever": ["waitFrames(count - 1)", "waitFrames(count)"],
 };
 const STYLES = {
@@ -107,15 +107,15 @@ const TEST = {
 		"if (fixedWidth)",
 	],
 	"does not try a page without room": [
-		'most === measureIn("1px")\n					? most',
-		"true ? most",
+		"return most === measureIn(NO_ROOM) ? most : undefined;",
+		"return most;",
 	],
 	"takes any width that changed for a part": [
-		"(most < 9e5 || most === width)",
-		"most === width",
+		"most > FILLS_PAGE && most !== width",
+		"most !== width",
 	],
-	"takes a huge width of its own for a part": ["|| most === width", ""],
-	"takes half of the page for all of it": ["most < 9e5", "most < 100"],
+	"takes a huge width of its own for a part": ["&& most !== width", ""],
+	"takes less than the page for all of it": ["900_000", "100"],
 	"shortens the test beside animations": ["&& !listAnimations().length", ""],
 	"shortens the test in a page with transitions": [
 		'`${transitionDuration}${transitionDelay}` === "0s0s" &&',
@@ -126,10 +126,10 @@ const TEST = {
 		'transitionDuration === "0s"',
 	],
 	"turns the order of the widths around": [
-		`const least = measureIn("1px");
-					return least === measureIn("1e6px") ? least : undefined;`,
-		`const least = measureIn("1e6px");
-					return least === measureIn("1px") ? least : undefined;`,
+		"const least = measureIn(NO_ROOM);",
+		"const least = measureIn(ANY_ROOM);",
+		"least === measureIn(ANY_ROOM)",
+		"least === measureIn(NO_ROOM)",
 	],
 	"returns the width it has": ["{ width: fixedWidth,", "{ width,"],
 	"measures the height during the test": [
@@ -140,16 +140,16 @@ const TEST = {
 	],
 	"returns the last size": [
 		`	page: PageKeeper,
-): Size => {`,
+): Size {`,
 		`	page: PageKeeper & { last?: Size; size?: string },
-): Size => {
+): Size {
 	const size = \`\${element.scrollWidth} \${element.scrollHeight}\`;
 	if (page.size === size && page.last) return page.last;
 	page.size = size;
 	page.last = measureAgain(element, page);
 	return page.last;
-};
-const measureAgain = (element: MeasuredElement, page: PageKeeper): Size => {`,
+}
+function measureAgain(element: MeasuredElement, page: PageKeeper): Size {`,
 	],
 	"remembers what follows the page": [
 		"const { width } = boxOf(element);",
