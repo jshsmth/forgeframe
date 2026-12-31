@@ -1,5 +1,6 @@
 import process from "node:process";
 import { ENGINES, openHarness, startServer } from "./browsers.mjs";
+import { HIDDEN_PAGES, hiddenPage } from "./hidden-pages.mjs";
 import { NESTED_PAGES, nestedPage } from "./nested-pages.mjs";
 import { boxPage, EDGE_PAGES, randomPage } from "./pages.mjs";
 import { QUERY_PAGES, queryPage } from "./query-pages.mjs";
@@ -10,6 +11,7 @@ const HANDWRITTEN = [
 	...REVIEW_PAGES,
 	...QUERY_PAGES,
 	...NESTED_PAGES,
+	...HIDDEN_PAGES,
 ];
 
 /** How many pages one tab runs at the same time. */
@@ -76,12 +78,15 @@ export async function checkEngine(
 	const pages = only
 		? only.map((name) => {
 				const [, kind, seed] =
-					/^(seed|plain|box|changing|odd|query|nested) (\d+)$/.exec(name) ?? [];
+					/^(seed|plain|box|changing|odd|query|nested|hidden) (\d+)$/.exec(
+						name,
+					) ?? [];
 				if (kind === "box") return boxPage(Number(seed));
 				if (kind === "changing") return changingPage(Number(seed));
 				if (kind === "odd") return oddPage(Number(seed));
 				if (kind === "query") return queryPage(Number(seed));
 				if (kind === "nested") return nestedPage(Number(seed));
+				if (kind === "hidden") return hiddenPage(Number(seed));
 				return kind
 					? randomPage(Number(seed), kind === "plain")
 					: edges.find((page) => page.name === name);
@@ -96,6 +101,7 @@ export async function checkEngine(
 					oddPage(from + index),
 					queryPage(from + index),
 					nestedPage(from + index),
+					hiddenPage(from + index),
 				]).flat(),
 			];
 	const results = [];

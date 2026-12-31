@@ -33,6 +33,8 @@ globalThis.runCase = async (code, page) => {
 		win.document.close();
 		const doc = win.document;
 		win.eval(helpers);
+		// The page can replace the value, but not this.
+		const clock = win.Performance.prototype;
 		win.eval(page.setup ?? "");
 		if (doc.readyState !== "complete")
 			await new Promise((resolve) => win.addEventListener("load", resolve));
@@ -47,7 +49,7 @@ globalThis.runCase = async (code, page) => {
 			if (iframe.isConnected) native(tick);
 		};
 		native(tick);
-		win.performance.now = () => frames * 16;
+		clock.now = () => frames * 16;
 
 		// What the version itself leaves behind: listeners, observers, timers.
 		const left = { listeners: 0, observers: 0, timers: 0 };
@@ -158,6 +160,11 @@ globalThis.runCase = async (code, page) => {
 		listen(win, "window");
 		win.everyTree((tree) => {
 			if (tree !== doc) listen(tree, label(tree));
+			if (tree.nodeType !== 9) return;
+			for (const type of ["loading", "loadingdone", "loadingerror"])
+				add.call(tree.fonts, type, () => {
+					heard[`event ${round} fonts ${type} ${label(tree)}`] = 1;
+				});
 		});
 		const changes = new win.MutationObserver((records) => {
 			for (const { type, attributeName, target } of records) {
@@ -230,6 +237,9 @@ globalThis.runCase = async (code, page) => {
 			await settle();
 		}
 		win.snapshot(record, "end", new Set(), true);
+		record.fonts = [...doc.fonts]
+			.map(({ family, status }) => `${family} ${status}`)
+			.join();
 
 		life.abort();
 		round = "aborted";

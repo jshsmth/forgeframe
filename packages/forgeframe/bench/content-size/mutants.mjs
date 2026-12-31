@@ -14,13 +14,25 @@ const WALK = {
 		"if (scrollLeft || scrollTop)",
 		"if (scrollTop)",
 	],
-	"forgets that a page scrolls": ["!element.parentElement ||", ""],
+	"forgets that a page scrolls": ["element === elements[0] ||", ""],
 	"forgets that a body scrolls": ["(body|", "("],
 	"forgets that a line of text scrolls": ["|input|", "|"],
 	"trusts a memory that the page made up": ["|select|textarea", ""],
 	"looks at the style in no other way": [
 		'getComputedStyle(element).overflowX !== "visible" ||',
 		"",
+	],
+	"asks for the style of what is not shown": [
+		"!element.checkVisibility?.() ||",
+		"",
+	],
+	"never looks at what is not shown": [
+		"for (const element of elements) {",
+		"for (const element of elements) { if (element.checkVisibility?.() === false) continue;",
+	],
+	"needs the performance of the browser": [
+		'"memory" in Object(window.performance)',
+		'"memory" in performance',
 	],
 	"scrolls back smoothly": ['behavior: "instant"', 'behavior: "auto"'],
 	"announces scrolls that nobody made": ["restored.add(element);", ""],
@@ -59,6 +71,12 @@ const ANIMATIONS = {
 	"mixes up an element and its pseudo-element": [
 		"effect?.target, effect?.pseudoElement,",
 		"effect?.target,",
+	],
+	"tells the animations apart before it measures": [
+		"const times = before.map(({ currentTime }) => currentTime);",
+		"const times = before.map(({ currentTime }) => currentTime); const early = before.map(identify);",
+		"const identities = before.map(identify);",
+		"const identities = early;",
 	],
 	"takes no name for a name": [
 		"effect?.pseudoElement, animationName ?? transitionProperty,",
