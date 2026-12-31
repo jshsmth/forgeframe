@@ -5,7 +5,7 @@ desc: initHost(), the host handle and its controls, deferred init, and exporting
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T10:03:24Z
+updated: 2026-12-31T00:24:07Z
 ---
 
 # Host Window API
@@ -255,6 +255,13 @@ Only the element's own box counts, without its margins or anything around it. Th
 - **Nothing matches yet:** the iframe keeps its size, and a console warning says so after 10 seconds. The element is followed once it appears.
 - **Another element matches:** that one is followed from then on.
 - **The element is removed:** the iframe keeps its last size.
+
+**Leave no space around the element.** The iframe gets exactly the element's size, so space above it or to its left pushes its far edges out of view, and desktop browsers can show scroll bars. Browsers give `body` a margin of 8 pixels, so remove it, and put the space inside the element:
+
+```css
+body { margin: 0; }
+#card { padding: 8px; }
+```
 
 An element whose width does not depend on the page, such as a card with `width: 400px`, gives the iframe that width.
 
