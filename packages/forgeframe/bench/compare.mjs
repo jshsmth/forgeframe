@@ -18,9 +18,14 @@ import { build } from "vite";
 const ROUNDS = 3;
 const exec = promisify(execFile);
 const here = import.meta.dirname;
-const out = mkdtempSync(join(tmpdir(), "bench-"));
-const entries = process.argv.slice(2).map((arg) => arg.split(/=(.*)/s));
-const [base, ...contenders] = entries.map(([label]) => label);
+/** Where each version is built, as `<label>/lib.mjs`. */
+export const out = mkdtempSync(join(tmpdir(), "bench-"));
+const entries = process.argv
+	.slice(2)
+	.filter((arg) => !arg.startsWith("--"))
+	.map((arg) => arg.split(/=(.*)/s));
+export const labels = entries.map(([label]) => label);
+const [base, ...contenders] = labels;
 /** What one suite compares; see {@link compare}. */
 let suite;
 
@@ -40,14 +45,14 @@ function sourceOf(label, location) {
 	return join(target, "src");
 }
 
-async function bundle([label, location]) {
+async function bundle(exports, [label, location]) {
 	const src = sourceOf(label, location);
 	const dir = join(out, label);
 	mkdirSync(dir);
 	const entry = join(dir, "entry.ts");
 	writeFileSync(
 		entry,
-		Object.entries(suite.exports)
+		Object.entries(exports)
 			.map(([module, names]) => `export ${names} from "${src}/${module}";`)
 			.join("\n"),
 	);
@@ -65,6 +70,10 @@ async function bundle([label, location]) {
 	});
 }
 
+/** Builds every version, with what each source module exports to the suite. */
+export const bundleAll = (exports) =>
+	Promise.all(entries.map((entry) => bundle(exports, entry)));
+
 const node = async (flags, file, ...args) =>
 	JSON.parse(
 		(
@@ -80,7 +89,8 @@ const measure = (label, mode) =>
 		label,
 		mode,
 	);
-const median = (values) => values.toSorted((a, b) => a - b)[values.length >> 1];
+export const median = (values) =>
+	values.toSorted((a, b) => a - b)[values.length >> 1];
 
 /** Runs the property suite in four processes and adds up their counts. */
 async function checkProperties(label) {
@@ -121,7 +131,7 @@ async function checkProperties(label) {
  */
 export async function compare(options) {
 	suite = options;
-	await Promise.all(entries.map(bundle));
+	await bundleAll(suite.exports);
 
 	console.log(`PROPERTIES against "${base}" (${suite.compared})`);
 	const properties = {};
@@ -135,7 +145,6 @@ export async function compare(options) {
 			console.log(failure);
 	}
 
-	const labels = [base, ...contenders];
 	const memory = Object.fromEntries(
 		await Promise.all(
 			labels.map(async (label) => [label, await measure(label, "memory")]),
