@@ -896,6 +896,8 @@ export const EDGE_PAGES = Object.entries({
 	"parts of pixels around it": card("margin:0 10.1px;padding:0 3.3px", LONG, {
 		page: { steps: [{}, {}, { resize: 333 }, {}, { resize: 471 }, {}] },
 	}),
+	"own width of nothing": card("width:0", LONG),
+	"limited to nothing": card("max-width:0", LONG),
 	"grows a lot in a row that it fills now": card(
 		"width:400px;flex-grow:10",
 		block(900),

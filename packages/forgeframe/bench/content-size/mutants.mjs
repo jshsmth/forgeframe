@@ -9,7 +9,7 @@
  * hide most mistakes in the proof, so the proof has to pass every page without it.
  */
 export const PROOF_ALONE = [
-	`const wasFixed = last === now.width;
+	`const wasFixed = last === width;
 	const isProven =
 		(wasFixed || last === excess) && readIsFixed(element) === wasFixed;`,
 	`const wasFixed = readIsFixed(element);
@@ -20,7 +20,7 @@ export const PROOF_ALONE = [
 export const MEMORY_MUTANTS = {
 	"trusts the styles alone": PROOF_ALONE,
 	"forgets that the width changed": [
-		"const wasFixed = last === now.width;",
+		"const wasFixed = last === width;",
 		"const wasFixed = last > 0;",
 	],
 	"forgets that the excess changed": [
@@ -42,8 +42,8 @@ export const MUTANTS = {
 	],
 	"forgets shadow roots": ["element.shadowRoot ??", ""],
 	"forgets sideways scrolling": [
-		"if (position.left || position.top)",
-		"if (position.top)",
+		"(element.scrollLeft || element.scrollTop)",
+		"element.scrollTop",
 	],
 	"forgets that the page scrolls": ["(?!html|body|input)", ""],
 	"scrolls back smoothly": ['behavior: "instant"', 'behavior: "auto"'],
@@ -99,8 +99,12 @@ export const MUTANTS = {
 function measureAgain(element: MeasuredElement, page: PageKeeper): Size {`,
 	],
 	"keeps a limit in shares": [
-		'"max-width": maxWidth.includes("%") && "none",',
+		'"max-width": styleOf(element).maxWidth.includes("%") && "none",',
 		"",
+	],
+	"reads the limit once, before the test ends a transition": [
+		"const free = () => ({",
+		"const free = ((once) => () => once)({",
 	],
 	"keeps a minimum in shares": [
 		'"min-width": minWidth.includes("%") && "0",',
@@ -112,6 +116,7 @@ function measureAgain(element: MeasuredElement, page: PageKeeper): Size {`,
 	],
 	"tests while it shrinks": ['"flex-shrink": "0"', ""],
 	"tests without the page as container": ['transform: "translate(0)",', ""],
+	"forgets to test an element without a width": ["width >= 0", "width > 0"],
 	"tests one width": ["if (least === most)", "if (least > 1)"],
 	"trusts a page with transitions": [
 		"/[1-9]/.test(style.transition) ? undefined : isFixed",
@@ -162,7 +167,7 @@ function measureAgain(element: MeasuredElement, page: PageKeeper): Size {`,
 		"least + limits",
 	],
 	"forgets shares of a fixed box": ["least + limits + maxWidth", "maxWidth"],
-	"forgets that a flex item grows": ["/ 0 \\S+ auto $/.test(limits) &&", ""],
+	"forgets that a flex item grows": ["/ 0 \\S+ auto $/.test(limits)", "true"],
 	"mistakes a large growth for none": ["/ 0 \\S+ auto $/", "/0 \\S+ auto $/"],
 	"forgets the basis of a flex item": ["/ 0 \\S+ auto $/", "/ 0 \\S+ \\S+ $/"],
 	"forgets the minimum": [
@@ -177,7 +182,7 @@ function measureAgain(element: MeasuredElement, page: PageKeeper): Size {`,
 		"width === style.width",
 		"/px/.test(width)",
 	],
-	"trusts an animated width": ["&& !box.getAnimations().length", ""],
+	"trusts an animated width": ["|| box.getAnimations().length", ""],
 	"takes a width for a share": ["/px/.test(width) ||", ""],
 };
 
