@@ -293,7 +293,7 @@ Rules for documentation examples (`scripts/check-document-examples.mjs`):
 | `jsdom-environment.ts` | Vitest's jsdom environment, plus the hook that `setup.ts` uses to replace the window. |
 | `require-value.ts` | `requireValue` throws for a missing fixture value, instead of letting a test skip an assertion. |
 | `forgeframe-error.ts` | `forgeFrameError(code, message?)`, an asymmetric matcher that requires a `ForgeFrameError` with that `code`. |
-| `collect-garbage.ts` | Collects garbage and waits for finalizers, for tests about when a function is let go. |
+| `collect-garbage.ts` | Collects garbage and waits for finalizers, creates a function that only a weak reference knows, and checks that nothing holds a value any more. |
 | `consumer-bridge.ts` | Reads the callback IDs a consumer sent and calls them as the host does, to check whether a callback is still held. |
 | `render-validation.ts` | Runs the schema and `validate` checks of render admission without opening a host. |
 | `peer-host-origin.ts` | Marks unrendered instances as connected to a verified host origin, so peer tests need no host per peer. |

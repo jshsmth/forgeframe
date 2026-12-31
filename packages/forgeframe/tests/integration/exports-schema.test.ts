@@ -34,13 +34,13 @@ describe("Exports schema integration", () => {
 			hostForm === "component"
 				? await harness.renderHost(instance, Component)
 				: await harness.renderHost(instance, {});
-		return { instance, host, errors, harness };
+		return { instance, host, errors };
 	}
 
 	it.each(["tag-agnostic", "component"] as const)(
 		"stores valid exports and keeps exported methods callable (%s host)",
 		async (hostForm) => {
-			const { instance, host, errors, harness } = await renderWithHost(
+			const { instance, host, errors } = await renderWithHost(
 				`exports-schema-valid-${hostForm}`,
 				prop.object({
 					ready: prop.boolean(),
@@ -49,13 +49,11 @@ describe("Exports schema integration", () => {
 				}),
 				hostForm,
 			);
-			await harness.withHostGlobalsAsync(() =>
-				host.export({
-					ready: true,
-					total: () => 42,
-					createdAt: new Date("2026-10-26T00:00:00.000Z"),
-				}),
-			);
+			await host.export({
+				ready: true,
+				total: () => 42,
+				createdAt: new Date("2026-10-26T00:00:00.000Z"),
+			});
 			const exports = instance.exports as {
 				ready: boolean;
 				total: () => Promise<number>;
@@ -69,7 +67,7 @@ describe("Exports schema integration", () => {
 	);
 
 	it("rejects invalid exports, keeps the previous exports and emits one error", async () => {
-		const { instance, host, errors, harness } = await renderWithHost(
+		const { instance, host, errors } = await renderWithHost(
 			"exports-schema-invalid",
 			prop.object({ ready: prop.boolean() }),
 			"tag-agnostic",
@@ -78,11 +76,9 @@ describe("Exports schema integration", () => {
 		instance.event.on("exports", (exports) => {
 			exported.push(exports);
 		});
-		await harness.withHostGlobalsAsync(() => host.export({ ready: true }));
+		await host.export({ ready: true });
 		const previous = instance.exports;
-		await expect(
-			harness.withHostGlobalsAsync(() => host.export({ ready: "yes" })),
-		).rejects.toThrow(
+		await expect(host.export({ ready: "yes" })).rejects.toThrow(
 			forgeFrameError("VALIDATION", "Validation failed: exports.ready"),
 		);
 		expect(instance.exports).toBe(previous);
@@ -95,14 +91,12 @@ describe("Exports schema integration", () => {
 	});
 
 	it("rejects exports that a transforming schema would change", async () => {
-		const { instance, host, errors, harness } = await renderWithHost(
+		const { instance, host, errors } = await renderWithHost(
 			"exports-schema-transform",
 			z.object({ label: z.string().transform((value) => value.trim()) }),
 			"tag-agnostic",
 		);
-		await expect(
-			harness.withHostGlobalsAsync(() => host.export({ label: " padded " })),
-		).rejects.toThrow(
+		await expect(host.export({ label: " padded " })).rejects.toThrow(
 			forgeFrameError(
 				"VALIDATION",
 				"Validation failed: exports: the exports schema must return the exported value unchanged",
@@ -110,21 +104,19 @@ describe("Exports schema integration", () => {
 		);
 		expect(instance.exports).toBeUndefined();
 		expect(errors).toHaveLength(1);
-		await harness.withHostGlobalsAsync(() => host.export({ label: "trimmed" }));
+		await host.export({ label: "trimmed" });
 		expect(instance.exports).toEqual({ label: "trimmed" });
 	});
 
 	it("accepts one object exported under two fields", async () => {
 		const address = () => prop.object({ city: prop.string() });
-		const { instance, host, errors, harness } = await renderWithHost(
+		const { instance, host, errors } = await renderWithHost(
 			"exports-schema-shared-object",
 			prop.object({ billing: address(), shipping: address() }),
 			"component",
 		);
 		const shared = { city: "Oslo" };
-		await harness.withHostGlobalsAsync(() =>
-			host.export({ billing: shared, shipping: shared }),
-		);
+		await host.export({ billing: shared, shipping: shared });
 		expect(instance.exports).toEqual({
 			billing: { city: "Oslo" },
 			shipping: { city: "Oslo" },
@@ -140,7 +132,7 @@ describe("Exports schema integration", () => {
 				city: z.string().transform((city) => city.toUpperCase()),
 			});
 			// Fields are compared in input order: billing first, then shipping.
-			const { instance, host, errors, harness } = await renderWithHost(
+			const { instance, host, errors } = await renderWithHost(
 				`exports-schema-shared-change-${changedField}`,
 				z.object({
 					billing: changedField === "billing" ? changedAddress : address,
@@ -150,9 +142,7 @@ describe("Exports schema integration", () => {
 			);
 			const shared = { city: "Oslo" };
 			await expect(
-				harness.withHostGlobalsAsync(() =>
-					host.export({ billing: shared, shipping: shared }),
-				),
+				host.export({ billing: shared, shipping: shared }),
 			).rejects.toThrow(
 				forgeFrameError(
 					"VALIDATION",
@@ -167,30 +157,28 @@ describe("Exports schema integration", () => {
 	);
 
 	it("rejects invalid exports locally on a host started from the component", async () => {
-		const { instance, host, errors, harness } = await renderWithHost(
+		const { instance, host, errors } = await renderWithHost(
 			"exports-schema-host-check",
 			prop.object({ ready: prop.boolean() }),
 			"component",
 		);
-		await expect(
-			harness.withHostGlobalsAsync(() => host.export({ ready: "yes" })),
-		).rejects.toThrow(
+		await expect(host.export({ ready: "yes" })).rejects.toThrow(
 			forgeFrameError("VALIDATION", "Validation failed: exports.ready"),
 		);
 		// Nothing was sent, so the consumer neither stored nor reported it.
 		expect(instance.exports).toBeUndefined();
 		expect(errors).toEqual([]);
-		await harness.withHostGlobalsAsync(() => host.export({ ready: true }));
+		await host.export({ ready: true });
 		expect(instance.exports).toEqual({ ready: true });
 	});
 
 	it("accepts any exports when the component has no exports schema", async () => {
-		const { instance, host, harness } = await renderWithHost(
+		const { instance, host } = await renderWithHost(
 			"exports-schema-none",
 			undefined,
 			"tag-agnostic",
 		);
-		await harness.withHostGlobalsAsync(() => host.export(["any", 1]));
+		await host.export(["any", 1]);
 		expect(instance.exports).toEqual(["any", 1]);
 	});
 });

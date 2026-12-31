@@ -8,15 +8,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { create, ForgeFrameError, initHost, prop } from "@/index";
 import { forgeFrameError } from "../forgeframe-error";
-import { createIframeIntegrationHarness } from "./helpers";
+import { createIframeIntegrationHarness, mountContainer } from "./helpers";
 
 const HOST_URL = "https://host.example.com/widget";
-
-function createContainer(): HTMLDivElement {
-	const container = document.createElement("div");
-	document.body.append(container);
-	return container;
-}
 
 describe("Origin naming and error codes", () => {
 	it("completes a handshake with hostOrigins, initTimeout, context and consumerOrigins", async () => {
@@ -101,7 +95,7 @@ describe("Origin naming and error codes", () => {
 				throw reason;
 			},
 		});
-		const container = createContainer();
+		const container = mountContainer();
 		const error = await Component({ amount: -1 })
 			.render(container)
 			.catch((caught: unknown) => caught);
@@ -116,7 +110,7 @@ describe("Origin naming and error codes", () => {
 		createIframeIntegrationHarness();
 		const Component = create({ tag: "cancelled-render", url: HOST_URL });
 		const instance = Component();
-		const rendering = instance.render(createContainer());
+		const rendering = instance.render(mountContainer());
 		await instance.close();
 		const error = await rendering.catch((caught: unknown) => caught);
 		expect(error).toEqual(forgeFrameError("CANCELLED"));
@@ -125,7 +119,7 @@ describe("Origin naming and error codes", () => {
 		).toEqual(forgeFrameError("CLOSED"));
 		expect(
 			await instance
-				.render(createContainer())
+				.render(mountContainer())
 				.catch((caught: unknown) => caught),
 		).toEqual(forgeFrameError("CLOSED"));
 	});
@@ -133,7 +127,7 @@ describe("Origin naming and error codes", () => {
 	it("rejects render with CLOSED when the host closes during the handshake", async () => {
 		const harness = createIframeIntegrationHarness();
 		const Component = create({ tag: "host-closed-render", url: HOST_URL });
-		const container = createContainer();
+		const container = mountContainer();
 		const rendering = Component().render(container);
 		void rendering.catch(() => {});
 		harness.attachHostToIframe(await harness.waitForIframe(container));
@@ -155,7 +149,7 @@ describe("Origin naming and error codes", () => {
 			props: { amount: prop.number() },
 			initTimeout: 300,
 		});
-		const container = createContainer();
+		const container = mountContainer();
 		vi.spyOn(console, "error").mockImplementation(() => {});
 		const rendering = Component({ amount: 5 }).render(container);
 		void rendering.catch(() => {});
@@ -194,7 +188,7 @@ describe("Origin naming and error codes", () => {
 			props: { amount: prop.number() },
 			initTimeout: 300,
 		});
-		const container = createContainer();
+		const container = mountContainer();
 		const instance = Component({ amount: 5 });
 		const consumerErrors: unknown[] = [];
 		instance.event.on("error", (error) => {
@@ -268,7 +262,7 @@ describe("Origin naming and error codes", () => {
 			hostOrigins: "https://host.example.com",
 			props: { tenant: prop.string() },
 		});
-		const container = createContainer();
+		const container = mountContainer();
 		const instance = Component({ tenant: "attacker" });
 
 		expect(

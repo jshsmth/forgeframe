@@ -13,6 +13,7 @@ import { requireValue } from "../require-value";
 import {
 	createIframeIntegrationHarness,
 	createPopupIntegrationHarness,
+	mountContainer,
 } from "./helpers";
 
 const URL_BASE = "https://host.example.com/widget";
@@ -28,12 +29,6 @@ const planSchema = z.object({
 /** Changes a checked plan to a name that its schema rejects. */
 function corrupt(plan: { name: string }): void {
 	plan.name = "admin";
-}
-
-function mountContainer(): HTMLElement {
-	const container = document.createElement("div");
-	document.body.append(container);
-	return container;
 }
 
 describe("Prop rechecks while rendering", () => {
@@ -546,11 +541,8 @@ describe("Prop rechecks while updating", () => {
 		"rejects an update before render when %s changed a prop that the update left out",
 		async (callback) => {
 			createIframeIntegrationHarness();
-			const change = (
-				name: string,
-				props: { plan: { name: string }; step: number },
-			) => {
-				if (name === callback && props.step === 2) corrupt(props.plan);
+			const change = (props: { plan: { name: string }; step: number }) => {
+				if (props.step === 2) corrupt(props.plan);
 			};
 			const instance = create({
 				tag: "recheck-update-other-prop",
@@ -558,7 +550,7 @@ describe("Prop rechecks while updating", () => {
 				...(callback === "url"
 					? {
 							url: (props: { plan: { name: string }; step: number }) => {
-								change("url", props);
+								change(props);
 								return URL_BASE;
 							},
 							hostOrigins: "https://host.example.com",
@@ -569,7 +561,7 @@ describe("Prop rechecks while updating", () => {
 								props,
 							}: {
 								props: { plan: { name: string }; step: number };
-							}) => change("validate", props),
+							}) => change(props),
 						}),
 				props: { plan: planSchema, step: prop.number() },
 			})({ plan: { name: "free" }, step: 1 });

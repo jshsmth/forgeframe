@@ -9,10 +9,10 @@ import { MESSAGE_NAME } from "@/constants";
 import { create, initHost } from "@/index";
 import * as iframeElement from "@/render/iframe";
 import * as popupWindow from "@/render/popup";
+import { dispatchRequest } from "../posted-messages";
 import {
 	createIframeIntegrationHarness,
 	createPopupIntegrationHarness,
-	dispatchForgeFrameRequest,
 } from "./helpers";
 
 const HOST_URL = "https://host.example.com/widget";
@@ -50,11 +50,8 @@ describe("Consumer teardown", () => {
 		await harness.renderHost(instance);
 		const replies = vi.spyOn(harness.hostWindow, "postMessage");
 		const requestResize = () =>
-			dispatchForgeFrameRequest({
-				targetWindow: harness.consumerWindow,
-				sourceWindow: harness.hostWindow,
+			dispatchRequest(MESSAGE_NAME.RESIZE, harness.hostWindow, {
 				origin: harness.hostOrigin,
-				name: MESSAGE_NAME.RESIZE,
 				data: { width: 200, height: 100 },
 				claimedUid: instance.uid,
 			});

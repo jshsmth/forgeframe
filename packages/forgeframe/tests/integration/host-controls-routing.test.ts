@@ -14,11 +14,14 @@ import {
 	getVerifiedHostOrigin,
 	setVerifiedHostOrigin,
 } from "../peer-host-origin";
-import { createRecordingWindow, readResponseCode } from "../posted-messages";
+import {
+	createRecordingWindow,
+	dispatchRequest,
+	readResponseCode,
+} from "../posted-messages";
 import { requireValue } from "../require-value";
 import {
 	createIframeIntegrationHarness,
-	dispatchForgeFrameRequest,
 	type IframeIntegrationHarness,
 } from "./helpers";
 
@@ -426,11 +429,8 @@ describe("Host controls and routing integration", () => {
 			["1", "2"].map((label) => moving.updateProps({ label })),
 		);
 		await harness.flushMessages();
-		dispatchForgeFrameRequest({
-			targetWindow: harness.consumerWindow,
-			sourceWindow: harness.hostWindow,
+		dispatchRequest(MESSAGE_NAME.BOOTSTRAP, harness.hostWindow, {
 			origin: second,
-			name: MESSAGE_NAME.BOOTSTRAP,
 			data: { sessionId: "second" },
 			claimedUid: moving.uid,
 		});
@@ -663,11 +663,8 @@ describe("Host controls and routing integration", () => {
 		);
 
 		const evilHostWindow = createRecordingWindow();
-		dispatchForgeFrameRequest({
-			targetWindow: harness.consumerWindow,
-			sourceWindow: evilHostWindow,
+		dispatchRequest(MESSAGE_NAME.EXPORT, evilHostWindow, {
 			origin: "https://evil.example.com",
-			name: MESSAGE_NAME.EXPORT,
 			data: { ready: "evil" },
 			claimedUid: host.uid,
 			claimedDomain: harness.hostOrigin,
@@ -678,11 +675,8 @@ describe("Host controls and routing integration", () => {
 		expect(evilHostWindow.postMessage).not.toHaveBeenCalled();
 
 		const spoofedTrustedHostWindow = createRecordingWindow();
-		dispatchForgeFrameRequest({
-			targetWindow: harness.consumerWindow,
-			sourceWindow: spoofedTrustedHostWindow,
+		dispatchRequest(MESSAGE_NAME.EXPORT, spoofedTrustedHostWindow, {
 			origin: harness.hostOrigin,
-			name: MESSAGE_NAME.EXPORT,
 			data: { ready: "spoofed-host" },
 			claimedUid: host.uid,
 			claimedDomain: harness.hostOrigin,
@@ -695,11 +689,9 @@ describe("Host controls and routing integration", () => {
 		const serializedProps = { label: "Spoofed" };
 
 		const evilConsumerWindow = createRecordingWindow();
-		dispatchForgeFrameRequest({
+		dispatchRequest(MESSAGE_NAME.PROPS, evilConsumerWindow, {
 			targetWindow: harness.hostWindow,
-			sourceWindow: evilConsumerWindow,
 			origin: "https://evil.example.com",
-			name: MESSAGE_NAME.PROPS,
 			data: serializedProps,
 			claimedUid: host.uid,
 			claimedDomain: harness.consumerOrigin,
@@ -710,11 +702,9 @@ describe("Host controls and routing integration", () => {
 		expect(evilConsumerWindow.postMessage).not.toHaveBeenCalled();
 
 		const spoofedTrustedConsumerWindow = createRecordingWindow();
-		dispatchForgeFrameRequest({
+		dispatchRequest(MESSAGE_NAME.PROPS, spoofedTrustedConsumerWindow, {
 			targetWindow: harness.hostWindow,
-			sourceWindow: spoofedTrustedConsumerWindow,
 			origin: harness.consumerOrigin,
-			name: MESSAGE_NAME.PROPS,
 			data: serializedProps,
 			claimedUid: host.uid,
 			claimedDomain: harness.consumerOrigin,

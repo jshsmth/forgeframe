@@ -1,29 +1,8 @@
 import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import { create, prop } from "@/index";
-import type { InferPropsInput } from "@/types";
-import type {
-	CheckedPropsDefinition,
-	InferablePropsDefinition,
-} from "@/types/runtime";
 import { forgeFrameError } from "../forgeframe-error";
-import { createIframeIntegrationHarness } from "./helpers";
-
-/** Renders `input` and starts a host from the same definitions. */
-async function renderWith<const D extends InferablePropsDefinition>(
-	definitions: D & CheckedPropsDefinition<D>,
-	input: InferPropsInput<D>,
-) {
-	const harness = createIframeIntegrationHarness();
-	const Component = create<D>({
-		tag: "object-prop-roundtrip",
-		url: "https://host.example.com/widget",
-		props: definitions,
-	});
-	const instance = Component(input);
-	const rendered = await harness.renderHost<D>(instance, definitions);
-	return { instance, ...rendered };
-}
+import { createIframeIntegrationHarness, renderWith } from "./helpers";
 
 describe("Ordinary object prop round trips", () => {
 	it("omits roots whose JSON encoder returns undefined during bootstrap and updates", async () => {

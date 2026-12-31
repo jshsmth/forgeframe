@@ -13,7 +13,7 @@ import type {
 } from "@/types";
 import { forgeFrameError } from "../forgeframe-error";
 import { createFrameWindow } from "../frame-window";
-import { createPopupIntegrationHarness } from "./helpers";
+import { createPopupIntegrationHarness, mountContainer } from "./helpers";
 
 type PopupProps = {
 	amount: number;
@@ -81,12 +81,6 @@ describe("Popup host handshake integration", () => {
 				dimensions: { width: 300, height: 200 },
 				popupFeatures,
 			});
-		const mount = () => {
-			const container = document.createElement("div");
-			document.body.append(container);
-			return container;
-		};
-
 		it("places the popup, and keeps its size from dimensions", async () => {
 			const harness = createPopupIntegrationHarness();
 			const instance = createPopup("integration-popup-position", {
@@ -94,7 +88,7 @@ describe("Popup host handshake integration", () => {
 				top: 34,
 			})({ amount: 1, message: "placed" });
 
-			const rendering = instance.render(mount());
+			const rendering = instance.render(mountContainer());
 			await harness.bootstrapPopupHost(POPUP_PROP_DEFINITIONS);
 			await rendering;
 
@@ -114,7 +108,7 @@ describe("Popup host handshake integration", () => {
 			)({ amount: 77, message: "placed" });
 			expect(popupFeatures).not.toHaveBeenCalled();
 
-			const container = mount();
+			const container = mountContainer();
 			harness.blockNextPopup();
 			await expect(instance.render(container)).rejects.toThrow(
 				forgeFrameError("POPUP_BLOCKED"),
@@ -136,7 +130,7 @@ describe("Popup host handshake integration", () => {
 				() => ({ noopener: true }) as object,
 			)({ amount: 1, message: "refused" });
 
-			await expect(instance.render(mount())).rejects.toThrow(
+			await expect(instance.render(mountContainer())).rejects.toThrow(
 				forgeFrameError("VALIDATION", 'popupFeatures cannot have "noopener"'),
 			);
 			expect(harness.getLastPopupOpen()).toBeNull();
@@ -149,7 +143,7 @@ describe("Popup host handshake integration", () => {
 				return {};
 			})({ amount: 1, message: "closed" });
 
-			await expect(instance.render(mount())).rejects.toThrow(
+			await expect(instance.render(mountContainer())).rejects.toThrow(
 				forgeFrameError("CANCELLED"),
 			);
 			expect(harness.getLastPopupOpen()).toBeNull();
@@ -164,11 +158,13 @@ describe("Popup host handshake integration", () => {
 			);
 			const popup = harness.openBlankPopup();
 			const instance = Popup({ amount: 1, message: "supplied" });
-			const rendering = instance.render(mount(), "popup", { window: popup });
+			const rendering = instance.render(mountContainer(), "popup", {
+				window: popup,
+			});
 			await harness.bootstrapSuppliedPopupHost(POPUP_PROP_DEFINITIONS);
 			await rendering;
 
-			const container = mount();
+			const container = mountContainer();
 			const iframe = Popup({ amount: 1, message: "iframe" });
 			const cancelled = iframe.render(container, "iframe").catch(() => {});
 			await vi.waitFor(() =>

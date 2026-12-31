@@ -360,19 +360,21 @@ describe("React commits across the host boundary", () => {
 		expect(onError).not.toHaveBeenCalled();
 	});
 
-	it.each([
-		{ mode: "StrictMode", wrapper: React.StrictMode },
-		{ mode: "production", wrapper: React.Fragment },
-	])(
+	const modes = [
+		{ mode: "plain", Mode: React.Fragment },
+		{ mode: "StrictMode", Mode: React.StrictMode },
+	];
+
+	it.each(modes)(
 		"calls onClose once in $mode, when the form goes away",
-		async ({ mode, wrapper }) => {
+		async ({ mode, Mode }) => {
 			const { Component, Wrapped } = createTitleComponent(
 				`react-close-${mode.toLowerCase()}`,
 			);
 			const onClose = vi.fn();
 			await commit(
 				React.createElement(
-					wrapper,
+					Mode,
 					null,
 					React.createElement(ShopWithForm, { Wrapped, onClose }),
 				),
@@ -390,11 +392,6 @@ describe("React commits across the host boundary", () => {
 			expect(container.querySelector("iframe")).toBeNull();
 		},
 	);
-
-	const modes = [
-		{ mode: "plain", Mode: React.Fragment },
-		{ mode: "StrictMode", Mode: React.StrictMode },
-	];
 
 	it.each(
 		modes.flatMap((mode) => [
@@ -687,12 +684,9 @@ describe("React commits across the host boundary", () => {
 	});
 
 	it("cancels an unready mount on unmount without reporting an error or retaining an instance", async () => {
-		const Component = create({
-			tag: "react-host-unmount-before-ready",
-			url: "https://host.example.com/widget",
-			props: { title: prop.string() },
-		});
-		const Wrapped = createReactComponent(Component);
+		const { Component, Wrapped } = createTitleComponent(
+			"react-host-unmount-before-ready",
+		);
 		const ref = React.createRef<HTMLDivElement>();
 		const onError = vi.fn();
 		const onRendered = vi.fn();

@@ -1,7 +1,7 @@
 /**
  * Integration tests for v2's secure defaults.
  *
- * Exercises the host consumer allowlist, function URLs that need a host-origin
+ * Exercises function URLs that need a host-origin
  * allowlist, and the iframe sandbox option through the public package API and
  * the two-window jsdom harness.
  */
@@ -11,17 +11,12 @@ import { forgeFrameError } from "../forgeframe-error";
 import {
 	createIframeIntegrationHarness,
 	createPopupIntegrationHarness,
+	mountContainer,
 } from "./helpers";
 
 const HOST_URL = "https://host.example.com/widget";
 
 describe("Secure defaults integration", () => {
-	function mountContainer(): HTMLDivElement {
-		const container = document.createElement("div");
-		document.body.append(container);
-		return container;
-	}
-
 	describe("function URLs", () => {
 		it.each([
 			["a matching origin", "https://host.example.com"],
