@@ -5,7 +5,7 @@ desc: Message admission, request handling, and the function bridge's identity, c
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-31T03:22:55Z
+updated: 2026-12-31T04:09:09Z
 ---
 
 # Messages and remote callbacks
@@ -110,4 +110,4 @@ Props, exports, and the arguments and results of calls share one codec (`communi
 - **Rejected values.** Encoding rejects a value that JSON would change without an error, with its path; see [Serialization](serialization.md#rejected-values).
 - **Call arguments.** Trailing `undefined` arguments are left out. One before another argument crosses as an `"undefined"` marker, which only that position accepts. The window that owns the function decodes the arguments before it checks them, and encodes the result after the callback has settled, outside the `try` that handles the callback's own error.
 - **Safety.** Encoding rejects cycles, and both directions drop `__proto__` keys. Both recurse, so a value without an end stops with the browser's own stack error. A value nested more than 1,000 levels is tried with `JSON.stringify()` while it encodes, because an error after that would come too late to roll back its functions.
-- **Order is part of the contract.** A page can see each read of its getters, `toJSON()` methods, Proxies and patched built-ins, and those reads decide which error wins. A faster walk must keep them all, in order. `tests/reference-wire-codec.ts` holds the walk of 3.0.0 as the definition, and the [wire codec comparison](../developing.md#wire-codec-benchmark) checks both against each other.
+- **Order is part of the contract.** A page can see each read of its getters, `toJSON()` methods and Proxies, and those reads decide which error wins. A faster walk must keep them all, in order. The result must also stay the same when a page replaces a built-in such as `Date.prototype.toISOString`; how often the walk calls its own array helpers is not part of the contract. `tests/reference-wire-codec.ts` holds the walk of 3.0.0 as the definition, and the [wire codec comparison](../developing.md#wire-codec-benchmark) checks both against each other.
