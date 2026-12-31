@@ -4,7 +4,7 @@
  * becomes. A suite that does not notice one of them proves too little.
  */
 const WALK = {
-	"forgets inner trees": ["if (inner) findScrolled(inner, scrolled);", ""],
+	"forgets inner trees": ["if (inner) visitElements(inner, visit);", ""],
 	"forgets frames": [
 		"(element as HTMLIFrameElement).contentDocument",
 		"undefined",
@@ -62,39 +62,37 @@ const STYLES = {
 		"",
 	],
 	"loses to an important style": [
-		'styles.replaceAll(";", "!important;")',
-		"styles",
+		'styles[name], "important")',
+		"styles[name])",
 	],
-	"forgets the styles of the page": ["`${saved};${styles", "`${styles"],
+	"forgets the styles of the page": [
+		"for (const name in styles)",
+		'style.cssText = ""; for (const name in styles)',
+	],
+	"writes all styles at once": [
+		'for (const name in styles) if (styles[name]) style.setProperty(name, styles[name], "important");',
+		'style.cssText = saved + ";" + Object.entries(styles).map(([name, value]) => value ? `${name}:${value} !important;` : "").join("");',
+	],
 	"restores through the attribute": [
 		"style.cssText = saved;",
 		'element.setAttribute("style", saved);',
 	],
 	"keeps a limit in shares": [
-		'styleOf(element).maxWidth.includes("%") ? "max-width:none;" : ""',
-		'""',
+		'"max-width": styleOf(element).maxWidth.includes("%") && "none"',
+		'"max-width": false',
 	],
 	"reads the limit before the test ends a transition": [
-		"const free = (): string =>",
-		"const free = ((once: string) => () => once)(",
-		// A share is a share of the width that is being looked for.
-		'"max-width:none;" : ""}`;',
-		'"max-width:none;" : ""}`);',
+		"const free = () => ({",
+		"const free = ((once) => () => once)({",
 	],
-	"keeps a minimum in shares": [
-		'minWidth.includes("%") ? "min-width:0;" : ""',
-		'""',
-	],
+	"keeps a minimum in shares": ['minWidth.includes("%") && "0"', "false"],
 	"cannot widen an inline element": [
-		'display === "inline" ? "display:inline-block;" : ""',
-		'""',
+		'display === "inline" && "inline-block"',
+		"false",
 	],
-	"tests while it shrinks": ["flex-shrink:0;", ""],
-	"tests without the page as container": ["transform:scale(1);", ""],
-	"tests with the minimum of the page": [
-		"min-width:0;max-width:none;tr",
-		"max-width:none;tr",
-	],
+	"tests while it shrinks": ['"flex-shrink": "0"', ""],
+	"tests without the page as container": ['transform: "scale(1)",', ""],
+	"tests with the minimum of the page": ['"min-width": "0",', ""],
 };
 /** When it may leave out a part of the test, and what comes of it. */
 const TEST = {
@@ -118,7 +116,9 @@ const TEST = {
 	],
 	"takes a huge width of its own for the page's": ["&& most !== width", ""],
 	"takes less than the page for all of it": ["900_000", "100"],
-	"shortens the test beside animations": ["!listAnimations().length &&", ""],
+	"shortens the test beside animations": ["!isAnimated &&", ""],
+	"forgets columns in Firefox": ['"mozInnerScreenX" in window', "false"],
+	"forgets columns with a width": [".columns ===", ".columnCount ==="],
 	"shortens the test in a page with transitions": [
 		'`${transitionDuration}${transitionDelay}` === "0s0s" &&',
 		"",

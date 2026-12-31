@@ -772,6 +772,35 @@ export const REVIEW_PAGES = Object.entries({
 			},
 		},
 	),
+	"columns in the element": card(
+		"",
+		'<div><p style="width:30px;height:200px"></p></div>',
+		{
+			css: "p{margin:0} #card div{columns:3;column-gap:7px}",
+			page: { steps: [{}, {}, { change: 'card.append("more")' }, {}] },
+		},
+	),
+	"columns with a width in the element": card(
+		"",
+		'<div><p style="width:30px;height:200px"></p></div>',
+		{
+			css: "p{margin:0} #card div{columns:90px;column-gap:7px}",
+			page: { steps: [{}, {}, { change: 'card.append("more")' }, {}] },
+		},
+	),
+	"columns around the element": card(
+		"",
+		'<p style="width:30px;height:200px"></p>',
+		{
+			css: "p{margin:0} main{columns:3;column-gap:7px}",
+			page: { steps: [{}, {}, { change: 'card.append("more")' }, {}] },
+		},
+	),
+	"columns in a shadow root in the element": card("", "<div></div>", {
+		setup:
+			'card.firstChild.attachShadow({mode:"open"}).innerHTML = `<div style="columns:3;column-gap:7px"><div style="width:30px;height:200px"></div></div>`;',
+		page: { steps: [{}, {}, { change: 'card.append("more")' }, {}] },
+	}),
 	"half of the page": card("width:50%", TEXT),
 	"limited, on a page with a larger minimum": card("max-width:300px", "x", {
 		css: "html{min-width:500px}",
