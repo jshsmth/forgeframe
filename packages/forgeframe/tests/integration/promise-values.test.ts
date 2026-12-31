@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create, type PropSchema, prop } from "@/index";
 import { propsToRequestParams } from "@/props/normalize";
 import type { InferablePropsDefinition } from "@/types";
+import { createDeferred } from "@/utils/promise";
 import { collectGarbage } from "../collect-garbage";
 import { forgeFrameError } from "../forgeframe-error";
 import { createIframeIntegrationHarness } from "./helpers";
@@ -15,17 +16,6 @@ import { connectPlaces, PLACES } from "./value-places";
 const url = "https://host.example.com/widget";
 
 type Call = (...args: unknown[]) => Promise<unknown>;
-
-/** A promise with the functions that settle it. */
-function defer<T = unknown>() {
-	let resolve!: (value: T) => void;
-	let reject!: (reason: unknown) => void;
-	const promise = new Promise<T>((onResolve, onReject) => {
-		resolve = onResolve;
-		reject = onReject;
-	});
-	return { promise, resolve, reject };
-}
 
 const never = () => new Promise<never>(() => {});
 
@@ -68,7 +58,7 @@ afterEach(async () => {
 describe.each(PLACES)("in %s", (place) => {
 	it("a promise settles with the same kind of value", async () => {
 		const send = (await connectPlaces())[place];
-		const { promise, resolve } = defer();
+		const { promise, resolve } = createDeferred<unknown>();
 		const sent = await send({ list: [promise] });
 		resolve({
 			date: new Date(5),
@@ -107,7 +97,7 @@ describe.each(PLACES)("in %s", (place) => {
 
 	it("the same promise arrives as the same one", async () => {
 		const send = (await connectPlaces())[place];
-		const { promise } = defer();
+		const { promise } = createDeferred<unknown>();
 		const [first] = (await send([promise, { again: promise }])) as [
 			[Promise<unknown>, { again: Promise<unknown> }],
 		];
@@ -130,7 +120,7 @@ describe.each(PLACES)("in %s", (place) => {
 
 	it("a rejection that nobody handles stays silent in both windows", async () => {
 		const send = (await connectPlaces())[place];
-		const { promise, reject } = defer();
+		const { promise, reject } = createDeferred<unknown>();
 		await send({ promise });
 		reject(new Error("nobody looks"));
 		await collectGarbage();
@@ -316,7 +306,7 @@ describe("a promise in props", () => {
 	const definitions = { value: prop.any(), run: prop.any().optional() };
 
 	it("still settles after an update replaces it", async () => {
-		const { promise, resolve } = defer();
+		const { promise, resolve } = createDeferred<unknown>();
 		const { hostProps, update } = await connect(definitions, {
 			value: { promise },
 		});
@@ -328,7 +318,7 @@ describe("a promise in props", () => {
 	});
 
 	it("stays the same promise when an update sends it again", async () => {
-		const { promise } = defer();
+		const { promise } = createDeferred<unknown>();
 		const { hostProps, update } = await connect(definitions, {
 			value: [promise],
 		});
@@ -445,7 +435,7 @@ describe("the end of a session", () => {
 	});
 
 	it("rejects them when the host reloads, and gives the new page the current ones", async () => {
-		const { promise, resolve } = defer();
+		const { promise, resolve } = createDeferred<unknown>();
 		const { host, harness, update, iframe, outcomes, exported } = await open();
 		await update({ value: [promise] });
 		harness.withHostGlobals(() => host.destroy());

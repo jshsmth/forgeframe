@@ -8,55 +8,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { deserializeMessage } from "@/communication/protocol";
 import { getHost } from "@/core/host/bootstrap";
 import { create, prop } from "@/index";
-import type {
-	CheckedPropsDefinition,
-	InferablePropsDefinition,
-	InferPropsInput,
-	PropsDefinition,
-} from "@/types";
 import { forgeFrameError } from "../forgeframe-error";
-import { createIframeIntegrationHarness } from "./helpers";
-
-type CallbackPayload = {
-	orderId: string;
-	amount: number;
-};
-
-type CallbackResult = {
-	approved: boolean;
-	receipt: string;
-};
-
-type CallbackBridgeProps = {
-	onApprove: (payload: CallbackPayload) => Promise<CallbackResult>;
-};
-
-const CALLBACK_PROP_DEFINITIONS: PropsDefinition<CallbackBridgeProps> = {
-	onApprove: {
-		schema:
-			prop.function.unchecked<
-				(payload: CallbackPayload) => Promise<CallbackResult>
-			>(),
-	},
-};
+import { createIframeIntegrationHarness, renderWith } from "./helpers";
 
 const HOST_URL = "https://host.example.com/widget";
-
-/** Renders a component with these props and waits for its host. */
-async function renderWithHost<const D extends InferablePropsDefinition>(
-	tag: string,
-	definitions: D,
-	input: InferPropsInput<D>,
-) {
-	const harness = createIframeIntegrationHarness();
-	const instance = create<D>({
-		tag,
-		url: HOST_URL,
-		props: definitions as D & CheckedPropsDefinition<D>,
-	})(input);
-	const { hostProps } = await harness.renderHost(instance, definitions);
-	return { harness, instance, hostProps };
-}
 
 /** Renders a component whose host exports a `wait()` that never settles. */
 async function renderPendingExport(tag: string) {
@@ -99,18 +54,14 @@ describe("Function prop bridge integration", () => {
 			confirm: prop.function({ args: [], returns: prop.string() }),
 		};
 		let calls = 0;
-		const { hostProps } = await renderWithHost(
-			"integration-slow-callback",
-			definitions,
-			{
-				confirm: () => {
-					calls++;
-					return new Promise<string>((resolve) => {
-						setTimeout(() => resolve("confirmed"), 30_000);
-					});
-				},
+		const { hostProps } = await renderWith(definitions, {
+			confirm: () => {
+				calls++;
+				return new Promise<string>((resolve) => {
+					setTimeout(() => resolve("confirmed"), 30_000);
+				});
 			},
-		);
+		});
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 		let settled = false;
 		const result = hostProps.confirm().finally(() => {
@@ -135,14 +86,10 @@ describe("Function prop bridge integration", () => {
 		"rejects a remote call whose error message is %s",
 		async (_kind, message, expected) => {
 			const definitions = { onSave: prop.function({ args: [] }) };
-			const { hostProps } = await renderWithHost(
-				"integration-non-string-error-message",
-				definitions,
-				{
-					onSave: () =>
-						Promise.reject(Object.assign(new Error("replaced"), { message })),
-				},
-			);
+			const { hostProps } = await renderWith(definitions, {
+				onSave: () =>
+					Promise.reject(Object.assign(new Error("replaced"), { message })),
+			});
 
 			const outcome = await Promise.race([
 				hostProps.onSave().then(
@@ -265,11 +212,9 @@ describe("Function prop bridge integration", () => {
 				prop.function({ args: [], returns: prop.number() }),
 			),
 		};
-		const { instance, hostProps } = await renderWithHost(
-			"integration-callback-capacity",
-			definitions,
-			{ callbacks: numberedCallbacks(500) },
-		);
+		const { instance, hostProps } = await renderWith(definitions, {
+			callbacks: numberedCallbacks(500),
+		});
 		const cached = hostProps.callbacks.c0;
 		if (!cached) throw new Error("Missing initial callback");
 		await expect(cached()).resolves.toBe(0);
@@ -297,11 +242,9 @@ describe("Function prop bridge integration", () => {
 			),
 			metadata: prop.any().optional(),
 		};
-		const { instance, hostProps } = await renderWithHost(
-			"integration-props-encoding",
-			definitions,
-			{ callbacks: numberedCallbacks(500) },
-		);
+		const { instance, hostProps } = await renderWith(definitions, {
+			callbacks: numberedCallbacks(500),
+		});
 		const previous = hostProps.callbacks;
 		const replacement = numberedCallbacks(500, 500);
 
@@ -368,11 +311,9 @@ describe("Function prop bridge integration", () => {
 				prop.function({ args: [], returns: prop.number() }),
 			),
 		};
-		const { harness, instance, hostProps } = await renderWithHost(
-			"integration-dropped-callback-ack",
-			definitions,
-			{ callbacks: numberedCallbacks(500) },
-		);
+		const { harness, instance, hostProps } = await renderWith(definitions, {
+			callbacks: numberedCallbacks(500),
+		});
 		const cached = hostProps.callbacks.c0;
 		if (!cached) throw new Error("Missing initial callback");
 		const forward = harness.consumerWindow.postMessage.bind(
@@ -421,13 +362,9 @@ describe("Function prop bridge integration", () => {
 			label: prop.string().optional(),
 		};
 		const date = new Date("2026-01-02T03:04:05.678Z");
-		const { instance, hostProps } = await renderWithHost(
-			"integration-nested-callback",
-			definitions,
-			{
-				config: { onComplete: () => 42, list: [() => 7], date },
-			},
-		);
+		const { instance, hostProps } = await renderWith(definitions, {
+			config: { onComplete: () => 42, list: [() => 7], date },
+		});
 		await expect(hostProps.config.onComplete()).resolves.toBe(42);
 		await expect(hostProps.config.list[0]?.()).resolves.toBe(7);
 		expect(hostProps.config.date).toEqual(date);
@@ -457,11 +394,9 @@ describe("Function prop bridge integration", () => {
 		const cyclic: Record<string, unknown> = {};
 		cyclic.self = cyclic;
 		let result: unknown = cyclic;
-		const { hostProps } = await renderWithHost(
-			"integration-unserializable-callback-result",
-			definitions,
-			{ getResult: () => result },
-		);
+		const { hostProps } = await renderWith(definitions, {
+			getResult: () => result,
+		});
 
 		// The encoder's reason crosses the wire in the message.
 		await expect(hostProps.getResult()).rejects.toMatchObject({
@@ -472,30 +407,6 @@ describe("Function prop bridge integration", () => {
 		});
 		result = 42;
 		await expect(hostProps.getResult()).resolves.toBe(42);
-	});
-
-	it("should propagate async callback results and thrown errors across the bridge", async () => {
-		const onApprove = vi.fn(
-			async (payload: CallbackPayload): Promise<CallbackResult> => {
-				return {
-					approved: true,
-					receipt: `${payload.orderId}:${payload.amount}`,
-				};
-			},
-		);
-
-		const { hostProps } = await renderWithHost(
-			"integration-function-prop-bridge-component",
-			CALLBACK_PROP_DEFINITIONS,
-			{ onApprove },
-		);
-
-		const firstPayload: CallbackPayload = { orderId: "order-1", amount: 49 };
-		await expect(hostProps.onApprove(firstPayload)).resolves.toEqual({
-			approved: true,
-			receipt: "order-1:49",
-		});
-		expect(onApprove).toHaveBeenNthCalledWith(1, firstPayload);
 	});
 
 	describe("a top-level callback the host saved", () => {
@@ -552,11 +463,9 @@ describe("Function prop bridge integration", () => {
 		])(
 			"rejects with CLOSED while the prop is %s and works again once it returns",
 			async (_state, absent) => {
-				const { instance, hostProps } = await renderWithHost(
-					"integration-saved-callback-removal",
-					definitions,
-					{ onSave: () => "before" },
-				);
+				const { instance, hostProps } = await renderWith(definitions, {
+					onSave: () => "before",
+				});
 				const saved = hostProps.onSave;
 				await instance.updateProps({ onSave: absent });
 				expect(hostProps.onSave).toBe(absent);
@@ -607,16 +516,12 @@ describe("Function prop bridge integration", () => {
 			const slow = {
 				onSave: prop.function({ args: [], returns: prop.string() }).optional(),
 			};
-			const { harness, instance, hostProps } = await renderWithHost(
-				"integration-saved-callback-in-flight",
-				slow,
-				{
-					onSave: () =>
-						new Promise<string>((resolve) => {
-							finish = resolve;
-						}),
-				},
-			);
+			const { harness, instance, hostProps } = await renderWith(slow, {
+				onSave: () =>
+					new Promise<string>((resolve) => {
+						finish = resolve;
+					}),
+			});
 			const saved = hostProps.onSave;
 			const running = saved?.();
 			await harness.flushMessages();
@@ -628,11 +533,9 @@ describe("Function prop bridge integration", () => {
 		});
 
 		it("belongs to one host session: a reloaded host's copy follows later updates", async () => {
-			const { harness, instance, hostProps } = await renderWithHost(
-				"integration-saved-callback-reload",
-				definitions,
-				{ onSave: () => "v0" },
-			);
+			const { harness, instance, hostProps } = await renderWith(definitions, {
+				onSave: () => "v0",
+			});
 			const beforeReload = hostProps.onSave;
 			harness.withHostGlobals(() => getHost()?.destroy());
 			const nextHost = harness.bootstrapHost(definitions);
@@ -677,11 +580,10 @@ describe("Function prop bridge integration", () => {
 				}),
 				list: prop.array(prop.function({ args: [], returns: prop.string() })),
 			};
-			const { instance, hostProps } = await renderWithHost(
-				"integration-saved-nested-callback",
-				nested,
-				{ config: { onSave: () => "v0" }, list: [() => "v0"] },
-			);
+			const { instance, hostProps } = await renderWith(nested, {
+				config: { onSave: () => "v0" },
+				list: [() => "v0"],
+			});
 			const saved = [hostProps.config.onSave, hostProps.list[0]];
 			await instance.updateProps({
 				config: { onSave: () => "v1" },

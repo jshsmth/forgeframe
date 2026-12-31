@@ -32,14 +32,12 @@ import { callFailure } from "./wire-error";
 
 /**
  * The messenger operations a bridge uses.
- * @internal
  */
 type BridgeMessenger = Pick<Messenger, "send" | "on" | "rejectPending">;
 
 /**
  * Delay before, and timeout of, each check that a window with pending calls
  * still answers. A document that went away without teardown never answers.
- * @internal
  */
 const CALL_LIVENESS_MS = 10_000;
 
@@ -68,7 +66,6 @@ interface RemoteFunctionEntry {
 
 /**
  * Maximum number of function references to keep in each registry.
- * @internal
  */
 const MAX_FUNCTIONS = 500;
 
@@ -139,10 +136,6 @@ const MAX_RETAINED_FUNCTIONS = MAX_FUNCTIONS * 2;
  * Handles serialization and deserialization of functions for cross-domain calls.
  *
  * @remarks
- * When you pass a function as a prop, it gets converted to a reference
- * that can be called across domains via postMessage. The bridge maintains
- * mappings of local and remote functions.
- *
  * Its members are `#private`, as in the consumer transport and the host props
  * runtime, because the minifier shortens those names but not `private` ones.
  *
@@ -162,7 +155,6 @@ export class FunctionBridge {
 	/**
 	 * Tracks function IDs from the current serialization batch.
 	 * Used for cleanup of stale references when props are updated.
-	 * @internal
 	 */
 	#currentBatchIds = new Set<string>();
 	/** Registrations created by a batch, removable before any delivery attempt. */
@@ -180,9 +172,6 @@ export class FunctionBridge {
 	#callPeer: { win: Window; origin: string } | undefined;
 
 	/**
-	 * Creates a new FunctionBridge instance.
-	 *
-	 * @param messenger - The messenger to use for cross-domain calls
 	 * @param isExpectedSource - Admits browser-verified callers for this bridge;
 	 * there is no permissive default.
 	 * @param callMessageName - Internal call channel, separating peer relays from prop/export batches.
@@ -244,10 +233,8 @@ export class FunctionBridge {
 	 * A retained function reuses its ID until batch reconciliation removes
 	 * it. Serialization also records that identity in the current batch.
 	 *
-	 * @param fn - The function to serialize
 	 * @param checks - Call checks from the local definition. A function sent
 	 * under different checks gets an ID for each.
-	 * @returns A function reference that can be sent across domains
 	 */
 	serialize(fn: CallableFunction, checks?: FunctionChecks): FunctionRef {
 		return createFunctionRef(this.#retainLocalFunction(fn, checks), fn);
@@ -300,16 +287,10 @@ export class FunctionBridge {
 	 * Deserializes a function reference to a callable wrapper.
 	 *
 	 * @remarks
-	 * The returned function, when called, will invoke the original function
-	 * in the remote window via postMessage and return the result.
 	 * A cached wrapper is reused only when ID, target window, target origin and
 	 * call checks all match.
 	 *
-	 * @param ref - The function reference to deserialize
-	 * @param targetWin - The window containing the original function
-	 * @param targetOrigin - The origin of the target window
 	 * @param checks - Call checks from the local definition
-	 * @returns A callable wrapper function
 	 */
 	deserialize(
 		ref: FunctionRef,
@@ -460,10 +441,6 @@ export class FunctionBridge {
 		return `${this.callMessageName}_liveness`;
 	}
 
-	/**
-	 * Sets up the handler for incoming function call messages.
-	 * @internal
-	 */
 	#setupCallHandler(): void {
 		this.messenger.on<{ id?: unknown; args?: unknown } | null | undefined>(
 			this.callMessageName,
@@ -574,11 +551,6 @@ export class FunctionBridge {
 		}
 	}
 
-	/**
-	 * Removes a local function reference.
-	 *
-	 * @param id - The function reference ID to remove
-	 */
 	removeLocal(id: string): void {
 		const entry = this.#localFunctions.get(id);
 		this.#localFunctions.delete(id);
@@ -591,13 +563,6 @@ export class FunctionBridge {
 	 * @remarks
 	 * Call this before serializing a new set of props. After serialization,
 	 * call {@link finishBatch} to clean up functions from previous batches.
-	 *
-	 * @example
-	 * ```typescript
-	 * bridge.startBatch();
-	 * const serialized = serializeFunctions(props, bridge);
-	 * bridge.finishBatch();
-	 * ```
 	 */
 	startBatch(mode: "replace" | "append" = "replace"): void {
 		if (this.#batchMode)
@@ -616,8 +581,6 @@ export class FunctionBridge {
 	 * @remarks
 	 * Pass `true` after a delivery failure or successful append batch to retain both
 	 * previous and newly registered references. Serialization failures use {@link abortBatch}.
-	 *
-	 * @param keepPrevious - If true, keeps previous batch functions (default: false)
 	 */
 	finishBatch(keepPrevious = false): void {
 		if (!keepPrevious) {
@@ -654,9 +617,6 @@ export class FunctionBridge {
 	/**
 	 * Rejects this bridge's in-flight calls to a window whose document was
 	 * replaced. Remote calls have no timeout, so they would otherwise never settle.
-	 *
-	 * @param targetWin - The window the calls were sent to
-	 * @param error - The rejection reason
 	 */
 	rejectRemoteCalls(targetWin: Window, error: Error): void {
 		this.messenger.rejectPending(this.callMessageName, targetWin, error);
@@ -701,20 +661,11 @@ export class FunctionBridge {
 		this.#endedSessions.delete(targetWin);
 	}
 
-	/**
-	 * Clears all remote function references.
-	 *
-	 * @remarks
-	 * Call this when the remote window is no longer accessible
-	 * (e.g., closed or navigated away).
-	 */
+	/** Forgets the wrappers of the page that a new host session replaced. */
 	clearRemote(): void {
 		this.#remoteFunctions.clear();
 	}
 
-	/**
-	 * Cleans up all function references.
-	 */
 	destroy(): void {
 		this.clearLocal();
 		this.clearCallFunctions();

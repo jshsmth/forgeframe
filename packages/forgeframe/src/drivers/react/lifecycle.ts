@@ -98,7 +98,6 @@ function createPropSyncState(
 /**
  * Builds the narrow handle `instanceRef` receives. It reads `exports` live
  * and has no `render()` or `updateProps()`, which the wrapper owns.
- * @internal
  */
 function createInstanceHandle(instance: ComponentInstance): ReactInstance {
 	return Object.freeze({

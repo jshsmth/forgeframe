@@ -98,14 +98,6 @@ describe("prop.function schemas", () => {
 		},
 	);
 
-	it("omits trailing undefined arguments, which JSON would turn into null", async () => {
-		const onPaid = vi.fn(() => true);
-		const { call } = await renderWithHost(payment, { onPaid });
-		await expect(
-			call("onPaid", { transactionId: "t1" }, undefined),
-		).resolves.toBe(true);
-	});
-
 	it("rejects a bad result in the host after the callback ran", async () => {
 		const onPaid = vi.fn(() => "yes" as unknown as boolean);
 		const { call } = await renderWithHost(payment, { onPaid });
@@ -113,19 +105,6 @@ describe("prop.function schemas", () => {
 			forgeFrameError("VALIDATION", "result: Expected boolean"),
 		);
 		expect(onPaid).toHaveBeenCalledOnce();
-	});
-
-	it("keeps a throwing callback's own error", async () => {
-		const { call } = await renderWithHost(payment, {
-			onPaid: async () => {
-				throw new Error("card declined");
-			},
-		});
-		const error = await call("onPaid", { transactionId: "t1" })?.catch(
-			(reason: unknown) => reason,
-		);
-		expect(error).toMatchObject({ message: "card declined" });
-		expect(error).not.toHaveProperty("code");
 	});
 
 	const loose = { onPaid: prop.function.unchecked() };

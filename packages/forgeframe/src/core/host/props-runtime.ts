@@ -73,8 +73,6 @@ export class HostPropsRuntime<P extends Record<string, unknown>> {
 	 * Subscribers are notified once.
 	 */
 	applyBootstrap(data: HostBootstrapData): void {
-		// An acknowledged PROPS update can arrive before this response. Preserve
-		// that newer snapshot.
 		const nextProps = this.#commitSerializedProps(
 			this.#pendingBootstrapProps ?? data.props,
 		);

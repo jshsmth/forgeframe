@@ -3,7 +3,7 @@
  * exports, arguments and results, checked and unchecked, at any depth.
  */
 import { runInNewContext } from "node:vm";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { create, ForgeFrameError, prop } from "@/index";
 import { propsToRequestParams } from "@/props/normalize";
 import { forgeFrameError } from "../forgeframe-error";
@@ -83,10 +83,6 @@ const PATTERNS: [name: string, make: () => unknown, expected: RegExp][] = [
 	["every flag", () => /[/\n]é/dgimsuy, /[/\n]é/dgimsuy],
 	["a pattern from another window", () => foreign("/b(?<c>d)/g"), /b(?<c>d)/g],
 ];
-
-afterEach(() => {
-	vi.restoreAllMocks();
-});
 
 describe.each(PLACES)("in %s", (place) => {
 	it.each(ERRORS)("%s arrives as an Error", async (_name, make, cause) => {

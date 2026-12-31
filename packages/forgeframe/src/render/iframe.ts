@@ -10,11 +10,6 @@ import {
 } from "./iframe-configuration";
 import { applyDimensions } from "./templates";
 
-/**
- * Configuration for creating an iframe element before navigation.
- *
- * @internal
- */
 interface IframeElementOptions {
 	name: string;
 	dimensions: Dimensions;
@@ -54,15 +49,7 @@ export function createIframeElement(
 }
 
 /**
- * Destroys an iframe by clearing its source and removing it from the DOM.
- *
- * @remarks
- * This function performs a clean teardown of an iframe by first navigating
- * it to `about:blank` to stop any ongoing loading or scripts, then removing
- * it from its parent node. Any errors during cleanup are silently ignored
- * to ensure the cleanup process completes without throwing.
- *
- * @param iframe - The iframe element to destroy
+ * Removes an iframe. Navigating to `about:blank` first stops its loading and scripts.
  *
  * @internal
  */
@@ -71,7 +58,8 @@ export function destroyIframe(iframe: HTMLIFrameElement): void {
 		iframe.src = "about:blank";
 		iframe.parentNode?.removeChild(iframe);
 	} catch {
-		// Cleanup errors are expected for cross-origin iframes
+		// A blur or unload handler can remove the iframe first, and removeChild
+		// then throws.
 	}
 }
 
@@ -216,8 +204,6 @@ export interface ConfiguredDisplay {
  * the iframe is attached. A value is kept when clearing it would not help,
  * because a stylesheet hides the iframe.
  *
- * @param iframe - The iframe element that needs a layout box
- *
  * @internal
  */
 export function ensureIframeBox(iframe: HTMLIFrameElement): void {
@@ -242,15 +228,8 @@ export function ensureIframeBox(iframe: HTMLIFrameElement): void {
  * Makes an iframe visible, restoring its configured `display`.
  *
  * @remarks
- * This function writes the configured `display` with its CSS priority and sets
- * `visibility` to `'visible'`. It clears the inline `display` (reverting to the
- * default) when none is configured, or when the configured value would leave the
- * iframe without a box, because an explicit show takes precedence over
- * configured concealment. Use this in conjunction with {@link hideIframe} to
- * toggle iframe visibility.
- *
- * @param iframe - The iframe element to show
- * @param configuredDisplay - The `display` the iframe was configured with
+ * A configured value that would leave the iframe without a box is cleared,
+ * because an explicit show takes precedence over configured concealment.
  *
  * @internal
  */
@@ -267,11 +246,6 @@ export function showIframe(
 	ensureIframeBox(iframe);
 }
 
-/**
- * Hides an iframe by setting display to none and visibility to hidden.
- *
- * @internal
- */
 export function hideIframe(iframe: HTMLIFrameElement): void {
 	iframe.style.display = "none";
 	iframe.style.visibility = "hidden";
@@ -280,13 +254,6 @@ export function hideIframe(iframe: HTMLIFrameElement): void {
 /**
  * Attempts to focus an iframe and its content window.
  *
- * @remarks
- * This function tries to focus both the iframe element itself and its
- * `contentWindow`. Cross-origin restrictions may prevent focusing the
- * content window, in which case errors are silently caught and ignored.
- *
- * @param iframe - The iframe element to focus
- *
  * @internal
  */
 export function focusIframe(iframe: HTMLIFrameElement): void {
@@ -294,7 +261,7 @@ export function focusIframe(iframe: HTMLIFrameElement): void {
 		iframe.focus();
 		iframe.contentWindow?.focus();
 	} catch {
-		// Cross-origin focus might fail
+		// A same-origin host page can replace focus() with one that throws
 	}
 }
 
@@ -310,8 +277,6 @@ function applyStyles(iframe: HTMLIFrameElement, style: IframeStyles): void {
 /**
  * Applies HTML attributes to an iframe element. A `style` attribute follows
  * the inline styles already written, so the dimensions it does not set remain.
- *
- * @internal
  */
 function applyAttributes(
 	iframe: HTMLIFrameElement,
@@ -325,11 +290,6 @@ function applyAttributes(
 	}
 }
 
-/**
- * Writes the resolved sandbox attribute, or none for `null`.
- *
- * @internal
- */
 function applySandbox(iframe: HTMLIFrameElement, sandbox: string | null): void {
 	if (sandbox !== null) iframe.setAttribute("sandbox", sandbox);
 }

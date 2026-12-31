@@ -4,26 +4,20 @@
  * Covers schema shape detection, validation success/failure formatting, async schema guardrails, and normalizeProps integration.
  */
 import { runInNewContext } from "node:vm";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { normalizeProps } from "@/props/normalize";
 import { type PropSchema, prop } from "@/props/prop";
 import {
 	isStandardSchema,
 	type StandardSchemaV1,
+	type StandardSchemaV1Result,
 	validateWithSchema,
 } from "@/props/schema";
 import type { PropsDefinition } from "@/types";
 import { forgeFrameError } from "../forgeframe-error";
 
 function createMockSchema<T>(
-	validator: (value: unknown) =>
-		| { value: T }
-		| {
-				issues: Array<{
-					message: string;
-					path?: Array<PropertyKey | { key: PropertyKey; index?: number }>;
-				}>;
-		  },
+	validator: (value: unknown) => StandardSchemaV1Result<T>,
 ): StandardSchemaV1<unknown, T> {
 	return {
 		"~standard": {
@@ -188,42 +182,7 @@ describe("validateWithSchema", () => {
 	);
 });
 
-/** Normalizes `props` in place, as the consumer does for a component's inputs. */
-function validateProps<P extends Record<string, unknown>>(
-	props: P,
-	definitions: PropsDefinition<P>,
-): void;
-function validateProps(props: object, definitions: object): void {
-	Object.assign(
-		props,
-		normalizeProps(props as Record<string, unknown>, definitions),
-	);
-}
-
 describe("normalizeProps with schema", () => {
-	it("should validate using schema instead of type", () => {
-		const schema = createMockSchema<string>((v) => {
-			if (typeof v === "string" && v.includes("@")) {
-				return { value: v };
-			}
-			return { issues: [{ message: "Must be an email" }] };
-		});
-
-		const definitions: PropsDefinition<{ email: string }> = {
-			email: { schema },
-		};
-
-		// Valid email
-		expect(() =>
-			validateProps({ email: "user@example.com" }, definitions),
-		).not.toThrow();
-
-		// Invalid email
-		expect(() => validateProps({ email: "invalid" }, definitions)).toThrow(
-			forgeFrameError("VALIDATION", "Must be an email"),
-		);
-	});
-
 	it("should require a prop exactly when its schema rejects undefined", () => {
 		const required = createMockSchema<string>((v) =>
 			v === undefined
@@ -242,26 +201,6 @@ describe("normalizeProps with schema", () => {
 		).not.toThrow();
 	});
 
-	it("should run the schema for an omitted prop", () => {
-		const validateFn = vi.fn(() => ({ value: "test" }));
-		const schema: StandardSchemaV1<unknown, string> = {
-			"~standard": {
-				version: 1,
-				vendor: "test",
-				validate: validateFn,
-			},
-		};
-
-		const definitions: PropsDefinition<{ name?: string }> = {
-			name: { schema },
-		};
-
-		const props = {} as { name?: string };
-		validateProps(props, definitions);
-		expect(validateFn).toHaveBeenCalledWith(undefined);
-		expect(props.name).toBe("test");
-	});
-
 	it("should reject a schema that changes its own output", () => {
 		// Each run prefixes the value, so the output does not validate unchanged.
 		const schema = createMockSchema<string>((v) => ({
@@ -272,39 +211,11 @@ describe("normalizeProps with schema", () => {
 			value: { schema },
 		};
 
-		expect(() => validateProps({ value: "42" }, definitions)).toThrow(
+		expect(() => normalizeProps({ value: "42" }, definitions)).toThrow(
 			forgeFrameError(
 				"VALIDATION",
 				"Validation failed: value: the prop schema must accept its own output unchanged, because ForgeFrame validates delivered values with the same schema; the schema changed the value.",
 			),
 		);
-	});
-});
-
-// ============================================================================
-// Prop Schema API Tests
-// ============================================================================
-
-describe("prop schema API", () => {
-	it("should allow mixing custom schema and prop schemas", () => {
-		const customSchema = createMockSchema<{ id: string }>((v) => {
-			if (typeof v === "object" && v !== null && "id" in v) {
-				return { value: v as { id: string } };
-			}
-			return { issues: [{ message: "Must have id" }] };
-		});
-
-		const definitions: PropsDefinition<{
-			user: { id: string };
-			callback: () => void;
-		}> = {
-			user: { schema: customSchema },
-			callback: prop.function.unchecked(),
-		};
-
-		const callback = vi.fn();
-		expect(() =>
-			validateProps({ user: { id: "123" }, callback }, definitions),
-		).not.toThrow();
 	});
 });

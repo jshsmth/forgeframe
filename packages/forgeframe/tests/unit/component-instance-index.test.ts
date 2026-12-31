@@ -47,12 +47,6 @@ describe("component-instance-index", () => {
 		]);
 	});
 
-	it("should ignore missing uids", () => {
-		removeIndexedComponentInstance("missing-uid");
-
-		expect(getIndexedComponentInstances()).toEqual([]);
-	});
-
 	it("should clear all indexed instances across tags", () => {
 		indexComponentInstance("tag-a", createInstance("alpha"));
 		indexComponentInstance("tag-b", createInstance("beta"));

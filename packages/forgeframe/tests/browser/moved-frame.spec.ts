@@ -1,10 +1,9 @@
-import { createServer } from "node:http";
 import { expect, type Page, test } from "@playwright/test";
 import type { ComponentInstance } from "../../src/types";
 import { holdNavigation } from "./hold-navigation";
-import { hostFrame } from "./host-frame";
 import { buildLibrary } from "./library-build";
-import { closeServers, listen } from "./servers";
+import { closeServers, serveLibrary } from "./servers";
+import { widgetDocument } from "./widget-fixture";
 
 /**
  * The consumer page moves a rendered iframe to another parent. The browser
@@ -38,14 +37,7 @@ let hostOrigin: string;
 
 test.beforeAll(async () => {
 	const library = await buildLibrary();
-	const serve = (html: () => string) =>
-		listen(
-			createServer((req, res) => {
-				const script = library.get(req.url ?? "/");
-				res.setHeader("Content-Type", script ? "text/javascript" : "text/html");
-				res.end(script ?? html());
-			}),
-		);
+	const serve = (html: () => string) => serveLibrary(library, html);
 	consumerOrigin = await serve(
 		() =>
 			'<!doctype html><div id="mount"><div id="inner"></div></div><div id="other"></div>',
@@ -147,7 +139,7 @@ async function expectConnected(page: Page, count: number): Promise<void> {
 			page.evaluate(() => window.instance.exports?.read().catch(() => "gone")),
 		)
 		.toBe(count);
-	const host = await hostFrame(page, hostOrigin);
+	const host = await widgetDocument(page, hostOrigin);
 	expect(await host.evaluate(() => window.ping())).toBeGreaterThan(0);
 	await host.evaluate(() => window.resize());
 	expect(
@@ -313,7 +305,7 @@ test("moveBefore keeps the running host session", async ({ page }) => {
 		() => "moveBefore" in Element.prototype,
 	);
 	test.skip(!supported, "This engine has no moveBefore()");
-	const host = await hostFrame(page, hostOrigin);
+	const host = await widgetDocument(page, hostOrigin);
 	const documentId = await host.evaluate(() => window.documentId);
 	await page.evaluate(() => {
 		const inner = document.querySelector("#inner");

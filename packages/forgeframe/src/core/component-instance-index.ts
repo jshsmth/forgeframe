@@ -27,10 +27,6 @@ const indexedInstances = new Map<
 	{ tag: string; instance: IndexedComponentInstance }
 >();
 
-/**
- * Adds an instance to the internal lookup index.
- * @internal
- */
 export function indexComponentInstance(
 	tag: string,
 	instance: IndexedComponentInstance,
@@ -38,26 +34,14 @@ export function indexComponentInstance(
 	indexedInstances.set(instance.uid, { tag, instance });
 }
 
-/**
- * Removes an instance from the internal lookup index.
- * @internal
- */
 export function removeIndexedComponentInstance(uid: string): void {
 	indexedInstances.delete(uid);
 }
 
-/**
- * Clears all active indexed instances.
- * @internal
- */
 export function clearIndexedInstances(): void {
 	indexedInstances.clear();
 }
 
-/**
- * Returns all active indexed instances across tags.
- * @internal
- */
 export function getIndexedComponentInstances(): Array<{
 	tag: string;
 	instance: IndexedComponentInstance;

@@ -10,12 +10,8 @@ import { clearRegisteredComponents } from "@/core/component-registry";
 import { getHost } from "@/core/host/bootstrap";
 import { create, prop } from "@/index";
 import type { InferPropsInput, PropsDefinition } from "@/types";
-import type {
-	CheckedPropsDefinition,
-	InferablePropsDefinition,
-} from "@/types/runtime";
 import { forgeFrameError } from "../forgeframe-error";
-import { createIframeIntegrationHarness } from "./helpers";
+import { createIframeIntegrationHarness, renderWith } from "./helpers";
 
 type SyncProps = {
 	title: string;
@@ -26,22 +22,6 @@ const SYNC_PROP_DEFINITIONS: PropsDefinition<SyncProps> = {
 	title: { schema: prop.string() },
 	optionalNote: { schema: prop.string().optional() },
 };
-
-/** Renders `input` and starts a host from the same definitions. */
-async function renderWith<const D extends InferablePropsDefinition>(
-	definitions: D & CheckedPropsDefinition<D>,
-	input: InferPropsInput<D>,
-) {
-	const harness = createIframeIntegrationHarness();
-	const Component = create<D>({
-		tag: "props-sync",
-		url: "https://host.example.com/widget",
-		props: definitions,
-	});
-	const instance = Component(input);
-	const rendered = await harness.renderHost<D>(instance, definitions);
-	return { harness, instance, ...rendered };
-}
 
 describe("Props sync integration", () => {
 	it("rejects readiness when a bootstrap observer destroys the host", async () => {

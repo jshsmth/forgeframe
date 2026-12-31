@@ -93,10 +93,6 @@ void remoteDateArgument({ at: new Date().toISOString(), label: "example" });
 declare const remoteUrlResult: RemoteValue<() => { link: URL }>;
 const urlResult: Promise<{ link: string }> = remoteUrlResult();
 void urlResult;
-declare const remoteIsoArgument: RemoteValue<
-	(data: { at: string; label: string }) => void
->;
-void remoteIsoArgument({ at: new Date().toISOString(), label: "example" });
 
 // An untyped callback still answers asynchronously, so its result needs await.
 type IsAny<T> = 0 extends 1 & T ? true : false;

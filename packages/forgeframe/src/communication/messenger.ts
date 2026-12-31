@@ -31,8 +31,6 @@ import { errorFromWire, toWireError, type WireError } from "./wire-error";
  * `source.window` are taken from the browser's `MessageEvent` rather than the
  * message's claimed source metadata.
  *
- * @typeParam T - The expected data type of incoming messages
- * @typeParam R - The return type of the handler
  * @internal
  */
 export type MessageHandler<T = unknown, R = unknown> = (
@@ -40,10 +38,6 @@ export type MessageHandler<T = unknown, R = unknown> = (
 	source: { uid: string; domain: string; window: Window },
 ) => R | Promise<R>;
 
-/**
- * Tracks a pending request awaiting response.
- * @internal
- */
 interface PendingRequest {
 	name: string;
 	deferred: Deferred<unknown>;
@@ -156,10 +150,6 @@ function resolveTargetOrigin(target: string, name: string): string {
  * Cross-domain messenger using postMessage.
  *
  * @remarks
- * This class provides a request/response communication layer over the
- * browser's postMessage API. It handles message serialization, timeouts,
- * and response correlation.
- *
  * A browser can lose messages while it keeps the page in the back/forward
  * cache, and timers can run out before the answers that waited with them are
  * read. While the page is kept, the messenger therefore posts nothing and lets
@@ -201,17 +191,12 @@ export class Messenger {
 	#encodedUid: string;
 
 	/**
-	 * Creates a new Messenger instance.
-	 *
-	 * @remarks
 	 * The messenger trusts its own origin, unless that origin is opaque
 	 * (`"null"`): every opaque document serializes the same way, so trusting it
 	 * would admit any sandboxed frame.
 	 *
 	 * @param channelUid - Component channel identifier shared by the paired consumer and host messengers
 	 * @param win - The window to listen for messages on
-	 * @param origin - The origin of this messenger
-	 * @param trustedOrigins - Optional origins to trust for incoming messages
 	 * @param listenImmediately - Whether to attach the message listener now; otherwise call {@link Messenger.listen}
 	 */
 	constructor(
@@ -318,8 +303,6 @@ export class Messenger {
 
 	/**
 	 * Adds a trusted origin that can send messages to this messenger.
-	 *
-	 * @param origin - Origin pattern to trust (string, RegExp, or array)
 	 */
 	addTrustedOrigin(origin: OriginMatcher): void {
 		if (typeof origin === "string") {
@@ -340,8 +323,6 @@ export class Messenger {
 
 	/**
 	 * Stops trusting an exact origin.
-	 *
-	 * @param origin - Origin string to remove
 	 */
 	removeTrustedOrigin(origin: string): void {
 		this.#allowedOrigins.delete(origin);
@@ -367,17 +348,11 @@ export class Messenger {
 	/**
 	 * Sends a message and waits for a response.
 	 *
-	 * @typeParam T - The data type being sent
-	 * @typeParam R - The expected response type
-	 * @param targetWin - The target window to send to
 	 * @param target - The target origin, as an absolute URL
-	 * @param name - The message name/type
-	 * @param data - Optional data payload
 	 * @param timeout - Timeout in milliseconds (default: 10000); `null` waits
 	 * until the response arrives or the request is rejected. A window that
 	 * reports itself closed gets at most one second
 	 * @param onDeliveryAttempt - Internal notification after encoding, immediately before posting
-	 * @returns Promise resolving to the response data
 	 * @throws Error if messenger is destroyed, the target is not an absolute
 	 * URL, or timeout occurs
 	 */
@@ -424,11 +399,7 @@ export class Messenger {
 	 * Sends a one-way message without waiting for a response. It goes out at
 	 * once and is not repeated, so it can be lost with a kept page.
 	 *
-	 * @typeParam T - The data type being sent
-	 * @param targetWin - The target window to send to
 	 * @param target - The target origin, as an absolute URL
-	 * @param name - The message name/type
-	 * @param data - Optional data payload
 	 * @throws Error if messenger is destroyed or the target is not an absolute URL
 	 */
 	post<T = unknown>(
@@ -451,14 +422,6 @@ export class Messenger {
 		targetWin.postMessage(serializeMessage(message), targetOrigin);
 	}
 
-	/**
-	 * Registers a handler for incoming messages of a specific type.
-	 *
-	 * @typeParam T - The expected data type of incoming messages
-	 * @typeParam R - The return type of the handler
-	 * @param name - The message name/type to handle
-	 * @param handler - The handler function
-	 */
 	on<T = unknown, R = unknown>(
 		name: string,
 		handler: MessageHandler<T, R>,
@@ -607,10 +570,6 @@ export class Messenger {
 	/**
 	 * Rejects pending requests of one message type sent to a window whose
 	 * document can no longer answer them, such as after the host reconnects.
-	 *
-	 * @param name - The message name/type of the requests to reject
-	 * @param targetWin - The window the requests were sent to
-	 * @param error - The rejection reason
 	 */
 	rejectPending(name: string, targetWin: Window, error: Error): void {
 		for (const pending of this.#takePending(name, targetWin))
@@ -622,9 +581,6 @@ export class Messenger {
 	 * document already has what they carried, such as props updates the
 	 * reconnected host reads in its bootstrap snapshot. That document can be in
 	 * another window than the requests went to, after an iframe was moved.
-	 *
-	 * @param name - The message name/type of the requests to resolve
-	 * @param value - The response the requests resolve with
 	 */
 	resolvePending(name: string, value: unknown): void {
 		for (const pending of this.#takePending(name))
@@ -645,9 +601,6 @@ export class Messenger {
 	}
 
 	/**
-	 * Cleans up the messenger and releases resources.
-	 *
-	 * @remarks
 	 * Removes the message listener, rejects all pending requests,
 	 * and clears all handlers.
 	 */

@@ -1,8 +1,7 @@
-import { createServer } from "node:http";
 import { expect, type Page, test } from "@playwright/test";
 import { holdNavigation } from "./hold-navigation";
 import { buildLibrary } from "./library-build";
-import { closeServers, listen } from "./servers";
+import { closeServers, serveLibrary } from "./servers";
 
 /**
  * The loading content a popup shows until its host page arrives. The consumer
@@ -21,37 +20,26 @@ const NONCE = "loading-nonce";
 
 test.beforeAll(async () => {
 	const library = await buildLibrary();
-	consumerOrigin = await listen(
-		createServer((req, res) => {
-			const script = library.get(req.url ?? "/");
-			res.setHeader("Content-Type", script ? "text/javascript" : "text/html");
-			// The blank popup inherits this policy.
-			if (req.url === "/csp")
-				res.setHeader(
-					"Content-Security-Policy",
-					`style-src 'nonce-${NONCE}'; script-src 'self' 'unsafe-eval'`,
-				);
-			// Sign-in and payment pages send this to keep their popups connected.
-			if (req.url === "/coop")
-				res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
-			res.end(script ?? '<!doctype html><div id="mount"></div>');
-		}),
-	);
+	consumerOrigin = await serveLibrary(library, (req, res) => {
+		// The blank popup inherits this policy.
+		if (req.url === "/csp")
+			res.setHeader(
+				"Content-Security-Policy",
+				`style-src 'nonce-${NONCE}'; script-src 'self' 'unsafe-eval'`,
+			);
+		// Sign-in and payment pages send this to keep their popups connected.
+		if (req.url === "/coop")
+			res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+		return '<!doctype html><div id="mount"></div>';
+	});
 	hostReferrers = [];
-	hostOrigin = await listen(
-		createServer((req, res) => {
-			const script = library.get(req.url ?? "/");
-			res.setHeader("Content-Type", script ? "text/javascript" : "text/html");
-			if (req.url === "/host") hostReferrers.push(req.headers.referer);
-			res.end(
-				script ??
-					`<!doctype html><title>host</title><script type="module">
+	hostOrigin = await serveLibrary(library, (req) => {
+		if (req.url === "/host") hostReferrers.push(req.headers.referer);
+		return `<!doctype html><title>host</title><script type="module">
 			import {initHost} from "/library.js";
 			await initHost({props:{}, consumerOrigins:"*"}).ready;
-			</script>`,
-			);
-		}),
-	);
+			</script>`;
+	});
 });
 
 test.afterAll(closeServers);

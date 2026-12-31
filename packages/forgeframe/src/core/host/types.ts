@@ -1,11 +1,6 @@
 /**
  * @packageDocumentation
  * Shared internal host runtime types.
- *
- * @remarks
- * This internal module defines the collaboration contracts used by the host
- * bootstrap, transport, security, and props runtime modules so they can share
- * explicit state without reaching through each other's implementations.
  */
 
 import type { FunctionBridge } from "../../communication/bridge";

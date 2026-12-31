@@ -1,10 +1,6 @@
 /**
  * @packageDocumentation
  * Message protocol for ForgeFrame communication.
- *
- * @remarks
- * This module defines the message format and serialization for cross-domain
- * communication. Messages are prefixed to identify ForgeFrame traffic.
  */
 
 import { MESSAGE_TYPE } from "../constants";
@@ -22,7 +18,6 @@ export const PROTOCOL_PREFIX = "forgeframe:";
 /**
  * Serializes a message for postMessage transmission.
  *
- * @param message - The message to serialize
  * @returns JSON string prefixed with the protocol identifier
  * @throws ForgeFrameError `VALIDATION`, with the encoder's error as `cause`,
  * for a value JSON cannot encode, such as a `BigInt` or a cycle
@@ -84,11 +79,7 @@ export function deserializeMessage(
 /**
  * Creates a request message.
  *
- * @param id - Unique message identifier
- * @param name - Message name/type
- * @param data - Message payload
  * @param source - Source metadata containing the shared component channel UID and sender origin (the wire field keeps the name `domain`)
- * @returns A formatted request message
  *
  * @internal
  */
@@ -110,11 +101,7 @@ export function createRequestMessage(
 /**
  * Creates a response message.
  *
- * @param requestId - The ID of the request being responded to
- * @param data - Response payload
  * @param source - Source metadata containing the shared component channel UID and sender origin (the wire field keeps the name `domain`)
- * @param error - Optional error if the request failed
- * @returns A formatted response message
  *
  * @internal
  */

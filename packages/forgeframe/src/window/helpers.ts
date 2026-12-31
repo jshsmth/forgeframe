@@ -9,12 +9,7 @@ import { isRegExp } from "../utils/realm-values";
 /**
  * Gets the origin of the specified window.
  *
- * @param win - The window to get the origin from.
  * @returns The origin string (e.g., "https://example.com") or an empty string if cross-origin access is denied.
- *
- * @remarks
- * This function safely handles cross-origin windows by catching security exceptions
- * and returning an empty string instead of throwing.
  *
  * @internal
  */
@@ -43,24 +38,6 @@ export function getOrigin(win: Window): string {
  * - RegExp patterns are evaluated statelessly so global/sticky flags do not leak `lastIndex` across calls
  * - Array patterns return `true` if any element matches (OR logic)
  *
- * @example
- * ```typescript
- * // Wildcard - matches everything
- * matchOrigin('*', 'https://example.com'); // true
- *
- * // Exact match
- * matchOrigin('https://example.com', 'https://example.com'); // true
- *
- * // Wildcard string match
- * matchOrigin('https://*.example.com', 'https://sub.example.com'); // true
- *
- * // RegExp match, anchored at both ends
- * matchOrigin(/^https:\/\/[a-z0-9-]+\.example\.com$/, 'https://sub.example.com'); // true
- *
- * // Array of patterns
- * matchOrigin(['https://a.com', 'https://b.com'], 'https://b.com'); // true
- * ```
- *
  * @internal
  */
 export function matchOrigin(pattern: OriginMatcher, origin: string): boolean {
@@ -83,12 +60,7 @@ export function matchOrigin(pattern: OriginMatcher, origin: string): boolean {
 /**
  * Checks if a window is closed or inaccessible.
  *
- * @param win - The window to check, or `null`.
  * @returns `true` if the window is `null`, closed, or inaccessible; `false` otherwise.
- *
- * @remarks
- * This function safely handles cross-origin errors. If accessing the window's
- * `closed` property throws, the window is considered closed or inaccessible.
  *
  * @internal
  */
@@ -105,12 +77,7 @@ export function isWindowClosed(win: Window | null): boolean {
 /**
  * Gets the opener window for a popup window.
  *
- * @param win - The popup window.
  * @returns The opener window, or `null` if not a popup or cross-origin access is denied.
- *
- * @remarks
- * The opener is the window that called `window.open()` to create this popup.
- * This function safely handles cross-origin errors.
  *
  * @internal
  */
@@ -125,12 +92,7 @@ export function getOpener(win: Window): Window | null {
 /**
  * Gets the consumer window for an iframe (the embedding app).
  *
- * @param win - The iframe window.
  * @returns The consumer window, or `null` if not in an iframe or cross-origin access is denied.
- *
- * @remarks
- * Returns `null` if the window is the top-level window (i.e., `parent === self`).
- * This function safely handles cross-origin errors.
  *
  * @internal
  */

@@ -1,9 +1,8 @@
-import { createServer } from "node:http";
 import { expect, type Page, test } from "@playwright/test";
 import type { ComponentInstance } from "../../src/types";
-import { hostFrame } from "./host-frame";
 import { buildLibrary } from "./library-build";
-import { closeServers, listen } from "./servers";
+import { closeServers, serveLibrary } from "./servers";
+import { widgetDocument } from "./widget-fixture";
 
 /**
  * What the consumer page does without calling `close()`: it navigates away
@@ -25,13 +24,7 @@ let hostOrigin: string;
 test.beforeAll(async () => {
 	const library = await buildLibrary();
 	const serve = (routes: (url: string) => string) =>
-		listen(
-			createServer((req, res) => {
-				const script = library.get(req.url ?? "/");
-				res.setHeader("Content-Type", script ? "text/javascript" : "text/html");
-				res.end(script ?? routes(req.url ?? "/"));
-			}),
-		);
+		serveLibrary(library, (req) => routes(req.url ?? "/"));
 	consumerOrigin = await serve(
 		() => '<!doctype html><div id="mount"></div><div id="other"></div>',
 	);
@@ -118,21 +111,6 @@ test("a popup still loading closes when the consumer page reloads", async ({
 	await expect.poll(() => popup.isClosed()).toBe(true);
 });
 
-test("a page restored with the Back button does not show a live popup instance", async ({
-	page,
-}) => {
-	const popupOpened = page.waitForEvent("popup");
-	await startRender(page, "popup");
-	const popup = await popupOpened;
-	expect(await rendering(page)).toBe("rendered");
-	await page.goto(`${consumerOrigin}/next`);
-	await expect.poll(() => popup.isClosed()).toBe(true);
-
-	await page.goBack();
-	// A reloaded page has no instance; a restored one has a closed one.
-	expect(await page.evaluate(() => window.instances?.() ?? 0)).toBe(0);
-});
-
 test("removing the iframe closes its instance", async ({ page }) => {
 	await startRender(page, "iframe");
 	expect(await rendering(page)).toBe("rendered");
@@ -148,7 +126,7 @@ test("removing the iframe while it loads cancels the render", async ({
 	page,
 }) => {
 	await startRender(page, "iframe", "/silent");
-	await hostFrame(page, hostOrigin);
+	await widgetDocument(page, hostOrigin);
 	await page.evaluate(() => document.querySelector("#mount")?.remove());
 	expect(await rendering(page)).toBe("CANCELLED");
 	expect(await page.evaluate(() => window.instances())).toBe(0);

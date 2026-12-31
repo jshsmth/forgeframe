@@ -358,11 +358,7 @@ describe("React driver fault injection", () => {
 			// @ts-expect-error a JavaScript create() call can leave a definition undefined; it counts as omitted
 			props: { onClose: undefined },
 		});
-		try {
-			expect(() => createReactComponent(Component)).not.toThrow();
-		} finally {
-			clearRegisteredComponents();
-		}
+		expect(() => createReactComponent(Component)).not.toThrow();
 	});
 
 	it("logs a throwing instanceRef callback and still calls onRendered and onClose", async () => {

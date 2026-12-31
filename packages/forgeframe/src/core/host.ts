@@ -1,11 +1,6 @@
 /**
  * @packageDocumentation
  * Host component implementation module.
- *
- * @remarks
- * This module exposes the public host-side runtime entrypoints while the
- * concrete bootstrap, security, props, and transport concerns live in
- * focused internal modules under `src/core/host/`.
  */
 
 import { hasBrowserWindow } from "../utils/browser";

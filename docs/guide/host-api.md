@@ -5,7 +5,7 @@ desc: initHost(), the host handle and its controls, deferred init, and exporting
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-31T00:24:07Z
+updated: 2026-12-31T06:03:48Z
 ---
 
 # Host Window API
@@ -171,8 +171,6 @@ if (host) {
   stop();
 }
 ```
-
-`onProps()` does not replay. An update that arrives before you subscribe never reaches the handler. Subscribe before you await `ready`, or right after it with no other `await` between. If you must subscribe later, read the object that `ready` resolved to when you subscribe: it is updated in place, so it is always current. See [When to subscribe](props.md#when-to-subscribe).
 
 `resize()` takes `width`, `height` or both, each a CSS string or a finite number of pixels. It rejects anything else with `VALIDATION`, such as `NaN` from a failed measurement.
 

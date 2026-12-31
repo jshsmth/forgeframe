@@ -8,13 +8,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MESSAGE_NAME } from "@/constants";
 import { create, initHost, prop } from "@/index";
-import { collectGarbage } from "../collect-garbage";
+import { collectGarbage, expectCollected } from "../collect-garbage";
 import { forgeFrameError } from "../forgeframe-error";
 import { createFrameWindow } from "../frame-window";
+import { dispatchRequest } from "../posted-messages";
 import {
 	createIframeIntegrationHarness,
 	createPopupIntegrationHarness,
-	dispatchForgeFrameRequest,
 } from "./helpers";
 
 const url = "https://host.example.com/widget";
@@ -32,13 +32,6 @@ function transition(
 ): void {
 	win.dispatchEvent(Object.assign(new win.Event(type), { persisted }));
 }
-
-/** Waits for a collection, however long a busy machine needs for it. */
-const expectCollected = (ref: WeakRef<object>) =>
-	vi.waitFor(async () => {
-		await collectGarbage();
-		expect(ref.deref()).toBeUndefined();
-	}, 15_000);
 
 let renders = 0;
 
@@ -1002,11 +995,8 @@ describe("a popup whose page is left and shown again", () => {
 	it("ignores a notice from any window but its popup", async () => {
 		const popup = await openPopup();
 		const { harness } = popup;
-		dispatchForgeFrameRequest({
-			targetWindow: harness.consumerWindow,
-			sourceWindow: createFrameWindow(),
+		dispatchRequest("forgeframe_restored", createFrameWindow(), {
 			origin: harness.hostOrigin,
-			name: "forgeframe_restored",
 			data: { sessionId: "other" },
 			claimedUid: popup.host.uid,
 		});

@@ -1,11 +1,6 @@
 /**
  * @packageDocumentation
- * Component factory and registry module.
- *
- * @remarks
- * This module provides the main entry point for creating ForgeFrame components.
- * It manages a global registry of all defined components and handles component
- * creation, validation, and global teardown.
+ * Component factory: declaration checks, `create()` and `closeAll()`.
  */
 
 import { CONTEXT } from "../constants";
@@ -52,12 +47,8 @@ import { assertPropDefinitionsObject } from "./host/reserved-props";
 import { resolveRenderContext } from "./render-context";
 
 /**
- * Validates component configuration options.
- *
- * @param options - The component options to validate
  * @throws Error if an option is missing or invalid, or the tag is already
  * registered
- * @internal
  */
 function validateComponentOptions<P>(options: ComponentOptions<P>): void {
 	// Removed names come first, so a renamed option is reported by its new name.
@@ -183,7 +174,6 @@ function assertComponentFields<P>(options: ComponentOptions<P>): void {
 	}
 }
 
-/** Checks the `hostOrigins` and `peers` origin matchers. */
 function assertComponentMatchers<P>(options: ComponentOptions<P>): void {
 	if (options.hostOrigins !== undefined)
 		assertOriginMatcher(options.hostOrigins, "Component hostOrigins");
@@ -253,7 +243,6 @@ function assertNoRemovedComponentOptions(options: object): void {
 	}
 }
 
-/** Checks that the optional `exports` option is a Standard Schema. */
 function assertExportsSchema(exports: unknown): void {
 	if (exports !== undefined && !isStandardSchema(exports)) {
 		throw new ForgeFrameError(

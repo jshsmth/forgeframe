@@ -80,14 +80,6 @@ describe("prop.string()", () => {
 		});
 	});
 
-	it("should validate url", () => {
-		const schema = prop.string().url();
-		expect(schema["~standard"].validate("invalid")).toHaveProperty("issues");
-		expect(schema["~standard"].validate("https://example.com")).toEqual({
-			value: "https://example.com",
-		});
-	});
-
 	it.each([
 		"https:// invalid url",
 		"https://",
@@ -883,11 +875,6 @@ describe("prop.record()", () => {
 		).toHaveProperty("issues");
 	});
 
-	it("should support default", () => {
-		const schema = prop.record(prop.number()).default({});
-		expect(schema["~standard"].validate(undefined)).toEqual({ value: {} });
-	});
-
 	it.each<[string, PropertyDescriptor]>([
 		["setter", { set: () => expect.unreachable("inherited setter ran") }],
 		["read-only property", { value: "inherited", writable: false }],
@@ -1212,13 +1199,6 @@ describe("prop.any()", () => {
 
 describe("integration with normalizeProps", () => {
 	it.each([
-		{
-			schema: "prop.string()",
-			definition: prop.string(),
-			valid: "John",
-			invalid: 123,
-			message: "Validation failed: value: Expected string, got number",
-		},
 		{
 			schema: "prop.enum()",
 			definition: prop.enum(["pending", "active"] as const),

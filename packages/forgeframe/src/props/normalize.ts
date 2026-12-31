@@ -353,10 +353,7 @@ function describeUndeclaredFix(name: string): string {
  * passes one gets no other sign that it has no effect, and a later release can
  * then reserve a new name without taking it from a page.
  *
- * @param input - Supplied schema inputs
- * @param definitions - Prop definitions
  * @param keys - Keys to normalize; every defined key when omitted
- * @returns Normalized values for the selected keys
  * @throws ForgeFrameError `VALIDATION` for an undeclared input, or with the
  * schema's "Validation failed" message
  *

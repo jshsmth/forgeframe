@@ -5,15 +5,7 @@ import { getOpener, isWindowClosed } from "../window/helpers";
 import { isForgeFrameWindow } from "../window/name-payload";
 import { buildPopupFeatures, nextPopupPollInterval } from "./popup-layout";
 
-/**
- * Configuration options for opening a popup window.
- *
- * @internal
- */
 export interface PopupOptions {
-	/**
-	 * The URL to load in the popup window.
-	 */
 	url: string;
 
 	/**
@@ -26,9 +18,6 @@ export interface PopupOptions {
 	name: string;
 
 	/**
-	 * The dimensions for the popup window.
-	 *
-	 * @remarks
 	 * String dimension values will be parsed as integers (e.g., `'500px'` becomes `500`).
 	 * If a dimension cannot be parsed, a default of 500 pixels is used.
 	 */
@@ -41,20 +30,6 @@ export interface PopupOptions {
 /**
  * Opens a popup window with the specified options.
  *
- * @remarks
- * This function creates a popup window using `window.open()` with sensible
- * defaults for security and usability:
- * - The popup is centered relative to the parent window, unless `position` places it
- * - The location bar is always shown (required for security)
- * - The popup is resizable and has scrollbars
- * - Menu bar, toolbar, and status bar are hidden
- *
- * If the popup is blocked by the browser (e.g., due to popup blockers or
- * lack of user interaction), a `ForgeFrameError` with code `POPUP_BLOCKED`
- * is thrown.
- *
- * @param options - Configuration options for the popup
- * @returns The opened Window object
  * @throws ForgeFrameError `POPUP_BLOCKED` if the browser blocks the popup
  *
  * @internal
@@ -130,14 +105,8 @@ function isBlankWindow(win: Window): boolean {
  * Closes a popup window if it is still open.
  *
  * @remarks
- * This function safely closes a popup window by first checking if it is
- * already closed. Any errors during the close operation (e.g., due to
- * cross-origin restrictions) are silently ignored.
- *
  * WebKit can ignore `close()` while a popup that opened blank starts loading
  * its first URL, so that navigation is stopped first.
- *
- * @param win - The popup Window object to close
  *
  * @internal
  */
@@ -147,7 +116,7 @@ export function closePopup(win: Window): void {
 		stopPopupNavigation(win);
 		win.close();
 	} catch {
-		// Close may fail cross-origin
+		// A same-origin host page can replace close() with one that throws
 	}
 }
 
@@ -163,13 +132,6 @@ function stopPopupNavigation(win: Window): void {
 /**
  * Brings a popup window to the foreground by focusing it.
  *
- * @remarks
- * This function attempts to focus a popup window if it is still open.
- * Any errors during the focus operation are silently ignored, as some
- * browsers may restrict focusing windows in certain contexts.
- *
- * @param win - The popup Window object to focus
- *
  * @internal
  */
 export function focusPopup(win: Window): void {
@@ -178,7 +140,7 @@ export function focusPopup(win: Window): void {
 			win.focus();
 		}
 	} catch {
-		// Focus may fail cross-origin
+		// A same-origin host page can replace focus() with one that throws
 	}
 }
 
@@ -236,18 +198,13 @@ const POLL_BACKOFF = 1.5;
  * Watches a popup window and invokes a callback when it closes.
  *
  * @remarks
- * This function polls the popup window's `closed` property using exponential
- * backoff - starting with fast checks and slowing down over time. This approach
- * catches quick closes immediately while reducing CPU usage for long-running popups.
+ * Besides polling, it checks when this window gains focus, because a browser
+ * can focus the opener as the popup closes. That event is not guaranteed, so
+ * polling continues at its own pace whether or not focus events arrive.
  *
- * It also checks when this window gains focus, because a browser can focus the
- * opener as the popup closes. That event is not guaranteed, so polling
- * continues at its own pace whether or not focus events arrive.
+ * A popup that `Cross-Origin-Opener-Policy` disconnects from this page also
+ * reads as closed.
  *
- * If the window becomes inaccessible (e.g., due to navigation to a different
- * origin), the callback is also invoked and watching stops.
- *
- * @param win - The popup Window object to watch
  * @param callback - Called once when the popup closes, after watching has stopped
  * @returns A cleanup function that stops watching when called
  *
@@ -290,7 +247,6 @@ export function watchPopupClose(win: Window, callback: () => void): () => void {
  * Resizes a popup window to the specified dimensions.
  *
  * @remarks
- * This function attempts to resize the popup window using `window.resizeTo()`.
  * Browsers deny access to another origin's window, so a cross-origin popup can
  * only resize itself. Browsers may also ignore an allowed request, which this
  * function cannot detect.
@@ -301,8 +257,6 @@ export function watchPopupClose(win: Window, callback: () => void): () => void {
  *
  * If a dimension is not specified, the current window dimension is preserved.
  *
- * @param win - The popup Window object to resize
- * @param dimensions - The new dimensions for the popup
  * @returns `false` when the browser denied access to the window, otherwise `true`
  *
  * @internal

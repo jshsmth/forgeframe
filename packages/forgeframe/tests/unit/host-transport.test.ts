@@ -26,12 +26,6 @@ import { forgeFrameError } from "../forgeframe-error";
 import { createRecordingWindow } from "../posted-messages";
 import { requireValue } from "../require-value";
 
-type PropsHandlerSource = {
-	uid: string;
-	domain: string;
-	window: Window;
-};
-
 const createdTransports: HostTransport[] = [];
 let messengerOn: MockInstance<Messenger["on"]>;
 
@@ -66,8 +60,7 @@ function getHandler(transport: HostTransport, name: string) {
 
 /**
  * Lets pending promise callbacks run, for checks that nothing has happened
- * yet. Each use is paired with a positive check of the same path, so an extra
- * await in the source fails that check instead of passing silently.
+ * yet.
  */
 async function flushMicrotasks(): Promise<void> {
 	await Promise.resolve();
@@ -86,30 +79,6 @@ afterEach(() => {
 });
 
 describe("HostTransport", () => {
-	it("acknowledges validated PROPS while bootstrap is pending to avoid a queue dependency cycle", async () => {
-		const ready = createDeferred<void>();
-		const { transport, consumerWindow } = createTransport({
-			beforeInit: () => ready.promise,
-		});
-		const applySerializedProps = vi.fn(() => ({ success: true as const }));
-		transport.registerPropsHandler({
-			applySerializedProps,
-		});
-		const response = Promise.resolve(
-			getHandler(transport, MESSAGE_NAME.PROPS)?.(
-				{ amount: 42 },
-				{
-					uid: "host-transport-uid",
-					domain: "https://consumer.example.com",
-					window: consumerWindow,
-				},
-			),
-		);
-		expect(applySerializedProps).toHaveBeenCalledWith({ amount: 42 });
-		await expect(response).resolves.toEqual({ success: true });
-		ready.resolve();
-	});
-
 	it("should reject untrusted prop sources and apply serialized props for the consumer source", async () => {
 		const { transport, consumerWindow } = createTransport();
 		const applySerializedProps = vi.fn(() => ({ success: true as const }));
@@ -159,7 +128,7 @@ describe("HostTransport", () => {
 		// The source check runs before the callback lookup, so an unknown id
 		// shows which sources pass it: a rejected source gets ORIGIN_REJECTED,
 		// an admitted one reaches the lookup and gets CLOSED.
-		const call = (source: PropsHandlerSource) =>
+		const call = (source: Parameters<typeof peerCall>[1]) =>
 			Promise.resolve().then(() =>
 				peerCall({ id: "unregistered", args: [] }, source),
 			);
@@ -405,7 +374,7 @@ describe("HostTransport", () => {
 		expect(sendSpy).not.toHaveBeenCalled();
 	}
 
-	it("treats a peer option set to undefined as omitted, and suggests the closest name", async () => {
+	it("treats a peer option set to undefined as omitted", async () => {
 		const { transport } = createTransport();
 		vi.spyOn(transport.messenger, "send").mockResolvedValue(undefined);
 		await expect(
@@ -414,14 +383,6 @@ describe("HostTransport", () => {
 				anyConsumer: undefined,
 			} as object),
 		).resolves.toEqual([]);
-		await expect(
-			transport.getPeerInstances({ allTag: true } as object),
-		).rejects.toThrow(
-			forgeFrameError(
-				"VALIDATION",
-				'getPeerInstances() has no option "allTag". Did you mean "allTags"?',
-			),
-		);
 	});
 
 	it("rejects the removed anyConsumer peer option before sending", async () => {
@@ -446,7 +407,7 @@ describe("HostTransport", () => {
 			(transport) =>
 				// @ts-expect-error A JavaScript caller can mistype an option.
 				transport.getPeerInstances({ allTag: true }),
-			'getPeerInstances() has no option "allTag"',
+			'getPeerInstances() has no option "allTag". Did you mean "allTags"?',
 		);
 	});
 

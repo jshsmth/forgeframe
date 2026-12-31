@@ -414,10 +414,7 @@ export class FunctionSchema<
 }
 
 /**
- * Schema that accepts any value.
- *
- * @remarks
- * Accepts null by default since "any" means any value.
+ * Schema that accepts any defined value, `null` included.
  *
  * @public
  */

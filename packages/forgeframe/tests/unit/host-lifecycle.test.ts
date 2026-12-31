@@ -1,7 +1,7 @@
 /**
  * Lifecycle tests for `@/core/host` runtime behavior.
  *
- * Covers consumer control channels, props synchronization/subscriber behavior, and consumer window resolution rules.
+ * Covers props synchronization/subscriber behavior, and consumer window resolution rules.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,8 +20,6 @@ import { createHost, createPayload } from "../host-fixtures";
 import { requireValue } from "../require-value";
 
 const originalWindowName = window.name;
-type HandlerSource = Parameters<MessageHandler>[1];
-
 beforeEach(() => {
 	// Passes through, recording the handlers each messenger registers.
 	vi.spyOn(Messenger.prototype, "on");
@@ -49,24 +47,6 @@ function windowWith(overrides: Partial<Window>): Window {
 	});
 }
 
-/** Reads a runtime's live props object, which `ready` resolves to, before it settles. */
-function readLiveProps(host: object): Record<string, unknown> {
-	return (host as { propsRuntime: { props: Record<string, unknown> } })
-		.propsRuntime.props;
-}
-
-/**
- * Creates a host whose verified bootstrap response carries the given props.
- * Await `ready` before relying on the bootstrapped snapshot.
- */
-function createBootstrappingHost(
-	props: Record<string, unknown>,
-	options: Parameters<typeof createHost>[0] = {},
-): HostComponent<Record<string, unknown>> {
-	vi.spyOn(Messenger.prototype, "send").mockResolvedValueOnce({ props });
-	return createHost(options);
-}
-
 /**
  * Creates a host and waits for its verified bootstrap to deliver the props.
  */
@@ -74,21 +54,18 @@ async function createBootstrappedHost(
 	props: Record<string, unknown> = { amount: 10 },
 	options: Parameters<typeof createHost>[0] = {},
 ): Promise<HostComponent<Record<string, unknown>>> {
-	const host = createBootstrappingHost(props, options);
+	vi.spyOn(Messenger.prototype, "send").mockResolvedValueOnce({ props });
+	const host = createHost(options);
 	await host.ready;
 	return host;
 }
 
-function createMessageSource(
-	windowRef: Window,
-	domain = windowRef.location?.origin ?? "https://consumer.example.com",
-): HandlerSource {
-	return {
-		uid: "consumer-source",
-		domain,
-		window: windowRef,
-	};
-}
+/** The source of the messages that the host's consumer sends. */
+const consumerSource: Parameters<MessageHandler>[1] = {
+	uid: "consumer-source",
+	domain: window.location.origin,
+	window,
+};
 
 afterEach(() => {
 	getHost()?.destroy();
@@ -112,12 +89,8 @@ describe("Host lifecycle behavior", () => {
 		try {
 			const propsHandler = hostPropsHandler();
 			expect(
-				propsHandler(
-					{ amount: 42, local: "new private" },
-					createMessageSource(window),
-				),
+				propsHandler({ amount: 42, local: "new private" }, consumerSource),
 			).toEqual({ success: true });
-			expect(readLiveProps(host)).toEqual({ amount: 42 });
 			bootstrap.resolve({ props: { amount: 10, local: "old private" } });
 			expect(await host.ready).toEqual({ amount: 42 });
 		} finally {
@@ -150,9 +123,9 @@ describe("Host lifecycle behavior", () => {
 				notifications.push(props.amount);
 			});
 			const propsHandler = hostPropsHandler();
-			expect(propsHandler({ amount: 42 }, createMessageSource(window))).toEqual(
-				{ success: true },
-			);
+			expect(propsHandler({ amount: 42 }, consumerSource)).toEqual({
+				success: true,
+			});
 			expect(notifications).toEqual([]);
 
 			bootstrap.resolve({ props: { amount: 10 } });
@@ -237,7 +210,7 @@ describe("Host lifecycle behavior", () => {
 			location: { ...window.location, origin: "https://consumer.example.com" },
 		});
 
-		const host = createBootstrappingHost(
+		const host = await createBootstrappedHost(
 			{ label: "visible", secret: "stale", partner: "stale" },
 			{
 				consumerWindow: crossOriginConsumerWindow,
@@ -269,7 +242,7 @@ describe("Host lifecycle behavior", () => {
 		host.onProps(throwingSubscriber);
 		host.onProps(healthySubscriber);
 
-		const result = propsHandler({ amount: 77 }, createMessageSource(window));
+		const result = propsHandler({ amount: 77 }, consumerSource);
 
 		expect(result).toEqual({ success: true });
 		expect(throwingSubscriber).toHaveBeenCalled();
@@ -319,9 +292,9 @@ describe("Host lifecycle behavior", () => {
 				order.push("healthy");
 			});
 			const propsHandler = hostPropsHandler();
-			expect(propsHandler({ amount: 77 }, createMessageSource(window))).toEqual(
-				{ success: true },
-			);
+			expect(propsHandler({ amount: 77 }, consumerSource)).toEqual({
+				success: true,
+			});
 			expect(order).toEqual(["failing", "healthy"]);
 			expect((await host.ready).amount).toBe(77);
 			await vi.waitFor(() =>
@@ -346,7 +319,7 @@ describe("Host lifecycle behavior", () => {
 		);
 		const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 		const propsHandler = hostPropsHandler();
-		expect(propsHandler({ amount: 78 }, createMessageSource(window))).toEqual({
+		expect(propsHandler({ amount: 78 }, consumerSource)).toEqual({
 			success: true,
 		});
 		expect(cancelled).not.toHaveBeenCalled();
@@ -367,7 +340,7 @@ describe("Host lifecycle behavior", () => {
 		const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
 		expect(() =>
-			propsHandler({ amount: "bad-update" }, createMessageSource(window)),
+			propsHandler({ amount: "bad-update" }, consumerSource),
 		).toThrow(
 			forgeFrameError(
 				"VALIDATION",

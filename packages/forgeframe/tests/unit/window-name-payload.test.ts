@@ -12,21 +12,8 @@ import {
 	isForgeFrameWindow,
 	readWindowNamePayload,
 } from "@/window/name-payload";
-import type { WindowNamePayload } from "@/window/types";
 import { createFrameWindow } from "../frame-window";
-
-function createPayload(
-	overrides: Partial<WindowNamePayload> = {},
-): WindowNamePayload {
-	return {
-		uid: "test-uid",
-		tag: "test-component",
-		protocolVersion: PROTOCOL_VERSION,
-		context: CONTEXT.IFRAME,
-		consumerDomain: "https://consumer.com",
-		...overrides,
-	};
-}
+import { createPayload } from "../host-fixtures";
 
 /** Encodes any JSON value with the window-name envelope, as another version would. */
 function encodeWindowName(value: unknown): string {
@@ -166,7 +153,7 @@ describe("classifyWindowNamePayload", () => {
 			}),
 		).toEqual({
 			kind: "unsupported",
-			tag: "test-component",
+			tag: "host-component",
 			protocolVersion: 2,
 			version: undefined,
 		});

@@ -4,15 +4,14 @@
  * Each prop's schema must accept its own output unchanged, because the
  * consumer's trust boundaries and the host validate normalized values with the
  * same schema. Covers coercing and union-accepting schemas, violations at
- * construction and on update, the removed `outputSchema` option, host
- * rejection of values its schema would change, shared presence messages and
- * per-instance defaults.
+ * construction and on update, host rejection of values its schema would change,
+ * shared presence messages and host defaults.
  */
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { create, prop } from "@/index";
 import { forgeFrameError } from "../forgeframe-error";
-import { createIframeIntegrationHarness } from "./helpers";
+import { createIframeIntegrationHarness, mountContainer } from "./helpers";
 
 const SELF_ACCEPTANCE_RULE =
 	"the prop schema must accept its own output unchanged, because ForgeFrame validates delivered values with the same schema";
@@ -23,12 +22,6 @@ interface CyclicNode {
 }
 
 describe("One schema per prop", () => {
-	function mountContainer(): HTMLDivElement {
-		const container = document.createElement("div");
-		document.body.append(container);
-		return container;
-	}
-
 	it("delivers coerced props through bootstrap and prop sync, and accepts outputs as inputs", async () => {
 		const harness = createIframeIntegrationHarness();
 		const definitions = { amount: z.coerce.number() };

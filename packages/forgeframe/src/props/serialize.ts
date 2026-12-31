@@ -16,9 +16,8 @@ import type { SerializedProps } from "./types";
  * Serializes props for cross-domain transfer.
  *
  * @remarks
- * Every prop value is JSON-encoded through the function bridge: functions
- * become references, Dates become Date wrappers, and other values convert as
- * native JSON does. A prop whose root `toJSON()` returns `undefined` is omitted.
+ * Every prop value goes through `encodeForWire()`. A prop whose root
+ * `toJSON()` returns `undefined` is omitted.
  * `definitions` supplies the call checks of functions in the props.
  *
  * @internal
@@ -52,19 +51,19 @@ export function serializeProps<P extends Record<string, unknown>>(
  *
  * @internal
  */
-export function deserializeProps<P extends Record<string, unknown>>(
+export function deserializeProps(
 	serialized: SerializedProps,
 	bridge: FunctionBridge,
 	consumerWin: Window,
 	consumerOrigin: string,
 	definitions: object = {},
-): P {
-	const result = {} as P;
+): Record<string, unknown> {
+	const result: Record<string, unknown> = {};
 
 	for (const [key, value] of Object.entries(serialized)) {
 		if (!isSafeObjectKey(key)) continue;
 
-		(result as Record<string, unknown>)[key] = deserializeFunctions(
+		result[key] = deserializeFunctions(
 			value,
 			bridge,
 			consumerWin,

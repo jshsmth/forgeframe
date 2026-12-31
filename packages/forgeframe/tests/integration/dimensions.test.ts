@@ -2,7 +2,7 @@
  * Integration tests for sizes nobody can apply. Each one rejects where it was
  * written, because a resize that did nothing used to report success.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	type ComponentOptions,
 	create,
@@ -128,11 +128,6 @@ describe("dimensions", () => {
 			const iframe = container.querySelector("iframe") as HTMLIFrameElement;
 			return { iframe, resized };
 		}
-
-		afterEach(() => {
-			vi.unstubAllGlobals();
-			vi.restoreAllMocks();
-		});
 
 		it("fits inside the iframe's border, and the wrapper holds all of it", async () => {
 			const { iframe, resized } = await follow({

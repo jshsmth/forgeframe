@@ -6,7 +6,12 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { Host } from "@/index";
 import * as library from "@/index";
-import { collectGarbage } from "../collect-garbage";
+import {
+	COLLECTION_TIMEOUT_MS,
+	collectGarbage,
+	expectCollected,
+	weakFunction,
+} from "../collect-garbage";
 import { requireValue } from "../require-value";
 import {
 	createIframeIntegrationHarness,
@@ -22,8 +27,6 @@ const failure = (code: string, message = "") =>
 /** The ID of a function in a message, which is not that of the message. */
 const FUNCTION_ID = /"id":"(\w+)"(?=,"(?:name|args)")/;
 
-/** Nothing limits how long a busy machine needs for a collection. */
-const COLLECTION_TIMEOUT_MS = 15_000;
 vi.setConfig({ testTimeout: 2 * COLLECTION_TIMEOUT_MS });
 
 /**
@@ -133,18 +136,6 @@ async function connect(
 	const peer = await readPeer(alice.host, bob.instance.uid);
 	return { alice, bob, peer, call: peer.run };
 }
-
-/** Creates a function that only the returned weak reference knows about. */
-function weakFunction<T>(use: (fn: () => string) => T) {
-	const fn = () => "called";
-	return { ref: new WeakRef(fn), used: use(fn) };
-}
-
-const expectCollected = (ref: WeakRef<() => string> | undefined) =>
-	vi.waitFor(async () => {
-		await collectGarbage();
-		expect(requireValue(ref).deref()).toBeUndefined();
-	}, COLLECTION_TIMEOUT_MS);
 
 describe("functions between peers", () => {
 	it("arrive callable in arguments and results, at any depth", async () => {

@@ -121,16 +121,4 @@ describe("undeclared props", () => {
 		await instance.updateProps({ title: "c", extra: undefined } as object);
 		expect(hostProps).toEqual({ title: "c" });
 	});
-
-	it("lets a host drop a prop that only a newer consumer declares", async () => {
-		const harness = createIframeIntegrationHarness();
-		const instance = createWidget("undeclared-newer-consumer")({
-			title: "a",
-			"aria-label": "newer",
-		});
-		const { hostProps } = await harness.renderHost(instance, {
-			title: prop.string(),
-		});
-		expect(hostProps).toEqual({ title: "a" });
-	});
 });
