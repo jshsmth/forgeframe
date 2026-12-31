@@ -34,3 +34,5 @@ updates:
       - dependency-name: forgeframe-v2
         update-types:
           - version-update:semver-major
+      # The first 3.x release, which every later 3.x must keep working with.
+      - dependency-name: forgeframe-v3
