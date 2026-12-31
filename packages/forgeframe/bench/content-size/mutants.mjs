@@ -9,24 +9,27 @@
  * hide most mistakes in the proof, so the proof has to pass every page without it.
  */
 export const PROOF_ALONE = [
-	"tested.get(element) === (proven ? now.width : excess) ? proven : undefined",
-	"proven",
+	`const wasFixed = last === now.width;
+	const isProven =
+		(wasFixed || last === excess) && readIsFixed(element) === wasFixed;`,
+	`const wasFixed = readIsFixed(element);
+	const isProven = wasFixed !== undefined;`,
 ];
 
 /** Without the word that the last test has, planted in the whole measurement. */
 export const MEMORY_MUTANTS = {
 	"trusts the styles alone": PROOF_ALONE,
-	"remembers no width": [
-		"(proven ? now.width : excess)",
-		"(proven ? tested.get(element) : excess)",
+	"forgets that the width changed": [
+		"const wasFixed = last === now.width;",
+		"const wasFixed = last > 0;",
 	],
-	"remembers no excess": [
-		"(proven ? now.width : excess)",
-		"(proven ? now.width : tested.get(element))",
+	"forgets that the excess changed": [
+		"(wasFixed || last === excess)",
+		"(wasFixed || last < 1)",
 	],
 	"takes a fixed width for fluid": [
-		"tested.set(element, least === most ? least : excess);",
-		"tested.set(element, excess);",
+		"const result = least === most ? least : excess;",
+		"const result = excess;",
 	],
 };
 
@@ -45,11 +48,11 @@ export const MUTANTS = {
 	"forgets that the page scrolls": ["(?!html|body|input)", ""],
 	"scrolls back smoothly": ['behavior: "instant"', 'behavior: "auto"'],
 	"leaves new animations running": [
-		"if (index < 0) animation.cancel();",
-		"if (index < 0) return false;",
+		"if (!state) animation.cancel();",
+		"if (!state) return false;",
 	],
 	"leaves restarted animations at their start": [
-		"else if (animation.animationName) animation.currentTime = times[index] as CSSNumberish | null;",
+		"else if (animation.animationName) animation.currentTime = state[1];",
 		"",
 	],
 	"mixes up the animations of an element": [
@@ -60,10 +63,7 @@ export const MUTANTS = {
 		"${effect?.pseudoElement} ",
 		"",
 	],
-	"mixes up the elements": [
-		"targets[index] === target && nameOf(old)",
-		"nameOf(old)",
-	],
+	"mixes up the elements": ["oldTarget === target &&", ""],
 	"lets an animation end twice": [
 		'return animation.playState === "finished";',
 		"return false;",
@@ -127,28 +127,23 @@ function measureAgain(element: MeasuredElement, page: PageKeeper): Size {`,
 		"(((none|auto|[\\d.px%]+) )+)",
 		"(((none|auto|[-\\d.px%]+) )+)",
 	],
-	"trusts keywords as a limit": [
-		"(((none|auto|[\\d.px%]+) )+)",
-		"(((none|auto|max-content|min-content|[\\d.px%]+) )+)",
-	],
 	"trusts keywords as a minimum": [
 		"(auto|[\\d.px%]+)",
 		"(auto|max-content|min-content|[\\d.px%]+)",
 	],
-	"trusts positions": [" position float", " float"],
-	"trusts floats": [" position float", " position"],
+	"trusts positions": ["position float", "float"],
+	"trusts floats": ["position float", "position"],
 	"trusts a box in a container query": [
-		" container-type aspect-ratio",
-		" aspect-ratio",
+		"container-type aspect-ratio",
+		"aspect-ratio",
 	],
-	"trusts a ratio": [" aspect-ratio columns", " columns"],
-	"trusts columns": [" columns offset-path", " offset-path"],
-	"trusts boxes on a path": [" offset-path rotate", " rotate"],
-	"trusts turned boxes": [" rotate scale", " scale"],
-	"trusts scaled boxes": [" scale transform", " transform"],
-	"trusts transformed boxes": [" transform writing-mode", " writing-mode"],
-	"trusts vertical text": [" writing-mode zoom", " zoom"],
-	"trusts zoomed boxes": [" writing-mode zoom", " writing-mode"],
+	"trusts a ratio": ["aspect-ratio columns", "columns"],
+	"trusts columns": ["columns rotate", "rotate"],
+	"trusts turned boxes": ["rotate scale", "scale"],
+	"trusts scaled boxes": ["scale transform", "transform"],
+	"trusts transformed boxes": ["transform writing-mode", "writing-mode"],
+	"trusts vertical text": ["writing-mode zoom", "zoom"],
+	"trusts zoomed boxes": ["writing-mode zoom", "writing-mode"],
 	"trusts only the element": ["if (box === getRoot())", "if (true)"],
 	"trusts any parent": [
 		"isFixed || (hasOwnWidth && box === element) ? undefined",

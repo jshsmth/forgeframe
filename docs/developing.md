@@ -5,7 +5,7 @@ desc: Local setup, the dev page, wiki maintenance, checks, and the release workf
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-31T05:26:46Z
+updated: 2026-12-31T05:47:43Z
 ---
 
 # Developing ForgeFrame
@@ -135,7 +135,7 @@ node --no-warnings run.mjs bench base=git:main new=../../../..
 node --no-warnings run.mjs mutants base=git:main new=../../../..
 ```
 
-- **`check`** runs the versions on the same pages, seeded and handwritten, and compares the measured size and everything the page can notice: scroll positions, animations, events, inline styles, observers and listeners. It fails when a version differs. A version may disturb the page less than the baseline; those pages count as calmer. The version `proof` is the new one without its safety net: it concludes from the styles alone whether a width is fixed.
+- **`check`** runs the versions on the same pages, seeded and handwritten, and compares the measured size and everything the page can notice: scroll positions, animations, events, inline styles, observers and listeners. It fails when a version differs. A version may disturb the page less than the baseline; those pages count as calmer. The version `proof` is the new one without its safety net: it concludes from the styles alone whether a width is fixed. A line with `KNOWN DIFFERENCE` names a page that no version can get right without the full test, because a closed shadow root hides what changed.
 - **`bench`** times every workload in each browser. Run it with nothing beside it.
 - **`mutants`** plants bugs in the version named second and fails when the pages do not notice one.
 

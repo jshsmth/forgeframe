@@ -744,6 +744,37 @@ export const EDGE_PAGES = Object.entries({
 					{},
 				],
 			},
+			// Nothing changes size here, so only a full test would notice. No version
+			// that ever skips the test can: they stay out of the count, and the report
+			// lists them by name.
+			"closed shadow root that gets the width it has": {
+				isKnown: true,
+				steps: [
+					{ resize: 230 },
+					{},
+					{},
+					{ change: `inner.style.width = "230px"` },
+					{},
+					{ resize: 500 },
+					{},
+				],
+			},
+			"closed shadow root that becomes a container": {
+				isKnown: true,
+				style: "width:400px",
+				css: "@container (max-width:100px){#card{width:200px !important}}",
+				steps: [
+					{},
+					{},
+					{ change: `inner.style.containerType = "inline-size"` },
+					{},
+				],
+			},
+			"closed shadow root that is a container": {
+				inner: "container-type:inline-size",
+				style: "width:400px",
+				css: "@container (max-width:100px){#card{width:200px !important}}",
+			},
 			"closed shadow root with a row, grows": {
 				inner: "display:flex",
 				style: "width:400px;flex-grow:1",
@@ -760,20 +791,62 @@ export const EDGE_PAGES = Object.entries({
 				css: "main{max-width:70px}",
 				body: `<div id="host"></div><main><div id="card">x</div></main>`,
 			},
-		}).map(([name, { inner = "", style = "", steps, width, ...rest }]) => [
-			name,
-			card(style, "x", {
-				body: `<div id="host"><div id="card">x</div></div>`,
-				setup: `const root = document.querySelector("#host").attachShadow({mode:"closed"}); root.innerHTML = '<div style="${inner}"><slot></slot></div>'; window.inner = root.firstChild;`,
+		}).map(
+			([name, { inner = "", style = "", steps, width, isKnown, ...rest }]) => [
+				name,
+				card(style, "x", {
+					body: `<div id="host"><div id="card">x</div></div>`,
+					setup: `const root = document.querySelector("#host").attachShadow({mode:"closed"}); root.innerHTML = '<div style="${inner}"><slot></slot></div>'; window.inner = root.firstChild;`,
+					page: {
+						needsTest: true,
+						isKnown,
+						...(steps && { steps }),
+						...(width && { width }),
+					},
+					...rest,
+				}),
+			],
+		),
+	),
+	"wider than its parent by its margins, with a limit": card(
+		"margin:0 -300px;max-width:200px",
+		"x",
+	),
+	"in a parent as wide as its content, with a limit": card("", "x", {
+		css: "main{min-width:max-content;max-width:300px}",
+		body: `<main id="main">${block(400)}<div id="card">x</div></main>`,
+	}),
+	"in the middle of getting another width": card(
+		"width:200px;transition:width 9s linear",
+		LONG,
+		{
+			page: {
+				steps: [{}, {}, { change: `card.style.width = "400px"` }, {}, {}],
+			},
+		},
+	),
+	...Object.fromEntries(
+		["", "width:300px"].map((style) => [
+			`scrolled away and back by the page, ${style || "natural"}`,
+			card(style, LONG + area("a", "") + area("b", "scroll-behavior:smooth"), {
+				change: scrollAll,
 				page: {
-					needsTest: true,
-					...(steps && { steps }),
-					...(width && { width }),
+					steps: [
+						{ change: scrollAll },
+						{},
+						{},
+						{ change: `a.scrollTop = 9; a.scrollTop = 35` },
+						{},
+						{ change: `a.scrollTop = 9; void a.offsetTop; a.scrollTop = 35` },
+						{},
+					],
 				},
-				...rest,
 			}),
 		]),
 	),
+	"parts of pixels around it": card("margin:0 10.1px;padding:0 3.3px", LONG, {
+		page: { steps: [{}, {}, { resize: 333 }, {}, { resize: 471 }, {}] },
+	}),
 	"grows a lot in a row that it fills now": card(
 		"width:400px;flex-grow:10",
 		block(900),
@@ -858,7 +931,9 @@ export const EDGE_PAGES = Object.entries({
 		{ step: { before: scrollAll, settle: 60 } },
 	),
 	"turned a quarter by its own style": card("rotate:90deg;height:80px", LONG),
-	"on a path": card("offset-path:path('M0,0 L0,90');height:80px", LONG),
+	"on a path": card("offset-path:path('M0,0 L0,90');height:80px", LONG, {
+		page: { needsTest: true },
+	}),
 	"scaled to nothing by its own style": card("scale:0 1", LONG),
 	"share of a page of as many pixels": card("width:100%", LONG, {
 		page: { width: 100 },

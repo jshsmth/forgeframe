@@ -78,7 +78,14 @@ async function check() {
 }
 
 function report(engine, name, all) {
-	const results = all.filter(({ page }) => name !== PROOF || !page.needsTest);
+	const wanted = all.filter(({ page }) => name !== PROOF || !page.needsTest);
+	const results = wanted.filter(({ page }) => !page.isKnown);
+	// Pages that a version without the full test cannot get right, see `isKnown`.
+	for (const { page, versions } of wanted)
+		if (page.isKnown && versions[name].different.length > 0)
+			console.log(
+				`${engine.padEnd(9)} ${name.padEnd(9)} KNOWN DIFFERENCE on "${page.name}": ${versions[name].different[0]}`,
+			);
 	const { pages, failed, calmer, once } = summarize(results, name);
 	const crashed = results.filter(({ crash }) => crash);
 	const rate = ((100 * failed.length) / pages).toFixed(1);
@@ -125,10 +132,12 @@ async function mutants() {
 		from: Number(env.FROM ?? 0),
 		tabs: Number(env.TABS ?? 4),
 	};
-	const differs = ({ versions, crash }, name) =>
-		!crash &&
-		versions[name].different.length > 0 &&
-		versions.unbroken.different.length === 0;
+	// An error may come from how the mistake was planted, so it proves nothing.
+	const differencesIn = ({ versions, crash }, name) =>
+		crash || versions.unbroken.different.length > 0
+			? []
+			: versions[name].different.filter((line) => !line.includes("threw"));
+	const differs = (result, name) => differencesIn(result, name).length > 0;
 	const run = async (engine, source, group) => {
 		const versions = {
 			none: NONE,
@@ -164,9 +173,7 @@ async function mutants() {
 		const proofOf = (name, page) => {
 			const lines = repeats.map((results) => {
 				const result = results.find((one) => one.page.name === page);
-				return result && differs(result, name)
-					? result.versions[name].different
-					: [];
+				return result ? differencesIn(result, name) : [];
 			});
 			return lines[0].find((line) =>
 				lines.every((others) =>
