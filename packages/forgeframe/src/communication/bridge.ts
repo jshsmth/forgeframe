@@ -558,13 +558,13 @@ export class FunctionBridge {
 		try {
 			return encodeResult(
 				result,
-				(fn, checks, path) => {
+				(fn, checks) => {
 					if (this.#callFunctions.session !== session)
 						throw new ForgeFrameError(
 							"CLOSED",
 							"The session ended before the call returned a function",
 						);
-					return encodeFunction(fn, checks, path);
+					return encodeFunction(fn, checks);
 				},
 				schema,
 			);

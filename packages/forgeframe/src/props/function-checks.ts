@@ -116,7 +116,7 @@ export function getFunctionChecks(
  */
 export function getNestedSchema(
 	schema: StandardSchemaV1 | undefined,
-	key: string,
+	key: string | number,
 ): StandardSchemaV1 | undefined {
 	const source = schema as ChecksSource | undefined;
 	return source?._item ?? source?._fields?.[key];
