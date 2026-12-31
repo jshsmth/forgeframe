@@ -1,7 +1,7 @@
 import process from "node:process";
 import { ENGINES, openHarness, startServer } from "./browsers.mjs";
 import { boxPage, EDGE_PAGES, randomPage } from "./pages.mjs";
-import { changingPage, REVIEW_PAGES } from "./review-pages.mjs";
+import { changingPage, oddPage, REVIEW_PAGES } from "./review-pages.mjs";
 
 const HANDWRITTEN = [...EDGE_PAGES, ...REVIEW_PAGES];
 
@@ -58,9 +58,10 @@ export async function checkEngine(
 	const pages = only
 		? only.map((name) => {
 				const [, kind, seed] =
-					/^(seed|plain|box|changing) (\d+)$/.exec(name) ?? [];
+					/^(seed|plain|box|changing|odd) (\d+)$/.exec(name) ?? [];
 				if (kind === "box") return boxPage(Number(seed));
 				if (kind === "changing") return changingPage(Number(seed));
+				if (kind === "odd") return oddPage(Number(seed));
 				return kind
 					? randomPage(Number(seed), kind === "plain")
 					: edges.find((page) => page.name === name);
@@ -72,6 +73,7 @@ export async function checkEngine(
 					randomPage(from + index, true),
 					boxPage(from + index),
 					changingPage(from + index),
+					oddPage(from + index),
 				]).flat(),
 			];
 	const results = [];

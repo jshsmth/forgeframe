@@ -882,3 +882,87 @@ export function changingPage(seed) {
 		name: `changing ${seed}`,
 	};
 }
+
+const ODD_STYLES = [
+	"width:300px",
+	"width:100%",
+	"width:50%",
+	"width:min-content",
+	"width:fit-content",
+	"min-width:300px",
+	"min-width:150px",
+	"min-width:100%",
+	"max-width:300px",
+	"max-width:100%",
+	"max-width:120px",
+	"height:100px",
+	"height:50%",
+	"height:100%",
+	"padding:0 20px",
+	"padding:5%",
+	"margin:0 auto",
+	"margin:0 10%",
+	"box-sizing:border-box",
+	"border:5px solid",
+	"display:flex",
+	"display:grid",
+	"display:table",
+	"display:table-cell",
+	"display:inline-table",
+	"table-layout:fixed;width:200px",
+	"border-spacing:9px",
+	"writing-mode:vertical-rl",
+	"writing-mode:vertical-lr",
+	"flex:0 0 auto",
+	"flex:1",
+	"position:relative",
+	"columns:2",
+	"columns:90px",
+	"column-count:3;height:50px",
+	"rotate:90deg",
+	"transform:rotate(90deg)",
+	"transform:rotate(30deg)",
+	"offset-path:path('M0 0L9 90')",
+	"container-type:inline-size",
+	"container-type:size;height:90px",
+	"float:left",
+	"overflow:hidden",
+	"content-visibility:auto",
+	"content-visibility:hidden",
+];
+
+/** Few boxes with rare styles, queries that change them, and a page with transitions. */
+export function oddPage(seed) {
+	const r = rng(seed * 7919 + 3);
+	const some = (count) =>
+		Array.from({ length: count }, () => r.pick(ODD_STYLES)).join(";");
+	const query = () =>
+		r.chance(0.5)
+			? `@container(${r.pick(["min-width:250px", "max-width:250px", "min-width:90px", "min-width:5000px"])}){#card{${r.pick(["width:200px", "width:auto", "min-width:260px", "max-width:90px", "padding:0 30px", "font-size:30px", "min-width:0"])}}}`
+			: "";
+	const content = r.pick([
+		"x",
+		"x<br>".repeat(9),
+		"some words",
+		TEXT,
+		LONG,
+		block(300),
+		block(30, 200),
+	]);
+	const transition = r.pick(["", "", "all 0s .3s", "transform 0s .3s"]);
+	let css = `html{transition:${transition}} body{${some(r.int(2))}} #mid{${some(r.int(3))}} main{${some(r.int(3))}} #card{${some(r.int(3))}} ${query()} ${query()}`;
+	let change = `${r.pick(["card", "main", "mid"])}.style.cssText = "${some(1)}"`;
+	// Chromium hangs on some tables in columns on a very wide page, for the baseline too.
+	if (`${css}${change}`.includes("table")) {
+		css = css.replaceAll("column", "ignored");
+		change = change.replaceAll("column", "ignored");
+	}
+	return {
+		...card("", "", {
+			css,
+			body: `<div id="mid"><main id="main"><div id="card">${content}</div></main></div>`,
+			page: { width: r.pick([300, 600]), steps: [{}, {}, { change }, {}] },
+		}),
+		name: `odd ${seed}`,
+	};
+}
