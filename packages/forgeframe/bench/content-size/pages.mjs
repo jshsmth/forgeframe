@@ -769,7 +769,7 @@ export const EDGE_PAGES = Object.entries({
 	),
 	"turned a quarter by its own style": card("rotate:90deg;height:80px", LONG),
 	"on a path": card("offset-path:path('M0,0 L0,90');height:80px", LONG),
-	"scaled to nothing by its own style": card("scale:0 1;height:80px", LONG),
+	"scaled to nothing by its own style": card("scale:0 1", LONG),
 	"share of a page of as many pixels": card("width:100%", LONG, {
 		page: { width: 100 },
 	}),
@@ -789,10 +789,14 @@ export const EDGE_PAGES = Object.entries({
 		"writing-mode:vertical-rl;height:100px",
 		LONG,
 	),
-	"grows in a row that it fills now": card("width:400px;flex-grow:1", LONG, {
-		css: "main{display:flex}",
-		page: { width: 400 },
-	}),
+	"grows in a row that it fills now": card(
+		"width:400px;flex-grow:1",
+		block(900),
+		{
+			css: "main{display:flex}",
+			page: { width: 400 },
+		},
+	),
 	"shrunk from its basis to its width": card(
 		"width:400px;flex-basis:600px",
 		LONG,
@@ -802,6 +806,50 @@ export const EDGE_PAGES = Object.entries({
 		"box-sizing:border-box;padding:0 40px",
 		"x",
 		{ css: "main{max-width:80px}" },
+	),
+	"sideways text in vertical text": card(
+		"writing-mode:horizontal-tb;width:100%;height:100px;overflow:auto",
+		block(300),
+		{
+			css: "body{height:300px} main{writing-mode:vertical-lr;min-height:80px;padding:5px}",
+			page: { width: 60 },
+		},
+	),
+	"own width, in a container query far around it": card("", LONG, {
+		css: "body{container-type:inline-size} main{width:270px} @container(min-width:2000px){main{width:auto}}",
+		body: `<div><div><main><div id="card">${LONG}</div></main></div></div>`,
+	}),
+	// The page starts it again long after the measurement, and has to hear its end.
+	"an ended animation that the page starts again": card(
+		"",
+		`<div id="query"><p id="stays">b</p></div>${block(120)}`,
+		{
+			css: `#query{container-type:inline-size}
+				@container (min-width:300px){#stays{animation:fade .05s forwards}}`,
+			page: {
+				steps: [
+					{},
+					{
+						before: `setTimeout(() => {
+							const { style } = document.querySelector("#stays");
+							style.animation = "none"; document.body.offsetWidth; style.animation = "";
+						}, 200)`,
+						settle: 500,
+					},
+				],
+			},
+		},
+	),
+	"an element and its marker at different times": card(
+		"",
+		`<div id="query"><p id="runs">b</p></div>${block(120)}`,
+		{
+			css: `#query{container-type:inline-size}
+				@container (min-width:300px){
+					#runs{animation:fade 60s} #runs::before{content:"x";animation:fade 60s} #runs::after{content:"y";animation:fade 60s}
+				}`,
+			setup: `document.getAnimations().forEach((animation, index) => { animation.currentTime = 5000 * (index + 1); });`,
+		},
 	),
 	"followed in a scaled drawing": card("", "", {
 		body: `<svg style="display:block;width:100%" viewBox="0 0 100 40"><foreignObject width="80" height="30"><div id="card" style="width:50px">x</div></foreignObject></svg>`,

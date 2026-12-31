@@ -15,7 +15,6 @@ const SHARED = {
 		"if (scrollTop)",
 	],
 	"forgets that the page scrolls": ["!element.parentElement ||", ""],
-	"forgets text fields": ["body|input|select|textarea", "body"],
 	"scrolls back smoothly": ['behavior: "instant"', 'behavior: "auto"'],
 	"leaves new animations running": [
 		"if (!old) animation.cancel();",

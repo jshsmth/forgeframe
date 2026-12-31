@@ -247,7 +247,7 @@ var seekAnimations = (step) => {
 		const { effect, playState } = animation;
 		const { duration } = effect.getComputedTiming();
 		if (playState !== "running" || typeof duration !== "number" || duration < 1000) continue;
-		const name = labelOf(effect.target) + (animation.animationName ?? animation.transitionProperty);
+		const name = labelOf(effect.target) + (effect.pseudoElement ?? "") + (animation.animationName ?? animation.transitionProperty);
 		const share = [...name].reduce((sum, letter) => (sum * 31 + letter.charCodeAt()) % 1000, 7);
 		animation.currentTime = 1000 + 500 * step + share;
 	}
