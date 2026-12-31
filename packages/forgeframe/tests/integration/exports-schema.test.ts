@@ -24,20 +24,16 @@ describe("Exports schema integration", () => {
 		hostForm: "component" | "tag-agnostic",
 	) {
 		const harness = createIframeIntegrationHarness();
-		const container = document.createElement("div");
-		document.body.append(container);
 		const Component = create({ tag, url: HOST_URL, exports });
 		const instance = Component();
 		const errors: Error[] = [];
 		instance.event.on("error", (error) => {
 			errors.push(error);
 		});
-		const rendering = instance.render(container);
 		const { host } =
 			hostForm === "component"
-				? await harness.bootstrapIframeHost(container, Component)
-				: await harness.bootstrapIframeHost(container, {});
-		await rendering;
+				? await harness.renderHost(instance, Component)
+				: await harness.renderHost(instance, {});
 		return { instance, host, errors, harness };
 	}
 

@@ -247,10 +247,6 @@ function createBaseIntegrationHarness(options?: {
 		configurable: true,
 		value: options?.popup ? consumerWindow : null,
 	});
-	Object.defineProperty(hostWindow.document, "referrer", {
-		configurable: true,
-		value: `${consumerOrigin}/forgeframe-integration`,
-	});
 	Object.defineProperty(hostWindow, "focus", {
 		configurable: true,
 		writable: true,
@@ -369,10 +365,6 @@ function createBaseIntegrationHarness(options?: {
 		Object.defineProperty(iframe, "contentDocument", {
 			configurable: true,
 			value: hostWindow.document,
-		});
-		Object.defineProperty(hostWindow, "frameElement", {
-			configurable: true,
-			value: iframe,
 		});
 
 		hostWindow.name = iframe.name;

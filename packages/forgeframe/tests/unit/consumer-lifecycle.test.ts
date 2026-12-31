@@ -44,7 +44,6 @@ type ConsumerInternals = {
 	transport: {
 		hostWindow: Window | null;
 		attachHostWindow(hostWindow: Window | null, openedHostOrigin: string): void;
-		openedHostOrigin: string | null;
 		hostInitialized: boolean;
 		initPromise: {
 			promise: Promise<void>;
@@ -55,7 +54,6 @@ type ConsumerInternals = {
 		};
 	};
 	renderer: {
-		context: string;
 		resize: ConsumerRenderer<Record<string, unknown>>["resize"];
 	};
 	propsPipeline: {
@@ -151,9 +149,6 @@ async function bootstrapHost(
 	return { sessionId };
 }
 
-/**
- * Reads the component's messenger handler map for direct handler invocation tests.
- */
 function getHandlers(component: Component): Map<string, DirectHandler> {
 	return getInternals(component).transport.messenger.handlers;
 }
@@ -380,7 +375,6 @@ describe("Consumer lifecycle behavior", () => {
 		const internal = getInternals(consumer);
 		const hostWindow = createRecordingWindow();
 		const spoofedWindow = createRecordingWindow();
-		const originalClose = consumer.close.bind(consumer);
 		const closeSpy = vi.spyOn(consumer, "close").mockResolvedValue(undefined);
 		attachOpenedHost(internal, hostWindow);
 
@@ -401,7 +395,6 @@ describe("Consumer lifecycle behavior", () => {
 		expect(readResponseData(hostWindow)).toEqual({ success: true });
 
 		closeSpy.mockRestore();
-		await originalClose();
 	});
 
 	it("should route host control messages to instance methods", async () => {

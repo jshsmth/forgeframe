@@ -16,10 +16,8 @@ const hostScript = (name: string) => `
 	const {start} = await host.ready;
 	const restored = new Promise((resolve) => host.on("restored", resolve));
 	if ("${name}" === "bob") {
-		let listener;
 		await host.export({
 			async open(next, later) {
-				listener = next;
 				await restored;
 				return {heard: await next("from bob"), later: await later, again: () => next("again")};
 			},

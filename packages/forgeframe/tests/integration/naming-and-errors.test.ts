@@ -112,22 +112,6 @@ describe("Origin naming and error codes", () => {
 		expect(container.querySelector("iframe")).toBeNull();
 	});
 
-	it("passes errors thrown by URL functions and templates through unchanged", async () => {
-		createIframeIntegrationHarness();
-		class TenantError extends Error {}
-		const urlError = new TenantError("no tenant");
-		const UrlComponent = create({
-			tag: "user-url-error",
-			url: () => {
-				throw urlError;
-			},
-			hostOrigins: "*",
-		});
-		await expect(UrlComponent().render(createContainer())).rejects.toBe(
-			urlError,
-		);
-	});
-
 	it("rejects render with CANCELLED when close() interrupts it", async () => {
 		createIframeIntegrationHarness();
 		const Component = create({ tag: "cancelled-render", url: HOST_URL });

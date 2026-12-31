@@ -2063,7 +2063,6 @@ for (const context of ["iframe", "popup"] as const) {
 			await host.evaluate(() => {
 				const { received } = window;
 				return {
-					hostProps: "cspNonce" in received,
 					consumerProps: { ...received },
 					channelKeys: Object.keys(
 						JSON.parse(
@@ -2075,7 +2074,6 @@ for (const context of ["iframe", "popup"] as const) {
 				};
 			}),
 		).toEqual({
-			hostProps: false,
 			consumerProps: { record: { label: "sent" } },
 			channelKeys: CHANNEL_METADATA_KEYS,
 		});

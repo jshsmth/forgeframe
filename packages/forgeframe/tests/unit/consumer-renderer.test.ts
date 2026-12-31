@@ -392,7 +392,6 @@ describe("ConsumerRenderer configured iframe loading styles", () => {
 			const mount = document.createElement("div");
 			document.body.appendChild(mount);
 			const renderer = createRenderer({ context: CONTEXT.POPUP });
-			renderer.context = CONTEXT.POPUP;
 			renderer[control]();
 			renderer.context = CONTEXT.IFRAME;
 			renderer.container = mount;

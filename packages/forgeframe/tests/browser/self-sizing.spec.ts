@@ -146,28 +146,24 @@ for (const [site, sizing] of [
 				{ origin, loading },
 			);
 			const host = await hostFrame(page, origin);
-			const iframeHeight = () =>
-				page
-					.locator("iframe")
-					.evaluate((iframe) => iframe.getBoundingClientRect().height);
 			const contentHeight = () =>
 				host.evaluate(() => document.documentElement.offsetHeight);
 			const difference = async () =>
-				(await iframeHeight()) - (await contentHeight());
+				(await iframeHeight(page)) - (await contentHeight());
 
 			await expect.poll(difference).toBe(0);
 			expect(await host.evaluate(() => window.innerWidth)).toBe(400);
-			const first = await iframeHeight();
+			const first = await iframeHeight(page);
 			expect(first).toBeGreaterThan(100);
 
 			await host.evaluate(() => {
 				document.body.append("more ".repeat(400));
 			});
-			await expect.poll(iframeHeight).toBeGreaterThan(first);
+			await expect.poll(() => iframeHeight(page)).toBeGreaterThan(first);
 			await expect.poll(difference).toBe(0);
 
 			await host.evaluate(() => document.body.lastChild?.remove());
-			await expect.poll(iframeHeight).toBe(first);
+			await expect.poll(() => iframeHeight(page)).toBe(first);
 			expect(await page.evaluate(() => document.activeElement?.id)).toBe(
 				"name",
 			);

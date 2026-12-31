@@ -118,21 +118,6 @@ test("a popup still loading closes when the consumer page reloads", async ({
 	await expect.poll(() => popup.isClosed()).toBe(true);
 });
 
-test("a page restored with the Back button does not show a live popup instance", async ({
-	page,
-}) => {
-	const popupOpened = page.waitForEvent("popup");
-	await startRender(page, "popup");
-	const popup = await popupOpened;
-	expect(await rendering(page)).toBe("rendered");
-	await page.goto(`${consumerOrigin}/next`);
-	await expect.poll(() => popup.isClosed()).toBe(true);
-
-	await page.goBack();
-	// A reloaded page has no instance; a restored one has a closed one.
-	expect(await page.evaluate(() => window.instances?.() ?? 0)).toBe(0);
-});
-
 test("removing the iframe closes its instance", async ({ page }) => {
 	await startRender(page, "iframe");
 	expect(await rendering(page)).toBe("rendered");

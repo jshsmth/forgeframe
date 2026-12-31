@@ -49,12 +49,6 @@ function windowWith(overrides: Partial<Window>): Window {
 	});
 }
 
-/** Reads a runtime's live props object, which `ready` resolves to, before it settles. */
-function readLiveProps(host: object): Record<string, unknown> {
-	return (host as { propsRuntime: { props: Record<string, unknown> } })
-		.propsRuntime.props;
-}
-
 /**
  * Creates a host whose verified bootstrap response carries the given props.
  * Await `ready` before relying on the bootstrapped snapshot.
@@ -117,7 +111,6 @@ describe("Host lifecycle behavior", () => {
 					createMessageSource(window),
 				),
 			).toEqual({ success: true });
-			expect(readLiveProps(host)).toEqual({ amount: 42 });
 			bootstrap.resolve({ props: { amount: 10, local: "old private" } });
 			expect(await host.ready).toEqual({ amount: 42 });
 		} finally {

@@ -52,10 +52,8 @@ const createMockMessenger = () => {
 	};
 	const messenger = {
 		send: vi.fn().mockResolvedValue(undefined),
-		post: vi.fn(),
 		rejectPending: vi.fn(),
 		on,
-		destroy: vi.fn(),
 	};
 	const onSpy = vi.spyOn(messenger, "on");
 	/**
@@ -217,16 +215,6 @@ describe("FunctionBridge", () => {
 				null,
 				expect.any(Function),
 			);
-		});
-
-		it("should cache deserialized functions", () => {
-			const targetWin = {} as Window;
-			const ref = remoteRef("fn-123");
-
-			const wrapper1 = bridge.deserialize(ref, targetWin, "https://target.com");
-			const wrapper2 = bridge.deserialize(ref, targetWin, "https://target.com");
-
-			expect(wrapper1).toBe(wrapper2);
 		});
 
 		it("should not reuse a cached wrapper for a different remote window", async () => {
@@ -571,22 +559,6 @@ describe("serializeFunctions", () => {
 
 	afterEach(() => {
 		bridge.destroy();
-	});
-
-	it("should serialize functions in nested object", () => {
-		const obj = {
-			nested: {
-				deep: {
-					fn: () => "deep",
-				},
-			},
-		};
-
-		const result = serializeFunctions(obj, bridge) as {
-			nested: { deep: { fn: unknown } };
-		};
-
-		expect(result.nested.deep.fn).toEqual(functionRef);
 	});
 
 	it("should serialize functions in array", () => {

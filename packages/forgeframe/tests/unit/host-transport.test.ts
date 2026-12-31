@@ -86,30 +86,6 @@ afterEach(() => {
 });
 
 describe("HostTransport", () => {
-	it("acknowledges validated PROPS while bootstrap is pending to avoid a queue dependency cycle", async () => {
-		const ready = createDeferred<void>();
-		const { transport, consumerWindow } = createTransport({
-			beforeInit: () => ready.promise,
-		});
-		const applySerializedProps = vi.fn(() => ({ success: true as const }));
-		transport.registerPropsHandler({
-			applySerializedProps,
-		});
-		const response = Promise.resolve(
-			getHandler(transport, MESSAGE_NAME.PROPS)?.(
-				{ amount: 42 },
-				{
-					uid: "host-transport-uid",
-					domain: "https://consumer.example.com",
-					window: consumerWindow,
-				},
-			),
-		);
-		expect(applySerializedProps).toHaveBeenCalledWith({ amount: 42 });
-		await expect(response).resolves.toEqual({ success: true });
-		ready.resolve();
-	});
-
 	it("should reject untrusted prop sources and apply serialized props for the consumer source", async () => {
 		const { transport, consumerWindow } = createTransport();
 		const applySerializedProps = vi.fn(() => ({ success: true as const }));

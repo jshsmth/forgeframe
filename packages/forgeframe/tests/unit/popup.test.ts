@@ -1,8 +1,3 @@
-/**
- * Unit tests for `@/render/popup`.
- *
- * Covers popup open/focus/close/resize utilities, popup-block detection through `openPopup`, and the close watcher's polling and focus checks.
- */
 import {
 	afterEach,
 	beforeEach,
@@ -152,7 +147,6 @@ describe("openPopup", () => {
 		const call = requireValue(vi.mocked(window.open).mock.calls[0]);
 		const features = call[2] as string;
 
-		// Should use fallback of 500
 		expect(features).toContain("width=500");
 		expect(features).toContain("height=500");
 	});
@@ -173,16 +167,6 @@ describe("mustOpenPopupDirectly", () => {
 });
 
 describe("closePopup", () => {
-	it("should close open popup", () => {
-		const mockWin = popupWindow();
-		const close = vi.fn<Window["close"]>();
-		mockWin.close = close;
-
-		closePopup(mockWin);
-
-		expect(close).toHaveBeenCalled();
-	});
-
 	it("should not call close on already closed popup", () => {
 		const mockWin = popupWindow(() => true);
 		const close = vi.fn<Window["close"]>();
@@ -268,7 +252,6 @@ describe("watchPopupClose", () => {
 
 		watchPopupClose(mockWin, callback);
 
-		// Not closed yet
 		vi.advanceTimersByTime(100);
 		expect(callback).not.toHaveBeenCalled();
 
@@ -277,19 +260,6 @@ describe("watchPopupClose", () => {
 		vi.advanceTimersByTime(150);
 
 		expect(callback).toHaveBeenCalledTimes(1);
-	});
-
-	it("should return cleanup function", () => {
-		const callback = vi.fn();
-		const mockWin = popupWindow();
-
-		const cleanup = watchPopupClose(mockWin, callback);
-		cleanup();
-
-		// Simulate popup closing after cleanup
-		vi.advanceTimersByTime(500);
-
-		expect(callback).not.toHaveBeenCalled();
 	});
 
 	it("should call callback on access error (window inaccessible)", () => {

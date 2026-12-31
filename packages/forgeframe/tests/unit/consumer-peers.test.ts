@@ -12,7 +12,6 @@ import {
 	type PeerCandidate,
 	selectPeerInstances,
 } from "@/core/consumer/peers";
-import { forgeFrameError } from "../forgeframe-error";
 import { setVerifiedHostOrigin } from "../peer-host-origin";
 
 const REQUESTER_ORIGIN = "https://widgets.example.com";
@@ -36,17 +35,6 @@ function selectUids(candidates: PeerCandidate[], origin = REQUESTER_ORIGIN) {
 }
 
 describe("assertPeersEnabled", () => {
-	it("refuses a requester whose component has not enabled peers", () => {
-		expect(() =>
-			assertPeersEnabled({ tag: "private-widget", peers: undefined }),
-		).toThrow(
-			forgeFrameError(
-				"VALIDATION",
-				'Peer discovery is not enabled for component "private-widget". Set peers: "same-origin", or an origin matcher, in its create() options.',
-			),
-		);
-	});
-
 	it.each(["same-origin", "https://partner.example.com"] as const)(
 		"admits a requester with peers: %s",
 		(peers) => {

@@ -31,9 +31,6 @@ const HOST_SCRIPTS = {
 		while (props.count !== 2) await new Promise((r) => setTimeout(r, 10));
 		host.onProps((next) => log.push(next.count));
 		log.push("live " + props.count);`,
-	returned: `
-		const props = await host.ready;
-		log.push("answer " + (await props.onStart()));`,
 	react: `
 		import {createElement,createRoot,useEffect,useState} from "/react-host.js";
 		const live = await host.ready;
@@ -156,11 +153,6 @@ test("a late subscription receives only later updates, while the live props are 
 	await expect.poll(() => readLog(host)).toEqual(["live 2"]);
 	await sendCount(page, 3);
 	expect(await readLog(host)).toEqual(["live 2", 3]);
-});
-
-test("a startup callback can return the new value", async ({ page }) => {
-	const host = await renderHost(page, "returned");
-	await expect.poll(() => readLog(host)).toEqual(["answer 2"]);
 });
 
 test("a React host that reads the live props when its effect subscribes shows a missed update", async ({

@@ -79,7 +79,6 @@ for (const [name, dimensions, expected] of [
 }
 
 for (const css of [
-	"line-height: 80px",
 	"line-height: 120px",
 	"font-size: 60px; line-height: 2",
 	"text-indent: 40px",

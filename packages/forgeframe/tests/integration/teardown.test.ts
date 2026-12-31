@@ -4,7 +4,7 @@
  * Covers the consumer's `message` listeners, the popup close watcher, and
  * host requests that arrive after `close()`.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MESSAGE_NAME } from "@/constants";
 import { create, initHost } from "@/index";
 import * as iframeElement from "@/render/iframe";
@@ -156,8 +156,6 @@ describe("Consumer teardown", () => {
 		const observer = { observe: vi.fn(), disconnect: vi.fn() };
 
 		beforeEach(() => {
-			observer.observe.mockClear();
-			observer.disconnect.mockClear();
 			vi.stubGlobal(
 				"ResizeObserver",
 				class {
@@ -165,10 +163,6 @@ describe("Consumer teardown", () => {
 					disconnect = observer.disconnect;
 				},
 			);
-		});
-
-		afterEach(() => {
-			vi.unstubAllGlobals();
 		});
 
 		it("stops measuring when the host is destroyed", async () => {

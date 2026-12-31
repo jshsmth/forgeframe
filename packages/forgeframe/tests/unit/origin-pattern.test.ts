@@ -1,10 +1,3 @@
-/**
- * Unit tests for wildcard origin helpers in `@/utils/origin-pattern`.
- *
- * Covers the leading-label wildcard rule, matcher validation, compilation
- * caching/eviction and stateless `RegExp` evaluation for global and sticky
- * patterns.
- */
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import {

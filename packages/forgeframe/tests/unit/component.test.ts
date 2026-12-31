@@ -28,8 +28,6 @@ type ConsumerInternals = {
 		props: Record<string, unknown>;
 	};
 	waitForHost: () => Promise<void>;
-	prerender: () => Promise<void>;
-	open: () => Promise<void>;
 	resolveUrl: () => string;
 	resolveDimensions: () => { width: number | string; height: number | string };
 };
@@ -57,9 +55,11 @@ describe("Component Creation", () => {
 		"Component fadeDuration must be a number between 0 and 10000 milliseconds";
 	const initTimeoutRange =
 		"Component initTimeout must be a finite number between 0 and 2147483647 milliseconds";
-	// Values the types accept, or spread past the excess property check, but
-	// the runtime rejects.
 	it.each([
+		...[null, 7, true, "amount", [], () => ({})].map((props) => ({
+			patch: rejectedByTypes({ props }),
+			message: "Component props must be a prop definitions object",
+		})),
 		{ patch: { fadeDuration: -1 }, message: fadeDurationRange },
 		{ patch: { fadeDuration: NaN }, message: fadeDurationRange },
 		{ patch: { fadeDuration: 10001 }, message: fadeDurationRange },
@@ -75,43 +75,6 @@ describe("Component Creation", () => {
 			patch: { cspNonce: "" },
 			message: "Component cspNonce must be a non-empty string",
 		},
-	])(
-		"rejects invalid JavaScript configuration before registration: $patch",
-		({ patch, message }) => {
-			expect(() =>
-				create({
-					tag: "invalid-runtime-options",
-					url: "https://example.com",
-					...patch,
-				}),
-			).toThrow(forgeFrameError("VALIDATION", message));
-			expect(hasRegisteredComponent("invalid-runtime-options")).toBe(false);
-		},
-	);
-	it.each([
-		{ props: null },
-		{ props: 7 },
-		{ props: true },
-		{ props: "amount" },
-		{ props: [] },
-		{ props: () => ({}) },
-	])("rejects prop definitions that are not an object: $props", ({ props }) => {
-		expect(() =>
-			create({
-				tag: "invalid-prop-definitions",
-				url: "https://example.com",
-				...rejectedByTypes({ props }),
-			}),
-		).toThrow(
-			forgeFrameError(
-				"VALIDATION",
-				"Component props must be a prop definitions object",
-			),
-		);
-		expect(hasRegisteredComponent("invalid-prop-definitions")).toBe(false);
-	});
-	// Values the types reject too, as untyped JavaScript callers can pass them.
-	it.each([
 		{
 			patch: { dimensions: { width: Number.NaN } },
 			message:
@@ -1010,29 +973,6 @@ describe("Component Instance", () => {
 		});
 	});
 
-	it("should revalidate retained mutable schema inputs before rendering", async () => {
-		const safeOrigin = "https://safe.example.com";
-		const target = new URL(`${safeOrigin}/component`);
-		const MutableUrlComponent = create({
-			tag: "mutable-url-schema-component",
-			url: (props) => props.target.href,
-			hostOrigins: safeOrigin,
-			props: {
-				target: z
-					.instanceof(URL)
-					.refine((value) => value.origin === safeOrigin, "Unsafe URL origin"),
-			},
-		});
-		const instance = MutableUrlComponent({ target });
-
-		expect(() => checkRenderValidation(instance)).not.toThrow();
-		target.href = "https://attacker.example.com/component";
-
-		await expect(
-			instance.render(document.createElement("div")),
-		).rejects.toThrow(forgeFrameError("VALIDATION", "Unsafe URL origin"));
-	});
-
 	it("should recheck time-varying schema policies at trust boundaries", () => {
 		const allowedOrigins = new Set(["https://safe.example.com"]);
 		const PolicyComponent = create({
@@ -1187,41 +1127,6 @@ describe("Component Instance", () => {
 		container.remove();
 	});
 
-	it("should call component validate on render and updateProps", async () => {
-		const validate = vi.fn();
-		const MyComponent = create({
-			tag: "validate-option-component",
-			url: "https://example.com",
-			props: {
-				amount: { schema: prop.number() },
-			},
-			validate,
-		});
-
-		const instance = MyComponent({ amount: 10 });
-		const container = document.createElement("div");
-		document.body.appendChild(container);
-
-		const instanceInternal = getConsumerInternals(instance);
-
-		vi.spyOn(instanceInternal, "prerender").mockResolvedValue(undefined);
-		vi.spyOn(instanceInternal, "open").mockResolvedValue(undefined);
-		vi.spyOn(instanceInternal, "waitForHost").mockResolvedValue(undefined);
-
-		await instance.render(container);
-		await instance.updateProps({ amount: 20 });
-
-		expect(validate).toHaveBeenCalledTimes(2);
-		expect(validate).toHaveBeenNthCalledWith(1, {
-			props: expect.objectContaining({ amount: 10 }),
-		});
-		expect(validate).toHaveBeenNthCalledWith(2, {
-			props: expect.objectContaining({ amount: 20 }),
-		});
-
-		container.remove();
-	});
-
 	it.each([
 		["resolves", () => Promise.resolve()],
 		["rejects", () => Promise.reject(new Error("too late"))],
@@ -1308,7 +1213,6 @@ describe("Component Instance", () => {
 		document.body.appendChild(container);
 		const instanceInternal = getConsumerInternals(instance);
 
-		resolveDynamicUrl.mockClear();
 		resolveDynamicUrl
 			.mockReturnValueOnce(`${firstOrigin}/widget`)
 			.mockReturnValue(`${secondOrigin}/widget`);

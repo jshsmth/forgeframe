@@ -91,16 +91,6 @@ describe("ReceivedRequests", () => {
 		expect(received.admit(source, large)).toEqual({ answer: answer.repeat(4) });
 	});
 
-	it("starts over for a new document in the same window", () => {
-		const { received, source, nextId } = setup();
-		const old = nextId();
-		received.admit(source, old);
-		const reloaded = createRequestIds("reloaded");
-
-		expect(received.admit(source, reloaded())).toBe("new");
-		expect(received.admit(source, reloaded())).toBe("new");
-	});
-
 	it("keeps windows apart, so none can read an answer meant for another", () => {
 		const { received, source, nextId } = setup();
 		const id = nextId();

@@ -110,7 +110,6 @@ describe("Host controls and routing integration", () => {
 		instance.event.on("rendered", rendered);
 		const rendering = instance.render(container);
 		const { host, iframe } = await harness.bootstrapIframeHost(container);
-		await host.ready;
 		await host.hide();
 		expect(iframe.style.display).toBe("none");
 		await rendering;

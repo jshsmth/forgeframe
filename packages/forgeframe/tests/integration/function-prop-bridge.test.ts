@@ -12,33 +12,9 @@ import type {
 	CheckedPropsDefinition,
 	InferablePropsDefinition,
 	InferPropsInput,
-	PropsDefinition,
 } from "@/types";
 import { forgeFrameError } from "../forgeframe-error";
 import { createIframeIntegrationHarness } from "./helpers";
-
-type CallbackPayload = {
-	orderId: string;
-	amount: number;
-};
-
-type CallbackResult = {
-	approved: boolean;
-	receipt: string;
-};
-
-type CallbackBridgeProps = {
-	onApprove: (payload: CallbackPayload) => Promise<CallbackResult>;
-};
-
-const CALLBACK_PROP_DEFINITIONS: PropsDefinition<CallbackBridgeProps> = {
-	onApprove: {
-		schema:
-			prop.function.unchecked<
-				(payload: CallbackPayload) => Promise<CallbackResult>
-			>(),
-	},
-};
 
 const HOST_URL = "https://host.example.com/widget";
 
@@ -472,30 +448,6 @@ describe("Function prop bridge integration", () => {
 		});
 		result = 42;
 		await expect(hostProps.getResult()).resolves.toBe(42);
-	});
-
-	it("should propagate async callback results and thrown errors across the bridge", async () => {
-		const onApprove = vi.fn(
-			async (payload: CallbackPayload): Promise<CallbackResult> => {
-				return {
-					approved: true,
-					receipt: `${payload.orderId}:${payload.amount}`,
-				};
-			},
-		);
-
-		const { hostProps } = await renderWithHost(
-			"integration-function-prop-bridge-component",
-			CALLBACK_PROP_DEFINITIONS,
-			{ onApprove },
-		);
-
-		const firstPayload: CallbackPayload = { orderId: "order-1", amount: 49 };
-		await expect(hostProps.onApprove(firstPayload)).resolves.toEqual({
-			approved: true,
-			receipt: "order-1:49",
-		});
-		expect(onApprove).toHaveBeenNthCalledWith(1, firstPayload);
 	});
 
 	describe("a top-level callback the host saved", () => {

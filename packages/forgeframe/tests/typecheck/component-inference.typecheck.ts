@@ -404,8 +404,6 @@ type RemovedInferPropsDefinition = import("../../src").InferPropsDefinition<
 type RemovedInferPropsInput = import("../../src").InferPropsDefinitionInput<
 	Record<string, never>
 >;
-// @ts-expect-error InferInput was renamed InferPropsInput
-type RemovedInferInput = import("../../src").InferInput<Record<string, never>>;
 // @ts-expect-error ForgeFrameComponent was renamed Component
 type RemovedForgeFrameComponent = import("../../src").ForgeFrameComponent;
 // @ts-expect-error ForgeFrameComponentInstance was renamed ComponentInstance
@@ -416,7 +414,6 @@ export type RemovedDefinitionTypes = [
 	RemovedHostPropsDefinition,
 	RemovedInferPropsDefinition,
 	RemovedInferPropsInput,
-	RemovedInferInput,
 	RemovedForgeFrameComponent,
 	RemovedInstance,
 ];

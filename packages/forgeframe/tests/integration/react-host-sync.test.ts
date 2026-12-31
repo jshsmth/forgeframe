@@ -735,7 +735,6 @@ describe("React commits across the host boundary", () => {
 	});
 
 	it("sets instanceRef after render resolves, before onRendered, and exposes exports, resize and events", async () => {
-		const definitions = { title: prop.string() };
 		const Component = create({
 			tag: "react-instance-ref",
 			url: "https://host.example.com/widget",

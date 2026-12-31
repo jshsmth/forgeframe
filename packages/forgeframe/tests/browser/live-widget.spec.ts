@@ -27,7 +27,6 @@ type Widget = ComponentInstance<WidgetProps, WidgetProps, WidgetExports>;
 
 /** What the consumer and host pages keep between `evaluate` calls. */
 interface WidgetGlobals {
-	library: Library;
 	widget: Widget;
 	picks: string[];
 	errors: string[];
