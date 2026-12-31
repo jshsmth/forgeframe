@@ -770,6 +770,15 @@ export const EDGE_PAGES = Object.entries({
 					{},
 				],
 			},
+			"closed shadow root that leaves its parent": {
+				css: "#host{width:300px}",
+				steps: [
+					{},
+					{},
+					{ change: `inner.style.cssText = "position:fixed;width:80%"` },
+					{},
+				],
+			},
 			"closed shadow root that is a container": {
 				inner: "container-type:inline-size",
 				style: "width:400px",
@@ -816,8 +825,25 @@ export const EDGE_PAGES = Object.entries({
 		css: "main{min-width:max-content;max-width:300px}",
 		body: `<main id="main">${block(400)}<div id="card">x</div></main>`,
 	}),
+	...Object.fromEntries(
+		["position:absolute", "float:left"].map((style) => [
+			`beside something wide in a parent with ${style}`,
+			card("", "x", {
+				css: `main{${style}}`,
+				body: `<main id="main">${block(200)}<div id="card">x</div></main>`,
+			}),
+		]),
+	),
+	...Object.fromEntries(
+		["scale:2", "zoom:2", "transform:scale(2)"].map((style) => [
+			`in a parent that can only be 90px, ${style}`,
+			card("", "x", {
+				css: `main{min-width:90px;max-width:90px;${style}}`,
+			}),
+		]),
+	),
 	"in the middle of getting another width": card(
-		"width:200px;transition:width 9s linear",
+		"width:200px;transition:width 9s steps(2,start)",
 		LONG,
 		{
 			page: {
