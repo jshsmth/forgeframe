@@ -38,6 +38,7 @@
 		"@types/node": "26.6.12",
 		"@vitest/coverage-v8": "^5.1.2",
 		"forgeframe-v2": "npm:forgeframe@2.7.0",
+		"forgeframe-v3": "npm:forgeframe@3.0.0",
 		"jsdom": "^31.3.0",
 		"typescript": "7.1.2",
 		"vite": "^8.4.6",

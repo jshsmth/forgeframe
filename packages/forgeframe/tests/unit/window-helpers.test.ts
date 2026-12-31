@@ -3,6 +3,7 @@
  *
  * Covers domain matching, opener/consumer lookup.
  */
+import { runInNewContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	getConsumer,
@@ -74,6 +75,12 @@ describe("matchOrigin", () => {
 		expect(matchOrigin("https://*.example.com", "https://evil.com")).toBe(
 			false,
 		);
+	});
+
+	it("should match a RegExp from another window", () => {
+		const pattern: RegExp = runInNewContext("/^https:\\/\\/a\\.test$/g");
+		expect(matchOrigin(pattern, "https://a.test")).toBe(true);
+		expect(matchOrigin([pattern], "https://b.test")).toBe(false);
 	});
 
 	it("should match RegExp", () => {

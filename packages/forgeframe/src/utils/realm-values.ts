@@ -59,6 +59,16 @@ export function isPromise(value: unknown): value is Promise<unknown> {
 }
 
 /**
+ * Whether an object crosses as a marker of its own: a `Date`, an error, a
+ * promise or a regular expression. One call for all four, because the engine
+ * inlines the checks here but not in the codec's larger functions.
+ * @internal
+ */
+export function hasMarker(value: object): boolean {
+	return isDate(value) || isError(value) || isPromise(value) || isRegExp(value);
+}
+
+/**
  * A Date's exact ISO time, or `null` for an invalid one. It never calls
  * `toJSON()`, because some sites replace that method to write local time.
  */

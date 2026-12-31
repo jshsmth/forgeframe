@@ -3,8 +3,8 @@
  * `initHost()` call-shape policy.
  *
  * @remarks
- * This internal module checks `initHost()` arguments without reading the
- * browser environment, so a v1 call shape fails closed everywhere. It resolves
+ * Only the `autoResize` selector check reads the document, and a server skips
+ * it, so a v1 call shape fails closed everywhere. This module also resolves
  * the component form's tag and definitions from the registry. Every error
  * names the current call shape, except the shared ones for an unknown option and
  * for a prop definition, which name the option or the prop.

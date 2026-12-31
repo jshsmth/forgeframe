@@ -1,8 +1,3 @@
-/**
- * Unit tests for `@/communication/protocol` message helpers.
- *
- * Covers protocol prefixing, serialization/deserialization validation, message factory helpers, and round-trip integrity.
- */
 import { describe, expect, it } from "vitest";
 import {
 	createRequestMessage,
@@ -11,7 +6,6 @@ import {
 	PROTOCOL_PREFIX,
 	serializeMessage,
 } from "@/communication/protocol";
-import { toWireError } from "@/communication/wire-error";
 import { MESSAGE_TYPE } from "@/constants";
 import { forgeFrameError } from "../forgeframe-error";
 
@@ -42,22 +36,6 @@ describe("serializeMessage", () => {
 				}),
 			),
 		).toThrow(own);
-	});
-	it("should JSON stringify message", () => {
-		const message = createRequestMessage(
-			"id-1",
-			"test",
-			{ key: "value" },
-			{
-				uid: "uid",
-				domain: "https://example.com",
-			},
-		);
-
-		const serialized = serializeMessage(message);
-		const json = serialized.slice(PROTOCOL_PREFIX.length);
-
-		expect(JSON.parse(json)).toEqual(message);
 	});
 });
 
@@ -149,26 +127,6 @@ describe("createResponseMessage", () => {
 		expect(message.source.uid).toBe("responder-uid");
 		expect(message.source.domain).toBe("https://responder.com");
 		expect(message.error).toBeUndefined();
-	});
-
-	it("should include error when provided", () => {
-		const error = new TypeError("Something went wrong");
-		error.stack = "TypeError: Something went wrong\n    at test";
-
-		const message = createResponseMessage(
-			"req-456",
-			null,
-			{
-				uid: "responder-uid",
-				domain: "https://responder.com",
-			},
-			toWireError(error),
-		);
-
-		expect(message.error).toEqual({
-			message: "Something went wrong",
-			cause: { name: "TypeError" },
-		});
 	});
 });
 

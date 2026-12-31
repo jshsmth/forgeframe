@@ -11,10 +11,8 @@ import { MESSAGE_NAME, PROTOCOL_VERSION } from "@/constants";
 import { getHost } from "@/core/host/bootstrap";
 import { create, isHost, prop, VERSION } from "@/index";
 import { forgeFrameError } from "../forgeframe-error";
-import {
-	createIframeIntegrationHarness,
-	dispatchForgeFrameRequest,
-} from "./helpers";
+import { dispatchRequest } from "../posted-messages";
+import { createIframeIntegrationHarness } from "./helpers";
 
 const PREFIX = "__forgeframe__";
 
@@ -250,11 +248,9 @@ describe("Bootstrap protocol version", () => {
 							];
 				const replies = vi.spyOn(source, "postMessage");
 
-				dispatchForgeFrameRequest({
+				dispatchRequest(unknownRequest, source, {
 					targetWindow: target,
-					sourceWindow: source,
 					origin,
-					name: unknownRequest,
 					claimedUid: instance.uid,
 				});
 

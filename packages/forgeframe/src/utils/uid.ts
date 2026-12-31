@@ -1,13 +1,7 @@
 /**
  * Generates a unique identifier by combining a timestamp with a random string.
  *
- * @returns A unique identifier string in the format `{timestamp}_{random}`
- *
  * @remarks
- * The UID is composed of two parts separated by an underscore:
- * - A base-36 encoded timestamp from `Date.now()`
- * - A random base-36 string from 64 bits of `crypto.getRandomValues()`
- *
  * This combination provides both temporal ordering and collision resistance.
  *
  * @internal

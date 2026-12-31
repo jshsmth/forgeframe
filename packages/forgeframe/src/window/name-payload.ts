@@ -7,7 +7,6 @@ import type { WindowNamePayload } from "./types";
 /**
  * Maximum allowed size for the window.name payload in bytes.
  * Set to 32KB which is safe across all browsers while allowing reasonable payload sizes.
- * @internal
  */
 const MAX_PAYLOAD_SIZE = 32 * 1024;
 
@@ -155,18 +154,11 @@ export function isForgeFrameWindow(win: Window = window): boolean {
 /**
  * Encodes a payload to a base64 string for use in window.name.
  *
- * @param payload - The payload to encode.
- * @returns A base64-encoded string representing the payload.
  * @throws ForgeFrameError `CAPACITY` if the encoded payload exceeds the size limit.
  *
  * @remarks
  * The payload is first JSON-serialized, then URI-encoded (to handle Unicode),
  * and finally base64-encoded. This ensures the result is safe for window.name.
- *
- * The function validates that the encoded payload doesn't exceed the maximum
- * allowed size (32KB) to prevent browser issues with large window.name values.
- *
- * @internal
  */
 function encodePayload(payload: WindowNamePayload): string {
 	const encoded = btoa(encodeURIComponent(JSON.stringify(payload)));
@@ -186,14 +178,7 @@ function encodePayload(payload: WindowNamePayload): string {
 /**
  * Decodes a base64-encoded payload from a window name.
  *
- * @param encoded - The base64-encoded string to decode.
  * @returns The decoded JSON value, or `undefined` if decoding fails.
- *
- * @remarks
- * Reverses the encoding performed by {@link encodePayload}: base64-decodes,
- * URI-decodes, and JSON-parses the string.
- *
- * @internal
  */
 function decodePayload(encoded: string): unknown {
 	if (encoded.length > MAX_PAYLOAD_SIZE) {

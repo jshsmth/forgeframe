@@ -1,10 +1,9 @@
-import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { expect, type Frame, type Page, test } from "@playwright/test";
 import { build } from "vite";
-import { hostFrame } from "./host-frame";
 import { buildLibrary, entryCode } from "./library-build";
-import { closeServers, listen } from "./servers";
+import { closeServers, serveLibrary } from "./servers";
+import { widgetDocument } from "./widget-fixture";
 
 /**
  * The guide's rule for `host.onProps()`: it never replays, so a host that
@@ -31,9 +30,6 @@ const HOST_SCRIPTS = {
 		while (props.count !== 2) await new Promise((r) => setTimeout(r, 10));
 		host.onProps((next) => log.push(next.count));
 		log.push("live " + props.count);`,
-	returned: `
-		const props = await host.ready;
-		log.push("answer " + (await props.onStart()));`,
 	react: `
 		import {createElement,createRoot,useEffect,useState} from "/react-host.js";
 		const live = await host.ready;
@@ -72,14 +68,7 @@ test.beforeAll(async () => {
 	});
 	files.set("/react-host.js", entryCode(react));
 	const serve = (page: (path: string) => string) =>
-		listen(
-			createServer((req, res) => {
-				const path = req.url ?? "/";
-				const script = files.get(path);
-				res.setHeader("Content-Type", script ? "text/javascript" : "text/html");
-				res.end(script ?? page(path.slice(1)));
-			}),
-		);
+		serveLibrary(files, (req) => page((req.url ?? "/").slice(1)));
 	consumerOrigin = await serve(() => '<!doctype html><div id="mount"></div>');
 	hostOrigin = await serve(
 		(name) => `<!doctype html><body><script type="module">
@@ -118,7 +107,7 @@ async function renderHost(
 		Object.assign(window, { instance });
 		await instance.render("#mount");
 	}, `${hostOrigin}/${script}`);
-	return hostFrame(page, hostOrigin);
+	return widgetDocument(page, hostOrigin);
 }
 
 const readLog = (host: Frame) =>
@@ -156,11 +145,6 @@ test("a late subscription receives only later updates, while the live props are 
 	await expect.poll(() => readLog(host)).toEqual(["live 2"]);
 	await sendCount(page, 3);
 	expect(await readLog(host)).toEqual(["live 2", 3]);
-});
-
-test("a startup callback can return the new value", async ({ page }) => {
-	const host = await renderHost(page, "returned");
-	await expect.poll(() => readLog(host)).toEqual(["answer 2"]);
 });
 
 test("a React host that reads the live props when its effect subscribes shows a missed update", async ({

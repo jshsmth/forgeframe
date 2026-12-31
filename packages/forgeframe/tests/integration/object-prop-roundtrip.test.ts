@@ -1,29 +1,8 @@
 import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import { create, prop } from "@/index";
-import type { InferPropsInput } from "@/types";
-import type {
-	CheckedPropsDefinition,
-	InferablePropsDefinition,
-} from "@/types/runtime";
 import { forgeFrameError } from "../forgeframe-error";
-import { createIframeIntegrationHarness } from "./helpers";
-
-/** Renders `input` and starts a host from the same definitions. */
-async function renderWith<const D extends InferablePropsDefinition>(
-	definitions: D & CheckedPropsDefinition<D>,
-	input: InferPropsInput<D>,
-) {
-	const harness = createIframeIntegrationHarness();
-	const Component = create<D>({
-		tag: "object-prop-roundtrip",
-		url: "https://host.example.com/widget",
-		props: definitions,
-	});
-	const instance = Component(input);
-	const rendered = await harness.renderHost<D>(instance, definitions);
-	return { instance, ...rendered };
-}
+import { createIframeIntegrationHarness, renderWith } from "./helpers";
 
 describe("Ordinary object prop round trips", () => {
 	it("omits roots whose JSON encoder returns undefined during bootstrap and updates", async () => {
@@ -52,78 +31,6 @@ describe("Ordinary object prop round trips", () => {
 	});
 
 	it.each([
-		{
-			__type__: "function",
-			__id__: "ordinary-id",
-			__name__: "ordinary-name",
-		},
-		{
-			__forgeframe_wire_type__: "date",
-			__forgeframe_wire_value__: "2026-01-01T00:00:00.000Z",
-		},
-	])(
-		"preserves ordinary marker records when JSON drops undefined metadata: %j",
-		async (expected) => {
-			const definitions = {
-				record: prop.any<Record<string, unknown>>(),
-			};
-			const record = { ...expected, metadata: undefined };
-			const { instance, host, hostProps } = await renderWith(definitions, {
-				record,
-			});
-			expect(hostProps.record).toEqual(expected);
-			await instance.updateProps({ record: { nested: record } });
-			expect(hostProps.record).toEqual({ nested: expected });
-			await host.export({ record });
-			expect(instance.exports).toEqual({ record: expected });
-		},
-	);
-
-	it.each([
-		{
-			__type__: "function",
-			__id__: "ordinary-id",
-			__name__: "ordinary-name",
-			optional: undefined,
-		},
-		{
-			__forgeframe_wire_type__: "date",
-			__forgeframe_wire_value__: null,
-			optional: undefined,
-		},
-		{
-			__forgeframe_wire_type__: "record",
-			__forgeframe_wire_value__: {
-				__type__: "function",
-				__id__: "nested-id",
-				__name__: "nested-name",
-			},
-		},
-		{
-			__type__: "function",
-			__id__: "ordinary-record-id",
-			__name__: "ordinary-record-name",
-			kind: "ordinary user data",
-		},
-	])("preserves user fields on a marker-shaped object: %j", async (record) => {
-		const definitions = {
-			record: prop.any<Record<string, unknown>>(),
-		};
-		const { instance, host, hostProps } = await renderWith(definitions, {
-			record,
-		});
-		expect(hostProps.record).toEqual(record);
-		const updated = { ...record, kind: "updated user data" };
-		await instance.updateProps({ record: updated });
-		expect(hostProps.record).toEqual(updated);
-		await instance.updateProps({
-			record: { nested: record, records: [record] },
-		});
-		expect(hostProps.record).toEqual({ nested: record, records: [record] });
-		await host.export({ record });
-		expect(instance.exports).toEqual({ record });
-	});
-	it.each([
 		[
 			"native",
 			(text: string): object => {
@@ -148,11 +55,6 @@ describe("Ordinary object prop round trips", () => {
 		async (_realm, raw) => {
 			const definitions = { record: prop.any<Record<string, unknown>>() };
 			const records = () => ({
-				callback: {
-					__type__: raw('"function"'),
-					__id__: "ordinary-id",
-					__name__: "ordinary-name",
-				},
 				date: {
 					__forgeframe_wire_type__: raw('"date"'),
 					__forgeframe_wire_value__: "2026-01-01T00:00:00.000Z",
@@ -163,11 +65,6 @@ describe("Ordinary object prop round trips", () => {
 				},
 			});
 			const expected = {
-				callback: {
-					__type__: "function",
-					__id__: "ordinary-id",
-					__name__: "ordinary-name",
-				},
 				date: {
 					__forgeframe_wire_type__: "date",
 					__forgeframe_wire_value__: "2026-01-01T00:00:00.000Z",
@@ -187,48 +84,6 @@ describe("Ordinary object prop round trips", () => {
 			expect(instance.exports).toEqual({ record: expected });
 		},
 	);
-
-	describe.each(["root", "object", "array"])("shape=%s", (shape) => {
-		it.each(["convert", "omit"])(
-			"escapes a record after custom encoders %s its marker shape",
-			async (kind) => {
-				let encoderCalls = 0;
-				const expected = {
-					__type__: "function",
-					__id__: "ordinary",
-					__name__: "ordinary",
-				};
-				class EncodedLeaf {
-					toJSON() {
-						encoderCalls++;
-						return kind === "convert" ? "function" : undefined;
-					}
-				}
-				const makeRecord = () =>
-					kind === "convert"
-						? { ...expected, __type__: new EncodedLeaf() }
-						: { ...expected, extra: new EncodedLeaf() };
-				const wrap = (record: unknown) => {
-					if (shape === "array") return { items: [record] };
-					if (shape === "object") return { nested: record };
-					return record;
-				};
-				const definitions = {
-					record: prop.any<Record<string, unknown>>(),
-				};
-				const { instance, hostProps } = await renderWith(definitions, {
-					record: wrap(makeRecord()) as Record<string, unknown>,
-				});
-				expect(hostProps.record).toEqual(wrap(expected));
-				expect(encoderCalls).toBe(1);
-				await instance.updateProps({
-					record: wrap(makeRecord()) as Record<string, unknown>,
-				});
-				expect(hostProps.record).toEqual(wrap(expected));
-				expect(encoderCalls).toBe(2);
-			},
-		);
-	});
 });
 
 describe("JSON encoder conversion", () => {

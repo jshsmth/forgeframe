@@ -49,7 +49,8 @@ export class LiteralSchema<
 
 	/** @internal */
 	protected _validate(value: unknown): T | Failure {
-		return value === this._value
+		// NaN is not equal to itself, and prop.enum() accepts it too.
+		return value === this._value || Object.is(value, this._value)
 			? (value as T)
 			: fail(`Expected ${formatValue(this._value)}, got ${formatValue(value)}`);
 	}

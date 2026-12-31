@@ -125,6 +125,19 @@ describe("package contract", () => {
 		);
 	});
 
+	it("should keep testing against the first 3.x release, outside the package", () => {
+		const root = readJson<ForgeFramePackageJson>(
+			resolve(repoRoot, "package.json"),
+		);
+
+		expect(root.devDependencies?.["forgeframe-v3"]).toBe(
+			"npm:forgeframe@3.0.0",
+		);
+		expect(readText(resolve(packageRoot, "package.json"))).not.toContain(
+			"forgeframe-v3",
+		);
+	});
+
 	it("should give the README's React example the tag that its host example serves", () => {
 		const guide = readText(resolve(repoRoot, "README.md")).split(
 			"### 1. Define a Component",

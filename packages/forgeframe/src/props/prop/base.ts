@@ -83,7 +83,7 @@ export function defineDataProperty(
 }
 
 export function validateDateBound(date: Date, method: "min" | "max"): number {
-	const time = date.getTime();
+	const time = isDate(date) ? date.getTime() : Number.NaN;
 
 	if (Number.isNaN(time)) {
 		throw new ForgeFrameError(
@@ -298,7 +298,7 @@ export abstract class PropSchema<T, I = T> implements StandardSchemaV1<I, T> {
 	optional(): PropSchema<T | undefined, I | undefined> {
 		const clone = this._clone();
 		clone._optional = true;
-		return clone as PropSchema<T | undefined, I | undefined>;
+		return clone;
 	}
 
 	/**
@@ -309,7 +309,7 @@ export abstract class PropSchema<T, I = T> implements StandardSchemaV1<I, T> {
 	nullable(): PropSchema<T | null, I | null> {
 		const clone = this._clone();
 		clone._nullable = true;
-		return clone as PropSchema<T | null, I | null>;
+		return clone;
 	}
 
 	/**

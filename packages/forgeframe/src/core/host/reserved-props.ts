@@ -20,11 +20,6 @@ export const RESERVED_PROP_NAMES: ReadonlySet<string> =
 /**
  * Throws when a definitions record defines a reserved prop name.
  *
- * @remarks
- * `create()` and `initHost()` share this declaration policy. Fields are read
- * by the own-field rule of `hasOwnDeclaredField`: entries set to `undefined`
- * count as omitted, and accessors are not invoked.
- *
  * @throws ForgeFrameError `VALIDATION` naming the first reserved prop
  * @internal
  */

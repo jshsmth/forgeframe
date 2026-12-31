@@ -655,10 +655,11 @@ export interface ComponentInstance<
 	 * a render is in progress joins it when the arguments match, and rejects
 	 * with `VALIDATION` when they differ.
 	 *
-	 * A `POPUP_BLOCKED` or URL failure rejects without closing the instance,
-	 * so it can render again, for example in an iframe. Any other failure
-	 * closes it: `closed` fires and updates held behind the render reject with
-	 * `CLOSED`, whose `cause` is the render's failure, before this promise
+	 * A failure before the `render` event, such as invalid props or options, a
+	 * rejected URL or a missing container, leaves the instance open, and so does
+	 * `POPUP_BLOCKED`: it can render again, for example in an iframe. Any later
+	 * failure closes it: `closed` fires and updates held behind the render reject
+	 * with `CLOSED`, whose `cause` is the render's failure, before this promise
 	 * rejects.
 	 *
 	 * @param container - CSS selector or element to render into

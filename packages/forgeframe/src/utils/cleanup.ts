@@ -1,7 +1,3 @@
-/**
- * A function that performs cleanup, optionally returning a Promise for async cleanup.
- * @internal
- */
 type CleanupTask = () => void | Promise<void>;
 
 /**
@@ -15,8 +11,6 @@ export class CleanupManager {
 
 	/**
 	 * Registers a cleanup task to be executed when {@link cleanup} is called.
-	 *
-	 * @param task - The cleanup function to register
 	 *
 	 * @remarks
 	 * If cleanup has already been performed, the task is scheduled on a microtask
@@ -41,10 +35,7 @@ export class CleanupManager {
 	/**
 	 * Executes all registered cleanup tasks in LIFO order.
 	 *
-	 * @returns A Promise that resolves when all cleanup tasks have completed
-	 *
 	 * @remarks
-	 * Tasks are executed in reverse order of registration (LIFO pattern).
 	 * Each task is awaited individually, and errors are caught and logged
 	 * to prevent one failing task from blocking subsequent cleanup operations.
 	 * Calling this method multiple times has no effect after the first call.

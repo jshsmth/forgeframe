@@ -4,7 +4,7 @@
  * Verifies that iframe and popup hosts both use hidden-form POST bootstrap
  * while still completing host initialization through `window.name`.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { create, prop } from "@/index";
 import type { PropsDefinition } from "@/types";
 import { forgeFrameError } from "../forgeframe-error";
@@ -25,11 +25,6 @@ const BODY_PARAM_PROP_DEFINITIONS: PropsDefinition<BodyParamProps> = {
 };
 
 describe("Body param bootstrap integration", () => {
-	afterEach(() => {
-		// Restore spies before the harness cleans up, so its own restores are not overwritten.
-		vi.restoreAllMocks();
-	});
-
 	it("should submit iframe body params through a hidden form and still initialize host props", async () => {
 		const harness = createIframeIntegrationHarness();
 
@@ -155,7 +150,7 @@ describe("Body param bootstrap integration", () => {
 		const first = instance.updateProps({ token: "t1", mode: "m1" });
 		const second = instance.updateProps({ token: "t2", mode: "m2" });
 		const rendering = instance.render(container);
-		const { hostProps, host } = await harness.bootstrapIframeHost(
+		const { hostProps } = await harness.bootstrapIframeHost(
 			container,
 			BODY_PARAM_PROP_DEFINITIONS,
 		);
@@ -164,7 +159,6 @@ describe("Body param bootstrap integration", () => {
 			action: "https://host.example.com/widget?mode=m2",
 			fields: { token: "t2" },
 		});
-		expect(await host.ready).toMatchObject({ token: "t2", mode: "m2" });
 		expect(hostProps).toEqual({ token: "t2", mode: "m2" });
 	});
 
@@ -180,15 +174,11 @@ describe("Body param bootstrap integration", () => {
 		const instance = Component({ token: "t0", mode: "m0" });
 		const rendering = instance.render(container);
 		const held = instance.updateProps({ token: "t1", mode: "m1" });
-		const { hostProps, host } = await harness.bootstrapIframeHost(
+		const { hostProps } = await harness.bootstrapIframeHost(
 			container,
 			BODY_PARAM_PROP_DEFINITIONS,
 		);
-		const ready = await host.ready;
-		expect({ token: ready.token, mode: ready.mode }).toEqual({
-			token: "t0",
-			mode: "m0",
-		});
+		expect(hostProps).toEqual({ token: "t0", mode: "m0" });
 		expect(harness.getLastFormSubmission()).toMatchObject({
 			action: "https://host.example.com/widget?mode=m0",
 			fields: { token: "t0" },

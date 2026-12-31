@@ -1,8 +1,7 @@
 import { expect, type Frame, type Page, test } from "@playwright/test";
 import type { ComponentInstance } from "@/types";
-import { hostFrame } from "./host-frame";
 import { closeServers } from "./servers";
-import { startWidgetServers } from "./widget-fixture";
+import { startWidgetServers, widgetDocument } from "./widget-fixture";
 
 /**
  * Calls between two widgets of different sites, relayed by the page of a
@@ -89,7 +88,7 @@ async function render(page: Page): Promise<{ alice: Frame; bob: Frame }> {
 
 /** The current frame of a widget, once its host has started. */
 async function widget(page: Page, name: "alice" | "bob"): Promise<Frame> {
-	const frame = await hostFrame(
+	const frame = await widgetDocument(
 		page,
 		hostOrigins[name === "alice" ? 0 : 1] ?? "",
 	);

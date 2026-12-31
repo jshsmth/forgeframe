@@ -13,9 +13,9 @@ import {
 } from "../props/function-checks";
 import type { StandardSchemaV1 } from "../props/schema";
 import {
+	hasMarker,
 	isDate,
 	isError,
-	isNonArrayObject,
 	isObjectRecord,
 	isPromise,
 	isRegExp,
@@ -27,6 +27,7 @@ import {
 	encodeDateWireValue,
 	encodePattern,
 	escapeWireRecord,
+	isPlainScalar,
 	isRawJsonValue,
 	readWireMarker,
 	toJsonValue,
@@ -56,7 +57,6 @@ export function createFunctionRef(
 export type FunctionEncoder = (
 	fn: CallableFunction,
 	checks: FunctionChecks | undefined,
-	path: readonly string[],
 ) => FunctionRef;
 
 /** Turns a received reference into a callable wrapper. @internal */
@@ -68,10 +68,12 @@ export type FunctionDecoder = (
 /** One encoding walk: how functions encode, and where the walk is. */
 interface EncodeWalk {
 	encodeFunction: FunctionEncoder;
-	/** Containers on the current path, for cycle detection. */
-	ancestors: WeakSet<object>;
+	/** The containers on the current path, and the objects whose `toJSON()` gave them. */
+	ancestors: object[];
+	/** The most ancestors that a container had. */
+	deepest: number;
 	/** The current value's position, for error messages. */
-	path: string[];
+	path: (string | number)[];
 }
 
 /**
@@ -86,7 +88,6 @@ interface EncodeWalk {
  * indexed entries without calling caller-controlled methods. Native raw JSON
  * stays as is, so the message's JSON encoding writes its text.
  *
- * @param value - The value to encode
  * @param encodeFunction - Registers each function of the value
  * @param schema - The local schema of this value, which declares the checks of
  * the functions in it
@@ -103,92 +104,74 @@ export function encodeForWire(
 	schema?: StandardSchemaV1,
 	path: readonly string[] = [],
 ): unknown {
-	const walk = {
-		encodeFunction,
-		ancestors: new WeakSet<object>(),
-		path: [...path],
-	};
-	return encodeValue(walk, value, "", schema);
+	if (isPlainScalar(value)) return value;
+	const walk = { encodeFunction, ancestors: [], deepest: 0, path: [...path] };
+	const encoded = encodeValue(walk, value, "", schema);
+	if (walk.deepest > SAFE_DEPTH) assertStringifies(encoded);
+	return encoded;
+}
+
+/** Nesting that JSON can write in every browser, and far more than data has. */
+const SAFE_DEPTH = 1000;
+
+/**
+ * Rejects a value nested too deep for JSON while the caller can still roll its
+ * functions back. This walk can reach deeper than JSON's own, which runs after
+ * the functions are committed. The extra levels stand for the message around the
+ * value and for the calls that send it.
+ */
+function assertStringifies(encoded: unknown): void {
+	let nested = encoded;
+	for (let level = 0; level < SAFE_DEPTH / 4; level++) nested = [nested];
+	JSON.stringify(nested);
 }
 
 /** Encodes one value; `key` is passed to its `toJSON()`. */
 function encodeValue(
 	walk: EncodeWalk,
 	value: unknown,
-	key: string,
+	key: string | number,
 	schema: StandardSchemaV1 | undefined,
 ): unknown {
-	if (isObjectRecord(value)) assertReadable(value, walk.path);
+	if (!isObjectRecord(value))
+		return encodeConvertedValue(walk, value, undefined, schema);
+	assertReadable(value, walk.path);
 	// Arrays keep their captured indexed entries, and values with a marker of
 	// their own keep it. An error's own toJSON() could give away more than its
 	// message. Other objects convert like JSON before encoding.
-	if (
-		!isNonArrayObject(value) ||
-		isDate(value) ||
-		isError(value) ||
-		isPromise(value) ||
-		isRegExp(value)
-	)
-		return encodeConvertedValue(walk, value, schema);
-	const converted = toJsonValue(value, key);
-	if (converted === value) return encodeConvertedValue(walk, value, schema);
-	// Keep the source on the path, so a toJSON() result that contains it is a cycle.
-	return withinAncestors(walk, value, () =>
-		encodeConvertedValue(walk, converted, schema),
-	);
+	if (Array.isArray(value) || hasMarker(value))
+		return encodeConvertedValue(walk, value, value, schema);
+	const converted = toJsonValue(value, String(key));
+	// A toJSON() result that contains the value is a cycle, so both are ancestors.
+	if (converted !== value) assertNoCycle(walk, value);
+	return encodeConvertedValue(walk, converted, value, schema);
 }
 
 /** Encodes one field or entry with its key on the path. */
 function encodeNested(
 	walk: EncodeWalk,
 	value: unknown,
-	key: string,
+	key: string | number,
 	schema: StandardSchemaV1 | undefined,
 ): unknown {
 	walk.path.push(key);
-	const encoded = encodeValue(walk, value, key, getNestedSchema(schema, key));
+	const encoded = encodeValue(walk, value, key, schema);
 	walk.path.pop();
 	return encoded;
 }
 
-/**
- * Encodes a container while it is on the traversal path, rejecting one that is
- * already on it.
- */
-function withinAncestors<T>(
-	{ ancestors, path }: EncodeWalk,
-	value: object,
-	encode: () => T,
-): T {
-	if (ancestors.has(value))
-		throw new ForgeFrameError(
-			"VALIDATION",
-			`Circular reference detected at ${path.join(".")} - ${Array.isArray(value) ? "arrays" : "objects"} cannot contain circular references`,
-		);
-	ancestors.add(value);
-	try {
-		return encode();
-	} finally {
-		ancestors.delete(value);
-	}
-}
-
-/**
- * Encodes a value that has already passed native JSON conversion.
- * Nested values still convert through {@link encodeValue}.
- */
+/** Encodes a value that has already passed native JSON conversion. */
 function encodeConvertedValue(
 	walk: EncodeWalk,
 	value: unknown,
+	source: object | undefined,
 	schema: StandardSchemaV1 | undefined,
 ): unknown {
-	if (typeof value === "function") {
+	if (typeof value === "function")
 		return walk.encodeFunction(
 			value as CallableFunction,
 			getFunctionChecks(schema),
-			walk.path,
 		);
-	}
 	if (isError(value))
 		return {
 			[WIRE_TYPE_KEY]: "error",
@@ -200,16 +183,37 @@ function encodeConvertedValue(
 			...walk.encodeFunction(
 				promiseToFunction(value),
 				getFunctionChecks(schema),
-				walk.path,
 			),
 			[WIRE_TYPE_KEY]: "promise",
 		};
 	assertSendable(value, walk.path);
 	if (!isObjectRecord(value)) return value;
 	// Arrays are checked first: they never carry the Date brand.
-	if (Array.isArray(value)) return encodeArray(walk, value, schema);
-	if (isDate(value)) return encodeDateWireValue(value);
-	return encodeRecord(walk, value, schema);
+	if (!Array.isArray(value)) {
+		if (isDate(value)) return encodeDateWireValue(value);
+		if (isRawJsonValue(value)) return value;
+	}
+	assertNoCycle(walk, value);
+	const { ancestors } = walk;
+	const depth = ancestors.length;
+	if (depth > walk.deepest) walk.deepest = depth;
+	if (source && source !== value) ancestors.push(source);
+	ancestors.push(value);
+	const encoded = Array.isArray(value)
+		? encodeArray(walk, value, schema)
+		: encodeRecord(walk, value, schema);
+	ancestors.length = depth;
+	return encoded;
+}
+
+/** Rejects a container that is already on the traversal path. */
+function assertNoCycle({ ancestors, path }: EncodeWalk, value: object): void {
+	for (let index = 0; index < ancestors.length; index++)
+		if (ancestors[index] === value)
+			throw new ForgeFrameError(
+				"VALIDATION",
+				`Circular reference detected at ${path.join(".")} - ${Array.isArray(value) ? "arrays" : "objects"} cannot contain circular references`,
+			);
 }
 
 /** Captures indexed entries once, then encodes them, rejecting undefined entries. */
@@ -218,41 +222,50 @@ function encodeArray(
 	value: unknown[],
 	schema: StandardSchemaV1 | undefined,
 ): unknown[] {
-	return withinAncestors(walk, value, () => {
-		const entries: unknown[] = [];
-		const length = value.length;
-		for (let index = 0; index < length; index++) {
-			const entry = value[index];
-			assertDefinedArrayEntry(entry, [...walk.path, String(index)]);
-			entries.push(entry);
-		}
-		return entries.map((entry, index) => {
-			const key = String(index);
-			const encoded = encodeNested(walk, entry, key, schema);
-			// toJSON() can return undefined, which JSON would turn into null.
-			assertDefinedArrayEntry(encoded, [...walk.path, key]);
-			return encoded;
-		});
-	});
+	const { path } = walk;
+	const entries: unknown[] = [];
+	const length = value.length;
+	for (let index = 0; index < length; index++) {
+		const entry = value[index];
+		if (entry === undefined) assertDefinedArrayEntry(entry, [...path, index]);
+		entries.push(entry);
+	}
+	for (let index = 0; index < length; index++) {
+		const entry = entries[index];
+		// Read for every entry, because another library's schema can be a Proxy.
+		const nested = getNestedSchema(schema, index);
+		if (isPlainScalar(entry)) continue;
+		const encoded = encodeNested(walk, entry, index, nested);
+		// toJSON() can return undefined, which JSON would turn into null.
+		if (encoded === undefined)
+			assertDefinedArrayEntry(encoded, [...path, index]);
+		entries[index] = encoded;
+	}
+	return entries;
 }
 
 /**
  * Encodes own enumerable fields, skipping unsafe keys and escaping records with
- * the reserved field. Native raw JSON keeps its brand and is returned unchanged.
+ * the reserved field.
  */
 function encodeRecord(
 	walk: EncodeWalk,
 	value: object,
 	schema: StandardSchemaV1 | undefined,
 ): unknown {
-	if (isRawJsonValue(value)) return value;
-	return withinAncestors(walk, value, () => {
-		const result: Record<string, unknown> = {};
-		for (const [key, entry] of Object.entries(value))
-			if (isSafeObjectKey(key))
-				result[key] = encodeNested(walk, entry, key, schema);
-		return escapeWireRecord(result);
-	});
+	const result: Record<string, unknown> = {};
+	const fields = Object.entries(value);
+	for (let index = 0; index < fields.length; index++) {
+		const field = fields[index] as [string, unknown];
+		const key = field[0];
+		const entry = field[1];
+		if (!isSafeObjectKey(key)) continue;
+		const nested = getNestedSchema(schema, key);
+		result[key] = isPlainScalar(entry)
+			? entry
+			: encodeNested(walk, entry, key, nested);
+	}
+	return escapeWireRecord(result);
 }
 
 /**
@@ -263,7 +276,6 @@ function encodeRecord(
  * Input always comes from parsed message data, so it cannot contain
  * cycles.
  *
- * @param value - The value to decode
  * @param decodeFunction - Creates the wrapper for each function reference
  * @param schema - The local schema of this value, which declares the checks of
  * the functions in it
@@ -279,17 +291,19 @@ export function decodeFromWire(
 	schema?: StandardSchemaV1,
 	path: readonly string[] = [],
 ): unknown {
-	const decodeNested = (entry: unknown, key: string): unknown =>
-		decodeFromWire(entry, decodeFunction, getNestedSchema(schema, key), [
-			...path,
-			key,
-		]);
+	return isObjectRecord(value)
+		? decodeObject(value, decodeFunction, schema, [...path])
+		: value;
+}
 
-	if (!isObjectRecord(value)) return value;
-	if (Array.isArray(value))
-		return value.map((item, index) => decodeNested(item, String(index)));
-
-	const marker = readWireMarker(value, path);
+/** Decodes an array or a record. The walk reuses `path`, restoring it. */
+function decodeObject(
+	value: Record<string, unknown>,
+	decodeFunction: FunctionDecoder,
+	schema: StandardSchemaV1 | undefined,
+	path: (string | number)[],
+): unknown {
+	const marker = Array.isArray(value) ? undefined : readWireMarker(value, path);
 	if (marker?.type === "function" || marker?.type === "promise") {
 		const wrapper = decodeFunction(marker.value, getFunctionChecks(schema));
 		return marker.type === "function" ? wrapper : promiseFromFunction(wrapper);
@@ -299,9 +313,26 @@ export function decodeFromWire(
 	if (marker?.type === "error")
 		return errorFromWire({ ...marker.value, code: undefined });
 
+	const decodeEntry = (entry: unknown, key: string | number): unknown => {
+		// Read for every entry, because another library's schema can be a Proxy.
+		const nested = getNestedSchema(schema, key);
+		if (!isObjectRecord(entry)) return entry;
+		path.push(key);
+		const decoded = decodeObject(entry, decodeFunction, nested, path);
+		path.pop();
+		return decoded;
+	};
+	if (Array.isArray(value)) {
+		const entries: unknown[] = [];
+		for (let index = 0; index < value.length; index++)
+			entries.push(decodeEntry(value[index], index));
+		return entries;
+	}
+	const source = marker?.value ?? value;
 	const result: Record<string, unknown> = {};
-	for (const [key, entry] of Object.entries(marker?.value ?? value))
-		if (isSafeObjectKey(key)) result[key] = decodeNested(entry, key);
+	for (const key of Object.keys(source))
+		if (isSafeObjectKey(key))
+			result[key] = decodeEntry((source as Record<string, unknown>)[key], key);
 	return result;
 }
 

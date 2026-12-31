@@ -1,8 +1,7 @@
-import { createServer } from "node:http";
 import { expect, test } from "@playwright/test";
 import { openKeepingBrowser } from "./keeping-browser";
 import { buildLibrary } from "./library-build";
-import { closeServers, listen } from "./servers";
+import { closeServers, serveReportingPages } from "./servers";
 
 /**
  * A page with an iframe widget that the browser keeps for the Back button and
@@ -106,21 +105,7 @@ const reports: Report[] = [];
 test.beforeAll(async () => {
 	const library = await buildLibrary();
 	const serve = (pages: (path: string) => string) =>
-		listen(
-			createServer(async (req, res) => {
-				if (req.method === "POST") {
-					let body = "";
-					for await (const chunk of req) body += chunk;
-					reports.push(JSON.parse(body));
-					res.end();
-					return;
-				}
-				const path = (req.url ?? "/").split("?")[0] ?? "/";
-				const script = library.get(path);
-				res.setHeader("Content-Type", script ? "text/javascript" : "text/html");
-				res.end(script ?? `<!doctype html>${pages(path)}`);
-			}),
-		);
+		serveReportingPages(library, reports, pages);
 	const host = await serve(
 		() => `<p>Widget</p><script type="module">${HOST_SCRIPT}</script>`,
 	);

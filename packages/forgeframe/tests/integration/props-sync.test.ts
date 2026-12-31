@@ -10,12 +10,8 @@ import { clearRegisteredComponents } from "@/core/component-registry";
 import { getHost } from "@/core/host/bootstrap";
 import { create, prop } from "@/index";
 import type { InferPropsInput, PropsDefinition } from "@/types";
-import type {
-	CheckedPropsDefinition,
-	InferablePropsDefinition,
-} from "@/types/runtime";
 import { forgeFrameError } from "../forgeframe-error";
-import { createIframeIntegrationHarness } from "./helpers";
+import { createIframeIntegrationHarness, renderWith } from "./helpers";
 
 type SyncProps = {
 	title: string;
@@ -26,22 +22,6 @@ const SYNC_PROP_DEFINITIONS: PropsDefinition<SyncProps> = {
 	title: { schema: prop.string() },
 	optionalNote: { schema: prop.string().optional() },
 };
-
-/** Renders `input` and starts a host from the same definitions. */
-async function renderWith<const D extends InferablePropsDefinition>(
-	definitions: D & CheckedPropsDefinition<D>,
-	input: InferPropsInput<D>,
-) {
-	const harness = createIframeIntegrationHarness();
-	const Component = create<D>({
-		tag: "props-sync",
-		url: "https://host.example.com/widget",
-		props: definitions,
-	});
-	const instance = Component(input);
-	const rendered = await harness.renderHost<D>(instance, definitions);
-	return { harness, instance, ...rendered };
-}
 
 describe("Props sync integration", () => {
 	it("rejects readiness when a bootstrap observer destroys the host", async () => {
@@ -116,6 +96,32 @@ describe("Props sync integration", () => {
 		});
 		expect(hostProps).toStrictEqual({ title: "updated" });
 		expect(snapshots).toEqual([{ title: "updated" }]);
+	});
+
+	it("keeps accepting updates after the host has refused many with new callbacks", async () => {
+		const harness = createIframeIntegrationHarness();
+		const instance = create({
+			tag: "integration-refused-callbacks",
+			url: "https://host.example.com/widget",
+			props: { amount: prop.number(), onPick: prop.array(prop.any()) },
+		})({ amount: 1, onPick: [] });
+		const { hostProps } = await harness.renderHost(instance, {
+			amount: prop.number().min(0),
+			onPick: prop.array(prop.any()),
+		});
+		// The pool for callbacks of updates with an unknown outcome holds 1,000.
+		const callbacks = () => Array.from({ length: 400 }, () => () => "new");
+		for (let round = 0; round < 3; round++)
+			await expect(
+				instance.updateProps({ amount: -1, onPick: callbacks() }),
+			).rejects.toThrow(forgeFrameError("VALIDATION", "Number must be >= 0"));
+
+		await instance.updateProps({ amount: 2, onPick: callbacks() });
+
+		expect(hostProps.amount).toBe(2);
+		await expect(
+			(hostProps.onPick as Array<() => Promise<string>>)[399]?.(),
+		).resolves.toBe("new");
 	});
 
 	it("preserves host snapshots on host-side rejection and continues the queued update", async () => {

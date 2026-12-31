@@ -330,10 +330,7 @@ describe("ConsumerTransport", () => {
 		const transport = createTransport();
 		const hostWindow = createFrameWindow();
 		transport.attachHostWindow(hostWindow, HOST_ORIGIN);
-		const handlers = setupHandlers(transport, {
-			...createHandlers(),
-			onBootstrap: async () => ({ props: {} }),
-		});
+		const handlers = setupHandlers(transport, createHandlers());
 		const source = hostSource(hostWindow);
 		const init = handlers.get(MESSAGE_NAME.INIT);
 		const bootstrap = handlers.get(MESSAGE_NAME.BOOTSTRAP);
@@ -723,7 +720,6 @@ describe("ConsumerTransport", () => {
 			.mockResolvedValue("callback-result");
 
 		transport.attachHostWindow(hostWindow, HOST_ORIGIN);
-		transport.openedHostOrigin = configuredOrigin;
 		const exportHandler = setupHandlers(transport, handlers).get(
 			MESSAGE_NAME.EXPORT,
 		);

@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { expect, test } from "@playwright/test";
 import { startChromium } from "./chromium-process";
 import { buildLibrary } from "./library-build";
-import { closeServers, listen } from "./servers";
+import { closeServers, listen, serveLibrary } from "./servers";
 
 /**
  * A consumer page that Chromium prerenders before the visitor opens it. The
@@ -48,25 +48,15 @@ async function visitPrerenderedPage(options: {
 }): Promise<Report> {
 	const { hostPath = "/", loading = "eager", bodyParam = false } = options;
 	const hostRequests: string[] = [];
-	const hostOrigin = await listen(
-		createServer((req, res) => {
-			const script = library.get(req.url ?? "/");
-			res.setHeader("Content-Type", script ? "text/javascript" : "text/html");
-			if (script) {
-				res.end(script);
-				return;
-			}
-			hostRequests.push(req.url ?? "/");
-			res.end(
-				req.url === "/broken"
-					? "<!doctype html><p>No host starts here</p>"
-					: `<!doctype html><script type="module">
+	const hostOrigin = await serveLibrary(library, ({ url = "/" }) => {
+		hostRequests.push(url);
+		return url === "/broken"
+			? "<!doctype html><p>No host starts here</p>"
+			: `<!doctype html><script type="module">
 						import {initHost} from "/library.js";
 						await initHost({props:"unchecked",consumerOrigins:"*"}).ready;
-						</script>`,
-			);
-		}),
-	);
+						</script>`;
+	});
 
 	let releaseVisit = () => {};
 	const pastTimeout = new Promise<void>((resolve) => {
@@ -109,11 +99,8 @@ async function visitPrerenderedPage(options: {
 		import {create, prop} from "/library.js";
 		const report = {prerendering: document.prerendering, events: []};
 		const visited = new Promise((resolve) => {
-			if (!document.prerendering) resolve("0");
-			document.addEventListener("prerenderingchange", () => {
-				// Answered in order, before the held host requests are counted.
-				resolve(fetch("/requests").then((response) => response.text()));
-			});
+			if (!document.prerendering) resolve();
+			document.addEventListener("prerenderingchange", resolve);
 		});
 		const widget = create({
 			tag: "browser-prerendered",

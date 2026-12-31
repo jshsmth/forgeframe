@@ -3,8 +3,9 @@
  *
  * @remarks
  * These types enable integration with Standard Schema-compliant validation
- * libraries such as Zod, Valibot, ArkType, and others. Types are copied from
- * the official @standard-schema/spec package to maintain zero dependencies.
+ * libraries such as Zod, Valibot, ArkType, and others. Types are adapted from
+ * the official @standard-schema/spec package, with optional `code`, `input` and
+ * `index` fields, to maintain zero dependencies.
  *
  * @see https://standardschema.dev/
  *
@@ -174,9 +175,6 @@ export declare namespace StandardSchemaV1 {
 /**
  * Type guard to check if a value is a Standard Schema.
  *
- * @param value - The value to check
- * @returns True if the value implements StandardSchemaV1
- *
  * @remarks
  * Callable schemas, such as ArkType types, are recognized alongside objects.
  *
@@ -197,13 +195,6 @@ export function isStandardSchema(value: unknown): value is StandardSchemaV1 {
 /**
  * Validates a value using a Standard Schema (synchronous only).
  *
- * @remarks
- * This function only supports synchronous validation. If the schema returns
- * a Promise, an error is thrown with instructions to use a sync schema.
- *
- * @typeParam T - The expected output type
- * @param schema - The Standard Schema to validate with
- * @param value - The value to validate
  * @param propName - The prop name (for error messages)
  * @returns The validated and potentially transformed value
  * @throws Error if validation fails or schema is async
@@ -228,8 +219,6 @@ export function validateWithSchema<T>(
 /**
  * Runs a schema synchronously and reports its issues instead of throwing.
  *
- * @param schema - The Standard Schema to validate with
- * @param value - The value to validate
  * @param propName - The prop name (for issue paths)
  * @returns The validated value, or the issues joined as `<path>: <message>`
  * @throws Error if the schema is async

@@ -299,14 +299,11 @@ void WrappedPresenceComponent({});
 // @ts-expect-error a required wrapped prop rejects an explicit undefined value
 void WrappedPresenceComponent({ requiredWrapper: undefined });
 
-const removedSerializationDefinition: PropDefinition = {
-	schema: prop.any<Record<string, unknown>>(),
-	// @ts-expect-error typed prop definitions reject the removed serialization option
-	serialization: "dotify",
-};
-void removedSerializationDefinition;
-
 const removedPropOptions: PropDefinition<string>[] = [
+	// @ts-expect-error typed prop definitions reject the removed serialization option
+	{ schema: prop.string(), serialization: "dotify" },
+	// @ts-expect-error outputSchema was removed; each prop has one schema
+	{ schema: prop.string(), outputSchema: prop.string() },
 	// @ts-expect-error required was removed; the schema decides presence
 	{ schema: prop.string(), required: true },
 	// @ts-expect-error default was removed; use the schema's .default()
@@ -378,14 +375,6 @@ create({
 	},
 });
 
-// The removed outputSchema option is not part of a prop definition.
-const removedOutputSchemaDefinition: PropDefinition<number> = {
-	schema: z.number(),
-	// @ts-expect-error outputSchema was removed; each prop has one schema
-	outputSchema: z.number(),
-};
-void removedOutputSchemaDefinition;
-
 // @ts-expect-error SchemaPropDefinition was removed; use PropDefinition
 type RemovedSchemaPropDefinition = import("../../src").SchemaPropDefinition<
 	typeof typeChangingSchema
@@ -404,8 +393,6 @@ type RemovedInferPropsDefinition = import("../../src").InferPropsDefinition<
 type RemovedInferPropsInput = import("../../src").InferPropsDefinitionInput<
 	Record<string, never>
 >;
-// @ts-expect-error InferInput was renamed InferPropsInput
-type RemovedInferInput = import("../../src").InferInput<Record<string, never>>;
 // @ts-expect-error ForgeFrameComponent was renamed Component
 type RemovedForgeFrameComponent = import("../../src").ForgeFrameComponent;
 // @ts-expect-error ForgeFrameComponentInstance was renamed ComponentInstance
@@ -416,7 +403,6 @@ export type RemovedDefinitionTypes = [
 	RemovedHostPropsDefinition,
 	RemovedInferPropsDefinition,
 	RemovedInferPropsInput,
-	RemovedInferInput,
 	RemovedForgeFrameComponent,
 	RemovedInstance,
 ];

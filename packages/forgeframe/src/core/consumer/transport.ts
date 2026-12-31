@@ -75,15 +75,10 @@ export interface ConsumerTransportHandlers<Exports> {
 	) => PeerInfo[] | Promise<PeerInfo[]>;
 }
 
-/**
- * Owns consumer transport concerns (messenger, function bridge, trust management, handshake).
- * @internal
- */
 export class ConsumerTransport<
 	P extends Record<string, unknown>,
 	Exports = unknown,
 > {
-	/** Messenger for host communication. */
 	public messenger: Messenger;
 
 	/** Function bridge for serializing callable props across windows. */
@@ -92,7 +87,6 @@ export class ConsumerTransport<
 	/** Peer relays have a lifetime independent of consumer prop batches. */
 	#peerBridge: FunctionBridge;
 
-	/** Connected host window reference. */
 	public hostWindow: Window | null = null;
 
 	/** Origin of currently opened host content. */
@@ -107,13 +101,11 @@ export class ConsumerTransport<
 	 */
 	public staticUrlTrustedOrigin: string | null = null;
 
-	/** Deferred host initialization handshake promise. */
 	public initPromise: ReturnType<typeof createDeferred<void>> | null = null;
 
 	/** The connected host's version and features, from its BOOTSTRAP request. */
 	public hostRelease: RemoteRelease = new RemoteRelease();
 
-	/** Whether host initialization handshake has completed. */
 	public hostInitialized = false;
 
 	/** Reads the window our own iframe holds now; `null` for a popup or a detached iframe. */
@@ -206,9 +198,6 @@ export class ConsumerTransport<
 		return this.#bootstrapSessionId !== null;
 	}
 
-	/**
-	 * Returns true when the host window is connected and not closed.
-	 */
 	isHostConnected(): boolean {
 		return !isWindowClosed(this.hostWindow);
 	}
@@ -332,7 +321,8 @@ export class ConsumerTransport<
 					(this.#refusals.get(nextProps) ?? new Set()).add(session),
 				);
 			this.#hostPropsOutdated = !refused;
-			if (deliveryAttempted) this.bridge.finishBatch(true);
+			// The host may hold the callbacks of an update it did not refuse.
+			if (deliveryAttempted && !refused) this.bridge.finishBatch(true);
 			else this.bridge.abortBatch();
 			throw error;
 		}
@@ -404,9 +394,6 @@ export class ConsumerTransport<
 		}
 	}
 
-	/**
-	 * Sets up host message handlers.
-	 */
 	setupMessageHandlers(handlers: ConsumerTransportHandlers<Exports>): void {
 		this.#onHostControl<HostSession>(
 			MESSAGE_NAME.BOOTSTRAP,
@@ -452,8 +439,7 @@ export class ConsumerTransport<
 		this.#onHostControl<{ sessionId?: string }>(
 			MESSAGE_NAME.INIT,
 			(data, source) => {
-				// buildWindowName() always precedes the host window, so INIT is
-				// accepted only for the current verified bootstrap session.
+				// INIT counts only for the session the consumer last accepted.
 				if (
 					!this.#bootstrapSessionId ||
 					data?.sessionId !== this.#bootstrapSessionId
@@ -744,9 +730,6 @@ export class ConsumerTransport<
 		this.hostInitialized = false;
 	}
 
-	/**
-	 * Destroys transport resources.
-	 */
 	destroy(): void {
 		this.messenger.destroy();
 		for (const bridge of this.#bridges) bridge.destroy();

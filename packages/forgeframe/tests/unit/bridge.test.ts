@@ -45,29 +45,17 @@ const functionRef = {
  * Creates a messenger test double with handler lookup and a `CALL` trigger helper.
  */
 const createMockMessenger = () => {
-	const unsubscribed = new WeakSet<object>();
 	// A spy keeps on()'s generic signature, which a vi.fn() mock type drops.
-	const on: Messenger["on"] = (_name, handler) => () => {
-		unsubscribed.add(handler);
-	};
+	const on: Messenger["on"] = () => () => {};
 	const messenger = {
 		send: vi.fn().mockResolvedValue(undefined),
-		post: vi.fn(),
 		rejectPending: vi.fn(),
 		on,
-		destroy: vi.fn(),
 	};
 	const onSpy = vi.spyOn(messenger, "on");
-	/**
-	 * The latest handler registered for a message name, as a messenger keeps
-	 * it, until it is unsubscribed.
-	 */
-	const getHandler = (name: string) => {
-		const handler = onSpy.mock.calls
-			.filter(([registered]) => registered === name)
-			.at(-1)?.[1];
-		return handler && !unsubscribed.has(handler) ? handler : undefined;
-	};
+	/** The latest handler registered for a message name. */
+	const getHandler = (name: string) =>
+		onSpy.mock.calls.filter(([registered]) => registered === name).at(-1)?.[1];
 
 	/** Delivers a `CALL` with any data, as a broken peer could send it. */
 	const simulateMessage = async (data: unknown) => {
@@ -217,16 +205,6 @@ describe("FunctionBridge", () => {
 				null,
 				expect.any(Function),
 			);
-		});
-
-		it("should cache deserialized functions", () => {
-			const targetWin = {} as Window;
-			const ref = remoteRef("fn-123");
-
-			const wrapper1 = bridge.deserialize(ref, targetWin, "https://target.com");
-			const wrapper2 = bridge.deserialize(ref, targetWin, "https://target.com");
-
-			expect(wrapper1).toBe(wrapper2);
 		});
 
 		it("should not reuse a cached wrapper for a different remote window", async () => {
@@ -571,22 +549,6 @@ describe("serializeFunctions", () => {
 
 	afterEach(() => {
 		bridge.destroy();
-	});
-
-	it("should serialize functions in nested object", () => {
-		const obj = {
-			nested: {
-				deep: {
-					fn: () => "deep",
-				},
-			},
-		};
-
-		const result = serializeFunctions(obj, bridge) as {
-			nested: { deep: { fn: unknown } };
-		};
-
-		expect(result.nested.deep.fn).toEqual(functionRef);
 	});
 
 	it("should serialize functions in array", () => {

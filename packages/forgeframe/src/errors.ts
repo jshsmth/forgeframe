@@ -1,9 +1,11 @@
 /**
  * @packageDocumentation
  * The one error class ForgeFrame raises, and its codes. Policy tests a code
- * only with `hasErrorCode()`. Codes cross windows only through
+ * with `hasErrorCode()`. Codes cross windows only through
  * `communication/wire-error.ts`.
  */
+
+import { isInstance } from "./utils/error";
 
 /**
  * What kind of failure a {@link ForgeFrameError} reports.
@@ -85,5 +87,5 @@ export function hasErrorCode(
 	error: unknown,
 	code: ForgeFrameErrorCode,
 ): boolean {
-	return error instanceof ForgeFrameError && error.code === code;
+	return isInstance(error, ForgeFrameError) && error.code === code;
 }

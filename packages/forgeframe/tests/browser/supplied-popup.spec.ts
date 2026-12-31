@@ -1,8 +1,7 @@
-import { createServer } from "node:http";
 import { expect, type Page, test } from "@playwright/test";
 import type { ComponentInstance } from "../../src/types";
 import { buildLibrary } from "./library-build";
-import { closeServers, listen } from "./servers";
+import { closeServers, serveLibrary } from "./servers";
 
 /**
  * A popup that the page opens on the click and passes to `render()` after
@@ -24,31 +23,20 @@ let hostOrigin: string;
 
 test.beforeAll(async () => {
 	const library = await buildLibrary();
-	consumerOrigin = await listen(
-		createServer((req, res) => {
-			const script = library.get(req.url ?? "/");
-			res.setHeader("Content-Type", script ? "text/javascript" : "text/html");
-			if (req.url === "/coop")
-				res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
-			res.end(
-				script ?? '<!doctype html><button>Pay</button><div id="mount"></div>',
-			);
-		}),
-	);
-	hostOrigin = await listen(
-		createServer((req, res) => {
-			const script = library.get(req.url ?? "/");
-			res.setHeader("Content-Type", script ? "text/javascript" : "text/html");
-			res.end(
-				script ??
-					`<!doctype html><title>host ${req.method}</title><script type="module">
+	consumerOrigin = await serveLibrary(library, (req, res) => {
+		if (req.url === "/coop")
+			res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+		return '<!doctype html><button>Pay</button><div id="mount"></div>';
+	});
+	hostOrigin = await serveLibrary(
+		library,
+		(req) =>
+			`<!doctype html><title>host ${req.method}</title><script type="module">
 			import {initHost, prop} from "/library.js";
 			const host = initHost({props:{order:prop.string(), onPaid:prop.function({args:[prop.string()]})}, consumerOrigins:"*"});
 			const props = await host.ready;
 			await props.onPaid(props.order);
 			</script>`,
-			);
-		}),
 	);
 });
 

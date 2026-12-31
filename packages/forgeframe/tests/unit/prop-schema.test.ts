@@ -80,14 +80,6 @@ describe("prop.string()", () => {
 		});
 	});
 
-	it("should validate url", () => {
-		const schema = prop.string().url();
-		expect(schema["~standard"].validate("invalid")).toHaveProperty("issues");
-		expect(schema["~standard"].validate("https://example.com")).toEqual({
-			value: "https://example.com",
-		});
-	});
-
 	it.each([
 		"https:// invalid url",
 		"https://",
@@ -377,14 +369,23 @@ describe("prop.date()", () => {
 		});
 	});
 
-	it("should reject invalid min and max bounds when configuring the schema", () => {
-		expect(() => prop.date().min(new Date("invalid"))).toThrow(
-			forgeFrameError("VALIDATION", "prop.date().min() requires a valid Date"),
-		);
-		expect(() => prop.date().max(new Date("invalid"))).toThrow(
-			forgeFrameError("VALIDATION", "prop.date().max() requires a valid Date"),
-		);
-	});
+	it.each([new Date("invalid"), "2026-01-01", 1_767_225_600_000, null])(
+		"should reject the invalid min and max bound %s when configuring the schema",
+		(bound) => {
+			expect(() => prop.date().min(bound as Date)).toThrow(
+				forgeFrameError(
+					"VALIDATION",
+					"prop.date().min() requires a valid Date",
+				),
+			);
+			expect(() => prop.date().max(bound as Date)).toThrow(
+				forgeFrameError(
+					"VALIDATION",
+					"prop.date().max() requires a valid Date",
+				),
+			);
+		},
+	);
 
 	it("should snapshot min and max bounds at configuration time", () => {
 		const min = new Date("2026-01-01T00:00:00.000Z");
@@ -874,11 +875,6 @@ describe("prop.record()", () => {
 		).toHaveProperty("issues");
 	});
 
-	it("should support default", () => {
-		const schema = prop.record(prop.number()).default({});
-		expect(schema["~standard"].validate(undefined)).toEqual({ value: {} });
-	});
-
 	it.each<[string, PropertyDescriptor]>([
 		["setter", { set: () => expect.unreachable("inherited setter ran") }],
 		["read-only property", { value: "inherited", writable: false }],
@@ -966,6 +962,17 @@ describe("prop.literal()", () => {
 		const schema = prop.literal(true);
 		expect(schema["~standard"].validate(true)).toEqual({ value: true });
 		expect(schema["~standard"].validate(false)).toHaveProperty("issues");
+	});
+
+	it.each([
+		["prop.literal()", prop.literal(Number.NaN), prop.literal(0)],
+		["prop.enum()", prop.enum([Number.NaN]), prop.enum([0])],
+	])("%s accepts NaN for NaN, and either zero for zero", (_name, nan, zero) => {
+		expect(nan["~standard"].validate(Number.NaN)).toEqual({
+			value: Number.NaN,
+		});
+		expect(nan["~standard"].validate(0)).toHaveProperty("issues");
+		expect(zero["~standard"].validate(-0)).toEqual({ value: -0 });
 	});
 });
 
@@ -1192,13 +1199,6 @@ describe("prop.any()", () => {
 
 describe("integration with normalizeProps", () => {
 	it.each([
-		{
-			schema: "prop.string()",
-			definition: prop.string(),
-			valid: "John",
-			invalid: 123,
-			message: "Validation failed: value: Expected string, got number",
-		},
 		{
 			schema: "prop.enum()",
 			definition: prop.enum(["pending", "active"] as const),

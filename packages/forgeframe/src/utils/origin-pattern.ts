@@ -10,6 +10,7 @@
 import { ForgeFrameError } from "../errors";
 import type { OriginMatcher } from "../types/utility";
 import { setBounded } from "./bounded-map";
+import { isRegExp } from "./realm-values";
 
 /**
  * Compiled patterns by source string. `matchOrigin` takes the pattern as a
@@ -85,10 +86,6 @@ export function compileWildcardOriginPattern(pattern: string): RegExp | null {
 /**
  * Tests a `RegExp` without mutating `lastIndex` on global or sticky patterns.
  *
- * @param pattern - Pattern to test.
- * @param value - String to match.
- * @returns `true` when the pattern matches the provided value.
- *
  * @remarks
  * Global and sticky flags are stripped from a cloned `RegExp` before testing so
  * repeated checks behave consistently regardless of prior matches. Do not use
@@ -132,8 +129,7 @@ export function assertOriginMatcher(
 	emptyArray: "allowed" | "rejected" = "rejected",
 ): asserts value is OriginMatcher {
 	const isPattern = (entry: unknown): boolean =>
-		entry instanceof RegExp ||
-		(typeof entry === "string" && entry.trim() !== "");
+		isRegExp(entry) || (typeof entry === "string" && entry.trim() !== "");
 	if (Array.isArray(value) && value.length === 0 && emptyArray === "rejected") {
 		throw new ForgeFrameError(
 			"VALIDATION",

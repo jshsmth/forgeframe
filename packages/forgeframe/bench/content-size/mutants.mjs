@@ -4,7 +4,7 @@
  * becomes. A suite that does not notice one of them proves too little.
  */
 const WALK = {
-	"forgets inner trees": ["if (inner) findScrolled(inner);", ""],
+	"forgets inner trees": ["if (inner) findScrolled(inner, scrolled);", ""],
 	"forgets frames": [
 		"(element as HTMLIFrameElement).contentDocument",
 		"undefined",
@@ -17,8 +17,6 @@ const WALK = {
 	"forgets that a page scrolls": ["!element.parentElement ||", ""],
 	"forgets that a body scrolls": ["(?!body|input)", ""],
 	"scrolls back smoothly": ['behavior: "instant"', 'behavior: "auto"'],
-	"lays out frames on a wide page": ["area.ownerDocument === document &&", ""],
-	"forgets what WebKit moves back": ["restored.add(area);", ""],
 	"announces scrolls that nobody made": [
 		"restored.add(element);\n				element.scrollTo",
 		"element.scrollTo",

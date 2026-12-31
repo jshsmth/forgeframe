@@ -34,6 +34,7 @@ import {
 import type { TemplateContext } from "../../types/templates";
 import type { Dimensions, PopupFeatures } from "../../types/utility";
 import { dimensionsInsideWrapper } from "../../utils/dimension";
+import { isWindowClosed } from "../../window/helpers";
 import type { NormalizedOptions } from "./types";
 
 const DETACHED_IFRAME_CONTAINER_ERROR =
@@ -52,10 +53,7 @@ const claimedPopups = new WeakSet<Window>();
  */
 export type ResizeOutcome = "resized" | "unmounted" | "denied";
 
-/**
- * Parameters required to open iframe/popup host content.
- * @internal
- */
+/** @internal */
 export interface ConsumerOpenParams {
 	assertActive: () => void;
 	/** Runs once a popup shows its loading content; may throw to stop the render. */
@@ -74,13 +72,24 @@ export interface ConsumerOpenParams {
 }
 
 /**
+ * Whether the page has put an element somewhere, also in a shadow root. The
+ * fragment that a cloned `<template>` leaves its elements in is no such place.
+ */
+function isPlaced({ parentNode }: Element): boolean {
+	return (
+		parentNode !== null &&
+		(parentNode.nodeType !== Node.DOCUMENT_FRAGMENT_NODE ||
+			"host" in parentNode)
+	);
+}
+
+/**
  * Owns consumer rendering concerns (container resolution, prerender, iframe/popup lifecycle).
  * @internal
  */
 export class ConsumerRenderer<P extends Record<string, unknown>> {
 	public context: ContextType;
 
-	/** Active iframe instance when rendering in iframe mode. */
 	public iframe: HTMLIFrameElement | null = null;
 
 	public container: HTMLElement | null = null;
@@ -182,9 +191,6 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		return element;
 	}
 
-	/**
-	 * Creates and displays prerender/loading content.
-	 */
 	async prerender(
 		buildWindowName: () => string,
 		assertActive: () => void,
@@ -327,14 +333,14 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 	): void {
 		if (containerEl) {
 			if (containerEl !== mountContainer) {
-				if (!containerEl.parentNode) this.#ownedContainer = containerEl;
+				if (!isPlaced(containerEl)) this.#ownedContainer = containerEl;
 				mountContainer.appendChild(containerEl);
 				assertActive();
 			}
 			this.container = containerEl;
 		}
 
-		if (this.prerenderElement && !this.prerenderElement.parentNode) {
+		if (this.prerenderElement && !isPlaced(this.prerenderElement)) {
 			(this.container as HTMLElement).appendChild(this.prerenderElement);
 			assertActive();
 		}
@@ -372,9 +378,6 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		});
 	}
 
-	/**
-	 * Opens host content in iframe or popup context.
-	 */
 	open(params: ConsumerOpenParams): Window | null {
 		const url = params.buildUrl();
 		params.assertActive();
@@ -511,12 +514,9 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 			if (node.parentNode === doc.body && !node.contains(element))
 				node.remove();
 		}
-		if (!element.parentNode) doc.body.appendChild(element);
+		if (!isPlaced(element)) doc.body.appendChild(element);
 	}
 
-	/**
-	 * Completes transient loading content after initialization in either context.
-	 */
 	async completePrerender(): Promise<void> {
 		if (this.context === CONTEXT.IFRAME && this.iframe && this.container) {
 			await swapPrerenderContent(
@@ -588,9 +588,12 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		}
 	}
 
+	/** The user can close a popup before the consumer notices. */
+	#isOpenPopup(hostWindow: Window | null): hostWindow is Window {
+		return this.context === CONTEXT.POPUP && !isWindowClosed(hostWindow);
+	}
+
 	/**
-	 * Focuses iframe/popup context.
-	 *
 	 * @returns `false` when no iframe is mounted and no popup is open.
 	 */
 	focus(hostWindow: Window | null): boolean {
@@ -598,7 +601,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 			focusIframe(this.iframe);
 			return true;
 		}
-		if (this.context === CONTEXT.POPUP && hostWindow) {
+		if (this.#isOpenPopup(hostWindow)) {
 			focusPopup(hostWindow);
 			return true;
 		}
@@ -655,7 +658,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 			}
 			return "resized";
 		}
-		if (this.context === CONTEXT.POPUP && hostWindow) {
+		if (this.#isOpenPopup(hostWindow)) {
 			return resizePopup(hostWindow, dimensions) ? "resized" : "denied";
 		}
 		return "unmounted";
@@ -678,9 +681,6 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		}
 	}
 
-	/**
-	 * Destroys rendered iframe/popup DOM artifacts.
-	 */
 	destroy(hostWindow: Window | null): void {
 		if (this.iframe) {
 			destroyIframe(this.iframe);
@@ -712,7 +712,6 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
  * @remarks
  * Moving an iframe to another parent gives it a new window that loads its
  * `src`. A POST navigation leaves no `src`, so that window stays blank.
- * @internal
  */
 function watchPostFrame(frame: HTMLIFrameElement, onLost: () => void): void {
 	const openedWindow = frame.contentWindow;
