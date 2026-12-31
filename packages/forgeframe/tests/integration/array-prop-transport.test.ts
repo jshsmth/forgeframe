@@ -1,28 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { create, prop } from "@/index";
-import type { InferPropsInput } from "@/types";
-import type {
-	CheckedPropsDefinition,
-	InferablePropsDefinition,
-} from "@/types/runtime";
 import { forgeFrameError } from "../forgeframe-error";
-import { createIframeIntegrationHarness } from "./helpers";
-
-/** Renders `input` and starts a host from the same definitions. */
-async function renderWith<const D extends InferablePropsDefinition>(
-	definitions: D & CheckedPropsDefinition<D>,
-	input: InferPropsInput<D>,
-) {
-	const harness = createIframeIntegrationHarness();
-	const Component = create<D>({
-		tag: "array-prop-transport",
-		url: "https://host.example.com/widget",
-		props: definitions,
-	});
-	const instance = Component(input);
-	const rendered = await harness.renderHost<D>(instance, definitions);
-	return { instance, ...rendered };
-}
+import { createIframeIntegrationHarness, renderWith } from "./helpers";
 
 describe("Array prop transport", () => {
 	it("ignores arrays in JSON fields discarded by the prototype-safety filter", async () => {

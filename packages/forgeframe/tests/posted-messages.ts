@@ -14,25 +14,33 @@ export function createRecordingWindow(): Window {
 	return recording;
 }
 
-/** Dispatches a ForgeFrame request to the page, sent by `sourceWindow` at `origin`. */
+/** Dispatches a ForgeFrame request to `targetWindow`, sent by `sourceWindow` at `origin`. */
 export function dispatchRequest(
 	name: string,
 	sourceWindow: Window,
 	{
 		origin,
 		data = {},
-		claimedUid,
-	}: { origin: string; data?: unknown; claimedUid?: string },
+		targetWindow = window,
+		claimedUid = `sender-${dispatchedRequestCount + 1}`,
+		claimedDomain = origin,
+	}: {
+		origin: string;
+		data?: unknown;
+		targetWindow?: Window & typeof globalThis;
+		claimedUid?: string;
+		claimedDomain?: string;
+	},
 ): void {
 	dispatchedRequestCount += 1;
 	const request = createRequestMessage(
 		`req-${dispatchedRequestCount}`,
 		name,
 		data,
-		{ uid: claimedUid ?? `sender-${dispatchedRequestCount}`, domain: origin },
+		{ uid: claimedUid, domain: claimedDomain },
 	);
-	window.dispatchEvent(
-		new MessageEvent("message", {
+	targetWindow.dispatchEvent(
+		new targetWindow.MessageEvent("message", {
 			data: serializeMessage(request),
 			source: sourceWindow,
 			origin,

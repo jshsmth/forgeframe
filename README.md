@@ -388,7 +388,6 @@ The reference guides live in the repository's [docs wiki](https://github.com/jsh
 | [Upgrading from v2 to v3](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-v2-to-v3.md) | Every change from 2.x, what to send instead of each value that v3 rejects, and a prompt for coding agents |
 | [Upgrading from 0.0.15 to v3](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-v0-to-v3.md) | Going straight from 0.0.15 to v3 in one step, with a complete before and after and a prompt for coding agents |
 | [Upgrading to v2](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-v1-to-v2.md) | The first half of the way to v3 from any other 0.x or 1.x version |
-| [Developing ForgeFrame](https://github.com/jshsmth/forgeframe/blob/main/docs/developing.md) | Repository setup, the dev page, checks, the project wiki, and the release workflow |
 
 ---
 

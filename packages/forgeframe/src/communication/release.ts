@@ -41,38 +41,44 @@ export const LOCAL_RELEASE: ReleaseData = {
  *
  * @remarks
  * Nothing in 3.0 asks for a feature, because it has none. The reader ships with
- * the handshake so that the first feature only has to add its name and a
- * `require()`.
+ * the handshake so that the first feature only has to add its name and call
+ * {@link requireFeature}, which is no method so that a bundle leaves it out
+ * until then.
  *
  * @internal
  */
 export class RemoteRelease {
 	/** The other window's package version, or `undefined` when it sent none. */
 	readonly version: string | undefined;
-	readonly #features: readonly unknown[];
+	/** What the other window listed, which can be anything. */
+	readonly features: readonly unknown[];
 
 	/** @param data - The other window's BOOTSTRAP message, as received */
 	constructor(data?: { version?: unknown; features?: unknown } | null) {
 		const { version, features } = data ?? {};
 		this.version =
 			typeof version === "string" && version !== "" ? version : undefined;
-		this.#features = Array.isArray(features) ? features : [];
+		this.features = Array.isArray(features) ? features : [];
 	}
+}
 
-	/** Whether the other window listed an optional feature. */
-	supports(feature: string): boolean {
-		return this.#features.includes(feature);
-	}
+/** Whether the other window listed an optional feature. @internal */
+export function supportsFeature(
+	release: RemoteRelease,
+	feature: string,
+): boolean {
+	return release.features.includes(feature);
+}
 
-	/**
-	 * Checks a feature before anything that needs it is registered or sent.
-	 * @throws ForgeFrameError `VERSION_MISMATCH` when the other window lacks it
-	 */
-	require(feature: string): void {
-		if (this.supports(feature)) return;
-		throw new ForgeFrameError(
-			"VERSION_MISMATCH",
-			`The other window does not support "${feature}": it runs ForgeFrame ${this.version ?? "(unknown version)"}, and this window runs ${VERSION}. Upgrade the older one.`,
-		);
-	}
+/**
+ * Checks a feature before anything that needs it is registered or sent.
+ * @throws ForgeFrameError `VERSION_MISMATCH` when the other window lacks it
+ * @internal
+ */
+export function requireFeature(release: RemoteRelease, feature: string): void {
+	if (supportsFeature(release, feature)) return;
+	throw new ForgeFrameError(
+		"VERSION_MISMATCH",
+		`The other window does not support "${feature}": it runs ForgeFrame ${release.version ?? "(unknown version)"}, and this window runs ${VERSION}. Upgrade the older one.`,
+	);
 }

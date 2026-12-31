@@ -1,10 +1,6 @@
 /**
  * @packageDocumentation
  * Consumer peer lookup helper module.
- *
- * @remarks
- * Encapsulates the indexed-instance queries used to answer host requests for
- * peer consumer instances without keeping that logic inside the façade.
  */
 
 import { ForgeFrameError } from "../../errors";

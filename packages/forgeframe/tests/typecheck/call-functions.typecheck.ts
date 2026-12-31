@@ -106,9 +106,6 @@ export type RemoteAny = Assert<
 	>
 >;
 export type RemoteUnknown = Assert<IsEqual<RemoteValue<unknown>, unknown>>;
-export type RemoteToJson = Assert<
-	IsEqual<RemoteValue<{ at: Date; link: URL }>, { at: Date; link: string }>
->;
 // A handle typed by hand with synchronous methods still fits.
 declare const typed: ReactInstance<{ total: () => number }>;
 export const checked: ReactInstance<{

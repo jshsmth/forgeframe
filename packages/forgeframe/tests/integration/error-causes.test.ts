@@ -10,11 +10,9 @@ import {
 import type { WireError } from "@/communication/wire-error";
 import { create, ForgeFrameError, prop } from "@/index";
 import { forgeFrameError } from "../forgeframe-error";
+import { dispatchRequest } from "../posted-messages";
 import { requireValue } from "../require-value";
-import {
-	createIframeIntegrationHarness,
-	dispatchForgeFrameRequest,
-} from "./helpers";
+import { createIframeIntegrationHarness } from "./helpers";
 
 type Call = () => Promise<unknown>;
 
@@ -413,11 +411,8 @@ describe("a cause that another version or a broken peer sends", () => {
 		const onError = vi.fn<(error: Error) => void>();
 		instance.event.on("error", onError);
 
-		dispatchForgeFrameRequest({
-			targetWindow: harness.consumerWindow,
-			sourceWindow: harness.hostWindow,
+		dispatchRequest("forgeframe_error", harness.hostWindow, {
 			origin: harness.hostOrigin,
-			name: "forgeframe_error",
 			data: { message: "No", cause: ["CLOSED"] },
 			claimedUid: host.uid,
 		});

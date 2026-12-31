@@ -1,6 +1,11 @@
 /** What a window reads from the other window's handshake, however malformed. */
 import { describe, expect, it } from "vitest";
-import { LOCAL_RELEASE, RemoteRelease } from "@/communication/release";
+import {
+	LOCAL_RELEASE,
+	RemoteRelease,
+	requireFeature,
+	supportsFeature,
+} from "@/communication/release";
 import { VERSION } from "@/index";
 import { forgeFrameError } from "../forgeframe-error";
 
@@ -11,15 +16,15 @@ describe("RemoteRelease", () => {
 			features: ["streams", "unknown-to-us"],
 		});
 		expect(release.version).toBe("3.4.0");
-		expect(release.supports("streams")).toBe(true);
-		expect(release.supports("relays")).toBe(false);
-		expect(() => release.require("streams")).not.toThrow();
+		expect(supportsFeature(release, "streams")).toBe(true);
+		expect(supportsFeature(release, "relays")).toBe(false);
+		expect(() => requireFeature(release, "streams")).not.toThrow();
 	});
 
 	it("names both versions when a feature is missing", () => {
 		const release = new RemoteRelease({ version: "3.0.0", features: [] });
 		for (const part of ['"streams"', "3.0.0", VERSION])
-			expect(() => release.require("streams")).toThrow(
+			expect(() => requireFeature(release, "streams")).toThrow(
 				forgeFrameError("VERSION_MISMATCH", part),
 			);
 	});
@@ -33,8 +38,8 @@ describe("RemoteRelease", () => {
 	])("ignores %s instead of failing", (_label, data) => {
 		const release = new RemoteRelease(data);
 		expect(release.version).toBeUndefined();
-		expect(release.supports("streams")).toBe(false);
-		expect(() => release.require("streams")).toThrow(
+		expect(supportsFeature(release, "streams")).toBe(false);
+		expect(() => requireFeature(release, "streams")).toThrow(
 			forgeFrameError("VERSION_MISMATCH", "(unknown version)"),
 		);
 	});

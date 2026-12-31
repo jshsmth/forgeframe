@@ -1,7 +1,7 @@
-import { createServer } from "node:http";
 import { expect, type JSHandle, type Page, test } from "@playwright/test";
 import { buildLibrary } from "./library-build";
-import { closeServers, listen } from "./servers";
+import { closeServers, serveLibrary } from "./servers";
+import { widgetDocument } from "./widget-fixture";
 
 let consumerOrigin: string;
 let hostOrigin: string;
@@ -9,45 +9,18 @@ let foreignHostOrigin: string;
 
 test.beforeAll(async () => {
 	const library = await buildLibrary();
-	const serve = (
-		res: import("node:http").ServerResponse,
-		body: string,
-		type = "text/html",
-	) => {
-		res.setHeader("Content-Type", type);
-		res.end(body);
-	};
-	consumerOrigin = await listen(
-		createServer((req, res) => {
-			const libraryFile = library.get(req.url ?? "");
-			if (libraryFile !== undefined)
-				return serve(res, libraryFile, "text/javascript");
-			serve(
-				res,
-				'<!doctype html><div id="requester"></div><div id="sibling"></div><div id="other"></div>',
-			);
-		}),
+	consumerOrigin = await serveLibrary(
+		library,
+		'<!doctype html><div id="requester"></div><div id="sibling"></div><div id="other"></div>',
 	);
-	const serveHost = (
-		req: import("node:http").IncomingMessage,
-		res: import("node:http").ServerResponse,
-	) => {
-		const libraryFile = library.get(req.url ?? "");
-		if (libraryFile !== undefined)
-			return serve(res, libraryFile, "text/javascript");
-		if (req.url === "/capacity") {
-			return serve(
-				res,
-				`<!doctype html><script type="module">
+	const hostPage = ({ url }: { url?: string | undefined }) =>
+		url === "/capacity"
+			? `<!doctype html><script type="module">
 				import {initHost,prop} from '/library.js';
 				const host = initHost({props:{callbacks:prop.record(prop.function.unchecked()),onDefault:prop.function.unchecked()}, consumerOrigins:['${consumerOrigin}']});
 				window.props = await host.ready;
-				</script>`,
-			);
-		}
-		serve(
-			res,
-			`<!doctype html><script type="module">
+				</script>`
+			: `<!doctype html><script type="module">
 		import {initHost,prop} from '/library.js';
 		const host = initHost({props:{label:prop.string(),onRun:prop.function({args:[prop.string()],returns:prop.string()})}, consumerOrigins:['${consumerOrigin}']});
 		const props = await host.ready;
@@ -59,12 +32,10 @@ test.beforeAll(async () => {
 			fail:()=>{throw new Error('peer method failed');}
 		});
 		window.ready = true;
-		</script>`,
-		);
-	};
-	hostOrigin = await listen(createServer(serveHost));
+		</script>`;
+	hostOrigin = await serveLibrary(library, hostPage);
 	// A distinct port is a distinct origin serving the same host page.
-	foreignHostOrigin = await listen(createServer(serveHost));
+	foreignHostOrigin = await serveLibrary(library, hostPage);
 });
 
 test.afterAll(closeServers);
@@ -139,17 +110,15 @@ test("peer exports retain callable methods and dates across independent prop upd
 				libraryUrl
 			);
 			const { create, prop } = library;
+			const props = {
+				label: prop.string(),
+				onRun: prop.function({ args: [prop.string()], returns: prop.string() }),
+			};
 			const Component = create({
 				tag: "browser-peer-exports",
 				peers: "same-origin",
 				url: `${hostOrigin}/host`,
-				props: {
-					label: prop.string(),
-					onRun: prop.function({
-						args: [prop.string()],
-						returns: prop.string(),
-					}),
-				},
+				props,
 			});
 			const requester = Component({
 				label: "requester",
@@ -163,13 +132,7 @@ test("peer exports retain callable methods and dates across independent prop upd
 				tag: "browser-other-peer",
 				peers: "same-origin",
 				url: `${hostOrigin}/host`,
-				props: {
-					label: prop.string(),
-					onRun: prop.function({
-						args: [prop.string()],
-						returns: prop.string(),
-					}),
-				},
+				props,
 			});
 			const other = Other({
 				label: "other",
@@ -401,10 +364,7 @@ test("callback defaults and atomic capacity recovery", async ({ page }) => {
 		},
 		{ hostOrigin },
 	);
-	const frame = await (
-		await page.locator("#requester iframe").elementHandle()
-	)?.contentFrame();
-	if (!frame) throw new Error("Missing capacity frame");
+	const frame = await widgetDocument(page, hostOrigin);
 	const hostProps = await frame.evaluateHandle(() => window.props);
 	const held = await hostProps.evaluateHandle((props) => {
 		const held = props.callbacks.c0;

@@ -3,7 +3,7 @@ name: guide/script-tag
 title: Script tag
 desc: Loading ForgeFrame from a script tag, with integrity hashes and self-hosting.
 created: 2026-12-29T01:33:12Z
-updated: 2026-12-31T00:49:00Z
+updated: 2026-12-31T11:09:36Z
 ---
 
 # Script tag
@@ -30,7 +30,7 @@ On the consumer page:
 <div id="payment"></div>
 
 <script
-  src="https://cdn.jsdelivr.net/npm/forgeframe@3.0.0/dist/forgeframe.global.js"
+  src="https://cdn.jsdelivr.net/npm/forgeframe@3.1.0/dist/forgeframe.global.js"
   integrity="sha384-REPLACE_WITH_THE_HASH"
   crossorigin="anonymous"
 ></script>
@@ -62,7 +62,7 @@ On the host page, load the same file, then start the host. `REPLACE_WITH_THE_HAS
 <button id="pay">Pay</button>
 
 <script
-  src="https://cdn.jsdelivr.net/npm/forgeframe@3.0.0/dist/forgeframe.global.js"
+  src="https://cdn.jsdelivr.net/npm/forgeframe@3.1.0/dist/forgeframe.global.js"
   integrity="sha384-REPLACE_WITH_THE_HASH"
   crossorigin="anonymous"
 ></script>
@@ -109,7 +109,7 @@ A script tag gives the file full access to your page, so control what it can loa
 Work out the hash from the npm package rather than from the CDN, so that it checks the CDN's copy:
 
 ```bash
-npm install forgeframe@3.0.0
+npm install forgeframe@3.1.0
 ```
 
 ```bash
@@ -132,7 +132,7 @@ Every release has this file. On the consumer page:
 <div id="payment"></div>
 
 <script type="module">
-  import { create, prop } from 'https://cdn.jsdelivr.net/npm/forgeframe@3.0.0/dist/forgeframe.js';
+  import { create, prop } from 'https://cdn.jsdelivr.net/npm/forgeframe@3.1.0/dist/forgeframe.js';
 
   const PaymentForm = create({
     tag: 'payment-form',
@@ -157,7 +157,7 @@ On the host page:
 <button id="pay">Pay</button>
 
 <script type="module">
-  import { initHost, prop } from 'https://cdn.jsdelivr.net/npm/forgeframe@3.0.0/dist/forgeframe.js';
+  import { initHost, prop } from 'https://cdn.jsdelivr.net/npm/forgeframe@3.1.0/dist/forgeframe.js';
 
   const host = initHost({
     props: {
@@ -179,7 +179,7 @@ On the host page:
 </script>
 ```
 
-`forgeframe.js` imports a second file from the same folder. If you host it yourself, copy every `.js` file from `dist` and keep their names. A plain `import` has no integrity check, so host the files yourself or use the classic script when you need one.
+`forgeframe.js` imports other files from the same folder. If you host it yourself, copy every `.js` file from `dist` and keep their names. A plain `import` has no integrity check, so host the files yourself or use the classic script when you need one.
 
 ## Give partners one script
 

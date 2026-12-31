@@ -64,6 +64,7 @@ Which suite to run or extend, and the fixtures and conventions they share. Paths
 | `received-requests.test.ts` | Requests that arrive again: which run, wait, or get their answer repeated. |
 | `release.test.ts` | The other window's version and features, read from a complete or malformed handshake. |
 | `protocol.test.ts` | Message envelopes, serialization, and malformed input. |
+| `wire-codec-reference.test.ts` | The wire codec against the plain walk in `reference-wire-codec.ts`, on a sample of the [benchmark's](../../../docs/developing.md#wire-codec-benchmark) generated values and on nodes, events and other windows: message text, errors, and what user code runs. |
 
 ### Props and schemas
 
@@ -114,6 +115,7 @@ Which suite to run or extend, and the fixtures and conventions they share. Paths
 
 | Suite | Covers |
 |-------|--------|
+| `internal-names.test.ts` | The property names that the build shortens: each is used, and none is public, on the wire, or read from another copy of ForgeFrame. |
 | `package-contract.test.ts` | `package.json` exports and peers, README package claims, the build order, bundle size budgets, and the Release workflow's version, tag, and permission rules. |
 | `index-node-smoke.test.ts` | Both entry points without browser globals: exported values, component definitions, and React server rendering. |
 | `index-side-effect-free.test.ts` | That importing either entry point starts nothing. |
@@ -178,6 +180,8 @@ Most of these suites run a consumer and a host in separate jsdom windows, throug
 - set `consumerOrigins` to the harness's consumer origin unless a test overrides it;
 - return the `Host` handle and the value of `ready`.
 
+`renderWith()` renders a component and starts its host in one call, and `mountContainer()` adds an empty container to the page.
+
 Fixtures type prop definitions by the props they produce.
 
 ## Browser tests (`browser/`)
@@ -202,6 +206,8 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | `supplied-popup.spec.ts` | A popup the page opens on the click and passes to `render()` after asynchronous work, by GET and POST: closed by the user, showing another page, shared by two renders, and under `Cross-Origin-Opener-Policy`. |
 | `self-sizing.spec.ts` | A host that sizes its iframe to its content, with `autoResize` and with the documented `ResizeObserver` pattern, content that animates, follows the iframe's height, grows once in the frame that resizes it, or arrives late in an empty page, a page hidden or emptied while `autoResize` waits for its height to settle, with default and custom loading content, for hosts on the same and on another site. |
 | `values.spec.ts` | Values that need more than JSON, in props, exports, arguments and results, between a page and a widget on another site. Also values made in another window. |
+| `wire-codec.spec.ts` | The comparison of `unit/wire-codec-reference.test.ts` in each browser, with its own nodes, events and error texts, and with a window of another site. |
+| `v3-release.spec.ts` | The published 3.0.0 (`forgeframe-v3`, an npm alias in the root `package.json`) against this version, in both directions, in an iframe and a popup, on pages that forbid `eval()`: the first props, an update, calls both ways with `Date`s and functions, errors, and rejected values. |
 | `auto-width.spec.ts` | A width that follows the content: containers, borders, right-to-left pages, percentages, one element that comes and goes, scroll positions, scroll bars that take space, zoom, and content that never settles. Zoom is a device scale factor. Firefox shows scroll bars only on a display, so those tests need `xvfb-run` there. |
 | `hidden-layout.spec.ts` | Widgets with `autoResize` in a closed tab panel, accordion or dialog, in a scrolling area, a carousel, a `content-visibility` section and a shadow root: eager and lazy, shown and hidden repeatedly, a dialog closed while its widget loads, a widget hidden through ForgeFrame or shown full screen, and a page that copies the widget's element. |
 | `small-screen.spec.ts` | A widget on a phone-sized page that is turned, zoomed and narrowed while it is open. The test changes the viewport and the CSS zoom; it cannot turn a device or pinch to zoom. |
@@ -216,7 +222,7 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | `moved-frame.spec.ts` | An iframe the page moves to another parent: reconnection, updates in flight, moves while loading, `moveBefore()`, and the reported failure of a POST iframe. |
 | `v2-guarantees.spec.ts` | Sandbox enforcement, a forged message from another origin, a popup the user closes, a blocked popup, and calls to a window that has closed. |
 | `start-focus.spec.ts` | A widget that focuses its own field as it starts, while the visitor is in a field of the page. |
-| `live-widget.spec.ts` | Running widgets: plain HTTP sites, which are not a secure context, a widget inside a widget across three origins, visibility and focus, host errors, the size a popup opens at, `closeAll()`, and waves of concurrent instances. |
+| `live-widget.spec.ts` | Running widgets: plain HTTP sites, which are not a secure context, a widget inside a widget across three origins, visibility and focus, host errors, `closeAll()`, and waves of concurrent instances. |
 | `script-tag.spec.ts` | The classic script on both pages, under a nonce CSP and an integrity hash: iframe and popup journeys, two copies of the script on one page, a refused file, and the one global it adds. Also runs the HTML examples in the script tag guide. |
 | `call-values.spec.ts` | A `Date` and a function in arguments and results, through a callback prop and an exported method, in an iframe and a popup, browser objects and windows that reject because JSON cannot see their data, and a function that is collected once the other window lets go of it. |
 | `peer-exports.spec.ts` | Peer discovery and callable peer exports, for same-origin hosts and across host origins. |
@@ -230,11 +236,10 @@ Shared files:
 |------|----------|
 | `global-setup.ts` | Builds every bundle once, before the first test, and deletes them after the last. |
 | `library-build.ts` | The production library, the classic script and the bundled fixtures. `global-setup.ts` builds them; a spec reads them, or builds its own again when a source changed since, as in watch mode. It maps each entry and shared chunk to the path it is served at (`/library.js` for the root entry), so a spec serves every chunk. |
-| `servers.ts` | Starts a spec's servers, and closes them after it. |
+| `servers.ts` | Starts a spec's servers, such as `serveLibrary()` for a page with the built library, and closes them after it. |
 | `keeping-browser.ts` | Starts each engine with its back/forward cache on, which Playwright turns off. |
 | `chromium-process.ts` | Starts Chromium outside Playwright, whose pages are never hidden, frozen, restored from the back/forward cache or prerendered. |
 | `hold-navigation.ts` | Holds a navigation until the test releases it. |
-| `host-frame.ts` | `hostFrame(page, origin)` waits for a frame at that origin, for `evaluate` calls. For DOM assertions, use `locator(...).contentFrame()`. |
 | `widget-fixture.ts` | A consumer page, a widget with a text, a field and a Save button on another site, and checks for what a visitor notices: the widget is usable, or nothing of it is left. |
 | `late-props-react.ts` | The React exports that the host page in `late-props.spec.ts` uses. |
 | `react-journey-fixture.ts` | The consumer page that `react-journey.spec.ts` bundles. |
@@ -291,12 +296,14 @@ Rules for documentation examples (`scripts/check-document-examples.mjs`):
 | `jsdom-environment.ts` | Vitest's jsdom environment, plus the hook that `setup.ts` uses to replace the window. |
 | `require-value.ts` | `requireValue` throws for a missing fixture value, instead of letting a test skip an assertion. |
 | `forgeframe-error.ts` | `forgeFrameError(code, message?)`, an asymmetric matcher that requires a `ForgeFrameError` with that `code`. |
-| `collect-garbage.ts` | Collects garbage and waits for finalizers, for tests about when a function is let go. |
+| `collect-garbage.ts` | Collects garbage and waits for finalizers, creates a function that only a weak reference knows, and checks that nothing holds a value any more. |
 | `consumer-bridge.ts` | Reads the callback IDs a consumer sent and calls them as the host does, to check whether a callback is still held. |
 | `render-validation.ts` | Runs the schema and `validate` checks of render admission without opening a host. |
 | `peer-host-origin.ts` | Marks unrendered instances as connected to a verified host origin, so peer tests need no host per peer. |
 | `frame-window.ts` | `createFrameWindow`, a real second window, open or reported closed. Use it instead of casting a partial object to `Window`. |
-| `posted-messages.ts` | Dispatches a request from a recording window and reads the replies posted to it. |
+| `reference-wire-codec.ts` | The wire codec of 3.0.0 as a plain walk, which defines what the codec in `src` must do. Change it only together with a rule. |
+| `wire-codec-versions.ts` | The two codecs in the form that the comparison takes. |
+| `posted-messages.ts` | Dispatches a request to the page or to a harness window, and reads the replies posted to a recording window. |
 | `host-fixtures.ts` | The payload and host that the host lifecycle suites share. |
 
 `setup.ts` runs before every unit and integration file:

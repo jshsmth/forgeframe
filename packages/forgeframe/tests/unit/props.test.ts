@@ -1,10 +1,3 @@
-/**
- * Unit tests for props normalization and host/query/body mapping utilities.
- *
- * Covers schema-decided presence and defaults, the "validate unchanged" check
- * every trust boundary shares, the delivery policy for `sendToHost` and
- * `deliverTo`, and query/body parameter encoding.
- */
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {

@@ -191,6 +191,27 @@ describe("instance.event", () => {
 		);
 	});
 
+	it("logs the rejection of a promise-like result without a catch method", async () => {
+		const instance = createInstance();
+		const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+		const failure = new Error("thenable failure");
+		const rejected = {
+			// biome-ignore lint/suspicious/noThenProperty: Exercise rejection from an intentional thenable.
+			then: (_resolve: unknown, reject: (error: Error) => void) =>
+				reject(failure),
+		};
+		instance.event.on("resize", () => rejected as never);
+
+		emitResize(instance);
+
+		await vi.waitFor(() =>
+			expect(consoleSpy).toHaveBeenCalledWith(
+				'Error in async event handler for "resize":',
+				failure,
+			),
+		);
+	});
+
 	it("exposes only on() and once() on a frozen object", () => {
 		const instance = createInstance();
 
@@ -267,10 +288,12 @@ describe("instance.event", () => {
 
 		await instance.close();
 		const late = vi.fn();
+		const stop = instance.event.on("closed", late);
 		instance.event.on("resize", late);
 		emitResize(instance);
 
 		expect(closed).toHaveBeenCalledOnce();
 		expect(late).not.toHaveBeenCalled();
+		expect(stop).not.toThrow();
 	});
 });

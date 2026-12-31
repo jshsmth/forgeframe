@@ -4,7 +4,6 @@
  * `MESSAGE_NAME.*` through `constants.ts`.
  *
  * @remarks
- * These are the internal message identifiers used by the postMessage protocol.
  * Each one is its own export, so the bundler can shorten the names. An object
  * would ship every key and a property lookup at each use.
  */

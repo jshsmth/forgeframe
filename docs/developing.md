@@ -5,7 +5,7 @@ desc: Local setup, the dev page, wiki maintenance, checks, and the release workf
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-31T16:31:28Z
+updated: 2026-12-31T11:00:23Z
 ---
 
 # Developing ForgeFrame
@@ -20,10 +20,6 @@ npm run dev
 Then open `http://localhost:5173`, a small page for trying changes by hand. It opens a widget from `http://localhost:5174` in an iframe or a popup, updates a prop, calls a callback, and logs the lifecycle events. The two ports are separate origins, so messages pass the real origin checks. Both sides import the library source, so no library build is needed.
 
 The files are in `dev/`; edit them to try something else. The [ForgeFrame website](https://forgeframe--encrypted.kody.run/) has the full demo, and its source is outside this repository.
-
-## Architecture and Ownership
-
-The [architecture guide](architecture/_index.md) covers state ownership and the render/bootstrap, props, callback, and React flows. The [callable reference](callables/_index.md) explains why some helpers mix responsibilities and lists the tests to run for each area. Update it only when a reason, constraint, or test map changes.
 
 ## Project Wiki
 
@@ -96,23 +92,25 @@ npx playwright install chromium firefox webkit
 npm run test:browser
 ```
 
-jsdom tests do not replace browser testing of cross-origin navigation, popup blockers, or visual behavior. WebKit covers the Safari engine, not physical Safari or devices.
-
-CI runs each engine in its own job, on Node 24 in the Playwright container image, which ships the browsers and their system libraries. When you update `@playwright/test`, change the image tag in `.github/workflows/test.yml` to the same version.
-
-In CI, a failed browser test gets one retry. A test that passes only on retry still fails the run. The `playwright-report-<engine>` artifact holds a trace and screenshots for every failed attempt. It holds a video of the retry only, which may have passed. A local failure leaves a trace without the film strip, a screenshot and no video, which saves a tenth of the run; run with `CI=1` to get what CI records.
+The test index covers [what each browser suite checks, its fixtures and the CI jobs](../packages/forgeframe/tests/README.md#browser-tests-browser).
 
 ### Package check
 
-`npm run test:package` packs the built library, installs it in an isolated project, and checks:
-
-- ESM imports of both entries, `require()` through the `default` condition, and the classic script.
-- NodeNext consumer types. The root types are checked before React is installed, and again with TypeScript 5.0, which the check downloads.
-- Every TypeScript example in the README and the wiki pages, except [Upgrading to v2](guide/migrating-v1-to-v2.md), which describes 2.x. Put `<!-- readme-check: skip -->` on the line before a block that is not meant to compile.
+The test index lists [what `npm run test:package` checks, and how to write documentation examples that pass it](../packages/forgeframe/tests/README.md#package-check).
 
 ### Bundle size
 
-Each entry (`forgeframe` and `forgeframe/react`) is measured with the shared chunks it imports, and so is the classic script `forgeframe.global.js`. The budgets are in `packages/forgeframe/scripts/check-bundle-size.mjs`; raise one only in the change that needs the extra bytes, and say why in its description.
+Each entry (`forgeframe` and `forgeframe/react`) is measured with the shared chunks it imports, and so is the classic script `forgeframe.global.js`. More budgets cover what a customer's page downloads, minified and gzipped: a widget page that imports only `initHost`, an embedding page that imports `create` and `prop`, and one that uses three prop types. They fail when code reaches a page that does not use it. The budgets are about 2% above the sizes and are in `packages/forgeframe/scripts/check-bundle-size.mjs`; raise one only in the change that needs the extra bytes, and say why in its description.
+
+To see what customers download, compare versions with the same bundler. This builds each version, bundles pages that import different parts of it, and reports gzip and brotli:
+
+```bash
+node packages/forgeframe/scripts/measure-bundles.mjs 3.0.0=npm:forgeframe@3.0.0 main=git:main new=packages/forgeframe
+```
+
+Add `--modules` for the bytes of each source module in each bundle. It takes about 20 seconds and is not part of CI.
+
+The build shortens the property names in `packages/forgeframe/internal-names.ts`, which only ForgeFrame's own code reads. Prefer a `#private` member, which needs no entry. A unit test keeps public names, wire names and names that another copy of ForgeFrame reads off the list.
 
 ### Props benchmark
 
@@ -123,6 +121,24 @@ node packages/forgeframe/bench/run.mjs base=git:main new=packages/forgeframe
 ```
 
 It compares outputs, identity, errors, and side effects on 40,000 seeded cases and a list of edge cases, then reports latency and allocated memory. It fails when any behavior differs; set `VERBOSE=1` to print the differences. It takes about half a minute and is not part of CI.
+
+### Wire codec benchmark
+
+Run this after a change to `communication/value-codec.ts`, `utils/wire-value.ts` or the realm checks they use:
+
+```bash
+node packages/forgeframe/bench/run-wire.mjs base=git:main new=packages/forgeframe
+```
+
+It sends about 125,000 generated values and 80,000 random ones through both versions: every kind of value in every position, with and without a schema, in pages that patched or froze built-ins, and every pair of kinds. It compares the message text, the error and its causes, each read that the page can see, the function registrations, and what each version decodes from the other's message. Then it reports latency and allocated memory. Nothing else should run meanwhile; it takes two to three minutes for each version. CI runs a small part of the same comparison against `tests/reference-wire-codec.ts`, in jsdom and in each browser.
+
+Add `--browsers` to measure the latency in Chromium, Firefox and WebKit instead. Each engine gains differently from the same change. It takes about five minutes for two versions:
+
+```bash
+node packages/forgeframe/bench/run-wire.mjs --browsers base=git:main new=packages/forgeframe
+```
+
+Two rules keep such a change honest. Add the case first when a review finds an input that the generator lacks. Plant a bug in the new code and see that the comparison fails.
 
 ### TypeScript and Biome
 

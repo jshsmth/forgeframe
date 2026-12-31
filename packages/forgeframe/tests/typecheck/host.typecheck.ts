@@ -102,10 +102,8 @@ if (host) {
 	host.once("error", (error: Error) => {
 		void error;
 	});
-	// @ts-expect-error Host events have only error; observe props with host.onProps().
+	// @ts-expect-error there is no props event; observe props with host.onProps().
 	host.on("props", () => {});
-	// @ts-expect-error Host events have only error.
-	host.on("resize", () => {});
 	const reported: Promise<void> = host.reportError(new Error("x"));
 	void reported;
 	// @ts-expect-error onError was renamed reportError.
@@ -177,8 +175,6 @@ const componentOptions: InitHostOptions = { consumerOrigins: "*" };
 void initHost(PaymentForm, componentOptions);
 // @ts-expect-error the component form supplies its own prop definitions.
 void initHost(PaymentForm, options);
-// @ts-expect-error the form without a component needs props.
-void initHost(componentOptions);
 
 // @ts-expect-error a bare initHost() has no consumer allowlist.
 initHost();

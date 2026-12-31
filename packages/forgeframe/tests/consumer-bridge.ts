@@ -7,8 +7,11 @@ type HandlerSource = Parameters<MessageHandler>[1];
 export const HOST_ORIGIN = "https://host.example.com";
 
 /** A browser-verified message source for host content opened at {@link HOST_ORIGIN}. */
-export function hostSource(window: Window): HandlerSource {
-	return { uid: "host-uid", domain: HOST_ORIGIN, window };
+export function hostSource(
+	window: Window,
+	domain = HOST_ORIGIN,
+): HandlerSource {
+	return { uid: "host-uid", domain, window };
 }
 
 /** Reads the callback ID of `prop` from the props update at `index` sent to the host. */

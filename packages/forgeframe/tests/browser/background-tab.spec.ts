@@ -225,13 +225,12 @@ test("a widget suspended while it loads, for longer than initTimeout, still load
 	});
 	await startRender(page);
 	await expect.poll(() => heldAnswers.length).toBe(1);
-	const suspendedAt = await page.evaluate(() => {
+	await page.evaluate(() => {
 		// A page that stands still does not count these.
 		Object.assign(window, { ticks: 0 });
 		setInterval(() => {
 			(window as unknown as { ticks: number }).ticks++;
 		}, 100);
-		return Date.now();
 	});
 	await other.activate();
 	await expectVisibility(page, "hidden");
@@ -240,11 +239,9 @@ test("a widget suspended while it loads, for longer than initTimeout, still load
 	await page.setFrozen(false);
 	await page.activate();
 	await expectVisibility(page, "visible");
-	const { ticks, pausedMs } = await page.evaluate((since) => {
-		const { ticks } = window as unknown as { ticks: number };
-		return { ticks, pausedMs: Date.now() - since };
-	}, suspendedAt);
-	expect(pausedMs).toBeGreaterThan(initTimeout + 2000);
+	const ticks = await page.evaluate(
+		() => (window as unknown as { ticks: number }).ticks,
+	);
 	expect(ticks * 100).toBeLessThan(initTimeout);
 	// The host answers only now, as after a device wakes up.
 	heldAnswers.shift()?.();

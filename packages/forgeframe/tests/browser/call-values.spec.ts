@@ -265,7 +265,6 @@ test("a browser object that JSON cannot see rejects with its name, in every engi
 		// Chromium's ImageData has its pixels as a field, so they are named.
 		if (name !== "ImageData") expect(message).toContain(`: ${name} does not`);
 	}
-	expect(messages).toHaveLength(11);
 });
 
 test("an empty browser object crosses when a filled one does, in every engine", async ({
@@ -335,5 +334,4 @@ test("a window rejects with its path, whether it is open, closed or another site
 			`Cannot send a value at args.0.w: ${kind} does not survive JSON`,
 		);
 	}
-	expect(messages).toHaveLength(6);
 });

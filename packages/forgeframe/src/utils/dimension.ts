@@ -47,9 +47,6 @@ export function assertDimensions(
  * String values are returned as-is, allowing for units like `'100%'` or `'auto'`.
  * Undefined values fill the container (`'100%'`).
  *
- * @param value - The dimension value (number for pixels, string with units, or undefined)
- * @returns A CSS-compatible dimension string
- *
  * @internal
  */
 export function normalizeDimensionToCSS(
@@ -67,9 +64,6 @@ export function normalizeDimensionToCSS(
  * A percentage in the wrapper's size is a share of the mount. Repeated inside
  * the wrapper it would be a share of that share, so it becomes `'100%'`. Other
  * values mean the same in both places and stay as they are.
- *
- * @param dimensions - The dimensions the wrapper has
- * @returns The dimensions for an element that fills the wrapper
  *
  * @internal
  */
@@ -89,10 +83,6 @@ export function dimensionsInsideWrapper(dimensions: Dimensions): Dimensions {
  * This function is useful for popup window APIs that require numeric values.
  * Numeric strings and `px` strings are truncated to integer pixels.
  * Undefined, nonfinite, or nonpixel values return the fallback.
- *
- * @param value - The dimension value to normalize
- * @param fallback - The fallback value to use if normalization fails
- * @returns A numeric pixel value
  *
  * @internal
  */

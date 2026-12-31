@@ -5,7 +5,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { create, prop } from "@/index";
 import type { InferablePropsDefinition } from "@/types";
-import { collectGarbage } from "../collect-garbage";
+import {
+	COLLECTION_TIMEOUT_MS,
+	collectGarbage,
+	expectCollected,
+	weakFunction,
+} from "../collect-garbage";
 import { forgeFrameError } from "../forgeframe-error";
 import { createIframeIntegrationHarness } from "./helpers";
 
@@ -37,7 +42,7 @@ async function connect(
 		props: definitions as never,
 		exports: prop.object({ run: prop.function.unchecked() }),
 	})(input as never);
-	const { host, hostProps, iframe } = await harness.renderHost(
+	const { host, hostProps } = await harness.renderHost(
 		instance,
 		hostDefinitions,
 	);
@@ -45,7 +50,6 @@ async function connect(
 		harness,
 		instance,
 		host,
-		iframe,
 		hostProps: hostProps as Record<string, Call>,
 		subscribe: hostProps.subscribe as (
 			next: unknown,
@@ -54,32 +58,7 @@ async function connect(
 	};
 }
 
-/** Creates a function that only the returned weak reference knows about. */
-function weakFunction<T>(use: (fn: () => string) => T): {
-	ref: WeakRef<() => string>;
-	used: T;
-} {
-	const fn = () => "called";
-	return { ref: new WeakRef(fn), used: use(fn) };
-}
-
-/** Nothing limits how long a busy machine needs for a collection. */
-const COLLECTION_TIMEOUT_MS = 15_000;
 vi.setConfig({ testTimeout: 2 * COLLECTION_TIMEOUT_MS });
-
-/**
- * Waits until nothing holds the functions. A collection takes a few passes, and
- * each one is slow on a busy machine. A function that is still held never passes.
- */
-async function expectCollected(
-	...refs: (WeakRef<() => string> | undefined)[]
-): Promise<void> {
-	expect(refs).not.toContain(undefined);
-	await vi.waitFor(async () => {
-		await collectGarbage();
-		expect(refs.map((ref) => ref?.deref())).toEqual(refs.map(() => undefined));
-	}, COLLECTION_TIMEOUT_MS);
-}
 
 describe("functions in calls", () => {
 	it("keeps a function that a callback saved before it failed", async () => {

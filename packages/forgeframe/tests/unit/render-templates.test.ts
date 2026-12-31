@@ -128,7 +128,6 @@ describe("render template helpers", () => {
 			defaultPrerenderTemplate(templateContext({ cspNonce: "page-nonce" }));
 
 			expect(document.getElementById("forgeframe-spinner-style")).toBe(style);
-			vi.restoreAllMocks();
 		});
 
 		it("should replace existing spinner style when nonce changes", () => {

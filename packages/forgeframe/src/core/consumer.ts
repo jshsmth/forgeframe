@@ -47,10 +47,6 @@ import { resolveRenderContext } from "./render-context";
 /**
  * Consumer-side component implementation.
  *
- * @remarks
- * This class coordinates focused subsystems for rendering, transport, and
- * prop synchronization while preserving the existing public API.
- *
  * @typeParam P - The props type passed to the component
  * @typeParam Input - The factory input, inferred from the prop schemas
  * @typeParam Exports - The exports type that the host can expose to the consumer
@@ -73,14 +69,10 @@ export class ConsumerComponent<
 	readonly #emitter: EventEmitter<ComponentEvents<P, Exports>>;
 
 	/** Data exported by the host component. */
-	public exports?: RemoteValue<Exports> | undefined;
+	public exports?: RemoteValue<Exports> | undefined = undefined;
 
 	private _uid: string;
 
-	/**
-	 * Unique instance identifier.
-	 * @readonly
-	 */
 	public get uid(): string {
 		return this._uid;
 	}
@@ -89,11 +81,11 @@ export class ConsumerComponent<
 
 	private cleanup: CleanupManager;
 
-	private transport!: ConsumerTransport<P, Exports>;
+	private transport: ConsumerTransport<P, Exports>;
 
-	private renderer!: ConsumerRenderer<P>;
+	private renderer: ConsumerRenderer<P>;
 
-	private propsPipeline!: ConsumerPropsPipeline<P>;
+	private propsPipeline: ConsumerPropsPipeline<P>;
 
 	private rendered = false;
 
@@ -121,10 +113,6 @@ export class ConsumerComponent<
 	#destroyPromise: Promise<void> | null = null;
 
 	/**
-	 * Creates a new ConsumerComponent instance.
-	 *
-	 * @param options - Component configuration options
-	 * @param props - Initial props to pass to the component
 	 * @param untrackInstance - Owning factory cleanup independent of public observers
 	 */
 	constructor(
@@ -243,7 +231,6 @@ export class ConsumerComponent<
 	 * Runs one render attempt. The task resolves before `rendered` is emitted,
 	 * so a listener that closes the instance cannot turn a completed render
 	 * into a rejection.
-	 * @internal
 	 */
 	async #performRender(
 		container: string | HTMLElement,
@@ -371,7 +358,6 @@ export class ConsumerComponent<
 	/**
 	 * Closes for the host's `close()` or a popup the user closed, so an
 	 * in-flight render rejects with `CLOSED` rather than `CANCELLED`.
-	 * @internal
 	 */
 	async #closeFromOutside(afterQueued = false): Promise<void> {
 		if (!this.#closePromise && !this.destroyed) this.#closedFromOutside = true;
@@ -430,7 +416,6 @@ export class ConsumerComponent<
 	/**
 	 * Applies a host resize request. A popup host has already resized its own
 	 * window, so only an iframe is resized here.
-	 * @internal
 	 */
 	private resizeForHost(dimensions: Dimensions): void {
 		// Without a host window the renderer resizes only an iframe.
@@ -494,10 +479,6 @@ export class ConsumerComponent<
 		return this.#applyPropsUpdate(newProps);
 	}
 
-	/**
-	 * Applies a props update and synchronizes it to the host when connected.
-	 * @internal
-	 */
 	async #applyPropsUpdate(newProps: Partial<Input>): Promise<void> {
 		const hooks: ConsumerPropsUpdateHooks<P> = {
 			assertActive: () => this.#assertPropsUpdateActive(),
@@ -548,7 +529,6 @@ export class ConsumerComponent<
 
 	/**
 	 * Prevents origin changes after render for security and routing consistency.
-	 * @internal
 	 */
 	#assertStableRenderedOrigin(nextHostOrigin: string): void {
 		const openedHostOrigin = this.transport.openedHostOrigin;
@@ -576,10 +556,6 @@ export class ConsumerComponent<
 		return this.options.peers;
 	}
 
-	/**
-	 * Normalizes component options with default values.
-	 * @internal
-	 */
 	#normalizeOptions(options: ComponentOptions<P>): NormalizedOptions<P> {
 		const { exports: exportsSchema, ...rest } = options;
 		return {
@@ -600,7 +576,6 @@ export class ConsumerComponent<
 	 * A render has just checked the current props. They are checked again only
 	 * when the component `validate` may have changed them since, or a `url`
 	 * function is about to read them.
-	 * @internal
 	 */
 	private resolveUrl(props?: P): string {
 		if (
@@ -622,7 +597,6 @@ export class ConsumerComponent<
 	 * An iframe with static dimensions skips the check, because
 	 * `buildWindowName()` checks the props before any user code reads them. A
 	 * popup runs its templates without that later check, so it keeps this one.
-	 * @internal
 	 */
 	private resolveDimensions(): Dimensions {
 		if (
@@ -640,7 +614,6 @@ export class ConsumerComponent<
 
 	/**
 	 * Resolves a URL to an origin, supporting relative URLs.
-	 * @internal
 	 */
 	private resolveUrlOrigin(url: string): string {
 		return resolveComponentHostUrl(
@@ -653,7 +626,6 @@ export class ConsumerComponent<
 	/**
 	 * Creates and displays the prerender (loading) content. A popup shows its
 	 * own once it is open.
-	 * @internal
 	 */
 	private async prerender(): Promise<void> {
 		this.#emitter.emit(EVENT.PRERENDER, undefined);
@@ -671,10 +643,6 @@ export class ConsumerComponent<
 		this.#assertRenderActive();
 	}
 
-	/**
-	 * Opens the host window (iframe or popup).
-	 * @internal
-	 */
 	private async open(baseUrl: string): Promise<void> {
 		const openedHostOrigin = this.resolveUrlOrigin(baseUrl);
 
@@ -720,10 +688,6 @@ export class ConsumerComponent<
 		);
 	}
 
-	/**
-	 * Builds the URL for the host window including query parameters.
-	 * @internal
-	 */
 	#buildUrl(baseUrl: string): string {
 		this.propsPipeline.revalidateSchemaValues();
 		const queryParams = propsToRequestParams(
@@ -735,10 +699,6 @@ export class ConsumerComponent<
 		return appendComponentQuery(baseUrl, queryParams.toString());
 	}
 
-	/**
-	 * Builds POST body parameters from props marked with bodyParam.
-	 * @internal
-	 */
 	#buildBodyParams(baseUrl: string): URLSearchParams {
 		this.propsPipeline.revalidateSchemaValues();
 		return propsToRequestParams(
@@ -749,10 +709,6 @@ export class ConsumerComponent<
 		);
 	}
 
-	/**
-	 * Builds the window.name payload for the host window.
-	 * @internal
-	 */
 	private buildWindowName(): string {
 		// Dimension and URL functions run user code after the previous check
 		// and can mutate prop values, so recheck them before the
@@ -764,10 +720,6 @@ export class ConsumerComponent<
 		});
 	}
 
-	/**
-	 * Waits for the host to send the init message.
-	 * @internal
-	 */
 	private async waitForHost(): Promise<void> {
 		await this.transport.waitForHost(
 			this.options.initTimeout,
@@ -811,10 +763,6 @@ export class ConsumerComponent<
 		throw this.#createRenderCancellationError();
 	}
 
-	/**
-	 * Sets up message handlers for host communication.
-	 * @internal
-	 */
 	private setupMessageHandlers(): void {
 		this.transport.setupMessageHandlers({
 			onBootstrap: (source, resetLocalReferences) =>
@@ -868,7 +816,6 @@ export class ConsumerComponent<
 	 * Replaces `exports` with a verified host's export once it passes the
 	 * `exports` schema. An invalid export keeps the previous exports, emits
 	 * `error`, and rethrows so the host's `export()` rejects.
-	 * @internal
 	 */
 	#acceptExports(exports: RemoteValue<Exports>): void {
 		try {
@@ -884,17 +831,12 @@ export class ConsumerComponent<
 	/**
 	 * Removes render artifacts, including resources created after destroy began.
 	 * Safe to call repeatedly while an asynchronous render unwinds.
-	 * @internal
 	 */
 	#teardownRenderResources(): void {
 		this.renderer.destroy(this.transport.hostWindow);
 		this.transport.resetHostWindow();
 	}
 
-	/**
-	 * Destroys the component and cleans up all resources.
-	 * @internal
-	 */
 	private async destroy(): Promise<void> {
 		if (this.#destroyPromise) return this.#destroyPromise;
 		const destroyTask = createDeferred<void>();
@@ -932,7 +874,6 @@ export class ConsumerComponent<
 /**
  * Whether a host's resize request took effect: a popup host resized its own
  * window while it is still connected, and an iframe only when one was mounted.
- * @internal
  */
 function hostResizeApplied(
 	outcome: ResizeOutcome,

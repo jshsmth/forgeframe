@@ -25,7 +25,7 @@ import {
 import { assertAdmissible, handlePromises } from "../utils/wire-value";
 import { matchOrigin } from "../window/helpers";
 import { SELF_ACCEPTANCE_MIGRATIONS } from "./definition-checks";
-import { countDoubts, PropSchema } from "./prop/base";
+import { countDoubts, QuickSchema } from "./prop/self-acceptance";
 import {
 	isStandardSchema,
 	runSchema,
@@ -215,7 +215,7 @@ export function validateUnchanged(
 	value: unknown,
 	key: string,
 ): UnchangedValidationOutcome {
-	if (schema instanceof PropSchema && schema._accepts(value))
+	if (schema instanceof QuickSchema && schema._accepts(value))
 		return { status: "unchanged" };
 	const result = runSchema(schema, value, key);
 	if ("issues" in result) return { status: "rejected", issues: result.issues };
@@ -287,7 +287,7 @@ export function normalizeValue(
 ): unknown {
 	const doubts = countDoubts();
 	const normalized = validateWithSchema(schema, value, key);
-	if (!(schema instanceof PropSchema) || countDoubts() !== doubts)
+	if (!(schema instanceof QuickSchema) || countDoubts() !== doubts)
 		assertSelfAccepting(validateUnchanged(schema, normalized, key), key);
 	return normalized;
 }
@@ -353,10 +353,7 @@ function describeUndeclaredFix(name: string): string {
  * passes one gets no other sign that it has no effect, and a later release can
  * then reserve a new name without taking it from a page.
  *
- * @param input - Supplied schema inputs
- * @param definitions - Prop definitions
  * @param keys - Keys to normalize; every defined key when omitted
- * @returns Normalized values for the selected keys
  * @throws ForgeFrameError `VALIDATION` for an undeclared input, or with the
  * schema's "Validation failed" message
  *

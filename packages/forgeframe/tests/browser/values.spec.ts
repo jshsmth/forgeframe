@@ -1,8 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import type { ComponentInstance } from "@/types";
-import { hostFrame } from "./host-frame";
 import { closeServers } from "./servers";
-import { startWidgetServers } from "./widget-fixture";
+import { startWidgetServers, widgetDocument } from "./widget-fixture";
 
 /**
  * Values that need more than JSON, between a page and a widget on another
@@ -83,7 +82,7 @@ async function render(page: Page) {
 		});
 		await window.instance.render("#mount");
 	}, `${hostOrigin}/host`);
-	const host = await hostFrame(page, hostOrigin);
+	const host = await widgetDocument(page, hostOrigin);
 	await expect
 		.poll(() => page.evaluate(() => Boolean(window.instance.exports)))
 		.toBe(true);
@@ -323,13 +322,13 @@ for (const change of ["reloads", "is moved"])
 		]);
 		await expect
 			.poll(async () => {
-				const next = await hostFrame(page, hostOrigin);
+				const next = await widgetDocument(page, hostOrigin);
 				return next === host && change !== "reloads"
 					? false
 					: next.evaluate(() => Boolean(window.props?.value));
 			})
 			.toBe(true);
-		const next = await hostFrame(page, hostOrigin);
+		const next = await widgetDocument(page, hostOrigin);
 		await page.evaluate(() => window.settle());
 		expect(await next.evaluate(awaitPromises("window.props.value"))).toEqual(
 			SETTLED,

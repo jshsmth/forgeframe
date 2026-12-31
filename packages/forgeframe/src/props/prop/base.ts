@@ -12,6 +12,7 @@ import {
 	type StandardSchemaV1Props,
 	type StandardSchemaV1Result,
 } from "../schema";
+import { doubtOutput, QuickSchema } from "./self-acceptance";
 
 /**
  * What `_validate` returns for a rejected value. An accepted value is returned
@@ -36,20 +37,6 @@ export class Failure {
 export function fail(message: string): Failure {
 	return new Failure([{ message }]);
 }
-
-/**
- * How often a schema returned an output it might not accept again. While the
- * count stands still, every output is self-accepting by construction.
- */
-let doubts = 0;
-
-/** Records an output that needs a second validation. @internal */
-export function doubtOutput(): void {
-	doubts++;
-}
-
-/** How often {@link doubtOutput} has run. @internal */
-export const countDoubts = (): number => doubts;
 
 export function getValueKind(value: unknown): string {
 	if (Array.isArray(value)) {
@@ -83,7 +70,7 @@ export function defineDataProperty(
 }
 
 export function validateDateBound(date: Date, method: "min" | "max"): number {
-	const time = date.getTime();
+	const time = isDate(date) ? date.getTime() : Number.NaN;
 
 	if (Number.isNaN(time)) {
 		throw new ForgeFrameError(
@@ -213,13 +200,16 @@ export function assertNestedSchema(schema: unknown, message: string): void {
  *
  * @public
  */
-export abstract class PropSchema<T, I = T> implements StandardSchemaV1<I, T> {
+export abstract class PropSchema<T, I = T>
+	extends QuickSchema
+	implements StandardSchemaV1<I, T>
+{
 	/** @internal */
 	protected _optional = false;
 	/** @internal */
 	protected _nullable = false;
 	/** @internal */
-	protected _default?: T | (() => T);
+	protected _default?: T | (() => T) | undefined = undefined;
 	/** Whether `_validate` decides unhandled `null` and `undefined`. @internal */
 	protected _delegatesAbsence = false;
 
@@ -246,7 +236,7 @@ export abstract class PropSchema<T, I = T> implements StandardSchemaV1<I, T> {
 	}
 
 	/** {@link PropSchema._matches} for any value, including an absent one. @internal */
-	_accepts(value: unknown): boolean | undefined {
+	override _accepts(value: unknown): boolean | undefined {
 		if (value === null && (this._nullable || !this._delegatesAbsence))
 			return this._nullable;
 		if (value === undefined) {
@@ -298,7 +288,7 @@ export abstract class PropSchema<T, I = T> implements StandardSchemaV1<I, T> {
 	optional(): PropSchema<T | undefined, I | undefined> {
 		const clone = this._clone();
 		clone._optional = true;
-		return clone as PropSchema<T | undefined, I | undefined>;
+		return clone;
 	}
 
 	/**
@@ -309,7 +299,7 @@ export abstract class PropSchema<T, I = T> implements StandardSchemaV1<I, T> {
 	nullable(): PropSchema<T | null, I | null> {
 		const clone = this._clone();
 		clone._nullable = true;
-		return clone as PropSchema<T | null, I | null>;
+		return clone;
 	}
 
 	/**

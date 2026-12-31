@@ -32,6 +32,7 @@ import type { StandardSchemaV1 } from "../../props/schema";
 import type { SerializedProps } from "../../props/types";
 import { resizePopup } from "../../render/popup";
 import type { GetPeerInstancesOptions, PeerInfo } from "../../types/runtime";
+import type { Dimensions } from "../../types/utility";
 import { assertDimensions } from "../../utils/dimension";
 import { generateShortUID } from "../../utils/uid";
 import { handlePromises } from "../../utils/wire-value";
@@ -152,10 +153,7 @@ export class HostTransport {
 		await this.#sendMessage(MESSAGE_NAME.RESIZE, { ...size, content: true });
 	}
 
-	async resize(dimensions: {
-		width?: string | number;
-		height?: string | number;
-	}): Promise<void> {
+	async resize(dimensions: Dimensions): Promise<void> {
 		assertDimensions("host.resize()", dimensions);
 		// The consumer cannot resize a cross-origin popup, so the popup resizes itself.
 		if (this.options.context === CONTEXT.POPUP) resizePopup(window, dimensions);

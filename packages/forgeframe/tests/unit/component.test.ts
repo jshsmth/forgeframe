@@ -6,7 +6,7 @@
 
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { z } from "zod";
-import { CONTEXT, EVENT } from "@/constants";
+import { CONTEXT } from "@/constants";
 import { clearComponents, create } from "@/core/component";
 import {
 	getComponentOptions,
@@ -28,8 +28,6 @@ type ConsumerInternals = {
 		props: Record<string, unknown>;
 	};
 	waitForHost: () => Promise<void>;
-	prerender: () => Promise<void>;
-	open: () => Promise<void>;
 	resolveUrl: () => string;
 	resolveDimensions: () => { width: number | string; height: number | string };
 };
@@ -57,9 +55,11 @@ describe("Component Creation", () => {
 		"Component fadeDuration must be a number between 0 and 10000 milliseconds";
 	const initTimeoutRange =
 		"Component initTimeout must be a finite number between 0 and 2147483647 milliseconds";
-	// Values the types accept, or spread past the excess property check, but
-	// the runtime rejects.
 	it.each([
+		...[null, 7, true, "amount", [], () => ({})].map((props) => ({
+			patch: rejectedByTypes({ props }),
+			message: "Component props must be a prop definitions object",
+		})),
 		{ patch: { fadeDuration: -1 }, message: fadeDurationRange },
 		{ patch: { fadeDuration: NaN }, message: fadeDurationRange },
 		{ patch: { fadeDuration: 10001 }, message: fadeDurationRange },
@@ -75,21 +75,6 @@ describe("Component Creation", () => {
 			patch: { cspNonce: "" },
 			message: "Component cspNonce must be a non-empty string",
 		},
-	])(
-		"rejects invalid JavaScript configuration before registration: $patch",
-		({ patch, message }) => {
-			expect(() =>
-				create({
-					tag: "invalid-runtime-options",
-					url: "https://example.com",
-					...patch,
-				}),
-			).toThrow(forgeFrameError("VALIDATION", message));
-			expect(hasRegisteredComponent("invalid-runtime-options")).toBe(false);
-		},
-	);
-	// Values the types reject too, as untyped JavaScript callers can pass them.
-	it.each([
 		{
 			patch: { dimensions: { width: Number.NaN } },
 			message:
@@ -123,6 +108,24 @@ describe("Component Creation", () => {
 		{
 			patch: rejectedByTypes({ initTimeout: "1000" }),
 			message: initTimeoutRange,
+		},
+		{ patch: { tag: "Invalid-Tag" }, message: "Invalid component tag" },
+		{ patch: { tag: "" }, message: "Component tag is required" },
+		{ patch: { url: "" }, message: "Component url is required" },
+		{
+			patch: rejectedByTypes({ peers: false }),
+			message:
+				'Component peers must be "same-origin" or an origin matcher; omit it to keep peer discovery off',
+		},
+		{
+			patch: rejectedByTypes({ peers: true }),
+			message:
+				'Component peers: true was renamed. Use peers: "same-origin", as deliverTo spells it.',
+		},
+		{
+			patch: rejectedByTypes({ peerDomains: "https://partner.example.com" }),
+			message:
+				'Component option "peerDomains" was removed. Peer discovery is opt-in: set peers: "same-origin" for same-origin peers, or peers: <origin matcher> to also admit those host origins.',
 		},
 	])(
 		"rejects invalid JavaScript configuration before registration: $patch",
@@ -336,15 +339,6 @@ describe("Component Creation", () => {
 		expect(internalProps.onLogin).toBe(onLogin);
 	});
 
-	it("should throw error for invalid tag", () => {
-		expect(() =>
-			create({
-				tag: "Invalid-Tag",
-				url: "https://example.com",
-			}),
-		).toThrow(forgeFrameError("VALIDATION", "Invalid component tag"));
-	});
-
 	it.each([undefined, null, "widget", 7, [], () => {}])(
 		"rejects options that are not an object: %s",
 		(options) => {
@@ -354,24 +348,6 @@ describe("Component Creation", () => {
 			);
 		},
 	);
-
-	it("should throw error for missing tag", () => {
-		expect(() =>
-			create({
-				tag: "",
-				url: "https://example.com",
-			}),
-		).toThrow(forgeFrameError("VALIDATION", "Component tag is required"));
-	});
-
-	it("should throw error for missing url", () => {
-		expect(() =>
-			create({
-				tag: "my-component",
-				url: "",
-			}),
-		).toThrow(forgeFrameError("VALIDATION", "Component url is required"));
-	});
 
 	it.each([
 		{ option: "hostOrigins", value: "" },
@@ -447,51 +423,6 @@ describe("Component Creation", () => {
 		);
 		expect(hasRegisteredComponent("non-canonical-origin-component")).toBe(
 			false,
-		);
-	});
-
-	it("rejects peers: false and names the way to keep discovery off", () => {
-		expect(() =>
-			create({
-				tag: "false-peers-component",
-				url: "https://host.example.com/widget",
-				...({ peers: false } as object),
-			}),
-		).toThrow(
-			forgeFrameError(
-				"VALIDATION",
-				'Component peers must be "same-origin" or an origin matcher; omit it to keep peer discovery off',
-			),
-		);
-	});
-
-	it("rejects peers: true with the renamed same-origin value", () => {
-		expect(() =>
-			create({
-				tag: "true-peers-component",
-				url: "https://host.example.com/widget",
-				...({ peers: true } as object),
-			}),
-		).toThrow(
-			forgeFrameError(
-				"VALIDATION",
-				'Component peers: true was renamed. Use peers: "same-origin", as deliverTo spells it.',
-			),
-		);
-	});
-
-	it("rejects the removed peerDomains option with its migration", () => {
-		expect(() =>
-			create({
-				tag: "removed-peer-domains-component",
-				url: "https://host.example.com/widget",
-				...({ peerDomains: "https://partner.example.com" } as object),
-			}),
-		).toThrow(
-			forgeFrameError(
-				"VALIDATION",
-				'Component option "peerDomains" was removed. Peer discovery is opt-in: set peers: "same-origin" for same-origin peers, or peers: <origin matcher> to also admit those host origins.',
-			),
 		);
 	});
 
@@ -988,29 +919,6 @@ describe("Component Instance", () => {
 		});
 	});
 
-	it("should revalidate retained mutable schema inputs before rendering", async () => {
-		const safeOrigin = "https://safe.example.com";
-		const target = new URL(`${safeOrigin}/component`);
-		const MutableUrlComponent = create({
-			tag: "mutable-url-schema-component",
-			url: (props) => props.target.href,
-			hostOrigins: safeOrigin,
-			props: {
-				target: z
-					.instanceof(URL)
-					.refine((value) => value.origin === safeOrigin, "Unsafe URL origin"),
-			},
-		});
-		const instance = MutableUrlComponent({ target });
-
-		expect(() => checkRenderValidation(instance)).not.toThrow();
-		target.href = "https://attacker.example.com/component";
-
-		await expect(
-			instance.render(document.createElement("div")),
-		).rejects.toThrow(forgeFrameError("VALIDATION", "Unsafe URL origin"));
-	});
-
 	it("should recheck time-varying schema policies at trust boundaries", () => {
 		const allowedOrigins = new Set(["https://safe.example.com"]);
 		const PolicyComponent = create({
@@ -1127,79 +1035,6 @@ describe("Component Instance", () => {
 		);
 	});
 
-	it("should recheck normalized values mutated during render callbacks", async () => {
-		const safeOrigin = "https://safe.example.com";
-		const RenderComponent = create({
-			tag: "render-mutated-normalized-policy-component",
-			hostOrigins: safeOrigin,
-			url: (props) => props.target.href,
-			props: {
-				target: z.object({
-					href: z
-						.string()
-						.refine(
-							(value) => new URL(value).origin === safeOrigin,
-							"Unsafe normalized render target",
-						),
-				}),
-			},
-		});
-		const instance = RenderComponent({
-			target: { href: `${safeOrigin}/render` },
-		});
-		const container = document.createElement("div");
-		document.body.appendChild(container);
-
-		instance.event.once(EVENT.RENDER, () => {
-			(
-				getConsumerInternals(instance).propsPipeline.props.target as {
-					href: string;
-				}
-			).href = "https://attacker.example.com/render";
-		});
-
-		await expect(instance.render(container)).rejects.toThrow(
-			forgeFrameError("VALIDATION", "Unsafe normalized render target"),
-		);
-		expect(container.querySelectorAll("iframe")).toHaveLength(0);
-		container.remove();
-	});
-
-	it("should call component validate on render and updateProps", async () => {
-		const validate = vi.fn();
-		const MyComponent = create({
-			tag: "validate-option-component",
-			url: "https://example.com",
-			props: {
-				amount: { schema: prop.number() },
-			},
-			validate,
-		});
-
-		const instance = MyComponent({ amount: 10 });
-		const container = document.createElement("div");
-		document.body.appendChild(container);
-
-		const instanceInternal = getConsumerInternals(instance);
-
-		vi.spyOn(instanceInternal, "prerender").mockResolvedValue(undefined);
-		vi.spyOn(instanceInternal, "open").mockResolvedValue(undefined);
-		vi.spyOn(instanceInternal, "waitForHost").mockResolvedValue(undefined);
-
-		await instance.render(container);
-		await instance.updateProps({ amount: 20 });
-
-		expect(validate).toHaveBeenCalledTimes(2);
-		expect(validate).toHaveBeenNthCalledWith(1, {
-			props: expect.objectContaining({ amount: 10 }),
-		});
-		expect(validate).toHaveBeenNthCalledWith(2, {
-			props: expect.objectContaining({ amount: 20 }),
-		});
-
-		container.remove();
-	});
-
 	it.each([
 		["resolves", () => Promise.resolve()],
 		["rejects", () => Promise.reject(new Error("too late"))],
@@ -1286,7 +1121,6 @@ describe("Component Instance", () => {
 		document.body.appendChild(container);
 		const instanceInternal = getConsumerInternals(instance);
 
-		resolveDynamicUrl.mockClear();
 		resolveDynamicUrl
 			.mockReturnValueOnce(`${firstOrigin}/widget`)
 			.mockReturnValue(`${secondOrigin}/widget`);

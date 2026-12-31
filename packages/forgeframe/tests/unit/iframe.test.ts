@@ -1,8 +1,3 @@
-/**
- * Unit tests for `@/render/iframe`.
- *
- * Covers iframe element configuration and destruction, visibility and sizing helpers, and attribute handling.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	createIframeElement,
@@ -150,17 +145,6 @@ describe("createIframeElement", () => {
 		});
 
 		expect(iframe.hasAttribute("title")).toBe(false);
-	});
-
-	it("should handle string dimensions", () => {
-		const iframe = createIframeElement({
-			name: "test-iframe",
-			dimensions: { width: "100%", height: "auto" },
-			sandbox: null,
-		});
-
-		expect(iframe.style.width).toBe("100%");
-		expect(iframe.style.height).toBe("auto");
 	});
 });
 

@@ -3,7 +3,6 @@ import { isDate, isError, isPromise, isRegExp } from "../../utils/realm-values";
 import { FunctionChecks } from "../function-checks";
 import { isStandardSchema, type StandardSchemaV1 } from "../schema";
 import {
-	doubtOutput,
 	type Failure,
 	fail,
 	findFailedSchemaCheck,
@@ -12,6 +11,7 @@ import {
 	RefinableSchema,
 	validateDateBound,
 } from "./base";
+import { doubtOutput } from "./self-acceptance";
 
 /** Checks absolute HTTP(S) URL syntax without normalizing the schema output. */
 function isHttpUrl(value: string): boolean {
@@ -414,10 +414,7 @@ export class FunctionSchema<
 }
 
 /**
- * Schema that accepts any value.
- *
- * @remarks
- * Accepts null by default since "any" means any value.
+ * Schema that accepts any defined value, `null` included.
  *
  * @public
  */

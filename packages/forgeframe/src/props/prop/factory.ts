@@ -1,27 +1,6 @@
 import type { RemoteValue, SentValue } from "../../types/runtime";
-import { FunctionChecks, type FunctionSchemas } from "../function-checks";
 import type { StandardSchemaV1 } from "../schema";
-import type { PropSchema } from "./base";
-import {
-	ArraySchema,
-	type InferObjectInputShape,
-	type InferObjectShape,
-	ObjectSchema,
-	RecordSchema,
-	TupleSchema,
-} from "./composite";
-import { EnumSchema, LiteralSchema, UnionSchema } from "./literals";
-import {
-	AnySchema,
-	BooleanSchema,
-	DateSchema,
-	ErrorSchema,
-	FunctionSchema,
-	NumberSchema,
-	PromiseSchema,
-	RegExpSchema,
-	StringSchema,
-} from "./primitives";
+import type { FunctionSchema } from "./primitives";
 
 /**
  * Schemas for a function's calls, passed to `prop.function()`.
@@ -123,7 +102,7 @@ export type CheckedFunctionInput<A, R> = (
 ) => SchemaResult<R, "input">;
 
 /** The types of `prop.function()` and `prop.function.unchecked()`. @internal */
-interface FunctionSchemaFactory {
+export interface FunctionSchemaFactory {
 	/** Creates a function schema whose remote calls are checked by schemas. */
 	<
 		const A extends readonly StandardSchemaV1[],
@@ -151,12 +130,6 @@ interface FunctionSchemaFactory {
 	>(): FunctionSchema<T, SentValue<T>>;
 }
 
-const createFunctionSchema = /* @__PURE__ */ Object.assign(
-	(options?: FunctionSchemas): FunctionSchema =>
-		new FunctionSchema(new FunctionChecks(options)),
-	{ unchecked: (): FunctionSchema => new FunctionSchema() },
-) as FunctionSchemaFactory;
-
 /**
  * Factory functions for creating prop schemas.
  *
@@ -176,166 +149,4 @@ const createFunctionSchema = /* @__PURE__ */ Object.assign(
  *
  * @public
  */
-export const prop = {
-	/**
-	 * Creates a string schema.
-	 */
-	string: (): StringSchema => new StringSchema(),
-
-	/**
-	 * Creates a number schema.
-	 */
-	number: (): NumberSchema => new NumberSchema(),
-
-	/**
-	 * Creates a date schema.
-	 */
-	date: (): DateSchema => new DateSchema(),
-
-	/**
-	 * Creates a schema for errors, which arrive with their message, name and code.
-	 */
-	error: (): ErrorSchema => new ErrorSchema(),
-
-	/**
-	 * Creates a schema for regular expressions.
-	 *
-	 * @remarks
-	 * A pattern from another site can be slow on purpose, so do not run one that
-	 * you do not trust on long text.
-	 */
-	regexp: (): RegExpSchema => new RegExpSchema(),
-
-	/**
-	 * Creates a schema for promises, from the schema of the value they resolve to.
-	 *
-	 * @throws ForgeFrameError `VALIDATION` without a schema
-	 *
-	 * @example
-	 * ```typescript
-	 * props: { quote: prop.promise(prop.object({ total: prop.number() })) }
-	 * ```
-	 */
-	promise: <T, I = T>(value: StandardSchemaV1<I, T>): PromiseSchema<T, I> =>
-		new PromiseSchema(value),
-
-	/**
-	 * Creates a boolean schema.
-	 */
-	boolean: (): BooleanSchema => new BooleanSchema(),
-
-	/**
-	 * Creates a function schema.
-	 *
-	 * @remarks
-	 * The function's types come from the schemas, and each remote call is
-	 * checked: the window that owns the function checks the arguments before it
-	 * runs, and the calling window checks the result. Either failure rejects the
-	 * call with `VALIDATION`. `args` is required; use `[]` for no arguments.
-	 * Without `returns` the call gives no result.
-	 *
-	 * `prop.function.unchecked<T>()` types a function without checking its calls.
-	 *
-	 * @example
-	 * ```typescript
-	 * prop.function({ args: [prop.string()] });
-	 * prop.function({
-	 *   args: [prop.object({ transactionId: prop.string() })],
-	 *   returns: prop.boolean(),
-	 * });
-	 * prop.function.unchecked<(id: string) => void>();
-	 * ```
-	 */
-	function: createFunctionSchema as FunctionSchemaFactory,
-
-	/**
-	 * Creates an array schema that validates each item.
-	 *
-	 * @typeParam T - Normalized item type.
-	 * @typeParam I - Item input type.
-	 * @param item - Schema used to validate each item.
-	 */
-	array: <T, I = T>(item: PropSchema<T, I>): ArraySchema<T, I> =>
-		new ArraySchema(item),
-
-	/**
-	 * Creates a tuple schema with fixed positional item types.
-	 *
-	 * @typeParam S - Tuple of item schemas.
-	 * @param schemas - Positional item schemas.
-	 */
-	tuple: <S extends readonly PropSchema<unknown, unknown>[]>(
-		...schemas: S
-	): TupleSchema<S> => new TupleSchema(schemas),
-
-	/**
-	 * Creates an object schema that validates the fields in `shape`.
-	 *
-	 * @typeParam S - Shape definition type.
-	 * @param shape - Object mapping field names to schemas.
-	 * @returns A new object schema whose types are inferred from `shape`.
-	 */
-	object: <S extends Record<string, PropSchema<unknown, unknown>>>(
-		shape: S,
-	): ObjectSchema<InferObjectShape<S>, InferObjectInputShape<S>> =>
-		new ObjectSchema(shape),
-
-	/**
-	 * Creates a record schema for string-keyed objects.
-	 *
-	 * @typeParam T - Normalized record value type.
-	 * @typeParam I - Record value input type.
-	 * @param schema - Schema used to validate each record value.
-	 */
-	record: <T, I = T>(schema: PropSchema<T, I>): RecordSchema<T, I> =>
-		new RecordSchema(schema),
-
-	/**
-	 * Creates a literal schema for exact value matching.
-	 *
-	 * @param value - Exact value to match.
-	 */
-	literal: <T extends string | number | boolean>(value: T): LiteralSchema<T> =>
-		new LiteralSchema(value),
-
-	/**
-	 * Creates an enum schema for a set of allowed values.
-	 *
-	 * @param values - Allowed values.
-	 */
-	enum: <const T extends string | number>(
-		values: readonly T[],
-	): EnumSchema<T> => new EnumSchema(values),
-
-	/**
-	 * Creates a union schema that accepts any matching branch.
-	 *
-	 * @typeParam S - Tuple of branch schemas.
-	 * @param schemas - One or more schemas to try in order.
-	 */
-	union: <
-		S extends readonly [
-			PropSchema<unknown, unknown>,
-			...PropSchema<unknown, unknown>[],
-		],
-	>(
-		...schemas: S
-	): UnionSchema<S> => new UnionSchema(schemas),
-
-	/**
-	 * Creates a schema that accepts any defined value without checking it.
-	 *
-	 * @remarks
-	 * Use it for values that are deliberately unchecked. The type parameter
-	 * only types the value; nothing validates it at runtime.
-	 *
-	 * @typeParam T - Type of the accepted value.
-	 * @returns A new schema that accepts any defined value.
-	 */
-	any: (() => new AnySchema()) as {
-		// An overload, because a type parameter would take the type that a
-		// container such as `prop.array(prop.any())` allows for its item.
-		(): AnySchema<NonNullable<unknown> | null>;
-		<T>(): AnySchema<T>;
-	},
-} as const;
+export * as prop from "./builders";

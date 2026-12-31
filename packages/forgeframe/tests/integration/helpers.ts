@@ -7,20 +7,18 @@
  */
 import { JSDOM } from "jsdom";
 import { onTestFinished, vi } from "vitest";
-import {
-	createRequestMessage,
-	serializeMessage,
-} from "@/communication/protocol";
 import { clearComponents, closeAll } from "@/core/component";
 import { getHost } from "@/core/host/bootstrap";
-import { initHost } from "@/index";
+import { create, initHost } from "@/index";
 import * as popupModule from "@/render/popup";
 import type {
 	AnyComponent,
+	CheckedPropsDefinition,
 	ComponentInstance,
 	Host,
 	InferablePropsDefinition,
 	InferProps,
+	InferPropsInput,
 	OriginMatcher,
 	PropsDefinition,
 	PropsOf,
@@ -115,34 +113,6 @@ interface PopupOpenRecord {
 	features: string;
 }
 
-export function dispatchForgeFrameRequest(options: {
-	targetWindow: Window & typeof globalThis;
-	sourceWindow: Window;
-	origin: string;
-	name: string;
-	data?: unknown;
-	claimedUid?: string;
-	claimedDomain?: string;
-}): void {
-	const request = createRequestMessage(
-		`integration-${options.name}-${Math.random().toString(36).slice(2)}`,
-		options.name,
-		options.data ?? {},
-		{
-			uid: options.claimedUid ?? "integration-source",
-			domain: options.claimedDomain ?? options.origin,
-		},
-	);
-
-	options.targetWindow.dispatchEvent(
-		new options.targetWindow.MessageEvent("message", {
-			data: serializeMessage(request),
-			origin: options.origin,
-			source: options.sourceWindow,
-		}),
-	);
-}
-
 interface BaseIntegrationHarness {
 	consumerWindow: Window & typeof globalThis;
 	consumerOrigin: string;
@@ -201,20 +171,7 @@ export interface PopupIntegrationHarness extends BaseIntegrationHarness {
 function createBaseIntegrationHarness(options?: {
 	hostUrl?: string;
 	popup?: boolean;
-}): BaseIntegrationHarness & {
-	attachHostToIframe: (iframe: HTMLIFrameElement) => void;
-	waitForIframe: (container?: ParentNode) => Promise<HTMLIFrameElement>;
-	waitForPopupOpen: () => Promise<PopupOpenRecord>;
-	getLastPopupOpen: () => PopupOpenRecord | null;
-	/** The URL the last popup loaded after it opened blank, except by POST. */
-	getLastPopupNavigation: () => string | null;
-	blockNextPopup: () => void;
-	openBlankPopup: PopupIntegrationHarness["openBlankPopup"];
-	bootstrapSuppliedPopupHost: PopupIntegrationHarness["bootstrapPopupHost"];
-	bootstrapIframeHost: IframeIntegrationHarness["bootstrapIframeHost"];
-	renderHost: IframeIntegrationHarness["renderHost"];
-	bootstrapPopupHost: PopupIntegrationHarness["bootstrapPopupHost"];
-} {
+}): IframeIntegrationHarness & PopupIntegrationHarness {
 	const consumerWindow = window;
 	const consumerOrigin = consumerWindow.location.origin;
 
@@ -246,10 +203,6 @@ function createBaseIntegrationHarness(options?: {
 	Object.defineProperty(hostWindow, "opener", {
 		configurable: true,
 		value: options?.popup ? consumerWindow : null,
-	});
-	Object.defineProperty(hostWindow.document, "referrer", {
-		configurable: true,
-		value: `${consumerOrigin}/forgeframe-integration`,
 	});
 	Object.defineProperty(hostWindow, "focus", {
 		configurable: true,
@@ -370,18 +323,10 @@ function createBaseIntegrationHarness(options?: {
 			configurable: true,
 			value: hostWindow.document,
 		});
-		Object.defineProperty(hostWindow, "frameElement", {
-			configurable: true,
-			value: iframe,
-		});
 
 		hostWindow.name = iframe.name;
 		if (iframe.src && iframe.src !== "about:blank") {
-			try {
-				hostDom.reconfigure({ url: options?.hostUrl ?? iframe.src });
-			} catch {
-				// Ignore invalid iframe navigation targets in tests.
-			}
+			hostDom.reconfigure({ url: options?.hostUrl ?? iframe.src });
 		}
 	};
 
@@ -434,8 +379,7 @@ function createBaseIntegrationHarness(options?: {
 		definition,
 		options,
 	) => {
-		const container = document.createElement("div");
-		document.body.append(container);
+		const container = mountContainer();
 		const rendered = instance.render(container);
 		const started = await bootstrapIframeHost(container, definition, options);
 		await rendered;
@@ -537,18 +481,28 @@ export function createIframeIntegrationHarness(options?: {
 	return createBaseIntegrationHarness(options);
 }
 
-export function createPopupIntegrationHarness(options?: {
-	hostUrl?: string;
-}): PopupIntegrationHarness {
-	return createBaseIntegrationHarness({
-		...options,
-		popup: true,
-	});
+export function createPopupIntegrationHarness(): PopupIntegrationHarness {
+	return createBaseIntegrationHarness({ popup: true });
 }
 
-/** The window of a same-site frame. The test's own `window` is Node's global object. */
-export function frameWindow(): Window {
-	const frame = document.createElement("iframe");
-	document.body.append(frame);
-	return frame.contentWindow as Window;
+/** Adds an empty container to the page. */
+export function mountContainer(): HTMLDivElement {
+	const container = document.createElement("div");
+	document.body.append(container);
+	return container;
+}
+
+/** Renders `input` and starts a host from the same definitions. */
+export async function renderWith<const D extends InferablePropsDefinition>(
+	definitions: D & CheckedPropsDefinition<D>,
+	input: InferPropsInput<D>,
+) {
+	const harness = createIframeIntegrationHarness();
+	const instance = create<D>({
+		tag: "integration-render-with",
+		url: DEFAULT_HOST_URL,
+		props: definitions,
+	})(input);
+	const rendered = await harness.renderHost<D>(instance, definitions);
+	return { harness, instance, ...rendered };
 }

@@ -8,6 +8,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MessageHandler } from "@/communication/messenger";
+import { supportsFeature } from "@/communication/release";
 import { CONTEXT, MESSAGE_NAME, VERSION } from "@/constants";
 import type { ConsumerTransportHandlers } from "@/core/consumer/transport";
 import { ConsumerTransport } from "@/core/consumer/transport";
@@ -316,11 +317,11 @@ describe("ConsumerTransport", () => {
 		);
 		expect(response).toMatchObject({ version: VERSION, features: [] });
 		expect(transport.hostRelease.version).toBe("3.4.0");
-		expect(transport.hostRelease.supports("streams")).toBe(true);
+		expect(supportsFeature(transport.hostRelease, "streams")).toBe(true);
 
 		await bootstrap({ sessionId: "second", version: "3.0.0" }, source);
 		expect(transport.hostRelease.version).toBe("3.0.0");
-		expect(transport.hostRelease.supports("streams")).toBe(false);
+		expect(supportsFeature(transport.hostRelease, "streams")).toBe(false);
 
 		transport.resetHostWindow();
 		expect(transport.hostRelease.version).toBeUndefined();
@@ -330,10 +331,7 @@ describe("ConsumerTransport", () => {
 		const transport = createTransport();
 		const hostWindow = createFrameWindow();
 		transport.attachHostWindow(hostWindow, HOST_ORIGIN);
-		const handlers = setupHandlers(transport, {
-			...createHandlers(),
-			onBootstrap: async () => ({ props: {} }),
-		});
+		const handlers = setupHandlers(transport, createHandlers());
 		const source = hostSource(hostWindow);
 		const init = handlers.get(MESSAGE_NAME.INIT);
 		const bootstrap = handlers.get(MESSAGE_NAME.BOOTSTRAP);
@@ -723,7 +721,6 @@ describe("ConsumerTransport", () => {
 			.mockResolvedValue("callback-result");
 
 		transport.attachHostWindow(hostWindow, HOST_ORIGIN);
-		transport.openedHostOrigin = configuredOrigin;
 		const exportHandler = setupHandlers(transport, handlers).get(
 			MESSAGE_NAME.EXPORT,
 		);

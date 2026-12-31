@@ -20,6 +20,12 @@ class Money {
 	}
 }
 
+/** Like a library's query builder, which runs when it is awaited. */
+class Query {
+	// biome-ignore lint/suspicious/noThenProperty: Stands for a library's own promise.
+	then() {}
+}
+
 /** A value made by the code of another window. */
 const foreign = (code: string): unknown => runInNewContext(`(${code})`);
 
@@ -218,6 +224,34 @@ describe("prop.object()", () => {
 		);
 	});
 
+	it.each([
+		["a File", () => new File(["a"], "a.txt")],
+		["a typed array", () => new Uint8Array([1])],
+		["a library's own promise", () => new Query()],
+	])(
+		"does not turn %s with fields of its own into its fields",
+		async (_name, make) => {
+			const { instance, host } = await render();
+			const price = Object.assign(make(), { id: 1 }) as object;
+			await expect(instance.updateProps({ price })).rejects.toThrow(
+				forgeFrameError("VALIDATION", "Cannot send a value at price: "),
+			);
+			await expect(host.export({ price } as never)).rejects.toThrow(
+				forgeFrameError("VALIDATION", "Cannot send a value at price: "),
+			);
+		},
+	);
+
+	it("still copies an instance whose own field is named then", async () => {
+		// biome-ignore lint/suspicious/noThenProperty: The name of a field in this test.
+		const price = Object.assign(new Money(5), { id: 1, then: () => "next" });
+		const copy = prop.object(shape)["~standard"].validate(price);
+		expect(copy).toEqual({
+			// biome-ignore lint/suspicious/noThenProperty: The name of a field in this test.
+			value: { id: 1, currency: "AUD", then: price.then },
+		});
+	});
+
 	it("still copies an empty dataset and applies defaults", async () => {
 		const { instance, hostProps } = await render();
 		const price = document.createElement("p").dataset as object;
@@ -261,9 +295,18 @@ it("rejects one before a frame opens, also in a URL parameter", async () => {
 });
 
 it.each([
-	["prop.any()", prop.any()],
-	["prop.object()", prop.object({ id: prop.number().optional() })],
-])("keeps one in a prop of %s that is not sent", async (_name, schema) => {
+	["an instance in a prop of prop.any()", prop.any(), new Money(5)],
+	[
+		"an instance in a prop of prop.object()",
+		prop.object({ id: prop.number().optional() }),
+		new Money(5),
+	],
+	[
+		"a file with a field in a prop of prop.object()",
+		prop.object({ id: prop.number().optional() }),
+		Object.assign(new File(["a"], "a.txt"), { id: 1 }),
+	],
+])("keeps %s that is not sent", async (_name, schema, price) => {
 	const harness = createIframeIntegrationHarness();
 	const local = {
 		price: { schema, sendToHost: false as const },
@@ -277,8 +320,8 @@ it.each([
 		validate: ({ props }) => {
 			amounts.push((props as { price: unknown }).price);
 		},
-	})({ price: new Money(5) } as never);
+	})({ price } as never);
 	const { hostProps } = await harness.renderHost(instance, local as never);
 	expect(hostProps).toEqual({});
-	expect(amounts[0]).toBeInstanceOf(Money);
+	expect(amounts[0]).toBe(price);
 });

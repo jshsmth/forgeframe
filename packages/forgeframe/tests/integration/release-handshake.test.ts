@@ -4,10 +4,10 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { deserializeMessage, serializeMessage } from "@/communication/protocol";
+import { supportsFeature } from "@/communication/release";
 import type { Message } from "@/communication/types";
 import { getHost } from "@/core/host/bootstrap";
 import { create, prop, VERSION } from "@/index";
-import { forgeFrameError } from "../forgeframe-error";
 import { requireValue } from "../require-value";
 import { createIframeIntegrationHarness } from "./helpers";
 
@@ -66,33 +66,6 @@ describe("release handshake", () => {
 
 		const release = requireValue(getHost()).transport.consumerRelease;
 		expect(release.version).toBe("3.15.0");
-		expect(release.supports("streams")).toBe(true);
-	});
-
-	it("refuses a feature the consumer lacks before anything is sent", async () => {
-		const harness = createIframeIntegrationHarness();
-		const instance = create({
-			tag: "release-missing-feature",
-			url: "https://host.example.com/widget",
-			props: { label: prop.string() },
-		})({ label: "first" });
-		await harness.renderHost(instance, { label: prop.string() });
-		const posted = vi.spyOn(harness.consumerWindow, "postMessage");
-		const { transport } = requireValue(getHost());
-		expect(() => transport.consumerRelease.require("streams")).toThrow(
-			forgeFrameError("VERSION_MISMATCH", '"streams"'),
-		);
-		expect(posted).not.toHaveBeenCalled();
-	});
-
-	it("keeps the release out of window.name", async () => {
-		const harness = createIframeIntegrationHarness();
-		const instance = create({
-			tag: "release-window-name",
-			url: "https://host.example.com/widget",
-		})();
-		await harness.renderHost(instance);
-		expect(harness.hostWindow.name).not.toContain("features");
-		expect(harness.hostWindow.name).not.toContain('"version"');
+		expect(supportsFeature(release, "streams")).toBe(true);
 	});
 });

@@ -145,18 +145,7 @@ describe("Messenger instance routing", () => {
 		unrelatedMessenger.on("routed", unrelatedHandler);
 		intendedMessenger.on("routed", intendedHandler);
 
-		const { win: sourceWindow, postMessage } = createRecordingWindow();
-		dispatchWindowMessage(
-			window,
-			createRequestMessage(
-				"routed-request",
-				"routed",
-				{},
-				{ uid: "intended-instance", domain: HOST_ORIGIN },
-			),
-			HOST_ORIGIN,
-			sourceWindow,
-		);
+		const postMessage = dispatchRequest("intended-instance", {});
 		await vi.waitFor(() => expect(postMessage).toHaveBeenCalledOnce());
 
 		expect(intendedHandler).toHaveBeenCalledOnce();

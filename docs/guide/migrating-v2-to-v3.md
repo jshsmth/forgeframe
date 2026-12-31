@@ -5,7 +5,7 @@ desc: Upgrading from any 2.x version to v3, with a prompt for coding agents, eve
 tags: []
 sources: []
 created: 2026-12-29T23:52:09Z
-updated: 2026-12-30T14:19:51Z
+updated: 2026-12-31T06:03:48Z
 ---
 
 # Upgrading from v2 to v3
@@ -368,8 +368,6 @@ Arguments and results of callback props and exported methods now follow the rule
 | `BigInt` or a cycle | Rejected | Rejected | None |
 | A function in a call to a peer's exports | `null`, or a missing field | A function that returns a promise | Nothing breaks. See [Calls between widgets](host-api.md#calls-between-widgets) |
 | A function under a key that a `strict()` object does not list | The key was lost, so the check passed | The call rejects | List the key, or do not send it |
-
-A function that you pass in a call stays available for as long as the other window keeps it. ForgeFrame frees it after that. If one side holds 500,000 of them at once, the next call that passes one rejects with `CAPACITY`, and the ones already sent keep working. See [Functions in arguments and results](props.md#functions-in-arguments-and-results) for the one pattern that keeps them longer than needed.
 
 ## Values that v3 rejects
 

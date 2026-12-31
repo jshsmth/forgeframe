@@ -1,7 +1,6 @@
-import { createServer } from "node:http";
 import { expect, type Page, test } from "@playwright/test";
 import { buildLibrary } from "./library-build";
-import { closeServers, listen } from "./servers";
+import { closeServers, serveLibrary } from "./servers";
 
 /**
  * When `initTimeout` starts for a `loading="lazy"` iframe. The browser delays
@@ -19,36 +18,19 @@ let hostRequests: string[] = [];
 
 test.beforeAll(async () => {
 	const library = await buildLibrary();
-	consumerOrigin = await listen(
-		createServer((req, res) => {
-			const script = library.get(req.url ?? "/");
-			res.setHeader("Content-Type", script ? "text/javascript" : "text/html");
-			res.end(
-				script ??
-					'<!doctype html><div id="spacer"></div><div id="mount"></div>',
-			);
-		}),
+	consumerOrigin = await serveLibrary(
+		library,
+		'<!doctype html><div id="spacer"></div><div id="mount"></div>',
 	);
-	hostOrigin = await listen(
-		createServer((req, res) => {
-			const url = req.url ?? "/";
-			const script = library.get(url);
-			res.setHeader("Content-Type", script ? "text/javascript" : "text/html");
-			if (script) {
-				res.end(script);
-				return;
-			}
-			hostRequests.push(url);
-			res.end(
-				url === "/broken"
-					? "<!doctype html><p>No host starts here</p>"
-					: `<!doctype html><script type="module">
+	hostOrigin = await serveLibrary(library, ({ url = "/" }) => {
+		hostRequests.push(url);
+		return url === "/broken"
+			? "<!doctype html><p>No host starts here</p>"
+			: `<!doctype html><script type="module">
 						import {initHost} from "/library.js";
 						await initHost({props:{}, consumerOrigins:"*"}).ready;
-						</script>`,
-			);
-		}),
-	);
+						</script>`;
+	});
 });
 
 test.beforeEach(() => {

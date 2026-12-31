@@ -125,6 +125,19 @@ describe("package contract", () => {
 		);
 	});
 
+	it("should keep testing against the first 3.x release, outside the package", () => {
+		const root = readJson<ForgeFramePackageJson>(
+			resolve(repoRoot, "package.json"),
+		);
+
+		expect(root.devDependencies?.["forgeframe-v3"]).toBe(
+			"npm:forgeframe@3.0.0",
+		);
+		expect(readText(resolve(packageRoot, "package.json"))).not.toContain(
+			"forgeframe-v3",
+		);
+	});
+
 	it("should give the README's React example the tag that its host example serves", () => {
 		const guide = readText(resolve(repoRoot, "README.md")).split(
 			"### 1. Define a Component",
@@ -226,9 +239,15 @@ describe("package contract", () => {
 			const dir = mkdtempSync(join(tmpdir(), "forgeframe-size-"));
 			try {
 				const filler = (bytes: number) => randomBytes(bytes).toString("base64");
-				writeFileSync(join(dir, "shared-abc.js"), filler((shared * 3) / 4));
+				writeFileSync(
+					join(dir, "shared-abc.js"),
+					`export const a="${filler((shared * 3) / 4)}";`,
+				);
 				// Compact, as a minifier writes it.
-				writeFileSync(join(dir, "forgeframe.js"), `${rootImport}\n`);
+				writeFileSync(
+					join(dir, "forgeframe.js"),
+					`${rootImport}\nexport const create=1,prop=2,initHost=3;`,
+				);
 				writeFileSync(
 					join(dir, "react.js"),
 					`import "./shared-abc.js";\n${filler((react * 3) / 4)}`,
@@ -249,6 +268,45 @@ describe("package contract", () => {
 						`${entry} exceeds its raw and gzip budget`,
 					);
 				}
+			} finally {
+				rmSync(dir, { recursive: true, force: true });
+			}
+		},
+	);
+
+	it.each([
+		{
+			create: 30,
+			initHost: 1,
+			failing: [
+				"create and prop (embedding page)",
+				"create and three prop types",
+			],
+		},
+		{ create: 1, initHost: 20, failing: ["initHost only (widget page)"] },
+	])(
+		"should check what each page downloads ($failing)",
+		({ create, initHost, failing }) => {
+			const dir = mkdtempSync(join(tmpdir(), "forgeframe-size-"));
+			try {
+				const filler = (kilobytes: number) =>
+					randomBytes(kilobytes * 1000).toString("base64");
+				writeFileSync(
+					join(dir, "forgeframe.js"),
+					`export const create="${filler(create)}",prop=1,initHost="${filler(initHost)}";`,
+				);
+				writeFileSync(join(dir, "react.js"), "export const a=1;");
+				writeFileSync(join(dir, "forgeframe.global.js"), "");
+				const result = spawnSync(
+					process.execPath,
+					[resolve(packageRoot, "scripts/check-bundle-size.mjs"), dir],
+					{ encoding: "utf8" },
+				);
+				expect(result.error).toBeUndefined();
+				expect(result.status).toBe(1);
+				expect(result.stderr.trim().split("\n")).toEqual(
+					failing.map((page) => `${page} exceeds its gzip budget`),
+				);
 			} finally {
 				rmSync(dir, { recursive: true, force: true });
 			}

@@ -439,6 +439,46 @@ describe("watchContentSize", () => {
 			expect(await changeFor(10)).toBeGreaterThan(8);
 		});
 
+		it("is not measured by a delay that still waits when it stops", async () => {
+			const report = vi.fn(async () => {});
+			const stop = watchContentSize({ width: true }, report);
+			stops.push(stop);
+			// Changes that come faster than frames, so that the next delay already
+			// waits when the size changes and measuring is back to normal.
+			const changeUntil = async (isDone: () => boolean) => {
+				for (let change = 0; change < 1000 && !isDone(); change++) {
+					document.body.append("x");
+					await vi.advanceTimersByTimeAsync(4);
+				}
+				expect(isDone()).toBe(true);
+			};
+			const start = performance.now();
+			await changeUntil(() => performance.now() - start > 1000);
+			natural = 300;
+			await changeUntil(() => report.mock.calls.length === 2);
+			document.body.append("x");
+			await vi.advanceTimersByTimeAsync(20);
+
+			stop();
+			const measure = vi.mocked(root.getBoundingClientRect).mockClear();
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(measure).not.toHaveBeenCalled();
+		});
+
+		it("is not reported when measuring it leads to the stop", () => {
+			const report = vi.fn(async () => {});
+			const stop = watchContentSize({ width: true }, report);
+			stops.push(stop);
+			vi.mocked(root.getBoundingClientRect).mockImplementation(() => {
+				// As a custom element that observes its `style` attribute can do.
+				if (root.style.width === "max-content") stop();
+				return new DOMRect(0, 0, natural, height);
+			});
+			layOut();
+			expect(root.hasAttribute("style")).toBe(false);
+			expect(report).not.toHaveBeenCalled();
+		});
+
 		it("is not measured for an attribute that gets the value it had", async () => {
 			follow({ width: true });
 			document.body.setAttribute("data-size", "1");
@@ -457,11 +497,20 @@ describe("watchContentSize", () => {
 				currentTime,
 				cancel: vi.fn(),
 			});
-			const old = [animation("runs", 700), animation("stays", 100)];
+			// `visibility 0s .3s`, which the page started and waits for.
+			const delayed = {
+				effect: { target: document.body },
+				transitionProperty: "visibility",
+				playState: "running",
+				currentTime: 200,
+				cancel: vi.fn(),
+			};
+			const old = [animation("runs", 700), animation("stays", 100), delayed];
 			const restarted = [
 				animation("runs", 0),
 				{ ...animation("stays", 0), playState: "finished" },
 				animation("ended", 0),
+				delayed,
 			];
 			let calls = 0;
 			Object.assign(document, {
@@ -480,17 +529,19 @@ describe("watchContentSize", () => {
 			try {
 				follow({ width: true });
 				expect(restarted.map(({ currentTime }) => currentTime)).toEqual([
-					700, 100, 0,
+					700, 100, 0, 200,
 				]);
 				expect(restarted[2]?.cancel).toHaveBeenCalledOnce();
 				expect(restarted[0]?.cancel).not.toHaveBeenCalled();
 
 				// The browser announces an end that the page heard before.
 				end("animationend", { animationName: "stays" });
-				end("transitionend", { elapsedTime: 0 });
+				end("transitionend", { propertyName: "opacity", elapsedTime: 0 });
 				expect(heard).toEqual([]);
+				end("transitionend", { propertyName: "visibility", elapsedTime: 0 });
+				expect(heard.splice(0)).toEqual(["transitionend"]);
 				end("animationend", { animationName: "runs" });
-				end("transitionend", { elapsedTime: 0.2 });
+				end("transitionend", { propertyName: "opacity", elapsedTime: 0.2 });
 				vi.advanceTimersByTime(200);
 				end("animationend", { animationName: "stays" });
 				expect(heard).toEqual([

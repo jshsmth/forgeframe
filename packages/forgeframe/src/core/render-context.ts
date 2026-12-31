@@ -10,8 +10,6 @@ import { ForgeFrameError } from "../errors";
  * Selects the requested context, or the fallback when none is given, and
  * checks that it names a rendering context.
  *
- * @param context - The requested context, if any
- * @param fallback - The context used when `context` is `undefined`
  * @param label - What the error names, such as `"Render context"`
  * @throws If the selected value is not `"iframe"` or `"popup"`
  * @internal

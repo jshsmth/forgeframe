@@ -9,10 +9,9 @@ import {
 	test,
 } from "@playwright/test";
 import type { ComponentInstance } from "@/types";
-import { hostFrame } from "./host-frame";
 import { closeServers } from "./servers";
 import { TEST_FONT } from "./test-font";
-import { startWidgetServers } from "./widget-fixture";
+import { startWidgetServers, widgetDocument } from "./widget-fixture";
 
 /**
  * A widget that sets the width of its iframe with `autoResize`, on another
@@ -32,7 +31,7 @@ declare const card: HTMLElement;
 type AutoResize =
 	boolean | { height?: boolean; width?: boolean; element?: string };
 
-const BOTH: AutoResize = { width: true, height: true };
+const BOTH = { width: true, height: true };
 
 let consumerOrigin: string;
 let hostOrigin: string;
@@ -122,7 +121,7 @@ async function render(page: Page, widget: Widget): Promise<Frame> {
 			dimensions: widget.dimensions ?? { width: 400, height: 100 },
 		},
 	);
-	return hostFrame(page, hostOrigin);
+	return widgetDocument(page, hostOrigin);
 }
 
 /** The iframe's outer size on the page. */
@@ -429,7 +428,7 @@ test("measuring leaves the page's own inline styles as they were, under a strict
 		csp: true,
 		css: "#card{height:40px} .wide{width:500px} .narrow{width:200px}",
 		body: '<div id="card" class="narrow"></div>',
-		autoResize: { ...(BOTH as object), element: "#card" },
+		autoResize: { ...BOTH, element: "#card" },
 	});
 	await expectSize(page, "200x40");
 	await change(
@@ -463,7 +462,7 @@ test.describe("one element", () => {
 	}) => {
 		const host = await render(page, {
 			body: "<p>Loading, with text that is not counted</p>",
-			autoResize: { ...(BOTH as object), element },
+			autoResize: { ...BOTH, element },
 		});
 		await page.waitForTimeout(200);
 		expect(await iframeSize(page)).toBe("400x100");
@@ -706,6 +705,75 @@ for (const [name, following] of [
 	});
 }
 
+test("measuring does not replay animations on a page too busy to draw", async ({
+	page,
+}) => {
+	const host = await render(page, {
+		autoResize: { width: true, height: true, element: "#card" },
+		css: `
+			#card{width:100%}
+			#query{container-type:inline-size;height:20px}
+			@keyframes fade{from{opacity:0}}
+			@container (min-width:300px){#stays{animation:fade .1s forwards}}
+			@container (max-width:299px){#moves{opacity:.5}}
+			#moves{transition:opacity .1s}`,
+		body: box(
+			"",
+			`<div id="query"><p id="stays"></p><p id="moves"></p></div>
+			<div style="width:350px;height:30px"></div><i id="text"></i>`,
+		),
+		dimensions: { width: 350, height: 100 },
+	});
+	await expect.poll(() => iframeSize(page)).toMatch(/^350x/);
+	await page.waitForTimeout(500);
+	const events = await host.evaluate(async () => {
+		const heard: string[] = [];
+		for (const name of ["animationend", "transitionend"])
+			document.addEventListener(name, (event) =>
+				heard.push(`${name} ${(event.target as Element).id}`),
+			);
+		let busy = true;
+		// Blocks after each frame, so the browser announces every end late.
+		const block = () => {
+			setTimeout(() => {
+				const until = performance.now() + 150;
+				while (performance.now() < until);
+			});
+			if (busy) requestAnimationFrame(block);
+		};
+		(document.querySelector("#text") as Element).textContent = "!";
+		requestAnimationFrame(block);
+		await new Promise((resolve) => setTimeout(resolve, 1000));
+		busy = false;
+		return heard;
+	});
+	expect(events).toEqual([]);
+});
+
+test("the page hears its own transition end that has a delay and no duration", async ({
+	page,
+}) => {
+	const host = await render(page, {
+		css: `
+			#panel{height:60px;transition:height .3s,visibility 0s .3s}
+			#panel.closed{height:0;visibility:hidden}`,
+		body: box("width:200px;line-height:20px", '<div id="panel"></div>Pay'),
+	});
+	await expectSize(page, "200x80");
+	const heard = await host.evaluate(async () => {
+		const panel = document.querySelector("#panel") as HTMLElement;
+		const ended: string[] = [];
+		panel.addEventListener("transitionend", ({ propertyName }) =>
+			ended.push(propertyName),
+		);
+		panel.classList.add("closed");
+		await new Promise((resolve) => setTimeout(resolve, 1000));
+		return ended.sort();
+	});
+	expect(heard).toEqual(["height", "visibility"]);
+	await expectSize(page, "200x20");
+});
+
 test("a frame in the page that reports its size does not start endless measuring", async ({
 	page,
 }) => {
@@ -911,7 +979,7 @@ for (const percent of [90, 110, 125, 150]) {
 	const scale = percent / 100;
 	test(`text keeps its one line at ${percent}% zoom`, async ({
 		browserName,
-		page: ownPage,
+		browser,
 	}) => {
 		const check = async (page: Page) => {
 			const host = await render(page, {
@@ -946,14 +1014,9 @@ for (const percent of [90, 110, 125, 150]) {
 			}
 		};
 		if (browserName === "webkit") {
-			await ownPage.evaluate(() => undefined);
-			const context = await ownPage
-				.context()
-				.browser()
-				?.newContext({ deviceScaleFactor: scale });
-			if (!context) throw new Error("Expected a browser");
-			await check(await context.newPage());
-			await context.close();
+			const page = await browser.newPage({ deviceScaleFactor: scale });
+			await check(page);
+			await page.close();
 			return;
 		}
 		await inOwnBrowser(

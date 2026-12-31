@@ -1,8 +1,4 @@
-/**
- * Unit tests for `@/communication/messenger`.
- *
- * Covers request/response flows, timeout and teardown behavior, message filtering, and trusted-domain enforcement semantics.
- */
+import { runInNewContext } from "node:vm";
 import {
 	afterEach,
 	beforeEach,
@@ -574,16 +570,10 @@ describe("Messenger", () => {
 			const otherCall = settled(
 				messenger.send(other, "https://host.com", "call", {}, null),
 			);
-			let laterSettled = false;
-			void Promise.all([replacedProps, otherCall]).then(() => {
-				laterSettled = true;
-			});
 
 			messenger.rejectPending("call", replaced, new Error("Host reconnected"));
 
 			await expect(replacedCall).resolves.toBe("Host reconnected");
-			await Promise.resolve();
-			expect(laterSettled).toBe(false);
 			messenger.destroy();
 			await expect(replacedProps).resolves.toBe("Messenger destroyed");
 			await expect(otherCall).resolves.toBe("Messenger destroyed");
@@ -890,28 +880,33 @@ describe("Messenger", () => {
 			expect(handler).toHaveBeenCalledTimes(1);
 		});
 
-		it("should handle global RegExp trusted domain patterns consistently", () => {
-			const trustedPattern = /trusted-global\.com$/g;
-			const regexMessenger = new Messenger(
-				"regex-global-uid",
-				mockWindow,
-				"https://consumer.com",
-				trustedPattern,
-			);
+		it.each([
+			["this window", /trusted-global\.com$/g],
+			["another window", runInNewContext("/trusted-global\\.com$/g") as RegExp],
+		])(
+			"should handle global RegExp trusted domain patterns from %s consistently",
+			(_window, trustedPattern) => {
+				const regexMessenger = new Messenger(
+					"regex-global-uid",
+					mockWindow,
+					"https://consumer.com",
+					trustedPattern,
+				);
 
-			const handler = vi.fn().mockReturnValue({ ok: true });
-			regexMessenger.on("test", handler);
+				const handler = vi.fn().mockReturnValue({ ok: true });
+				regexMessenger.on("test", handler);
 
-			const request = encodeRequest("test", { uid: "regex-global-uid" });
-			const sourceWindow = createSourceWindow();
+				const request = encodeRequest("test", { uid: "regex-global-uid" });
+				const sourceWindow = createSourceWindow();
 
-			dispatchMessage(request, sourceWindow, "https://trusted-global.com");
-			dispatchMessage(request, sourceWindow, "https://trusted-global.com");
+				dispatchMessage(request, sourceWindow, "https://trusted-global.com");
+				dispatchMessage(request, sourceWindow, "https://trusted-global.com");
 
-			expect(handler).toHaveBeenCalledTimes(2);
+				expect(handler).toHaveBeenCalledTimes(2);
 
-			regexMessenger.destroy();
-		});
+				regexMessenger.destroy();
+			},
+		);
 	});
 
 	describe("origin pattern rejection", () => {

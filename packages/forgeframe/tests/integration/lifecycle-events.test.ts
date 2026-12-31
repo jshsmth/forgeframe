@@ -13,6 +13,7 @@ import type { ComponentInstance } from "@/types";
 import {
 	createIframeIntegrationHarness,
 	createPopupIntegrationHarness,
+	mountContainer,
 } from "./helpers";
 
 const HOST_URL = "https://host.example.com/widget";
@@ -37,16 +38,10 @@ function recordEvents(instance: Pick<ComponentInstance, "event">): string[] {
 	return events;
 }
 
-function mount(): HTMLElement {
-	const container = document.createElement("div");
-	document.body.append(container);
-	return container;
-}
-
 describe("Lifecycle events integration", () => {
 	it("emits the loading events of an iframe around its loading content, before it asks for the page", async () => {
 		const harness = createIframeIntegrationHarness();
-		const container = mount();
+		const container = mountContainer();
 		const instance = create({
 			tag: "integration-iframe-loading-events",
 			url: HOST_URL,
@@ -110,7 +105,7 @@ describe("Lifecycle events integration", () => {
 				seen[name] = look();
 			});
 
-		const rendering = instance.render(mount(), "popup");
+		const rendering = instance.render(mountContainer(), "popup");
 		await harness.bootstrapPopupHost();
 		await rendering;
 
@@ -147,7 +142,7 @@ describe("Lifecycle events integration", () => {
 			const iframe = context === "iframe";
 			const popup = iframe ? null : createPopupIntegrationHarness();
 			if (iframe) createIframeIntegrationHarness();
-			const container = mount();
+			const container = mountContainer();
 			const instance = create({
 				tag: `integration-${context}-${event}-close`,
 				url: HOST_URL,
@@ -185,7 +180,7 @@ describe("Lifecycle events integration", () => {
 
 	it("emits prerender without prerendered for a blocked popup, and both on the next render", async () => {
 		const harness = createPopupIntegrationHarness();
-		const container = mount();
+		const container = mountContainer();
 		const instance = create({
 			tag: "integration-blocked-popup-events",
 			url: HOST_URL,

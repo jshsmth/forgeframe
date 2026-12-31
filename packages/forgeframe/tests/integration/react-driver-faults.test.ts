@@ -202,6 +202,43 @@ describe("React driver fault injection", () => {
 		expect(instance(0).updateProps).not.toHaveBeenCalled();
 	});
 
+	it.each(["boom", null, undefined, { code: 1 }])(
+		"gives onError and shows an Error when the render rejects with %s",
+		async (reason) => {
+			const onError = vi.fn();
+			await commit({ amount: 1, onError });
+			await settle(() => instance(0).renderTask.reject(reason as never));
+
+			const failure = expect.objectContaining({
+				message: String(reason),
+				cause: reason,
+			});
+			expect(onError).toHaveBeenCalledExactlyOnceWith(failure);
+			expect(onError.mock.calls[0]?.[0]).toBeInstanceOf(Error);
+			expect(container.textContent).toBe(`Error: ${String(reason)}`);
+		},
+	);
+
+	it("logs a callback's promise-like rejection without a catch method", async () => {
+		const log = vi.spyOn(console, "error").mockImplementation(() => {});
+		const failure = new Error("thenable failure");
+		await commit({
+			amount: 1,
+			onRendered: () => ({
+				// biome-ignore lint/suspicious/noThenProperty: Exercise rejection from an intentional thenable.
+				then: (_resolve: unknown, reject: (error: Error) => void) =>
+					reject(failure),
+			}),
+		});
+		await settle(() => instance(0).renderTask.resolve());
+		await vi.waitFor(() =>
+			expect(log).toHaveBeenCalledWith(
+				"Error in React onRendered callback:",
+				failure,
+			),
+		);
+	});
+
 	it("reports construction errors locally without unmounting sibling content", async () => {
 		const failure = new Error("factory failed");
 		vi.mocked(factory).mockImplementationOnce(() => {
@@ -321,11 +358,7 @@ describe("React driver fault injection", () => {
 			// @ts-expect-error a JavaScript create() call can leave a definition undefined; it counts as omitted
 			props: { onClose: undefined },
 		});
-		try {
-			expect(() => createReactComponent(Component)).not.toThrow();
-		} finally {
-			clearRegisteredComponents();
-		}
+		expect(() => createReactComponent(Component)).not.toThrow();
 	});
 
 	it("logs a throwing instanceRef callback and still calls onRendered and onClose", async () => {

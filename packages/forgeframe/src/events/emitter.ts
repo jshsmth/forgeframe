@@ -17,11 +17,6 @@ interface ListenerRegistration {
  * @internal
  */
 export class EventEmitter<Events extends object> {
-	/**
-	 * Internal storage for event listeners mapped by event name. Each handler
-	 * has at most one registration per event, whose identity is its token.
-	 * @internal
-	 */
 	private listeners = new Map<
 		keyof Events,
 		Map<EventHandler, ListenerRegistration>
@@ -73,16 +68,8 @@ export class EventEmitter<Events extends object> {
 	/**
 	 * Emits an event, invoking all registered handlers with the provided data.
 	 *
-	 * @param event - The name of the event to emit
 	 * @param data - Data to pass to all registered handlers; `undefined` for
 	 * events without a payload, so every payload-carrying event must supply one
-	 *
-	 * @remarks
-	 * Handlers are invoked synchronously in the order they were registered.
-	 * Newly registered handlers wait for the next emission. A handler removed
-	 * before its turn is skipped.
-	 * If a handler throws an error, it is caught and logged to the console,
-	 * allowing subsequent handlers to still execute.
 	 *
 	 * @internal
 	 */
@@ -108,18 +95,9 @@ export class EventEmitter<Events extends object> {
 		data: unknown,
 	): void {
 		try {
-			const result = handler(data);
-			// Handle async handlers - catch promise rejections
-			if (
-				result &&
-				typeof result === "object" &&
-				"catch" in result &&
-				typeof result.catch === "function"
-			) {
-				(result as Promise<unknown>).catch((err: unknown) => {
-					console.error(`Error in async event handler for "${event}":`, err);
-				});
-			}
+			void Promise.resolve(handler(data)).catch((err: unknown) => {
+				console.error(`Error in async event handler for "${event}":`, err);
+			});
 		} catch (err) {
 			console.error(`Error in event handler for "${event}":`, err);
 		}

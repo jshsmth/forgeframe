@@ -4,7 +4,7 @@ import {
 	isNonArrayObject,
 	isPlainObject,
 } from "../../utils/realm-values";
-import { isDataless } from "../../utils/wire-value";
+import { isDataless, isUnsendable } from "../../utils/wire-value";
 import type {
 	InferSchemaInput,
 	InferSchemaValue,
@@ -14,7 +14,6 @@ import type {
 import {
 	assertNestedSchema,
 	defineDataProperty,
-	doubtOutput,
 	Failure,
 	fail,
 	findFailedSchemaCheck,
@@ -23,6 +22,7 @@ import {
 	RefinableSchema,
 	toPropSchema,
 } from "./base";
+import { doubtOutput } from "./self-acceptance";
 
 type NestedSchema = PropSchema<unknown, unknown>;
 
@@ -510,8 +510,10 @@ function validateFields(
 		if (key !== names[index] && !Object.hasOwn(fields, key))
 			defineDataProperty(output, key, value[key]);
 	}
-	if (keys.length === 0 && isDatalessInput(value, fields)) {
-		// Its copy would be sent as an empty object instead of being rejected.
+	if (
+		keys.length === 0 ? isDatalessInput(value, fields) : isUnsendable(value)
+	) {
+		// Its copy would be sent without its data instead of being rejected.
 		doubtOutput();
 		return value;
 	}

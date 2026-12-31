@@ -140,7 +140,6 @@ const DELIVERY_FIELDS = [
 	"bodyParam",
 ] as const;
 
-/** Checks one wrapped definition's fields. */
 function assertWrappedPropDefinition(key: string, definition: object): void {
 	for (const field of DELIVERY_FIELDS) {
 		if (field in definition && !isDataField(definition, field)) {

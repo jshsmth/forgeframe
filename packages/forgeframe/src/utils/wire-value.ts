@@ -8,15 +8,16 @@ import { ForgeFrameError } from "../errors";
 import { stringifyForWire } from "./json";
 import {
 	dateToIso,
+	hasMarker,
 	isCrossOriginObject,
-	isDate,
-	isError,
 	isNonArrayObject,
 	isObjectRecord,
 	isPlainObject,
 	isPromise,
-	isRegExp,
 } from "./realm-values";
+
+/** A value's position, for error messages. Array entries keep their number. @internal */
+export type WirePath = readonly (string | number)[];
 
 interface DateWireValue {
 	__forgeframe_wire_type__: "date";
@@ -72,7 +73,7 @@ export type WireMarker =
  */
 export function readWireMarker(
 	record: object,
-	path: readonly string[] = [],
+	path: WirePath = [],
 ): WireMarker | undefined {
 	if (!Object.hasOwn(record, WIRE_TYPE_KEY)) return undefined;
 	const marker = record as Record<string, unknown>;
@@ -99,7 +100,7 @@ export function readWireMarker(
 /** Builds a received regular expression, whose syntax this browser may not know. */
 function buildPattern(
 	{ source, flags }: Record<string, unknown>,
-	path: readonly string[],
+	path: WirePath,
 ): RegExp {
 	try {
 		return new RegExp(String(source), String(flags));
@@ -112,17 +113,14 @@ function buildPattern(
 	}
 }
 
-const describePath = (path: readonly string[]): string =>
-	path.join(".") || "the root";
+const describePath = (path: WirePath): string => path.join(".") || "the root";
 
 /**
  * Built-in objects whose data JSON drops, by `toString` tag. They reject even
  * with fields of their own.
  */
-const UNSENDABLE_TAGS: ReadonlySet<string> = new Set(
-	"Window BigInt Map Set WeakMap WeakSet WeakRef Blob File FormData URLSearchParams Headers Request Response ReadableStream WritableStream TransformStream ArrayBuffer SharedArrayBuffer".split(
-		" ",
-	),
+const UNSENDABLE_TAGS = tagSet(
+	"Window BigInt Map Set WeakMap WeakSet WeakRef Blob File FormData URLSearchParams Headers Request Response ReadableStream WritableStream TransformStream ArrayBuffer SharedArrayBuffer",
 );
 
 /**
@@ -130,17 +128,14 @@ const UNSENDABLE_TAGS: ReadonlySet<string> = new Set(
  * class instance, a `Date`, the boxed primitives that JSON unboxes, and browser
  * objects whose entries are fields, such as an element's `dataset`.
  */
-const EMPTY_SENDABLE_TAGS: ReadonlySet<string> = new Set([
-	"Object",
-	"Date",
-	"String",
-	"Number",
-	"Boolean",
-	"DOMStringMap",
-	"DOMTokenList",
-	"DOMStringList",
-	"Storage",
-]);
+const EMPTY_SENDABLE_TAGS = tagSet(
+	"Object Date String Number Boolean DOMStringMap DOMTokenList DOMStringList Storage",
+);
+
+/** What `toString` returns for each of these names. */
+function tagSet(names: string): ReadonlySet<string> {
+	return new Set(names.split(" ").map((name) => `[object ${name}]`));
+}
 
 /**
  * Names a value that JSON would change without an error, or returns
@@ -151,8 +146,9 @@ function describeUnsendable(value: unknown): string | undefined {
 	if (typeof value === "number")
 		return Number.isFinite(value) ? undefined : String(value);
 	if (!isNonArrayObject(value) || isPlainObject(value)) return undefined;
-	const tag = Object.prototype.toString.call(value).slice(8, -1);
-	if (UNSENDABLE_TAGS.has(tag) || ArrayBuffer.isView(value)) return tag;
+	const tag = Object.prototype.toString.call(value);
+	if (UNSENDABLE_TAGS.has(tag) || ArrayBuffer.isView(value))
+		return tag.slice(8, -1);
 	// Its data would arrive without the value. Promise.resolve() makes it a real one.
 	if (typeof (value as { then?: unknown }).then === "function")
 		return "a library's own promise";
@@ -167,7 +163,7 @@ function describeUnsendable(value: unknown): string | undefined {
 	// AbortSignal, so that a type added to the platform later rejects too.
 	return EMPTY_SENDABLE_TAGS.has(tag) || Object.keys(value).length > 0
 		? undefined
-		: tag;
+		: tag.slice(8, -1);
 }
 
 /**
@@ -204,12 +200,21 @@ export function isDataless(value: object): boolean {
 	);
 }
 
+/**
+ * Whether {@link assertSendable} rejects an object as a whole, such as a `File`,
+ * even when it has fields of its own. An own `then` is one of those fields.
+ * @internal
+ */
+export function isUnsendable(value: object): boolean {
+	return (
+		!isPlainObject(value) &&
+		!Object.hasOwn(value, "then") &&
+		describeUnsendable(value) !== undefined
+	);
+}
+
 /** Recognizes a browser event from any window, and React's wrapper around one. */
 function isDomEvent(value: unknown): boolean {
-	const isNativeEvent = (event: unknown): boolean =>
-		isObjectRecord(event) &&
-		"isTrusted" in event &&
-		typeof event.composedPath === "function";
 	return (
 		isObjectRecord(value) &&
 		(isNativeEvent(value) || isNativeEvent(value.nativeEvent)) &&
@@ -217,10 +222,18 @@ function isDomEvent(value: unknown): boolean {
 	);
 }
 
+function isNativeEvent(event: unknown): boolean {
+	return (
+		isObjectRecord(event) &&
+		"isTrusted" in event &&
+		typeof event.composedPath === "function"
+	);
+}
+
 /** The error for a value of a kind that cannot cross. */
 function unsendable(
 	kind: string,
-	path: readonly string[],
+	path: WirePath,
 	options?: ErrorOptions,
 ): ForgeFrameError {
 	return new ForgeFrameError(
@@ -237,7 +250,7 @@ function unsendable(
  * @throws ForgeFrameError `VALIDATION`
  * @internal
  */
-export function assertReadable(value: object, path: readonly string[]): void {
+export function assertReadable(value: object, path: WirePath): void {
 	if (isCrossOriginObject(value))
 		throw unsendable("another site's window", path);
 }
@@ -248,7 +261,7 @@ function isBigInt(value: unknown): boolean {
 }
 
 /** Rejects a BigInt, unless the app gave them a `toJSON()`. */
-function assertBigIntEncodes(value: unknown, path: readonly string[]): void {
+function assertBigIntEncodes(value: unknown, path: WirePath): void {
 	try {
 		JSON.stringify(value);
 	} catch (cause) {
@@ -266,14 +279,15 @@ function assertBigIntEncodes(value: unknown, path: readonly string[]): void {
  * @throws ForgeFrameError `VALIDATION`
  * @internal
  */
-export function assertSendable(value: unknown, path: readonly string[]): void {
+export function assertSendable(value: unknown, path: WirePath): void {
 	if (isBigInt(value)) assertBigIntEncodes(value, path);
 	if (isObjectRecord(value)) assertReadable(value, path);
 	if (isDomEvent(value))
 		throw new ForgeFrameError(
 			"VALIDATION",
-			`Cannot send a DOM event at ${path.join(".")}. A click handler such as onClick={props.onCancel} passes its event to the callback; write onClick={() => props.onCancel()} instead.`,
+			`Cannot send a DOM event at ${describePath(path)}. A click handler such as onClick={props.onCancel} passes its event to the callback; write onClick={() => props.onCancel()} instead.`,
 		);
+	if (Array.isArray(value)) return;
 	const kind = describeUnsendable(value);
 	if (kind) throw unsendable(kind, path);
 	if (isDatalessInstance(value))
@@ -300,14 +314,11 @@ export function handlePromises(waiting: unknown): void {
 }
 
 /** Rejects array entries that JSON would silently change to null. @internal */
-export function assertDefinedArrayEntry(
-	value: unknown,
-	path: readonly string[],
-): void {
+export function assertDefinedArrayEntry(value: unknown, path: WirePath): void {
 	if (value === undefined) {
 		throw new ForgeFrameError(
 			"VALIDATION",
-			`Cannot serialize undefined array entry at ${JSON.stringify(path)}; use null with nullable() or an item default`,
+			`Cannot serialize undefined array entry at ${JSON.stringify(path.map(String))}; use null with nullable() or an item default`,
 		);
 	}
 }
@@ -319,17 +330,16 @@ export function assertDefinedArrayEntry(
  */
 export function assertAdmissible(
 	value: unknown,
-	path: string[] = [],
-	seen: WeakSet<object> = new WeakSet<object>(),
+	path: (string | number)[] = [],
+	seen: Set<object> = new Set<object>(),
 ): void {
 	if (!isObjectRecord(value)) {
-		assertSendable(value, path);
+		if (!isPlainScalar(value)) assertSendable(value, path);
 		return;
 	}
 	if (seen.has(value)) return;
 	assertReadable(value, path);
-	if (isDate(value) || isError(value) || isPromise(value) || isRegExp(value))
-		return;
+	if (hasMarker(value)) return;
 	// Encoded values are checked during delivery after their encoder runs. Arrays
 	// are walked, as the JSON bridge never converts them through `toJSON()`.
 	if (!Array.isArray(value) && hasJsonEncoder(value)) return;
@@ -337,19 +347,43 @@ export function assertAdmissible(
 	seen.add(value);
 	if (Array.isArray(value)) {
 		for (let index = 0; index < value.length; index++) {
-			path.push(String(index));
+			path.push(index);
 			assertDefinedArrayEntry(value[index], path);
 			assertAdmissible(value[index], path, seen);
 			path.pop();
 		}
 		return;
 	}
-	for (const [key, entry] of Object.entries(value)) {
+	const fields = Object.entries(value);
+	for (let index = 0; index < fields.length; index++) {
+		const field = fields[index] as [string, unknown];
+		const key = field[0];
+		const entry = field[1];
 		// Bridge encoding omits this field, so it cannot change a delivered array.
-		if (key === "__proto__") continue;
+		if (key === "__proto__" || isPlainScalar(entry)) continue;
 		path.push(key);
 		assertAdmissible(entry, path, seen);
 		path.pop();
+	}
+}
+
+/**
+ * Recognizes the primitives that cross as they are, which most values are. A
+ * page can give a kind of primitive a tag, which {@link assertSendable} reads.
+ * @internal
+ */
+export function isPlainScalar(value: unknown): boolean {
+	switch (typeof value) {
+		case "string":
+			return !(Symbol.toStringTag in String.prototype);
+		case "number":
+			return (
+				Number.isFinite(value) && !(Symbol.toStringTag in Number.prototype)
+			);
+		case "boolean":
+			return !(Symbol.toStringTag in Boolean.prototype);
+		default:
+			return value === undefined || value === null;
 	}
 }
 

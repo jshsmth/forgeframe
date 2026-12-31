@@ -10,7 +10,7 @@ import {
 } from "@/communication/call-functions";
 import { MESSAGE_NAME } from "@/constants";
 import { FunctionChecks } from "@/props/function-checks";
-import { collectGarbage } from "../collect-garbage";
+import { COLLECTION_TIMEOUT_MS, collectGarbage } from "../collect-garbage";
 import { forgeFrameError } from "../forgeframe-error";
 import { requireValue } from "../require-value";
 
@@ -87,8 +87,6 @@ describe("sent functions", () => {
 	});
 });
 
-/** Nothing limits how long a busy machine needs for a collection. */
-const COLLECTION_TIMEOUT_MS = 15_000;
 vi.setConfig({ testTimeout: 2 * COLLECTION_TIMEOUT_MS });
 
 describe("received functions", () => {

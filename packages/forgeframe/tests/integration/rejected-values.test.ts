@@ -8,7 +8,8 @@ import { describe, expect, it, vi } from "vitest";
 import { create, prop } from "@/index";
 import { propsToRequestParams } from "@/props/normalize";
 import { forgeFrameError } from "../forgeframe-error";
-import { createIframeIntegrationHarness, frameWindow } from "./helpers";
+import { createFrameWindow } from "../frame-window";
+import { createIframeIntegrationHarness } from "./helpers";
 
 const HOST_URL = "https://host.example.com/widget";
 const definitions = { payload: prop.any<unknown>() };
@@ -48,7 +49,7 @@ const REJECTED: [name: string, create: () => unknown][] = [
 	["BigInt", () => Object(1n)],
 	["BigInt", () => foreign("Object(1n)")],
 	["BigInt", () => ({ toJSON: () => Object(1n) })],
-	["Window", frameWindow],
+	["Window", createFrameWindow],
 	["another site's window", crossOriginWindow],
 	["another site's window", () => ({ toJSON: crossOriginWindow })],
 	["DOM node", () => document.createElement("div")],

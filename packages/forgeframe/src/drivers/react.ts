@@ -178,7 +178,6 @@ type ContainerRefCallback = (
  * @throws {@link ForgeFrameError} `VALIDATION` for anything but one options
  * object that holds at most a `renderError` function, such as the v1
  * `{ React }` option
- * @internal
  */
 function readReactComponentOptions(
 	extraArguments: readonly unknown[],
@@ -207,7 +206,6 @@ function readReactComponentOptions(
  *
  * @throws {@link ForgeFrameError} `VALIDATION` for a value that is not a
  * ForgeFrame component, or a reserved wrapper prop name in its definitions
- * @internal
  */
 function assertWrappableComponent(Component: unknown): string {
 	const options =
@@ -235,7 +233,6 @@ function assertWrappableComponent(Component: unknown): string {
 /**
  * Splits the wrapper's own props from the props it forwards to the component,
  * by the one list of reserved names.
- * @internal
  */
 function splitWrapperProps(props: WrapperProps): {
 	wrapperProps: ReactComponentProps;
@@ -255,7 +252,6 @@ function splitWrapperProps(props: WrapperProps): {
  * The container `div`'s style: the error presentation while the default error
  * message is shown, otherwise the default inline-block layout. The caller's
  * `style` wins over both.
- * @internal
  */
 function containerStyle(
 	showsDefaultError: boolean,
@@ -270,7 +266,6 @@ function containerStyle(
  * Returns one stable container callback per forwarded ref. Memoizing by ref,
  * rather than keeping only the latest, means a render React discards cannot
  * replace the callback of a ref it already committed.
- * @internal
  */
 function createContainerRefCache(containerRef: {
 	current: HTMLDivElement | null;
@@ -295,7 +290,6 @@ function createContainerRefCache(containerRef: {
  * Creates the container's callback ref, which records the element and forwards
  * it during React's commit phase, before layout effects run. A forwarded
  * callback's React 19 cleanup runs on detach in place of a `null` call.
- * @internal
  */
 function createContainerRef(
 	containerRef: { current: HTMLDivElement | null },
@@ -315,7 +309,6 @@ function createContainerRef(
 /**
  * Reports an error to `onError` without letting its failure break lifecycle
  * work, or logs the error when there is no `onError`.
- * @internal
  */
 function reportReactError(
 	callback: ((error: Error) => void) | undefined,

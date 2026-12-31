@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 
 /** The wiki, whose pages' examples compile along with the README's. */
 const WIKI_DIRECTORY = "docs";
-/** The migration guide quotes v1 code, which must not compile against v2. */
+/** The v1 to v2 guide describes 2.x, so its code does not compile against this version. */
 const SKIPPED_DOCUMENTS = new Set(["docs/guide/migrating-v1-to-v2.md"]);
 /** Put this comment on the line before a fence that is not meant to compile. */
 const SKIP_MARKER = "<!-- readme-check: skip -->";
