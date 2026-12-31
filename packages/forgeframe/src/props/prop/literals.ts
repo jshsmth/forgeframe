@@ -1,8 +1,15 @@
 import { ForgeFrameError } from "../../errors";
 import { containsFunctionChecks } from "../function-checks";
-import type { StandardSchemaV1Issue, StandardSchemaV1Result } from "../schema";
+import type { StandardSchemaV1Issue } from "../schema";
 import type { InferSchemaInput, InferSchemaValue } from "./base";
-import { assertNestedSchema, PropSchema, validateSchemaSync } from "./base";
+import {
+	assertNestedSchema,
+	doubtOutput,
+	Failure,
+	fail,
+	PropSchema,
+	toPropSchema,
+} from "./base";
 
 /**
  * Formats a value for a message without invoking user serialization code, so a
@@ -41,18 +48,10 @@ export class LiteralSchema<
 	}
 
 	/** @internal */
-	protected _validate(value: unknown): StandardSchemaV1Result<T> {
-		if (value !== this._value) {
-			return {
-				issues: [
-					{
-						message: `Expected ${formatValue(this._value)}, got ${formatValue(value)}`,
-					},
-				],
-			};
-		}
-
-		return { value: value as T };
+	protected _validate(value: unknown): T | Failure {
+		return value === this._value
+			? (value as T)
+			: fail(`Expected ${formatValue(this._value)}, got ${formatValue(value)}`);
 	}
 }
 
@@ -77,19 +76,34 @@ export class EnumSchema<T extends string | number> extends PropSchema<T> {
 	}
 
 	/** @internal */
-	protected _validate(value: unknown): StandardSchemaV1Result<T> {
-		if (!this._values.includes(value as T)) {
-			return {
-				issues: [
-					{
-						message: `Expected one of [${this._values.map(formatValue).join(", ")}], got ${formatValue(value)}`,
-					},
-				],
-			};
-		}
-
-		return { value: value as T };
+	protected _validate(value: unknown): T | Failure {
+		return this._values.includes(value as T)
+			? (value as T)
+			: fail(
+					`Expected one of [${this._values.map(formatValue).join(", ")}], got ${formatValue(value)}`,
+				);
 	}
+}
+
+/**
+ * Whether a schema only copies what it accepts. A default adds a field, a trim
+ * shortens a text, and another library's schema can change anything.
+ */
+function isStable(schema: unknown): boolean {
+	if (!(schema instanceof PropSchema) || schema._hasDefault()) return false;
+	const { _trim, _item, _fields, _schemas } = schema as PropSchema<unknown> & {
+		_trim?: boolean;
+		_item?: unknown;
+		_fields?: object;
+		_schemas?: object;
+	};
+	return (
+		!_trim &&
+		(_item === undefined || isStable(_item)) &&
+		[...Object.values(_fields ?? {}), ...Object.values(_schemas ?? {})].every(
+			isStable,
+		)
+	);
 }
 
 /**
@@ -112,7 +126,12 @@ export class UnionSchema<
 > extends PropSchema<InferSchemaValue<S[number]>, InferSchemaInput<S[number]>> {
 	/** @internal */
 	protected override _delegatesAbsence = true;
-	private _schemas: S;
+	private readonly _schemas: readonly PropSchema<
+		InferSchemaValue<S[number]>,
+		unknown
+	>[];
+	/** Whether every branch would return any branch's output unchanged, or reject it. */
+	private readonly _isStable: boolean;
 
 	constructor(schemas: S) {
 		super();
@@ -136,25 +155,34 @@ export class UnionSchema<
 				"prop.union() cannot contain prop.promise() or prop.function() with schemas",
 			);
 		}
-		// Not copied: prop.union() collects its arguments into a new array.
-		this._schemas = schemas;
+		this._schemas = schemas.map(toPropSchema) as typeof this._schemas;
+		this._isStable = schemas.every(isStable);
 	}
 
 	/** @internal */
-	protected _validate(
-		value: unknown,
-	): StandardSchemaV1Result<InferSchemaValue<S[number]>> {
+	protected _validate(value: unknown): InferSchemaValue<S[number]> | Failure {
 		const issues: StandardSchemaV1Issue[] = [];
 
 		for (const schema of this._schemas) {
-			const result = validateSchemaSync(schema, value);
-			if (!result.issues) {
-				return { value: result.value as InferSchemaValue<S[number]> };
+			const output = schema._validateInput(value);
+			if (!(output instanceof Failure)) {
+				// An earlier branch may accept, and change, the copy this one made.
+				if (!this._isStable) doubtOutput();
+				return output;
 			}
 
-			issues.push(...result.issues);
+			issues.push(...output.issues);
 		}
 
-		return { issues };
+		return new Failure(issues);
+	}
+
+	/** @internal */
+	protected override _matches(value: unknown): boolean | undefined {
+		for (const schema of this._schemas) {
+			const accepts = schema._accepts(value);
+			if (accepts !== false) return accepts;
+		}
+		return false;
 	}
 }

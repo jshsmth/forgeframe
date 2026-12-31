@@ -70,6 +70,8 @@ Which suite to run or extend, and the fixtures and conventions they share. Paths
 | Suite | Covers |
 |-------|--------|
 | `prop-schema.test.ts` | The `prop.*` builders: validation, refinements, defaults, presence, and copied construction arguments. |
+| `prop-fast-paths.test.ts` | The shortcuts of `prop.*` schemas against the general route that other libraries' schemas take, on seeded and hand-written values. |
+| `nested-foreign-schema.test.ts` | Call checks of function schemas that another copy of ForgeFrame made. |
 | `prop-definition-checks.test.ts` | Declaration checks shared by `create()` and `initHost()`: accessors, `deliverTo`, parameter names, and unknown options. |
 | `props.test.ts` | Normalization, the unchanged-output check, the delivery policy, and query/body parameter encoding. |
 | `prop-update.test.ts` | Pure update policy: which keys to normalize and which origin receives the update. |

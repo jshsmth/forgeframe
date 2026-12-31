@@ -5,7 +5,7 @@ desc: Deliberately mixed helpers and boundary tests for props/.
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-29T08:06:17Z
+updated: 2026-12-31T01:47:36Z
 ---
 
 # Prop schema callables
@@ -22,7 +22,8 @@ Covers `props/`. [Props update pipeline](../architecture/props-pipeline.md) hold
 | `FunctionSchema._validateInput` | A function default is a factory, so its result needs a check of its own. The presence rules are two guards around shared calls. |
 | `FunctionChecks.checkArguments`, `FunctionChecks.checkResult` | Each skips an undeclared side with one guard. The count check belongs to the argument list it reads. |
 | `assertPropDefinitions` | The parameter-name clash rule needs every earlier entry. A separate pass would read the definitions twice. |
-| `validateUnchanged` | Every trust boundary reads its outcome, so the comparison stays with the schema run it describes. |
+| `validateUnchanged` | Every trust boundary reads its outcome, so the comparison stays with the schema run it describes. The `_accepts` shortcut is one guard before both. |
+| `validateFields`, `fieldsMatch` | Each is one walk over an object whose steps depend on the order: declared fields, then the rest. Every row of a large prop runs them, so they share no per-field callback. |
 | `validateWithSchema` | The throw belongs to the schema run it reports. |
 | `propsToRequestParams` | Naming the parameter is one expression inside the loop that applies the delivery policy. |
 | `serializePropParameter` | Each branch is one expression. Objects use `stringifyForWire`, so a value JSON cannot encode fails as `VALIDATION`. |

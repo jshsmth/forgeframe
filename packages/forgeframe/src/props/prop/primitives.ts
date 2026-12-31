@@ -1,12 +1,11 @@
 import { ForgeFrameError } from "../../errors";
 import { isDate, isError, isPromise, isRegExp } from "../../utils/realm-values";
 import { FunctionChecks } from "../function-checks";
+import { isStandardSchema, type StandardSchemaV1 } from "../schema";
 import {
-	isStandardSchema,
-	type StandardSchemaV1,
-	type StandardSchemaV1Result,
-} from "../schema";
-import {
+	doubtOutput,
+	type Failure,
+	fail,
 	findFailedSchemaCheck,
 	getValueKind,
 	PropSchema,
@@ -52,14 +51,13 @@ export class StringSchema extends RefinableSchema<string, string, string> {
 	private _trim = false;
 
 	/** @internal */
-	protected _validate(value: unknown): StandardSchemaV1Result<string> {
+	protected _validate(value: unknown): string | Failure {
 		if (typeof value !== "string") {
-			return { issues: [{ message: `Expected string, got ${typeof value}` }] };
+			return fail(`Expected string, got ${typeof value}`);
 		}
 
 		const str = this._trim ? value.trim() : value;
-		const issue = findFailedSchemaCheck(this._checks, str);
-		return issue ? { issues: [issue] } : { value: str };
+		return findFailedSchemaCheck(this._checks, str) ?? str;
 	}
 
 	/**
@@ -117,12 +115,16 @@ export class StringSchema extends RefinableSchema<string, string, string> {
 				`prop.string().pattern() requires a regular expression, such as /^[a-z]+$/, got ${getValueKind(regex)}`,
 			);
 		}
+		// A copy keeps the flags, so a sticky pattern stays anchored to the start,
+		// without reading or moving the caller's lastIndex.
+		const copy = new RegExp(regex.source, regex.flags);
 		return this._withCheck({
 			rank: STRING_PATTERN_RANK,
 			message: message || `String must match pattern ${regex}`,
-			// A fresh copy keeps the flags, so a sticky pattern stays anchored to the
-			// start, without reading or moving the caller's lastIndex.
-			test: (value) => new RegExp(regex.source, regex.flags).test(value),
+			test: (value) => {
+				copy.lastIndex = 0;
+				return copy.test(value);
+			},
 		});
 	}
 
@@ -193,18 +195,17 @@ export class StringSchema extends RefinableSchema<string, string, string> {
  */
 export class NumberSchema extends RefinableSchema<number, number, number> {
 	/** @internal */
-	protected _validate(value: unknown): StandardSchemaV1Result<number> {
+	protected _validate(value: unknown): number | Failure {
 		if (typeof value !== "number") {
-			return { issues: [{ message: `Expected number, got ${typeof value}` }] };
+			return fail(`Expected number, got ${typeof value}`);
 		}
 		if (Number.isNaN(value)) {
-			return { issues: [{ message: "Expected number, got NaN" }] };
+			return fail("Expected number, got NaN");
 		}
 		if (!Number.isFinite(value)) {
-			return { issues: [{ message: "Expected finite number" }] };
+			return fail("Expected finite number");
 		}
-		const issue = findFailedSchemaCheck(this._checks, value);
-		return issue ? { issues: [issue] } : { value };
+		return findFailedSchemaCheck(this._checks, value) ?? value;
 	}
 
 	/**
@@ -296,20 +297,17 @@ export class NumberSchema extends RefinableSchema<number, number, number> {
  */
 export class DateSchema extends RefinableSchema<Date, Date, number> {
 	/** @internal */
-	protected _validate(value: unknown): StandardSchemaV1Result<Date> {
+	protected _validate(value: unknown): Date | Failure {
 		if (!isDate(value)) {
-			return {
-				issues: [{ message: `Expected Date, got ${getValueKind(value)}` }],
-			};
+			return fail(`Expected Date, got ${getValueKind(value)}`);
 		}
 
 		const time = value.getTime();
 		if (Number.isNaN(time)) {
-			return { issues: [{ message: "Expected valid Date" }] };
+			return fail("Expected valid Date");
 		}
 
-		const issue = findFailedSchemaCheck(this._checks, time);
-		return issue ? { issues: [issue] } : { value };
+		return findFailedSchemaCheck(this._checks, time) ?? value;
 	}
 
 	/**
@@ -354,12 +352,12 @@ export class DateSchema extends RefinableSchema<Date, Date, number> {
  */
 export class BooleanSchema extends PropSchema<boolean> {
 	/** @internal */
-	protected _validate(value: unknown): StandardSchemaV1Result<boolean> {
+	protected _validate(value: unknown): boolean | Failure {
 		if (typeof value !== "boolean") {
-			return { issues: [{ message: `Expected boolean, got ${typeof value}` }] };
+			return fail(`Expected boolean, got ${typeof value}`);
 		}
 
-		return { value };
+		return value;
 	}
 }
 
@@ -390,14 +388,15 @@ export class FunctionSchema<
 	}
 
 	/** Checks factory outputs without invoking the returned callback or applying the default again. */
-	protected override _validateInput(value: unknown): StandardSchemaV1Result<T> {
+	override _validateInput(value: unknown): T | Failure {
 		if (value === undefined && this._default !== undefined) {
 			const fallback = this._getDefaultValue();
 			if (
 				(fallback === null && this._nullable) ||
 				(fallback === undefined && this._optional)
 			) {
-				return { value: fallback };
+				if (!this._accepts(fallback)) doubtOutput();
+				return fallback;
 			}
 			return this._validate(fallback);
 		}
@@ -405,14 +404,12 @@ export class FunctionSchema<
 	}
 
 	/** @internal */
-	protected _validate(value: unknown): StandardSchemaV1Result<T> {
+	protected _validate(value: unknown): T | Failure {
 		if (typeof value !== "function") {
-			return {
-				issues: [{ message: `Expected function, got ${typeof value}` }],
-			};
+			return fail(`Expected function, got ${typeof value}`);
 		}
 
-		return { value: value as T };
+		return value as T;
 	}
 }
 
@@ -431,8 +428,8 @@ export class AnySchema<T = NonNullable<unknown> | null> extends PropSchema<T> {
 	}
 
 	/** @internal */
-	protected _validate(value: unknown): StandardSchemaV1Result<T> {
-		return { value: value as T };
+	protected _validate(value: unknown): T | Failure {
+		return value as T;
 	}
 }
 
@@ -447,12 +444,10 @@ export class AnySchema<T = NonNullable<unknown> | null> extends PropSchema<T> {
  */
 export class ErrorSchema extends PropSchema<Error> {
 	/** @internal */
-	protected _validate(value: unknown): StandardSchemaV1Result<Error> {
+	protected _validate(value: unknown): Error | Failure {
 		return isError(value)
-			? { value }
-			: {
-					issues: [{ message: `Expected Error, got ${getValueKind(value)}` }],
-				};
+			? value
+			: fail(`Expected Error, got ${getValueKind(value)}`);
 	}
 }
 
@@ -467,12 +462,10 @@ export class ErrorSchema extends PropSchema<Error> {
  */
 export class RegExpSchema extends PropSchema<RegExp> {
 	/** @internal */
-	protected _validate(value: unknown): StandardSchemaV1Result<RegExp> {
+	protected _validate(value: unknown): RegExp | Failure {
 		return isRegExp(value)
-			? { value }
-			: {
-					issues: [{ message: `Expected RegExp, got ${getValueKind(value)}` }],
-				};
+			? value
+			: fail(`Expected RegExp, got ${getValueKind(value)}`);
 	}
 }
 
@@ -508,11 +501,9 @@ export class PromiseSchema<T, I = T> extends PropSchema<
 	}
 
 	/** @internal */
-	protected _validate(value: unknown): StandardSchemaV1Result<Promise<T>> {
+	protected _validate(value: unknown): Promise<T> | Failure {
 		return isPromise(value)
-			? { value: value as Promise<T> }
-			: {
-					issues: [{ message: `Expected Promise, got ${getValueKind(value)}` }],
-				};
+			? (value as Promise<T>)
+			: fail(`Expected Promise, got ${getValueKind(value)}`);
 	}
 }

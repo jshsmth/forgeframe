@@ -5,7 +5,7 @@ desc: The serialized props update sequence, from patch merge to host delivery an
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-30T05:00:25Z
+updated: 2026-12-31T01:47:36Z
 ---
 
 # Props update pipeline
@@ -45,6 +45,8 @@ A failure in steps 1 to 5 leaves the previous snapshot intact. A transport failu
 ## Validation
 
 - **Self-acceptance.** Each normalized value must pass its own schema unchanged (`validateUnchanged`, shared by normalization, the consumer's rechecks, and the host). Normalization reports a violation as a definition mistake.
+- **Proven self-acceptance.** Most `prop.*` outputs accept themselves by construction, so normalization validates them once. A schema calls `doubtOutput()` when that is not certain: after another library's schema, a default that its own schema may not accept, a union with a trim, a default or another library's schema in it, or an object that is returned instead of its copy. One doubt sends the whole prop through the second validation and comparison. A new schema type that can change its own output must call it too.
+- **Checks without a copy.** `validateUnchanged` first asks a `prop.*` schema whether it accepts the value unchanged (`_accepts`). That walk copies nothing and runs no app schema, default, or getter. Anything it cannot settle, such as a getter or a `Proxy` whose reads and descriptors disagree, is validated and compared as before.
 - **Rechecks.** Trust boundaries recheck supplied inputs and normalized outputs, so a mutated value is caught before it is used. In step 3, an update skips the keys it has just normalized.
 - **Rechecks after callbacks.** The component `validate` and a `url` function receive the candidate's own props and can change them, so an update rechecks every input and output after each one, as a render does. A change that the schema accepts unchanged is kept. A component with neither option skips these rechecks, because each one runs every schema twice more. Such an update therefore does not catch a schema that changes another prop of the same patch.
 - **Rechecks in a render.** A render checks the props before the component `validate`, and again before user code receives them. It skips a check that nothing could have invalidated or that another check covers:

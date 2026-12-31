@@ -25,6 +25,7 @@ import {
 import { assertAdmissible, handlePromises } from "../utils/wire-value";
 import { matchOrigin } from "../window/helpers";
 import { SELF_ACCEPTANCE_MIGRATIONS } from "./definition-checks";
+import { countDoubts, PropSchema } from "./prop/base";
 import {
 	isStandardSchema,
 	runSchema,
@@ -214,6 +215,8 @@ export function validateUnchanged(
 	value: unknown,
 	key: string,
 ): UnchangedValidationOutcome {
+	if (schema instanceof PropSchema && schema._accepts(value))
+		return { status: "unchanged" };
 	const result = runSchema(schema, value, key);
 	if ("issues" in result) return { status: "rejected", issues: result.issues };
 	return schemaOutputMatchesInput(value, result.value)
@@ -282,8 +285,10 @@ export function normalizeValue(
 	value: unknown,
 	key: string,
 ): unknown {
+	const doubts = countDoubts();
 	const normalized = validateWithSchema(schema, value, key);
-	assertSelfAccepting(validateUnchanged(schema, normalized, key), key);
+	if (!(schema instanceof PropSchema) || countDoubts() !== doubts)
+		assertSelfAccepting(validateUnchanged(schema, normalized, key), key);
 	return normalized;
 }
 

@@ -190,7 +190,7 @@ describe("package contract", () => {
 		// entry counts the shared chunk it imports, in either minified form.
 		{
 			label: "over",
-			shared: 140 * 1024,
+			shared: 160 * 1024,
 			react: 1024,
 			global: 1024,
 			rootImport: `import{a as e}from"./shared-abc.js";`,
@@ -198,7 +198,7 @@ describe("package contract", () => {
 		},
 		{
 			label: "over",
-			shared: 140 * 1024,
+			shared: 160 * 1024,
 			react: 1024,
 			global: 1024,
 			rootImport: `export*from"./shared-abc.js";`,
@@ -216,7 +216,7 @@ describe("package contract", () => {
 			label: "over",
 			shared: 1024,
 			react: 1024,
-			global: 140 * 1024,
+			global: 160 * 1024,
 			rootImport: `import{a as e}from"./shared-abc.js";`,
 			failing: ["forgeframe.global.js"],
 		},
