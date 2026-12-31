@@ -746,6 +746,18 @@ export const REVIEW_PAGES = Object.entries({
 			},
 		},
 	),
+	"page that gets a transition with only a delay": card("", LONG, {
+		page: {
+			steps: [
+				{},
+				{},
+				{ change: 'document.documentElement.style.transition = "all 0s 9s"' },
+				{},
+				{ change: 'document.documentElement.style.transition = ""' },
+				{},
+			],
+		},
+	}),
 	"half of the page": card("width:50%", TEXT),
 	"limited, on a page with a larger minimum": card("max-width:300px", "x", {
 		css: "html{min-width:500px}",
