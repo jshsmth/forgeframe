@@ -304,6 +304,8 @@ var snapshot = (record, index, before, isEnd) => {
 			const isMoving = playState === "running" && animation.playbackRate !== 0;
 			record[key] = (isMoving ? "moving " : playState + " ") + currentTime;
 			if (before.size && tree === document) record[key + " kept"] = before.has(animation) ? 1 : 0;
+			// A short one is not put at a time of ours, so its look depends on the frame.
+			if (isMoving && effect.getComputedTiming().duration < 1000) continue;
 			const { opacity, translate } = getComputedStyle(effect.target, effect.pseudoElement);
 			record[key + (isMoving ? " moving look" : " look")] = opacity + " " + translate;
 		}

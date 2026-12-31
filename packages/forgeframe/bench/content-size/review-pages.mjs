@@ -782,9 +782,9 @@ export const REVIEW_PAGES = Object.entries({
 	),
 	"columns with a width in the element": card(
 		"",
-		'<div><p style="width:30px;height:200px"></p></div>',
+		`<div><p style="width:30px;height:200px"></p></div>${TEXT}`,
 		{
-			css: "p{margin:0} #card div{columns:90px;column-gap:7px}",
+			css: "p{margin:0} #card div{columns:40px;column-gap:3px}",
 			page: { steps: [{}, {}, { change: 'card.append("more")' }, {}] },
 		},
 	),
