@@ -315,28 +315,145 @@ describe("One schema per prop", () => {
 		expect(validate).toHaveBeenCalledOnce();
 	});
 
-	it("never applies a host-side default: an omitted value the host schema would default is rejected", async () => {
+	it("applies the host's default for a prop that the consumer does not know yet", async () => {
+		const harness = createIframeIntegrationHarness();
+		const onClick = prop.function({ args: [] });
+		const instance = create({
+			tag: "host-default-applied",
+			url: "https://host.example.com/widget",
+			props: {
+				amount: prop.number(),
+				tags: prop.array(prop.string()).optional(),
+			},
+		})({ amount: 1 });
+		const local = vi.fn();
+		const { host, hostProps } = await harness.renderHost(instance, {
+			amount: prop.number(),
+			tags: prop.array(prop.string()).default(() => ["none"]),
+			theme: prop.string().default("light"),
+			onHelp: onClick.default(() => local),
+			note: prop.string().optional(),
+		});
+		const seen: unknown[] = [];
+		host.onProps((props) => void seen.push({ ...props }));
+
+		expect(hostProps).toEqual({
+			amount: 1,
+			tags: ["none"],
+			theme: "light",
+			onHelp: expect.any(Function),
+		});
+		expect(Object.keys(hostProps)).not.toContain("note");
+		await (hostProps.onHelp as () => Promise<void>)();
+		expect(local).toHaveBeenCalledOnce();
+
+		await instance.updateProps({ tags: ["sent"] });
+		await instance.updateProps({ tags: undefined });
+		expect(seen).toMatchObject([
+			{ amount: 1, tags: ["sent"], theme: "light" },
+			{ amount: 1, tags: ["none"], theme: "light" },
+		]);
+	});
+
+	it("gives the callbacks of a host's default the rules that their types promise", async () => {
+		const harness = createIframeIntegrationHarness();
+		const instance = create({
+			tag: "host-default-callbacks",
+			url: "https://host.example.com/widget",
+			props: { note: prop.string().optional() },
+		})();
+		const ask = prop.function({
+			args: [prop.string()],
+			returns: prop.number(),
+		});
+		const answer = vi.fn((question: string) => question.length);
+		const { host, hostProps } = await harness.renderHost(instance, {
+			onAsk: ask.default(() => answer as never),
+			nested: prop
+				.object({ asks: prop.array(ask), done: prop.function({ args: [] }) })
+				.default({ asks: [answer as never], done: () => "dropped" as never }),
+			unchecked: prop.any().default(() => () => "raw"),
+		});
+		const props = hostProps as unknown as {
+			onAsk: (...args: unknown[]) => Promise<unknown>;
+			nested: { asks: (typeof props.onAsk)[]; done: () => Promise<unknown> };
+			unchecked: () => Promise<unknown>;
+		};
+		const [nestedAsk] = props.nested.asks;
+
+		for (const call of [props.onAsk, nestedAsk]) {
+			await expect(call?.("how")).resolves.toBe(3);
+			// As in a call that crosses, an extra undefined counts as omitted.
+			await expect(call?.("how", undefined)).resolves.toBe(3);
+			await expect(call?.(5)).rejects.toThrow(
+				forgeFrameError("VALIDATION", "args.0"),
+			);
+		}
+		expect(answer).toHaveBeenCalledTimes(4);
+		answer.mockReturnValue("text" as never);
+		await expect(props.onAsk("how")).rejects.toThrow(
+			forgeFrameError("VALIDATION", "result"),
+		);
+		await expect(props.nested.done()).resolves.toBeUndefined();
+		await expect(props.unchecked()).resolves.toBe("raw");
+
+		// The same function keeps its identity across updates.
+		const updated = new Promise<unknown>((resolve) => host.onProps(resolve));
+		await instance.updateProps({ note: "new" });
+		expect(((await updated) as typeof props).nested.asks[0]).toBe(nestedAsk);
+	});
+
+	it("keeps the values of a host's default that could never cross windows", async () => {
+		const harness = createIframeIntegrationHarness();
+		const instance = create({
+			tag: "host-default-local-values",
+			url: "https://host.example.com/widget",
+		})();
+		const rates = new Map([["EUR", 1]]);
+		const UNSAFE_JSON = '{"__proto__": {"isAdmin": true}, "name": "Ada"}';
+		const home = new URL("https://example.com/");
+		// A million paths through 20 objects; each is copied once.
+		let graph: Record<string, unknown> = { run: () => "raw" };
+		graph.self = graph;
+		for (let depth = 0; depth < 20; depth += 1)
+			graph = { left: graph, right: graph };
+		const { hostProps } = await harness.renderHost(instance, {
+			rates: z.instanceof(Map).default(() => rates),
+			links: z.custom<{ home: URL }>().default({ home }),
+			graph: z.custom<unknown>().default(graph),
+			parsed: z.custom<unknown>().default(() => JSON.parse(UNSAFE_JSON)),
+		});
+
+		expect(hostProps.rates).toBe(rates);
+		expect((hostProps.links as unknown as { home: URL }).home).toBe(home);
+		expect(hostProps.parsed).toHaveProperty("name", "Ada");
+		expect(hostProps.parsed).not.toHaveProperty("isAdmin");
+		let node = hostProps.graph as Record<string, unknown>;
+		expect(node.left).toBe(node.right);
+		while (node.left) node = node.left as Record<string, unknown>;
+		expect(node.self).toBe(node);
+		await expect((node.run as () => unknown)()).resolves.toBe("raw");
+	});
+
+	it("still rejects a host default that its own schema changes", async () => {
 		const harness = createIframeIntegrationHarness();
 		const container = mountContainer();
-		const Component = create({
-			tag: "host-default-not-applied",
-			url: "https://host.example.com/widget",
-			props: { tags: prop.array(prop.string()).optional() },
-		});
 		vi.spyOn(console, "error").mockImplementation(() => {});
-		const rendering = Component().render(container);
+		const rendering = create({
+			tag: "host-default-not-self-accepting",
+			url: "https://host.example.com/widget",
+		})().render(container);
 		void rendering.catch(() => {});
 		harness.attachHostToIframe(await harness.waitForIframe(container));
 
 		const host = harness.bootstrapHost({
-			tags: prop.array(prop.string()).default([]),
+			cents: z
+				.number()
+				.default(1)
+				.transform((dollars) => dollars * 100),
 		});
-		if (!host) throw new Error("Expected a host");
-		await expect(host.ready).rejects.toThrow(
-			forgeFrameError(
-				"VALIDATION",
-				"Validation failed: tags: value no longer matches its normalized schema output",
-			),
+		await expect(host?.ready).rejects.toThrow(
+			forgeFrameError("VALIDATION", `cents: ${SELF_ACCEPTANCE_RULE}`),
 		);
 	});
 });

@@ -24,6 +24,7 @@ import { PEER_HOST_ORIGIN, setVerifiedHostOrigin } from "../peer-host-origin";
 import {
 	createRecordingWindow,
 	dispatchRequest,
+	readResponseCode,
 	readResponseData,
 	waitForReply,
 } from "../posted-messages";
@@ -266,7 +267,7 @@ describe("Consumer lifecycle behavior", () => {
 				props: {
 					count: { schema: prop.number() },
 					secret: { schema: prop.string(), deliverTo: "same-origin" },
-					onReady: prop.function<() => void>(),
+					onReady: prop.function({ args: [] }),
 				},
 			},
 			{
@@ -325,17 +326,17 @@ describe("Consumer lifecycle behavior", () => {
 		expect(sendSpy).toHaveBeenCalledTimes(1);
 
 		const latestPayload = (await bootstrapPromise).props as {
-			onReady: { __id__: string };
+			onReady: { id: string };
 			count: number;
 			secret: string;
 		};
 
 		expect(latestPayload.count).toBe(2);
 		expect(latestPayload.secret).toBe("same-origin-only");
-		expect(latestPayload.onReady.__id__).toEqual(expect.any(String));
+		expect(latestPayload.onReady.id).toEqual(expect.any(String));
 		await expect(
 			requireValue(callHandler)(
-				{ id: latestPayload.onReady.__id__, args: [] },
+				{ id: latestPayload.onReady.id, args: [] },
 				createMessageSource(
 					requireValue(internal.transport.hostWindow),
 					window.location.origin,
@@ -361,7 +362,7 @@ describe("Consumer lifecycle behavior", () => {
 		await waitForReply(spoofedWindow);
 
 		expect(internal.transport.hostInitialized).toBe(false);
-		expect(readResponseData(spoofedWindow)).toEqual({ success: false });
+		expect(readResponseCode(spoofedWindow)).toBe("ORIGIN_REJECTED");
 
 		const waitPromise = internal.waitForHost.call(consumer);
 		dispatchHostMessage(MESSAGE_NAME.INIT, hostWindow, {
@@ -389,7 +390,7 @@ describe("Consumer lifecycle behavior", () => {
 		await waitForReply(spoofedWindow);
 
 		expect(closeSpy).not.toHaveBeenCalled();
-		expect(readResponseData(spoofedWindow)).toEqual({ success: false });
+		expect(readResponseCode(spoofedWindow)).toBe("ORIGIN_REJECTED");
 
 		dispatchHostMessage(MESSAGE_NAME.CLOSE, hostWindow, {
 			claimedUid: consumer.uid,
@@ -475,7 +476,7 @@ describe("Consumer lifecycle behavior", () => {
 		await waitForReply(spoofedWindow);
 
 		expect(onError).not.toHaveBeenCalled();
-		expect(readResponseData(spoofedWindow)).toEqual({ success: false });
+		expect(readResponseCode(spoofedWindow)).toBe("ORIGIN_REJECTED");
 
 		dispatchHostMessage(MESSAGE_NAME.ERROR, hostWindow, {
 			data: { message: "host failed" },
@@ -503,7 +504,7 @@ describe("Consumer lifecycle behavior", () => {
 		await waitForReply(spoofedWindow);
 
 		expect(consumer.exports).toBeUndefined();
-		expect(readResponseData(spoofedWindow)).toEqual({ success: false });
+		expect(readResponseCode(spoofedWindow)).toBe("ORIGIN_REJECTED");
 
 		dispatchHostMessage(MESSAGE_NAME.EXPORT, hostWindow, {
 			data: { ready: true },
@@ -545,7 +546,7 @@ describe("Consumer lifecycle behavior", () => {
 		});
 		await waitForReply(spoofedWindow);
 
-		expect(readResponseData(spoofedWindow)).toEqual({ success: false });
+		expect(readResponseCode(spoofedWindow)).toBe("ORIGIN_REJECTED");
 
 		dispatchHostMessage(MESSAGE_NAME.GET_PEERS, hostWindow, {
 			data: {
@@ -868,7 +869,9 @@ describe("Consumer lifecycle behavior", () => {
 	});
 
 	it("should establish the render lock before lifecycle callbacks can re-enter", async () => {
-		const consumer = createConsumer();
+		const consumer = createConsumer({
+			props: { value: prop.string().optional() },
+		});
 		const internal = getInternals(consumer);
 		const container = document.createElement("div");
 		document.body.append(container);

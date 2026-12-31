@@ -13,6 +13,7 @@
 
 import { ForgeFrameError } from "../errors";
 import { observeAsyncResult } from "../utils/promise";
+import { isObjectRecord } from "../utils/realm-values";
 
 /**
  * The Standard Schema V1 interface.
@@ -282,7 +283,7 @@ function formatIssuePath(
 	}
 
 	const segments = path.map((segment) => {
-		if (typeof segment === "object" && segment !== null) {
+		if (isObjectRecord(segment)) {
 			if ("key" in segment && segment.key !== undefined) {
 				return String(segment.key);
 			}

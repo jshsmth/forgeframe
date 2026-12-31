@@ -3,7 +3,15 @@
  *
  * Covers function reference lifecycle, recursive serialization/deserialization, and bridge call routing through messenger handlers.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	onTestFinished,
+	vi,
+} from "vitest";
 import {
 	deserializeFunctions,
 	FunctionBridge,
@@ -21,10 +29,17 @@ const acceptAnySource = () => true;
 
 /** A remote function reference with the given ID, as the wire carries it. */
 const remoteRef = (id: string, name = id) => ({
-	__type__: "function" as const,
-	__id__: id,
-	__name__: name,
+	__forgeframe_wire_type__: "function" as const,
+	id,
+	name,
 });
+
+/** What any encoded function looks like. */
+const functionRef = {
+	__forgeframe_wire_type__: "function",
+	id: expect.any(String),
+	name: expect.any(String),
+};
 
 /**
  * Creates a messenger test double with handler lookup and a `CALL` trigger helper.
@@ -54,19 +69,23 @@ const createMockMessenger = () => {
 		return handler && !unsubscribed.has(handler) ? handler : undefined;
 	};
 
+	/** Delivers a `CALL` with any data, as a broken peer could send it. */
+	const simulateMessage = async (data: unknown) => {
+		const handler = getHandler(MESSAGE_NAME.CALL);
+		if (!handler) throw new Error("No handler registered");
+		return handler(data, {
+			uid: "test",
+			domain: "https://test.com",
+			window,
+		});
+	};
+
 	return {
 		...messenger,
 		getHandler,
-		simulateCall: async (id: string, args: unknown[]) => {
-			const handler = getHandler(MESSAGE_NAME.CALL);
-			if (handler) {
-				return handler(
-					{ id, args },
-					{ uid: "test", domain: "https://test.com", window },
-				);
-			}
-			throw new Error("No handler registered");
-		},
+		simulateMessage,
+		simulateCall: (id: string, args: unknown[]) =>
+			simulateMessage({ id, args }),
 	};
 };
 
@@ -88,15 +107,15 @@ describe("FunctionBridge", () => {
 			const fn = () => "hello";
 			const ref = bridge.serialize(fn);
 
-			expect(ref.__type__).toBe("function");
-			expect(typeof ref.__id__).toBe("string");
-			expect(ref.__name__).toBe("fn");
+			expect(ref.__forgeframe_wire_type__).toBe("function");
+			expect(typeof ref.id).toBe("string");
+			expect(ref.name).toBe("fn");
 		});
 
 		it('should use "anonymous" for unnamed functions', () => {
 			const ref = bridge.serialize(() => {});
 
-			expect(ref.__name__).toBe("anonymous");
+			expect(ref.name).toBe("anonymous");
 		});
 
 		it("should preserve the ID of the same function across serialization batches", async () => {
@@ -109,8 +128,8 @@ describe("FunctionBridge", () => {
 			const second = bridge.serialize(fn);
 			bridge.finishBatch();
 
-			expect(second.__id__).toBe(first.__id__);
-			await expect(messenger.simulateCall(first.__id__, [])).resolves.toBe(
+			expect(second.id).toBe(first.id);
+			await expect(messenger.simulateCall(first.id, [])).resolves.toBe(
 				"stable",
 			);
 		});
@@ -119,7 +138,7 @@ describe("FunctionBridge", () => {
 			const guardedBridge = new FunctionBridge(messenger, () => false);
 			const ref = guardedBridge.serialize(() => "private");
 
-			await expect(messenger.simulateCall(ref.__id__, [])).rejects.toThrow(
+			await expect(messenger.simulateCall(ref.id, [])).rejects.toThrow(
 				forgeFrameError(
 					"ORIGIN_REJECTED",
 					"Function call rejected from unexpected window",
@@ -171,7 +190,7 @@ describe("FunctionBridge", () => {
 			expect(() => bridge.serialize(() => "excess")).toThrow(
 				forgeFrameError("CAPACITY", "500 distinct callback limit"),
 			);
-			await expect(messenger.simulateCall(firstRef.__id__, [])).resolves.toBe(
+			await expect(messenger.simulateCall(firstRef.id, [])).resolves.toBe(
 				"first",
 			);
 		});
@@ -196,6 +215,7 @@ describe("FunctionBridge", () => {
 				MESSAGE_NAME.CALL,
 				{ id: "fn-123", args: ["arg1", "arg2"] },
 				null,
+				expect.any(Function),
 			);
 		});
 
@@ -233,6 +253,7 @@ describe("FunctionBridge", () => {
 				MESSAGE_NAME.CALL,
 				{ id: "fn-shared", args: ["next-window"] },
 				null,
+				expect.any(Function),
 			);
 		});
 
@@ -274,25 +295,12 @@ describe("FunctionBridge", () => {
 		});
 	});
 
-	describe("isFunctionRef", () => {
-		it("should return false for invalid objects", () => {
-			expect(FunctionBridge.isFunctionRef(null)).toBe(false);
-			expect(FunctionBridge.isFunctionRef(undefined)).toBe(false);
-			expect(FunctionBridge.isFunctionRef("string")).toBe(false);
-			expect(FunctionBridge.isFunctionRef({ __type__: "other" })).toBe(false);
-			expect(FunctionBridge.isFunctionRef({ __type__: "function" })).toBe(
-				false,
-			);
-			expect(FunctionBridge.isFunctionRef({ __id__: "test" })).toBe(false);
-		});
-	});
-
 	describe("call handler", () => {
 		it("should invoke local function when called", async () => {
 			const localFn = vi.fn().mockReturnValue("result");
 			const ref = bridge.serialize(localFn);
 
-			const result = await messenger.simulateCall(ref.__id__, ["arg1", "arg2"]);
+			const result = await messenger.simulateCall(ref.id, ["arg1", "arg2"]);
 
 			expect(localFn).toHaveBeenCalledWith("arg1", "arg2");
 			expect(result).toBe("result");
@@ -304,13 +312,22 @@ describe("FunctionBridge", () => {
 			);
 		});
 
+		it.each([undefined, null, {}, { id: "a" }, { id: 1, args: [] }])(
+			"should reject the malformed call %j",
+			async (call) => {
+				await expect(messenger.simulateMessage(call)).rejects.toThrow(
+					forgeFrameError("VALIDATION", "Malformed function call"),
+				);
+			},
+		);
+
 		it("strips the code from an application callback's ForgeFrameError", async () => {
 			const ref = bridge.serialize(() => {
 				throw new ForgeFrameError("CAPACITY", "app failure");
 			});
 
 			const error = await messenger
-				.simulateCall(ref.__id__, [])
+				.simulateCall(ref.id, [])
 				.catch((caught: unknown) => caught);
 
 			expect(error).not.toBeInstanceOf(ForgeFrameError);
@@ -320,7 +337,7 @@ describe("FunctionBridge", () => {
 		it("keeps the code of a relayed remote wrapper's own failure", async () => {
 			const peerWindow = {} as Window;
 			const relayed = bridge.deserialize(
-				{ __type__: "function", __id__: "peer-fn", __name__: "reset" },
+				remoteRef("peer-fn", "reset"),
 				peerWindow,
 				"https://peer.example",
 			);
@@ -328,7 +345,7 @@ describe("FunctionBridge", () => {
 			const ref = bridge.serialize(relayed);
 
 			const error = await messenger
-				.simulateCall(ref.__id__, [])
+				.simulateCall(ref.id, [])
 				.catch((caught: unknown) => caught);
 
 			expect(error).toEqual(forgeFrameError("CLOSED"));
@@ -357,7 +374,7 @@ describe("FunctionBridge", () => {
 					},
 				);
 				const wrapper = bridge.deserialize(
-					{ __type__: "function", __id__: "fn-live", __name__: "live" },
+					remoteRef("fn-live", "live"),
 					targetWin,
 					"https://target.com",
 				) as () => Promise<unknown>;
@@ -388,15 +405,13 @@ describe("FunctionBridge", () => {
 			const callback = () => 42;
 			const previous = bridge.serialize(callback);
 			bridge.clearLocal(true);
-			await expect(messenger.simulateCall(previous.__id__, [])).rejects.toThrow(
+			await expect(messenger.simulateCall(previous.id, [])).rejects.toThrow(
 				forgeFrameError("CLOSED", "not found"),
 			);
 			bridge.startBatch();
-			expect(bridge.serialize(callback).__id__).toBe(previous.__id__);
+			expect(bridge.serialize(callback).id).toBe(previous.id);
 			bridge.finishBatch();
-			await expect(messenger.simulateCall(previous.__id__, [])).resolves.toBe(
-				42,
-			);
+			await expect(messenger.simulateCall(previous.id, [])).resolves.toBe(42);
 		});
 
 		it("replaces all 500 callbacks atomically and admits staged calls before acknowledgement", async () => {
@@ -410,21 +425,21 @@ describe("FunctionBridge", () => {
 				bridge.serialize(() => index + 500),
 			);
 			await expect(
-				messenger.simulateCall(previous[0]?.__id__ ?? "", []),
+				messenger.simulateCall(previous[0]?.id ?? "", []),
 			).resolves.toBe(0);
 			await expect(
-				messenger.simulateCall(next[499]?.__id__ ?? "", []),
+				messenger.simulateCall(next[499]?.id ?? "", []),
 			).resolves.toBe(999);
 			expect(() => bridge.serialize(() => 1000)).toThrow(
 				forgeFrameError("CAPACITY", "500 distinct callback limit"),
 			);
 			bridge.finishBatch();
 			await expect(
-				messenger.simulateCall(previous[0]?.__id__ ?? "", []),
+				messenger.simulateCall(previous[0]?.id ?? "", []),
 			).rejects.toThrow(forgeFrameError("CLOSED", "not found"));
-			await expect(
-				messenger.simulateCall(next[0]?.__id__ ?? "", []),
-			).resolves.toBe(500);
+			await expect(messenger.simulateCall(next[0]?.id ?? "", [])).resolves.toBe(
+				500,
+			);
 		});
 
 		it("rolls back partial serialization and reuses existing identities", async () => {
@@ -432,18 +447,18 @@ describe("FunctionBridge", () => {
 			const previous = bridge.serialize(original);
 			bridge.startBatch();
 			for (let index = 0; index < 600; index++) {
-				expect(bridge.serialize(original).__id__).toBe(previous.__id__);
+				expect(bridge.serialize(original).id).toBe(previous.id);
 			}
 			const staged = bridge.serialize(() => "staged");
 			bridge.abortBatch();
-			await expect(messenger.simulateCall(previous.__id__, [])).resolves.toBe(
+			await expect(messenger.simulateCall(previous.id, [])).resolves.toBe(
 				"original",
 			);
-			await expect(messenger.simulateCall(staged.__id__, [])).rejects.toThrow(
+			await expect(messenger.simulateCall(staged.id, [])).rejects.toThrow(
 				forgeFrameError("CLOSED", "not found"),
 			);
 			bridge.startBatch();
-			expect(bridge.serialize(original).__id__).toBe(previous.__id__);
+			expect(bridge.serialize(original).id).toBe(previous.id);
 			bridge.finishBatch();
 		});
 
@@ -468,29 +483,29 @@ describe("FunctionBridge", () => {
 				bridge.abortBatch();
 			}
 			await expect(
-				messenger.simulateCall(previous[0]?.__id__ ?? "", []),
+				messenger.simulateCall(previous[0]?.id ?? "", []),
 			).resolves.toBe(0);
-			await expect(
-				messenger.simulateCall(next[0]?.__id__ ?? "", []),
-			).resolves.toBe(500);
+			await expect(messenger.simulateCall(next[0]?.id ?? "", [])).resolves.toBe(
+				500,
+			);
 			bridge.startBatch();
 			callbacks.forEach((fn, index) => {
-				expect(bridge.serialize(fn).__id__).toBe(next[index]?.__id__);
+				expect(bridge.serialize(fn).id).toBe(next[index]?.id);
 			});
 			bridge.finishBatch();
 			await expect(
-				messenger.simulateCall(previous[0]?.__id__ ?? "", []),
+				messenger.simulateCall(previous[0]?.id ?? "", []),
 			).rejects.toThrow(forgeFrameError("CLOSED", "not found"));
 			await expect(
-				messenger.simulateCall(next[499]?.__id__ ?? "", []),
+				messenger.simulateCall(next[499]?.id ?? "", []),
 			).resolves.toBe(999);
 			bridge.startBatch();
 			const fresh = bridge.serialize(() => "new capacity");
 			bridge.finishBatch();
 			await expect(
-				messenger.simulateCall(next[0]?.__id__ ?? "", []),
+				messenger.simulateCall(next[0]?.id ?? "", []),
 			).rejects.toThrow(forgeFrameError("CLOSED", "not found"));
-			await expect(messenger.simulateCall(fresh.__id__, [])).resolves.toBe(
+			await expect(messenger.simulateCall(fresh.id, [])).resolves.toBe(
 				"new capacity",
 			);
 		});
@@ -506,24 +521,22 @@ describe("FunctionBridge", () => {
 				forgeFrameError("CAPACITY", "500 distinct callback limit"),
 			);
 			bridge.abortBatch();
-			await expect(messenger.simulateCall(first.__id__, [])).resolves.toBe(
-				"first",
-			);
-			await expect(messenger.simulateCall(staged.__id__, [])).rejects.toThrow(
+			await expect(messenger.simulateCall(first.id, [])).resolves.toBe("first");
+			await expect(messenger.simulateCall(staged.id, [])).rejects.toThrow(
 				forgeFrameError("CLOSED", "not found"),
 			);
 			bridge.clearLocal();
-			await expect(messenger.simulateCall(first.__id__, [])).rejects.toThrow(
+			await expect(messenger.simulateCall(first.id, [])).rejects.toThrow(
 				forgeFrameError("CLOSED", "not found"),
 			);
 			bridge.startBatch();
 			const fresh = bridge.serialize(() => "fresh session");
 			bridge.finishBatch();
-			await expect(messenger.simulateCall(fresh.__id__, [])).resolves.toBe(
+			await expect(messenger.simulateCall(fresh.id, [])).resolves.toBe(
 				"fresh session",
 			);
 			bridge.destroy();
-			await expect(messenger.simulateCall(fresh.__id__, [])).rejects.toThrow(
+			await expect(messenger.simulateCall(fresh.id, [])).rejects.toThrow(
 				forgeFrameError("CLOSED", "not found"),
 			);
 		});
@@ -534,13 +547,13 @@ describe("FunctionBridge", () => {
 
 			bridge.finishBatch();
 
-			await expect(messenger.simulateCall(firstRef.__id__, [])).rejects.toThrow(
+			await expect(messenger.simulateCall(firstRef.id, [])).rejects.toThrow(
 				forgeFrameError(
 					"CLOSED",
-					`Function with id "${firstRef.__id__}" not found`,
+					`Function with id "${firstRef.id}" not found`,
 				),
 			);
-			await expect(messenger.simulateCall(secondRef.__id__, [])).resolves.toBe(
+			await expect(messenger.simulateCall(secondRef.id, [])).resolves.toBe(
 				"second",
 			);
 		});
@@ -573,7 +586,7 @@ describe("serializeFunctions", () => {
 			nested: { deep: { fn: unknown } };
 		};
 
-		expect(FunctionBridge.isFunctionRef(result.nested.deep.fn)).toBe(true);
+		expect(result.nested.deep.fn).toEqual(functionRef);
 	});
 
 	it("should serialize functions in array", () => {
@@ -581,9 +594,9 @@ describe("serializeFunctions", () => {
 
 		const result = serializeFunctions(arr, bridge) as unknown[];
 
-		expect(FunctionBridge.isFunctionRef(result[0])).toBe(true);
+		expect(result[0]).toEqual(functionRef);
 		expect(result[1]).toBe("string");
-		expect(FunctionBridge.isFunctionRef(result[2])).toBe(true);
+		expect(result[2]).toEqual(functionRef);
 	});
 
 	it("rejects a toJSON() result that contains its own source as a cycle", () => {
@@ -593,12 +606,15 @@ describe("serializeFunctions", () => {
 			}
 		}
 		expect(() => serializeFunctions(new SelfReferencing(), bridge)).toThrow(
-			forgeFrameError("VALIDATION", "Circular reference detected in props"),
+			forgeFrameError("VALIDATION", "Circular reference detected at self"),
 		);
 		expect(() =>
 			serializeFunctions({ items: [new SelfReferencing()] }, bridge),
 		).toThrow(
-			forgeFrameError("VALIDATION", "Circular reference detected in props"),
+			forgeFrameError(
+				"VALIDATION",
+				"Circular reference detected at items.0.self",
+			),
 		);
 	});
 
@@ -618,8 +634,8 @@ describe("serializeFunctions", () => {
 			second: { fn: unknown };
 		};
 
-		expect(FunctionBridge.isFunctionRef(result.first.fn)).toBe(true);
-		expect(FunctionBridge.isFunctionRef(result.second.fn)).toBe(true);
+		expect(result.first.fn).toEqual(functionRef);
+		expect(result.second.fn).toEqual(functionRef);
 	});
 
 	it("should throw on circular object references", () => {
@@ -638,7 +654,7 @@ describe("serializeFunctions", () => {
 		expect(() => serializeFunctions(value, bridge)).toThrow(
 			forgeFrameError(
 				"VALIDATION",
-				"Circular reference detected in props - arrays cannot contain circular references",
+				"Circular reference detected at 0 - arrays cannot contain circular references",
 			),
 		);
 	});
@@ -675,6 +691,55 @@ describe("serializeFunctions", () => {
 	});
 });
 
+describe("wire markers", () => {
+	const decode = (value: unknown) => {
+		const bridge = new FunctionBridge(createMockMessenger(), acceptAnySource);
+		onTestFinished(() => bridge.destroy());
+		return deserializeFunctions(
+			value,
+			bridge,
+			{} as Window,
+			"https://target.com",
+		);
+	};
+
+	it("ignores extra marker fields a later release may add", () => {
+		expect(typeof decode({ ...remoteRef("fn-1"), once: true })).toBe(
+			"function",
+		);
+		expect(
+			decode({
+				__forgeframe_wire_type__: "date",
+				__forgeframe_wire_value__: "2026-01-01T00:00:00.000Z",
+				zone: "UTC",
+			}),
+		).toEqual(new Date("2026-01-01T00:00:00.000Z"));
+		expect(
+			decode({
+				__forgeframe_wire_type__: "record",
+				__forgeframe_wire_value__: { __forgeframe_wire_type__: "date" },
+				note: 1,
+			}),
+		).toEqual({ __forgeframe_wire_type__: "date" });
+	});
+
+	it.each([
+		["an unknown type", { __forgeframe_wire_type__: "bigint" }],
+		["a type that is not a string", { __forgeframe_wire_type__: null }],
+		["a date without a value", { __forgeframe_wire_type__: "date" }],
+		[
+			"a record without an object",
+			{ __forgeframe_wire_type__: "record", __forgeframe_wire_value__: [] },
+		],
+		["a function without an ID", { __forgeframe_wire_type__: "function" }],
+	])("rejects %s with VALIDATION", (_label, marker) => {
+		for (const value of [marker, { nested: [marker] }])
+			expect(() => decode(value)).toThrow(
+				forgeFrameError("VALIDATION", "marker"),
+			);
+	});
+});
+
 describe("deserializeFunctions", () => {
 	let messenger: ReturnType<typeof createMockMessenger>;
 	let bridge: FunctionBridge;
@@ -708,10 +773,7 @@ describe("deserializeFunctions", () => {
 	});
 
 	it("should deserialize functions in array", () => {
-		const arr = [
-			{ __type__: "function" as const, __id__: "fn-1", __name__: "first" },
-			"string",
-		];
+		const arr = [remoteRef("fn-1", "first"), "string"];
 
 		const result = deserializeFunctions(
 			arr,

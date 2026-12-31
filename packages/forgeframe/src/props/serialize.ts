@@ -6,9 +6,9 @@
 import {
 	deserializeFunctions,
 	type FunctionBridge,
-	isSafeObjectKey,
 	serializeFunctions,
 } from "../communication/bridge";
+import { isSafeObjectKey } from "../communication/value-codec";
 import { getPropSchema } from "./normalize";
 import type { SerializedProps } from "./types";
 
@@ -34,9 +34,8 @@ export function serializeProps<P extends Record<string, unknown>>(
 		const serializedValue = serializeFunctions(
 			value,
 			bridge,
-			undefined,
-			undefined,
 			getPropSchema(definitions, key),
+			[key],
 		);
 		if (serializedValue !== undefined) result[key] = serializedValue;
 	}
@@ -71,6 +70,7 @@ export function deserializeProps<P extends Record<string, unknown>>(
 			consumerWin,
 			consumerOrigin,
 			getPropSchema(definitions, key),
+			[key],
 		);
 	}
 

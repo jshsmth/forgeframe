@@ -5,7 +5,7 @@ desc: Constraints, deliberately mixed helpers, and boundary tests for utils/ and
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-29T08:10:18Z
+updated: 2026-12-30T08:10:20Z
 ---
 
 # Utility and window callables
@@ -15,14 +15,14 @@ Covers `utils/` and `window/`. Rules about a single function are in its TSDoc. T
 ## Constraints
 
 - **One JSON encoder.** Encode application values that cross windows with `stringifyForWire`, never `JSON.stringify`, so a value JSON cannot encode always fails as `VALIDATION`. The `window.name` metadata is exempt, because ForgeFrame builds it from plain strings and a number.
-- **Array admission matches the bridge.** `assertDefinedArrayEntries` (`utils/wire-value.ts`) must walk arrays entry by entry and skip `__proto__`, as `serializeFunctions` (`communication/bridge.ts`) does. Otherwise it refuses props the bridge could send, or misses an entry it could have caught before the commit. It leaves objects with a `toJSON()` to the delivery check, because it must not run their encoder.
+- **Array admission matches the bridge.** `assertAdmissible` (`utils/wire-value.ts`) must walk arrays entry by entry and skip `__proto__`, as `encodeForWire` (`communication/value-codec.ts`) does. Otherwise it refuses props the bridge could send, or misses an entry it could have caught before the commit. It leaves objects with a `toJSON()` to the delivery check, because it must not run their encoder.
 
 ## Deliberately mixed
 
 | Function | Why it is not split |
 | --- | --- |
 | `generateUID` | A separate timestamp function would wrap one `toString(36)`. |
-| `unboxJsonPrimitive` | The array guard and the `"{}"` comparison only make sense beside the one encoding they qualify. That encoding uses `stringifyForWire`, so a boxed `BigInt` fails as `VALIDATION`. |
+| `unboxJsonPrimitive` | The array guard and the `"{}"` comparison only make sense beside the one encoding they qualify. A boxed `BigInt` returns before it, so the codec rejects it with its path. |
 | `buildWindowName` | Adding the prefix is its only rule. |
 | `readWindowNamePayload` | The `try` and the prefix check protect the read they sit beside. |
 | `isForgeFrameWindow` | It only turns a classification into a boolean. |

@@ -7,6 +7,7 @@ import {
 	type Dimensions,
 	type EventSubscriber,
 	type EventType,
+	type HostEvents,
 	prop,
 	type RemoteValue,
 } from "@/index";
@@ -26,6 +27,8 @@ declare const instance: ComponentInstance<Props, Props, Exports>;
 export const eventNames: IsEqual<
 	EventType,
 	| "render"
+	| "prerender"
+	| "prerendered"
 	| "rendered"
 	| "close"
 	| "closed"
@@ -34,6 +37,8 @@ export const eventNames: IsEqual<
 	| "props"
 	| "exports"
 	| "error"
+	| "cached"
+	| "restored"
 > = true;
 
 export const contextNames: IsEqual<ContextType, "iframe" | "popup"> = true;
@@ -45,6 +50,19 @@ export const instanceEvent: IsEqual<
 /** The payload a handler for event `E` receives. */
 type PayloadOf<E extends EventType> = ComponentEvents<Props, Exports>[E];
 export const errorPayload: IsEqual<PayloadOf<"error">, Error> = true;
+export const loadingPayloads: IsEqual<
+	PayloadOf<"prerender" | "prerendered">,
+	undefined
+> = true;
+export const cachedPayload: IsEqual<PayloadOf<"cached">, undefined> = true;
+export const restoredPayload: IsEqual<
+	PayloadOf<"restored">,
+	{ cachedMs: number }
+> = true;
+export const hostEvents: IsEqual<
+	keyof HostEvents,
+	"error" | "cached" | "restored"
+> = true;
 export const propsPayload: IsEqual<PayloadOf<"props">, Props> = true;
 export const exportsPayload: IsEqual<
 	PayloadOf<"exports">,
@@ -102,7 +120,7 @@ const Checkout = create({
 	url: "https://example.com/checkout",
 	props: { amount: prop.number(), note: prop.string().optional() },
 	exports: prop.object({
-		submit: prop.function<() => string>(),
+		submit: prop.function.unchecked<() => string>(),
 		createdAt: prop.date(),
 	}),
 });

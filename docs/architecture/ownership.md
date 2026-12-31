@@ -5,7 +5,7 @@ desc: Each subsystem's entry points and the state and work it owns.
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-28T09:28:26Z
+updated: 2026-12-30T08:53:31Z
 ---
 
 # Subsystem state ownership
@@ -24,11 +24,15 @@ Paths are relative to `packages/forgeframe/src`. The table shows where each kind
 | Host security | `core/host/security.ts`, `core/host/consumer-origin-policy.ts` | `security.ts` reads the browser's origin evidence. `consumer-origin-policy.ts` decides trust from it and reads no browser globals. |
 | Host transport | `core/host/transport.ts`, `core/host/peer-instances-options.ts` | The one-time INIT send, session ID, outbound export queue, messenger, export bridge, and peer-call bridge. `peer-instances-options.ts` checks `getPeerInstances()` options before a request is sent. |
 | Messaging | `communication/messenger.ts`, `communication/protocol.ts` | Trusted matchers, pending requests, message handlers, and listener lifetime. `protocol.ts` owns envelopes and encoding. |
-| Function bridge | `communication/bridge.ts` | Local callable IDs, remote wrappers, capacity, serialization batches, and the recursive codec. |
+| Errors that cross | `communication/wire-error.ts` | None. What an error carries to the other window, and how it is rebuilt there. |
+| Received requests | `communication/received-requests.ts` | The newest request number of each document a window showed, its running requests, and its last answers. |
+| Function bridge | `communication/bridge.ts` | Local callable IDs, remote wrappers, capacity, and serialization batches. |
+| Functions in calls | `communication/call-functions.ts` | The functions each window keeps for the other between a call and their collection, with their counts and the pending release message. |
+| Value codec | `communication/value-codec.ts` | The recursive codec for props, exports, and call arguments and results. |
 | Props and schemas | `props/normalize.ts`, `props/exports.ts`, `props/prop/`, `props/definition-checks.ts` | Normalization, the unchanged-output check for props and exports, the delivery policy, the `prop.*` builders, issue paths, and the declaration checks that `create()` and `initHost()` share. Only compiled definitions are cached. |
 | React adapter | `react.ts` (`forgeframe/react`), `drivers/react.ts` | Hook and ref ordering, the refs, and React render state. `drivers/react/lifecycle.ts` coordinates a mounted instance and its `instanceRef` handle; `drivers/react/prop-sync.ts` owns the commit queue. |
 | Supporting operations | `window/`, `utils/`, `events/` | Window adapters and `window.name` metadata, dimensions, origin matching and validation (`utils/origin-pattern.ts`), the opaque-origin check (`utils/origin.ts`), JSON encoding (`utils/json.ts`), wire values, promises and cleanup, IDs, and event subscriptions. |
-| Errors | `errors.ts` | `ForgeFrameError`, the `ForgeFrameErrorCode` union, and the helpers that send and rebuild a coded error. |
+| Errors | `errors.ts` | `ForgeFrameError`, the `ForgeFrameErrorCode` union, and the one check for a code. |
 
 ## Component definitions
 
@@ -49,7 +53,7 @@ Paths are relative to `packages/forgeframe/src`. The table shows where each kind
 
 ## Host handle
 
-Callers reach the host runtime only through the frozen `Host` handle: `ready`, `uid`, `tag`, `consumerOrigin`, the host controls, `onProps()`, `init()`, `destroy()`, `on()`, and `once()`. `ready` resolves to the consumer's props alone. Because the controls are not on the props, only `then` and `children` are reserved prop names (`core/host/reserved-props.ts`).
+Callers reach the host runtime only through the frozen `Host` handle: `ready`, `uid`, `tag`, `consumerOrigin`, `getConsumerWindow()`, the host controls, `onProps()`, `init()`, `destroy()`, `on()`, and `once()`. `ready` resolves to the consumer's props alone. Because the controls are not on the props, only `then` and `children` are reserved prop names (`core/host/reserved-props.ts`).
 
 ## React adapter
 
@@ -57,4 +61,4 @@ The adapter imports React directly, as an optional peer dependency. `createReact
 
 ## Errors
 
-Every error ForgeFrame raises is a `ForgeFrameError`, except the `AggregateError` that `closeAll()` rejects with. A failure inside a remote callback reaches the caller as a plain `Error`. Other errors from application code pass through, except where a rule wraps them, such as a component `validate` failure (`VALIDATION`). `normalizeError()` keeps a non-`Error` thrown value as `cause`.
+Every error ForgeFrame raises is a `ForgeFrameError`, except the `AggregateError` that `closeAll()` rejects with. A failure inside a remote callback reaches the caller as a plain `Error` with the [name and code](messages.md#requests-and-responses) as `cause`. Other errors from application code pass through, except where a rule wraps them, such as a component `validate` failure (`VALIDATION`). `normalizeError()` keeps a non-`Error` thrown value as `cause`.

@@ -3,7 +3,7 @@ name: guide/script-tag
 title: Script tag
 desc: Loading ForgeFrame from a script tag, with integrity hashes and self-hosting.
 created: 2026-12-29T01:33:12Z
-updated: 2026-12-29T13:17:05Z
+updated: 2026-12-29T23:52:09Z
 ---
 
 # Script tag
@@ -40,7 +40,9 @@ On the consumer page:
     url: 'https://pay.example.com/checkout',
     props: {
       amount: ForgeFrame.prop.number(),
-      onSuccess: ForgeFrame.prop.function(),
+      onSuccess: ForgeFrame.prop.function({
+        args: [ForgeFrame.prop.object({ transactionId: ForgeFrame.prop.string() })],
+      }),
     },
   });
 
@@ -68,7 +70,9 @@ On the host page, load the same file, then start the host. `REPLACE_WITH_THE_HAS
   const host = ForgeFrame.initHost({
     props: {
       amount: ForgeFrame.prop.number(),
-      onSuccess: ForgeFrame.prop.function(),
+      onSuccess: ForgeFrame.prop.function({
+        args: [ForgeFrame.prop.object({ transactionId: ForgeFrame.prop.string() })],
+      }),
     },
     consumerOrigins: ['https://shop.example.com'],
   });
@@ -85,7 +89,7 @@ On the host page, load the same file, then start the host. `REPLACE_WITH_THE_HAS
 </script>
 ```
 
-The two sides can load ForgeFrame differently. A partner can use the script tag while your host page uses the npm package. Run the same 2.x version on both sides when you can.
+The two sides can load ForgeFrame differently. A partner can use the script tag while your host page uses the npm package. Both sides need ForgeFrame 3. The versions do not have to be equal, because every 3.x version can talk to every other one.
 
 If `ForgeFrame` is undefined, check the library tag:
 
@@ -98,7 +102,7 @@ Load ForgeFrame once per page. Two copies, such as this script and an npm bundle
 
 A script tag gives the file full access to your page, so control what it can load:
 
-- **Pin an exact version.** An address without a version, or with only `@2`, changes under you when a release comes out.
+- **Pin an exact version.** An address without a version, or with only `@3`, changes under you when a release comes out.
 - **Add an integrity hash.** The browser then refuses a file that has changed. `crossorigin="anonymous"` is required for the check to work on another origin.
 - **Host the file yourself on payment, sign-in and account pages.** Then no CDN can change or withhold it. Copy `forgeframe.global.js` from the npm package to your own site.
 
@@ -122,7 +126,7 @@ If the page sends a Content Security Policy:
 
 ## Load it as an ES module
 
-Every 2.x release has this file. On the consumer page:
+Every release has this file. On the consumer page:
 
 ```html
 <div id="payment"></div>
@@ -135,7 +139,7 @@ Every 2.x release has this file. On the consumer page:
     url: 'https://pay.example.com/checkout',
     props: {
       amount: prop.number(),
-      onSuccess: prop.function(),
+      onSuccess: prop.function({ args: [prop.object({ transactionId: prop.string() })] }),
     },
   });
 
@@ -158,7 +162,7 @@ On the host page:
   const host = initHost({
     props: {
       amount: prop.number(),
-      onSuccess: prop.function(),
+      onSuccess: prop.function({ args: [prop.object({ transactionId: prop.string() })] }),
     },
     consumerOrigins: ['https://shop.example.com'],
   });
@@ -190,7 +194,7 @@ window.PaymentForm = create({
   url: 'https://pay.example.com/checkout',
   props: {
     amount: prop.number(),
-    onSuccess: prop.function(),
+    onSuccess: prop.function({ args: [prop.object({ transactionId: prop.string() })] }),
   },
 });
 ```

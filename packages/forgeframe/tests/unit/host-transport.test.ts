@@ -110,7 +110,7 @@ describe("HostTransport", () => {
 		ready.resolve();
 	});
 
-	it("should reject untrusted prop sources and apply serialized props for the consumer source", () => {
+	it("should reject untrusted prop sources and apply serialized props for the consumer source", async () => {
 		const { transport, consumerWindow } = createTransport();
 		const applySerializedProps = vi.fn(() => ({ success: true as const }));
 
@@ -122,21 +122,23 @@ describe("HostTransport", () => {
 		const foreignWindow = createRecordingWindow();
 		const payload = { amount: 42 };
 
-		expect(
-			handler?.(payload, {
-				uid: "foreign",
-				domain: "https://evil.example.com",
-				window: foreignWindow,
-			}),
-		).toEqual({ success: false });
+		await expect(
+			(async () =>
+				handler?.(payload, {
+					uid: "foreign",
+					domain: "https://evil.example.com",
+					window: foreignWindow,
+				}))(),
+		).rejects.toThrow(forgeFrameError("ORIGIN_REJECTED"));
 		expect(applySerializedProps).not.toHaveBeenCalled();
-		expect(
-			handler?.(payload, {
-				uid: "navigated",
-				domain: window.location.origin,
-				window: consumerWindow,
-			}),
-		).toEqual({ success: false });
+		await expect(
+			(async () =>
+				handler?.(payload, {
+					uid: "navigated",
+					domain: window.location.origin,
+					window: consumerWindow,
+				}))(),
+		).rejects.toThrow(forgeFrameError("ORIGIN_REJECTED"));
 		expect(applySerializedProps).not.toHaveBeenCalled();
 
 		expect(
@@ -403,6 +405,22 @@ describe("HostTransport", () => {
 		expect(sendSpy).not.toHaveBeenCalled();
 	}
 
+	it("treats a peer option set to undefined as omitted, and suggests the closest name", async () => {
+		const { transport } = createTransport();
+		vi.spyOn(transport.messenger, "send").mockResolvedValue(undefined);
+		await expect(
+			transport.getPeerInstances({ later: undefined } as object),
+		).resolves.toEqual([]);
+		await expect(
+			transport.getPeerInstances({ allTag: true } as object),
+		).rejects.toThrow(
+			forgeFrameError(
+				"VALIDATION",
+				'getPeerInstances() has no option "allTag". Did you mean "allTags"?',
+			),
+		);
+	});
+
 	it("rejects the removed anyConsumer peer option before sending", async () => {
 		await expectPeerOptionsRejected(
 			(transport) =>
@@ -519,9 +537,9 @@ describe("HostTransport", () => {
 			await expect(transport.exportData({ exported })).rejects.toBe(error);
 
 			const sent = requireValue(sendSpy.mock.calls[0])[3] as {
-				exported: { __id__: string };
+				exported: { id: string };
 			};
-			const id = sent.exported.__id__;
+			const id = sent.exported.id;
 			const call = requireValue(getHandler(transport, MESSAGE_NAME.CALL));
 			// The CALL handler throws synchronously for a released callback.
 			const answer = Promise.resolve().then(() =>

@@ -5,7 +5,7 @@ desc: The render sequence, verified host bootstrap, loading, and visibility.
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-29T09:13:02Z
+updated: 2026-12-30T09:08:27Z
 ---
 
 # Render and verified bootstrap
@@ -19,7 +19,8 @@ updated: 2026-12-29T09:13:02Z
    - resolves the URL against `document.baseURI`, checks its origin, and pins it;
    - resolves the container and emits `render`.
 3. **Check cancellation.** This happens right after `render`, before any placeholder, iframe, or popup exists, so a listener that calls `close()` leaves nothing to tear down. Resource creation and user templates also check it before advancing.
-4. **Open.** The renderer creates an iframe or opens a popup. The popup opens blank, shows its loading content, and then loads the pinned URL. In WebKit it opens at the URL, and the content is drawn in the blank document shown until the first response: WebKit disconnects a popup that navigates away from a blank page when the consumer sends `Cross-Origin-Opener-Policy: same-origin-allow-popups`. Chromium does not paint content drawn that way, so neither order suits every engine. A popup that the page opened and passed to `render()` is already blank, so it is named, drawn in and navigated in every engine, as a POST popup is. `window.name` carries the channel metadata.
+   `prerender` follows once the render is still active, before any template. An iframe and its loading content are attached in one synchronous step, and `prerendered` follows it.
+4. **Open.** The renderer creates an iframe or opens a popup. The popup opens blank, shows its loading content, emits `prerendered`, and then loads the pinned URL. A listener that closes the instance therefore stops the page request. In WebKit it opens at the URL, and the content is drawn in the blank document shown until the first response: WebKit disconnects a popup that navigates away from a blank page when the consumer sends `Cross-Origin-Opener-Policy: same-origin-allow-popups`. Chromium does not paint content drawn that way, so neither order suits every engine. A popup that the page opened and passed to `render()` is already blank, so it is named, drawn in and navigated in every engine, as a POST popup is. `window.name` carries the channel metadata.
 5. **Bootstrap.** Each new host document creates a session and requests the current props with BOOTSTRAP. The consumer checks that the request comes from the opened window at an admitted origin, filters the props for that origin, serializes the current callbacks, and clears remote exports from an earlier session.
 6. **Initialize.** The host validates the props, resolves `ready` to the live props object, and sends INIT with its session. With `autoInit: false`, INIT waits for `host.init()`. Reading props never sends INIT.
 7. **Complete.** The consumer accepts the matching session, completes loading, and resolves `render()` before the single `rendered` event, so a listener can close the instance without failing the render.
@@ -35,9 +36,9 @@ ForgeFrame never calls props by name. Instances have no built-in props, and only
 
 ## Failures
 
-- **Retryable.** A URL, configuration, or validation error before the `render` event rejects and leaves the instance open. So does a blocked popup (`POPUP_BLOCKED`), after its resources are released; a window that only looked blocked is closed. A popup passed to `render()` is claimed before validation: teardown closes it, and a retryable failure gives it back open. A later failure closes the instance.
+- **Retryable.** A URL, configuration, or validation error before the `render` event rejects and leaves the instance open. So does a blocked popup (`POPUP_BLOCKED`), after its resources are released. Only a missing or closed window counts as blocked: WebKit reports a new window as 0x0 until it is on screen. A popup passed to `render()` is claimed before validation: teardown closes it, and a retryable failure gives it back open. A later failure closes the instance.
 - **Host schemas reject the props.** The host sends the verified consumer an ERROR marked `initFailed`, with the error's code. The host's `error` event and `ready` receive the same `ForgeFrameError`; a failure that is not one, such as a throwing schema, is wrapped as `VALIDATION`. The consumer records the reason and keeps waiting, because the host can retry on the same page. A successful retry reports nothing. A timeout reports once, as `INIT_TIMEOUT`, with the host's reason in its message and the host's coded error as `cause`.
-- **Consumer props cannot be sent.** When the first-render props cannot be encoded, such as a `BigInt`, the consumer rejects the pending handshake at once, because a host that retries would read the same props.
+- **Consumer props cannot be sent.** When the first-render props cannot be encoded, such as a cycle, the consumer rejects the pending handshake at once, because a host that retries would read the same props.
 - **Other failed starts.** A failed BOOTSTRAP request, an invalid response, or a failed INIT delivery is reported on the host `error` event as a `ForgeFrameError` with the failure's code, and the failure as `cause`.
 - **Timeout start.** `initTimeout` runs from the moment the host page is requested. A lazy iframe is an exception, because the browser puts its request off without saying so: the timeout starts when the iframe comes into view or its page has loaded, whichever is first. On a page Chromium prerenders, which holds back cross-origin iframes, the same wait starts at `prerenderingchange`, for eager iframes too. Until then the render stays pending and holds updates.
 - **Unanswered requests.** `handshake-failure.ts` turns an unanswered BOOTSTRAP or INIT into `INIT_TIMEOUT`.
@@ -73,10 +74,10 @@ A browser discards an iframe's window when the iframe leaves the document, and g
 
 It never consults the registry for another definition, and nothing reconfigures a running host. After the bootstrap response, the allowlist is checked again as defence in depth.
 
-- **Channel metadata.** Protocol 3 `window.name` carries the consumer uid, tag, protocol, context, and claimed consumer origin. The host never rewrites it, so reloads and navigations keep the identity needed to reconnect.
+- **Channel metadata.** Protocol 4 `window.name` carries the consumer uid, tag, protocol, context, and claimed consumer origin. The host never rewrites it, so reloads and navigations keep the identity needed to reconnect.
 - **Other protocols.** A payload from another protocol throws a `VERSION_MISMATCH` upgrade error before any host state exists and before anything is sent to that unverified consumer. The error names the consumer's ForgeFrame version. In a window without a parent or opener there is no consumer to upgrade, so `initHost()` returns null.
 - **Consumer origin.** The host uses the consumer's origin when it can read it directly. Otherwise it uses the claimed one, which must be an exact HTTP(S) origin that passes the allowlist.
-- **Bootstrap response.** The consumer answers with `{ props }` only. The host requires that object and ignores other fields.
+- **Bootstrap response.** The consumer answers with `{ props, version, features }`. The host requires `props`, reads the other two as its [release](messages.md#versions-and-features), and ignores fields it does not know.
 - **Nested components.** These need no wire support. A host imports a child component and renders it as a consumer, and the child page starts its own host with the parent host's origin in `consumerOrigins`.
 
 ## Retry and teardown
@@ -97,6 +98,7 @@ It never consults the registry for another definition, and nothing reconfigures 
 The renderer stores explicit iframe visibility separately from loading concealment.
 
 - **Eager frames** use `display: none` while loading, so a custom template does not reserve space for both the iframe and the placeholder. The host therefore has no layout when `ready` resolves, and a height it measures then is wrong; so [`autoResize`](../guide/host-api.md#sizing-the-iframe-to-its-content) and the guide's observer skip a window without a width. Giving the frame layout before `ready` was measured and rejected: the host cannot get `ready` until its whole page is laid out, and in Chromium a same-origin host then takes focus from the consumer page, even when the iframe is `inert`.
+- **Followed content.** The host measures and the consumer fits: a RESIZE from `autoResize` is marked `content: true`, and the consumer adds the iframe's own border and padding, which the host cannot see. A followed width also gets `max-width: 100%`, so that the container, and not the content, has the last word.
 - **Lazy frames** use hidden visibility and keep their layout. An inline `display` that gives no box is cleared temporarily, so navigation can begin.
 - **Reveal.** After the placeholder fades out and is removed, prerender completion checks the current visibility, so a hide acknowledged during initialization stays in force. The iframe then fades in, whether it is eager or lazy. An iframe that `show()` revealed during loading stays opaque instead, and `render()` still resolves after the same delay. The renderer then restores the configured display, visibility, opacity, and transition with their CSS priorities.
 - **Styled frames.** When the caller configures any of those four styles, the default reveal animation is skipped, so it never overrides them.

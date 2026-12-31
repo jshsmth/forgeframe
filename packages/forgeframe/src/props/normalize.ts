@@ -12,8 +12,17 @@
 import { ForgeFrameError } from "../errors";
 import type { PropDefinition, PropDelivery } from "../types/props";
 import { stringifyForWire } from "../utils/json";
-import { isDate, isPlainObject } from "../utils/realm-values";
-import { assertDefinedArrayEntries } from "../utils/wire-value";
+import { hasOwnDeclaredField } from "../utils/own-field";
+import {
+	dateToIso,
+	isDate,
+	isError,
+	isObjectRecord,
+	isPlainObject,
+	isPromise,
+	isRegExp,
+} from "../utils/realm-values";
+import { assertAdmissible, handlePromises } from "../utils/wire-value";
 import { matchOrigin } from "../window/helpers";
 import { SELF_ACCEPTANCE_MIGRATIONS } from "./definition-checks";
 import {
@@ -51,12 +60,7 @@ function schemaOutputMatchesInput(
 		return true;
 	}
 
-	if (
-		typeof input !== "object" ||
-		input === null ||
-		typeof output !== "object" ||
-		output === null
-	) {
+	if (!isObjectRecord(input) || !isObjectRecord(output)) {
 		return false;
 	}
 
@@ -297,18 +301,59 @@ export function getPropSchema(
 }
 
 /**
+ * Props that 0.x called itself, each with the event that replaced it, so they
+ * can be retired in one place.
+ */
+const LIFECYCLE_PROP_EVENTS: Readonly<Record<string, string>> = {
+	onRender: "render",
+	onPrerender: "prerender",
+	onPrerendered: "prerendered",
+	onRendered: "rendered",
+	onDisplay: "rendered",
+	onClose: "close",
+	onDestroy: "closed",
+	onError: "error",
+	onProps: "props",
+	onResize: "resize",
+	onFocus: "focus",
+};
+
+/** The 0.x props that are options of `create()` now, by old name. */
+const OPTION_PROPS: Readonly<Record<string, string>> = {
+	cspNonce: "cspNonce",
+	timeout: "initTimeout",
+	dimensions: "dimensions",
+};
+
+/**
+ * Says what to do about an undeclared prop. Declaring an old lifecycle prop
+ * would only hide that nothing calls it, and declaring `cspNonce` would send
+ * the nonce to the host.
+ */
+function describeUndeclaredFix(name: string): string {
+	if (Object.hasOwn(LIFECYCLE_PROP_EVENTS, name))
+		return `ForgeFrame no longer calls it: use instance.event.on("${LIFECYCLE_PROP_EVENTS[name]}", handler). Declare it only if the host calls it.`;
+	if (Object.hasOwn(OPTION_PROPS, name))
+		return `ForgeFrame reads it from the ${OPTION_PROPS[name]} option of create(). Declare it only if the host needs it.`;
+	return "Add it to the props of create(), or do not pass it.";
+}
+
+/**
  * Converts supplied inputs to normalized props with each defined schema.
  *
  * @remarks
  * An omitted prop is validated as `undefined`, so a schema that rejects
  * `undefined` makes the prop required and a schema default supplies its
- * fallback. Undeclared inputs are dropped.
+ * fallback. An undeclared input rejects unless it is `undefined`: a page that
+ * passes one gets no other sign that it has no effect, and a later release can
+ * then reserve a new name without taking it from a page.
  *
  * @param input - Supplied schema inputs
  * @param definitions - Prop definitions
  * @param keys - Keys to normalize; every defined key when omitted
  * @returns Normalized values for the selected keys
- * @throws Error with the schema's "Validation failed" message
+ * @throws ForgeFrameError `VALIDATION` for an undeclared input, or with the
+ * schema's "Validation failed" message
  *
  * @internal
  */
@@ -317,6 +362,15 @@ export function normalizeProps(
 	definitions: object,
 	keys?: ReadonlySet<string>,
 ): Record<string, unknown> {
+	const undeclared = Object.keys(input).find(
+		(key) => input[key] !== undefined && !hasOwnDeclaredField(definitions, key),
+	);
+	if (undeclared !== undefined) {
+		throw new ForgeFrameError(
+			"VALIDATION",
+			`Prop "${undeclared}" is not declared by the component. ${describeUndeclaredFix(undeclared)}`,
+		);
+	}
 	const result: Record<string, unknown> = {};
 	for (const compiled of getCompiledPropDefinitions(definitions)) {
 		if (keys && !keys.has(compiled.key)) continue;
@@ -371,6 +425,29 @@ export function validateNormalizedProps(
 			`${key}: value no longer matches its normalized schema output`,
 		);
 	}
+}
+
+/**
+ * Adds the defaults of props that were not delivered. The host can declare a
+ * prop that the consumer does not know yet, or for which the consumer has no
+ * default. A prop whose schema returns `undefined` stays absent.
+ *
+ * @param receive - Gives a default the form in which the host uses it
+ * @throws ForgeFrameError `VALIDATION` when a missing prop is required
+ * @internal
+ */
+export function applyMissingDefaults(
+	props: Readonly<Record<string, unknown>>,
+	definitions: object,
+	receive: (value: unknown, schema: StandardSchemaV1) => unknown,
+): Record<string, unknown> {
+	const complete = { ...props };
+	for (const { key, definition } of getCompiledPropDefinitions(definitions)) {
+		if (readSuppliedProp(props, key) !== undefined) continue;
+		const value = normalizeValue(definition.schema, undefined, key);
+		if (value !== undefined) complete[key] = receive(value, definition.schema);
+	}
+	return complete;
 }
 
 /**
@@ -440,9 +517,24 @@ export function getDeliveredPropDefinitions<D extends object>(
 }
 
 /**
+ * Marks the promises in props that wait to be sent as handled. A prop that never
+ * leaves this window is not read, so its rejections stay the page's own.
+ *
+ * @internal
+ */
+export function handlePropPromises(
+	props: Readonly<Record<string, unknown>>,
+	definitions: object,
+): void {
+	for (const { key, definition } of getCompiledPropDefinitions(definitions))
+		if (definition.sendToHost !== false) handlePromises(props[key]);
+}
+
+/**
  * Selects the normalized props delivered to a host.
  *
- * @throws Error when a delivered array has an `undefined` entry or a hole
+ * @throws ForgeFrameError `VALIDATION` for a delivered value that JSON would
+ * change, such as a `Map` or an array with an `undefined` entry or a hole
  *
  * @internal
  */
@@ -454,14 +546,14 @@ export function getPropsForHost(
 	const result: Record<string, unknown> = {};
 	for (const { key, definition } of getCompiledPropDefinitions(definitions)) {
 		if (!isPropDelivered(definition, target)) continue;
-		assertDefinedArrayEntries(props[key], [key]);
+		assertAdmissible(props[key], [key]);
 		result[key] = props[key];
 	}
 	return result;
 }
 
 /**
- * Checks delivered arrays before render resources exist or an update commits.
+ * Checks delivered values before render resources exist or an update commits.
  *
  * @internal
  */
@@ -515,8 +607,32 @@ export function propsToRequestParams(
 function serializePropParameter(value: unknown): string | undefined {
 	if (value === undefined || value === null || typeof value === "function")
 		return undefined;
-	if (isDate(value)) return value.toJSON() ?? undefined;
+	if (isDate(value)) return dateToIso(value) ?? undefined;
 	return typeof value === "object"
-		? stringifyForWire(value, "a URL or body parameter")
+		? stringifyForWire(value, "a URL or body parameter", writeParameterValue)
 		: String(value);
+}
+
+/**
+ * Replaces what a nested Date's `toJSON()` returned, which a site can change,
+ * and refuses what only a message can carry.
+ */
+function writeParameterValue(
+	this: Record<string, unknown>,
+	key: string,
+	value: unknown,
+): unknown {
+	const original = this[key];
+	if (isDate(original)) return dateToIso(original);
+	const kind = isError(original)
+		? "an Error"
+		: isRegExp(original)
+			? "a RegExp"
+			: isPromise(original) && "a promise";
+	if (kind)
+		throw new ForgeFrameError(
+			"VALIDATION",
+			`Cannot send a URL or body parameter with ${kind} in it. Send plain data instead, or leave out queryParam and bodyParam.`,
+		);
+	return value;
 }

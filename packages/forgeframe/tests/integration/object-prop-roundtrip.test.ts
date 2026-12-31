@@ -62,12 +62,12 @@ describe("Ordinary object prop round trips", () => {
 			__forgeframe_wire_value__: "2026-01-01T00:00:00.000Z",
 		},
 	])(
-		"preserves ordinary marker records when JSON drops symbol metadata: %j",
+		"preserves ordinary marker records when JSON drops undefined metadata: %j",
 		async (expected) => {
 			const definitions = {
 				record: prop.any<Record<string, unknown>>(),
 			};
-			const record = { ...expected, metadata: Symbol("local metadata") };
+			const record = { ...expected, metadata: undefined };
 			const { instance, host, hostProps } = await renderWith(definitions, {
 				record,
 			});
@@ -314,9 +314,8 @@ describe("JSON encoder conversion", () => {
 		expect(hostProps.payload).toEqual(records("updated"));
 	});
 
-	it("keeps encoder receivers and reads encoded accessors and Dates once at bootstrap and update", async () => {
+	it("keeps encoder receivers and reads encoded accessors once at bootstrap and update", async () => {
 		const date = new Date("2026-01-02T03:04:05.678Z");
-		const dateEncoder = vi.spyOn(date, "toJSON");
 		let reads = 0;
 		let encodings = 0;
 		class CustomValue {
@@ -375,7 +374,6 @@ describe("JSON encoder conversion", () => {
 		expect(hostProps.custom).toEqual(delivered("initial"));
 		expect(reads).toBe(1);
 		expect(encodings).toBe(1);
-		expect(dateEncoder).toHaveBeenCalledTimes(2);
 		await expect(custom().callback()).resolves.toBe("initial");
 		await expect(custom().pair[1]()).resolves.toBe("initial");
 
@@ -383,7 +381,6 @@ describe("JSON encoder conversion", () => {
 		expect(hostProps.custom).toEqual(delivered("updated"));
 		expect(reads).toBe(2);
 		expect(encodings).toBe(2);
-		expect(dateEncoder).toHaveBeenCalledTimes(4);
 		await expect(custom().callback()).resolves.toBe("updated");
 		await expect(custom().pair[1]()).resolves.toBe("updated");
 	});
@@ -417,7 +414,11 @@ describe("JSON encoder conversion", () => {
 	});
 
 	it.each([
-		{ label: "a BigInt", payload: () => ({ amount: 1n }), cause: TypeError },
+		{
+			label: "a toJSON() that gives a BigInt",
+			payload: () => ({ toJSON: () => ({ amount: 1n }) }),
+			cause: TypeError,
+		},
 		{
 			label: "a cycle",
 			payload: () => {

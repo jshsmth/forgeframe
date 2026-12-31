@@ -121,6 +121,28 @@ describe("Prop rechecks while rendering", () => {
 		},
 	);
 
+	it("does not open a popup once popupFeatures changed a value", async () => {
+		const harness = createPopupIntegrationHarness();
+		const popupPrerenderTemplate = vi.fn(() => null);
+		const instance = create({
+			tag: "recheck-after-popup-features",
+			url: URL_BASE,
+			context: "popup",
+			props: { plan: planSchema },
+			popupPrerenderTemplate,
+			popupFeatures: (props) => {
+				corrupt(props.plan);
+				return { left: 10 };
+			},
+		})({ plan: { name: "free" } });
+
+		await expect(instance.render(mountContainer())).rejects.toThrow(
+			PLAN_REJECTED,
+		);
+		expect(popupPrerenderTemplate).not.toHaveBeenCalled();
+		expect(harness.getLastPopupOpen()).toBeNull();
+	});
+
 	it.each(["iframe", "popup"] as const)(
 		"does not send a value that a template changed in the initial request of a %s",
 		async (context) => {
@@ -467,7 +489,10 @@ describe("Prop rechecks while updating", () => {
 			// The host accepts any plan, so only the consumer can refuse it.
 			const definitions = {
 				plan: prop.any<{ name: string }>(),
-				onPick: prop.function<(value: string) => Promise<string>>(),
+				onPick: prop.function({
+					args: [prop.string()],
+					returns: prop.string(),
+				}),
 				step: prop.number(),
 			};
 			const change = (

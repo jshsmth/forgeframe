@@ -2,9 +2,21 @@
  * Internal helpers for preserving non-JSON runtime values on ForgeFrame's wire formats.
  */
 
+import type { FunctionRef } from "../communication/types";
+import { VERSION } from "../constants";
 import { ForgeFrameError } from "../errors";
 import { stringifyForWire } from "./json";
-import { isDate, isPlainObject } from "./realm-values";
+import {
+	dateToIso,
+	isCrossOriginObject,
+	isDate,
+	isError,
+	isNonArrayObject,
+	isObjectRecord,
+	isPlainObject,
+	isPromise,
+	isRegExp,
+} from "./realm-values";
 
 interface DateWireValue {
 	__forgeframe_wire_type__: "date";
@@ -12,68 +24,286 @@ interface DateWireValue {
 	__forgeframe_wire_value__: string | null;
 }
 
+interface PatternWireValue {
+	__forgeframe_wire_type__: "regexp";
+	__forgeframe_wire_value__: { source: string; flags: string };
+}
+
 interface RecordWireValue {
 	__forgeframe_wire_type__: "record";
 	__forgeframe_wire_value__: Record<string, unknown>;
 }
 
-/** Detects ordinary records that would look like codec markers after JSON omission. */
-export function needsRecordEscape(value: Record<string, unknown>): boolean {
-	const keys = Object.keys(value).filter(
-		(key) => value[key] !== undefined && typeof value[key] !== "symbol",
-	);
-	if (keys.length === 3 && toWrittenJsonValue(value.__type__) === "function") {
-		return keys.includes("__id__") && keys.includes("__name__");
-	}
-	if (keys.length !== 2) return false;
-	const wireType = toWrittenJsonValue(value.__forgeframe_wire_type__);
-	return (
-		(wireType === "date" || wireType === "record") &&
-		keys.includes("__forgeframe_wire_value__")
-	);
-}
+/**
+ * The field that makes a record a marker. Only the codec writes it, because a
+ * user record that has it crosses inside a `"record"` marker, whatever its
+ * type. A later 3.x release can therefore add a marker type without changing
+ * what older data means.
+ * @internal
+ */
+export const WIRE_TYPE_KEY = "__forgeframe_wire_type__";
 
-/** Reads a marker field as the receiver will parse it; raw JSON yields the value its text represents. */
-function toWrittenJsonValue(value: unknown): unknown {
-	return isObjectRecord(value) && isRawJsonValue(value)
-		? JSON.parse((value as { rawJSON: string }).rawJSON)
-		: value;
-}
-
-/** Escapes marker-shaped user data, including the escape marker itself. */
+/** Escapes user data that has the reserved field, including the escape marker itself. */
 export function escapeWireRecord(
 	value: Record<string, unknown>,
 ): Record<string, unknown> | RecordWireValue {
-	return needsRecordEscape(value)
+	return Object.hasOwn(value, WIRE_TYPE_KEY)
 		? { __forgeframe_wire_type__: "record", __forgeframe_wire_value__: value }
 		: value;
 }
 
-/** Recognizes escaped data without interpreting its inner record as a marker. */
-export function isRecordWireValue(value: unknown): value is RecordWireValue {
-	return (
-		isWireFrame(value, "record") &&
-		isObjectRecord(value.__forgeframe_wire_value__) &&
-		!Array.isArray(value.__forgeframe_wire_value__)
+/** A marker's payload, by type. @internal */
+export type WireMarker =
+	| { type: "date"; value: Date }
+	| { type: "error"; value: Record<string, unknown> }
+	| { type: "regexp"; value: RegExp }
+	| { type: "record"; value: Record<string, unknown> }
+	| { type: "function" | "promise"; value: FunctionRef };
+
+/**
+ * Reads the marker a parsed record is, or `undefined` for ordinary data.
+ * Extra fields are ignored, so a later release can add some.
+ *
+ * @throws ForgeFrameError `VALIDATION` for a malformed marker or a type this
+ * version does not know, which would otherwise arrive as ordinary data, and for
+ * a regular expression that this browser cannot build
+ * @param path - Where the record is, for the error message
+ * @internal
+ */
+export function readWireMarker(
+	record: object,
+	path: readonly string[] = [],
+): WireMarker | undefined {
+	if (!Object.hasOwn(record, WIRE_TYPE_KEY)) return undefined;
+	const marker = record as Record<string, unknown>;
+	const type = marker[WIRE_TYPE_KEY];
+	const value = marker.__forgeframe_wire_value__;
+	if (type === "date" && (typeof value === "string" || value === null))
+		return { type, value: new Date(value ?? Number.NaN) };
+	if (type === "regexp" && isNonArrayObject(value))
+		return { type, value: buildPattern(value, path) };
+	if ((type === "record" || type === "error") && isNonArrayObject(value))
+		return { type, value };
+	if (
+		(type === "function" || type === "promise") &&
+		typeof marker.id === "string" &&
+		typeof marker.name === "string"
+	)
+		return { type, value: record as FunctionRef };
+	throw new ForgeFrameError(
+		"VALIDATION",
+		`Received a ${JSON.stringify(type)} marker that ForgeFrame ${VERSION} cannot read`,
 	);
 }
 
-/** Matches the complete own-property shape of one marker record. */
-function isWireFrame(
-	value: unknown,
-	type: "date" | "record",
-): value is { __forgeframe_wire_value__: unknown } {
+/** Builds a received regular expression, whose syntax this browser may not know. */
+function buildPattern(
+	{ source, flags }: Record<string, unknown>,
+	path: readonly string[],
+): RegExp {
+	try {
+		return new RegExp(String(source), String(flags));
+	} catch (cause) {
+		throw new ForgeFrameError(
+			"VALIDATION",
+			`This browser cannot build the regular expression at ${describePath(path)}: ${(cause as Error).message}`,
+			{ cause },
+		);
+	}
+}
+
+const describePath = (path: readonly string[]): string =>
+	path.join(".") || "the root";
+
+/**
+ * Built-in objects whose data JSON drops, by `toString` tag. They reject even
+ * with fields of their own.
+ */
+const UNSENDABLE_TAGS: ReadonlySet<string> = new Set(
+	"Window BigInt Map Set WeakMap WeakSet WeakRef Blob File FormData URLSearchParams Headers Request Response ReadableStream WritableStream TransformStream ArrayBuffer SharedArrayBuffer".split(
+		" ",
+	),
+);
+
+/**
+ * Tags an object can have when it has no fields and still crosses intact: a
+ * class instance, a `Date`, the boxed primitives that JSON unboxes, and browser
+ * objects whose entries are fields, such as an element's `dataset`.
+ */
+const EMPTY_SENDABLE_TAGS: ReadonlySet<string> = new Set([
+	"Object",
+	"Date",
+	"String",
+	"Number",
+	"Boolean",
+	"DOMStringMap",
+	"DOMTokenList",
+	"DOMStringList",
+	"Storage",
+]);
+
+/**
+ * Names a value that JSON would change without an error, or returns
+ * `undefined` for one that can cross. Works for values from any window.
+ */
+function describeUnsendable(value: unknown): string | undefined {
+	if (typeof value === "symbol") return "symbol";
+	if (typeof value === "number")
+		return Number.isFinite(value) ? undefined : String(value);
+	if (!isNonArrayObject(value) || isPlainObject(value)) return undefined;
+	const tag = Object.prototype.toString.call(value).slice(8, -1);
+	if (UNSENDABLE_TAGS.has(tag) || ArrayBuffer.isView(value)) return tag;
+	// Its data would arrive without the value. Promise.resolve() makes it a real one.
+	if (typeof (value as { then?: unknown }).then === "function")
+		return "a library's own promise";
+	// Every node reads these two from a prototype, in any window.
+	if (
+		"nodeType" in value &&
+		"ownerDocument" in value &&
+		!Object.hasOwn(value, "nodeType")
+	)
+		return "DOM node";
+	// Any other type that names itself and shows JSON no field, such as an
+	// AbortSignal, so that a type added to the platform later rejects too.
+	return EMPTY_SENDABLE_TAGS.has(tag) || Object.keys(value).length > 0
+		? undefined
+		: tag;
+}
+
+/**
+ * Whether a value is a class instance that would arrive as `{}`. Its data can
+ * be in private fields, which nothing tells apart from an empty instance. One
+ * with a `toJSON()` has chosen what it sends. A dictionary whose prototype is
+ * itself empty, as some query parsers return, is no instance.
+ */
+function isDatalessInstance(value: unknown): boolean {
+	if (
+		!isNonArrayObject(value) ||
+		isPlainObject(value) ||
+		Object.prototype.toString.call(value) !== "[object Object]" ||
+		Object.keys(value).length > 0 ||
+		typeof (value as { toJSON?: unknown }).toJSON === "function"
+	)
+		return false;
+	const prototype: object = Object.getPrototypeOf(value);
+	return (
+		Object.getPrototypeOf(prototype) !== null ||
+		Reflect.ownKeys(prototype).length > 0
+	);
+}
+
+/**
+ * Whether {@link assertSendable} rejects an object that has no enumerable
+ * field, which a copy of its fields would hide.
+ * @internal
+ */
+export function isDataless(value: object): boolean {
+	return (
+		Object.keys(value).length === 0 &&
+		(describeUnsendable(value) !== undefined || isDatalessInstance(value))
+	);
+}
+
+/** Recognizes a browser event from any window, and React's wrapper around one. */
+function isDomEvent(value: unknown): boolean {
+	const isNativeEvent = (event: unknown): boolean =>
+		isObjectRecord(event) &&
+		"isTrusted" in event &&
+		typeof event.composedPath === "function";
 	return (
 		isObjectRecord(value) &&
-		Reflect.ownKeys(value).length === 2 &&
-		Object.hasOwn(value, "__forgeframe_wire_type__") &&
-		Object.hasOwn(value, "__forgeframe_wire_value__") &&
-		value.__forgeframe_wire_type__ === type
+		(isNativeEvent(value) || isNativeEvent(value.nativeEvent)) &&
+		!isPlainObject(value)
 	);
+}
+
+/** The error for a value of a kind that cannot cross. */
+function unsendable(
+	kind: string,
+	path: readonly string[],
+	options?: ErrorOptions,
+): ForgeFrameError {
+	return new ForgeFrameError(
+		"VALIDATION",
+		`Cannot send a value at ${describePath(path)}: ${kind} does not survive JSON. Send plain data, a Date or a function instead.`,
+		options,
+	);
+}
+
+/**
+ * Rejects another site's window or location. Check it before anything else
+ * reads the value, which would throw the browser's own error.
+ *
+ * @throws ForgeFrameError `VALIDATION`
+ * @internal
+ */
+export function assertReadable(value: object, path: readonly string[]): void {
+	if (isCrossOriginObject(value))
+		throw unsendable("another site's window", path);
+}
+
+/** Recognizes a BigInt and the object that boxes one. */
+function isBigInt(value: unknown): boolean {
+	return Object.prototype.toString.call(value) === "[object BigInt]";
+}
+
+/** Rejects a BigInt, unless the app gave them a `toJSON()`. */
+function assertBigIntEncodes(value: unknown, path: readonly string[]): void {
+	try {
+		JSON.stringify(value);
+	} catch (cause) {
+		// An error that the app's own toJSON() throws reaches the caller as it is.
+		if (!(cause instanceof TypeError)) throw cause;
+		throw unsendable("BigInt", path, { cause });
+	}
+}
+
+/**
+ * Rejects a value that JSON would change without a warning. Check it after
+ * `toJSON()`, whose result replaces the value.
+ *
+ * @param path - Where the value is, for the error message
+ * @throws ForgeFrameError `VALIDATION`
+ * @internal
+ */
+export function assertSendable(value: unknown, path: readonly string[]): void {
+	if (isBigInt(value)) assertBigIntEncodes(value, path);
+	if (isObjectRecord(value)) assertReadable(value, path);
+	if (isDomEvent(value))
+		throw new ForgeFrameError(
+			"VALIDATION",
+			`Cannot send a DOM event at ${path.join(".")}. A click handler such as onClick={props.onCancel} passes its event to the callback; write onClick={() => props.onCancel()} instead.`,
+		);
+	const kind = describeUnsendable(value);
+	if (kind) throw unsendable(kind, path);
+	if (isDatalessInstance(value))
+		throw new ForgeFrameError(
+			"VALIDATION",
+			`Cannot send a value at ${describePath(path)}: a class instance without enumerable fields would arrive as {}. Send a plain object, or give its class a toJSON() method.`,
+		);
+}
+
+/**
+ * Marks every promise in a value that waits to be sent as handled, because it
+ * can reject before its turn. Reads plain data only, and runs no getter.
+ * @internal
+ */
+export function handlePromises(waiting: unknown): void {
+	// A set also visits what is added on the way, and no value twice.
+	const found = new Set([waiting]);
+	for (const value of found) {
+		if (isPromise(value)) continue;
+		if (Array.isArray(value) || isPlainObject(value))
+			for (const key of Object.keys(value))
+				found.add(Object.getOwnPropertyDescriptor(value, key)?.value);
+	}
 }
 
 /** Rejects array entries that JSON would silently change to null. @internal */
-export function assertDefinedArrayEntry(value: unknown, path: string[]): void {
+export function assertDefinedArrayEntry(
+	value: unknown,
+	path: readonly string[],
+): void {
 	if (value === undefined) {
 		throw new ForgeFrameError(
 			"VALIDATION",
@@ -83,26 +313,33 @@ export function assertDefinedArrayEntry(value: unknown, path: string[]): void {
 }
 
 /**
- * Checks array contents without running custom JSON encoders. The walk reuses
- * `path`, restoring it unless an entry is rejected.
+ * Checks that a value can cross without running custom JSON encoders. The walk
+ * reuses `path`, restoring it unless a value is rejected.
  * @internal
  */
-export function assertDefinedArrayEntries(
+export function assertAdmissible(
 	value: unknown,
 	path: string[] = [],
 	seen: WeakSet<object> = new WeakSet<object>(),
 ): void {
-	if (typeof value !== "object" || value === null || seen.has(value)) return;
-	if (isDate(value)) return;
+	if (!isObjectRecord(value)) {
+		assertSendable(value, path);
+		return;
+	}
+	if (seen.has(value)) return;
+	assertReadable(value, path);
+	if (isDate(value) || isError(value) || isPromise(value) || isRegExp(value))
+		return;
 	// Encoded values are checked during delivery after their encoder runs. Arrays
 	// are walked, as the JSON bridge never converts them through `toJSON()`.
 	if (!Array.isArray(value) && hasJsonEncoder(value)) return;
+	assertSendable(value, path);
 	seen.add(value);
 	if (Array.isArray(value)) {
 		for (let index = 0; index < value.length; index++) {
 			path.push(String(index));
 			assertDefinedArrayEntry(value[index], path);
-			assertDefinedArrayEntries(value[index], path, seen);
+			assertAdmissible(value[index], path, seen);
 			path.pop();
 		}
 		return;
@@ -111,7 +348,7 @@ export function assertDefinedArrayEntries(
 		// Bridge encoding omits this field, so it cannot change a delivered array.
 		if (key === "__proto__") continue;
 		path.push(key);
-		assertDefinedArrayEntries(entry, path, seen);
+		assertAdmissible(entry, path, seen);
 		path.pop();
 	}
 }
@@ -132,42 +369,20 @@ function hasJsonEncoder(value: object): boolean {
 	return false;
 }
 
-function isObjectRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null;
-}
-
-/**
- * Encodes a Date as a JSON-safe wrapper for cross-window transport.
- * @internal
- */
+/** Encodes a Date as a JSON-safe wrapper for cross-window transport. @internal */
 export function encodeDateWireValue(value: Date): DateWireValue {
 	return {
 		__forgeframe_wire_type__: "date",
-		__forgeframe_wire_value__: value.toJSON(),
+		__forgeframe_wire_value__: dateToIso(value),
 	};
 }
 
-/**
- * Returns true when a value is a ForgeFrame Date wire wrapper.
- * @internal
- */
-export function isDateWireValue(value: unknown): value is DateWireValue {
-	return (
-		isPlainObject(value) &&
-		isWireFrame(value, "date") &&
-		(typeof value.__forgeframe_wire_value__ === "string" ||
-			value.__forgeframe_wire_value__ === null)
-	);
-}
-
-/**
- * Decodes a Date wire wrapper back into a Date instance.
- * @internal
- */
-export function decodeDateWireValue(value: DateWireValue): Date {
-	return value.__forgeframe_wire_value__ === null
-		? new Date(Number.NaN)
-		: new Date(value.__forgeframe_wire_value__);
+/** Encodes a regular expression without its `lastIndex`. @internal */
+export function encodePattern({ source, flags }: RegExp): PatternWireValue {
+	return {
+		__forgeframe_wire_type__: "regexp",
+		__forgeframe_wire_value__: { source, flags },
+	};
 }
 
 /** The platform's raw-JSON brand check, resolved once when the runtime has one. */
@@ -200,11 +415,14 @@ export function toJsonValue(value: object, key: string): unknown {
 /** Uses native unboxing without probing records through throwing slot checks. */
 function unboxJsonPrimitive(value: object): unknown {
 	// An array from toJSON() stays as it is, so the bridge still encodes its entries.
-	if (Array.isArray(value)) return value;
+	// A boxed BigInt does too, so the bridge rejects it with its path.
+	if (Array.isArray(value) || isBigInt(value)) return value;
 	// The dummy encoder returns the value after the native toJSON lookup.
 	// An empty property list skips record fields entirely, while native JSON
 	// still unboxes primitive wrappers. Return that conversion so coercion
 	// hooks run once, including for wrappers with customized prototypes.
 	const json = stringifyForWire({ toJSON: () => value }, "a value", []);
+	// Only a boxed NaN or infinity encodes as null; the codec then rejects it.
+	if (json === "null") return Number.NaN;
 	return json === "{}" || json === undefined ? value : JSON.parse(json);
 }

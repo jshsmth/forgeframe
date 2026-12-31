@@ -15,6 +15,7 @@ import {
 	assertIframeAttributeNames,
 	assertSandboxOption,
 } from "../render/iframe-configuration";
+import { assertPopupFeatures } from "../render/popup-layout";
 import type {
 	InferHostProps,
 	InferProps,
@@ -29,8 +30,11 @@ import type {
 	InferredComponentOptions,
 } from "../types/runtime";
 import { hasBrowserWindow } from "../utils/browser";
+import { assertDimensions } from "../utils/dimension";
+import { assertKnownOptions } from "../utils/known-options";
 import { assertOriginMatcher } from "../utils/origin-pattern";
 import { hasOwnDeclaredField } from "../utils/own-field";
+import { isNonArrayObject } from "../utils/realm-values";
 import { resolveComponentHostUrl } from "../utils/url";
 import {
 	clearIndexedInstances,
@@ -58,6 +62,7 @@ import { resolveRenderContext } from "./render-context";
 function validateComponentOptions<P>(options: ComponentOptions<P>): void {
 	// Removed names come first, so a renamed option is reported by its new name.
 	assertNoRemovedComponentOptions(options);
+	assertKnownOptions("create()", options, Object.keys(COMPONENT_OPTIONS));
 	assertComponentFields(options);
 	assertComponentMatchers(options);
 	resolveRenderContext(options.context, CONTEXT.IFRAME, "Component context");
@@ -76,11 +81,7 @@ function validateComponentOptions<P>(options: ComponentOptions<P>): void {
 
 /** Rejects a `create()` argument that cannot hold component options. */
 function assertComponentOptionsObject(options: unknown): void {
-	if (
-		typeof options !== "object" ||
-		options === null ||
-		Array.isArray(options)
-	) {
+	if (!isNonArrayObject(options)) {
 		throw new ForgeFrameError(
 			"VALIDATION",
 			"Component options must be an object",
@@ -148,6 +149,18 @@ function assertComponentFields<P>(options: ComponentOptions<P>): void {
 	}
 
 	if (
+		options.dimensions !== undefined &&
+		typeof options.dimensions !== "function"
+	)
+		assertDimensions("create() dimensions", options.dimensions);
+
+	if (
+		options.popupFeatures !== undefined &&
+		typeof options.popupFeatures !== "function"
+	)
+		assertPopupFeatures(options.popupFeatures);
+
+	if (
 		options.cspNonce !== undefined &&
 		(typeof options.cspNonce !== "string" || options.cspNonce === "")
 	) {
@@ -192,7 +205,32 @@ const REMOVED_COMPONENT_OPTIONS: Readonly<Record<string, string>> = {
 		'Component option "domain" was renamed. Use hostOrigins, which lists host origins such as "https://pay.example.com".',
 	timeout:
 		'Component option "timeout" was renamed. Use initTimeout; it bounds only the initial handshake, and remote callbacks have no timeout.',
+	autoResize:
+		'Component option "autoResize" had no effect and was removed. To size an iframe to its content, pass autoResize to initHost().',
 	defaultContext: 'Component option "defaultContext" was renamed. Use context.',
+};
+
+/** Every `create()` option; the compiler rejects a missing or extra name. */
+const COMPONENT_OPTIONS: Readonly<Record<keyof ComponentOptions, true>> = {
+	tag: true,
+	url: true,
+	hostOrigins: true,
+	props: true,
+	exports: true,
+	dimensions: true,
+	context: true,
+	peers: true,
+	sandbox: true,
+	containerTemplate: true,
+	prerenderTemplate: true,
+	popupPrerenderTemplate: true,
+	popupFeatures: true,
+	fadeDuration: true,
+	validate: true,
+	attributes: true,
+	style: true,
+	initTimeout: true,
+	cspNonce: true,
 };
 
 /** Throws a migration error for any removed component option. */
@@ -270,6 +308,8 @@ type RuntimeProps = Record<string, unknown>;
  * @typeParam S - The `exports` schema, inferred from `exports`
  * @param options - Component configuration options
  * @returns A component factory function
+ * @throws ForgeFrameError `VALIDATION` for a missing, invalid or unknown
+ * option, or a tag that is already registered
  *
  * @example
  * ```typescript
@@ -280,9 +320,9 @@ type RuntimeProps = Record<string, unknown>;
  *   url: 'https://auth.example.com/login',
  *   props: {
  *     email: prop.string(),
- *     onLogin: prop.function<(user: { id: string }) => void>(),
+ *     onLogin: prop.function({ args: [prop.object({ id: prop.string() })] }),
  *   },
- *   exports: prop.object({ reset: prop.function<() => void>() }),
+ *   exports: prop.object({ reset: prop.function({ args: [] }) }),
  * });
  *
  * const instance = LoginComponent({ email: 'user@example.com', onLogin: () => {} });

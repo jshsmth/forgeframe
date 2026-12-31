@@ -5,7 +5,7 @@ desc: React wrapper props, the instanceRef handle, prop syncing, server renderin
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T09:48:12Z
+updated: 2026-12-30T06:55:27Z
 ---
 
 # React Integration
@@ -20,7 +20,7 @@ The React component accepts your component props alongside these wrapper props:
 |------|------|-------------|
 | `onRendered` | `() => void` | Called once the instance has rendered, right after `instanceRef` receives it |
 | `onError` | `(err: Error) => void` | The instance's `error` event, plus construction, render, and prop-sync failures. Library failures are [`ForgeFrameError`s](../../README.md#errors); branch on `err.code`, such as `POPUP_BLOCKED`. Without it, each error is logged with `console.error` |
-| `onClose` | `() => void` | The instance's `close` event: the host or the user closed it, the user left the page while its popup was open, the page removed the iframe, `instanceRef.current.close()` was called, or the wrapper unmounted or changed `context` |
+| `onClose` | `() => void` | The instance's `close` event: the host or the user closed it, the user left the page while its popup was open, the page removed the iframe, `instanceRef.current.close()` was called, or the wrapper unmounted or changed `context`. In development, StrictMode mounts, unmounts and mounts again at once; that does not call it. A wrapper that your code unmounts right after it mounted does call it, just after the unmount. Later replays of effects, such as after a Suspense fallback or Fast Refresh, close the instance and do call it |
 | `context` | `'iframe' \| 'popup'` | Render mode; changing it closes the instance and renders a new one |
 | `instanceRef` | `React.Ref<ReactInstance<Exports>>` | Receives the rendered instance, and `null` when it closes, the wrapper unmounts, `context` changes, or rendering fails. Accepts a ref object or a callback ref |
 | `className` | `string` | Container CSS class |
@@ -29,7 +29,9 @@ The React component accepts your component props alongside these wrapper props:
 
 The handle `instanceRef` receives (`ReactInstance<Exports>`) has the instance's `uid`, `exports`, `event` (`on` and `once`, including the `exports` event), `resize()`, `focus()`, `show()`, `hide()` and `close()`. It has no `render()` or `updateProps()`: the wrapper renders the instance and sends prop changes itself. It is set only after `render()` resolves, so every method works on it; while the frame loads it is `null`.
 
-These names are reserved: `createReactComponent` throws a `VALIDATION` error for a component that declares a prop named `onRendered`, `onError`, `onClose`, `context`, `instanceRef`, `className`, `style`, `ref` or `key` (React keeps `ref` and `key` for itself). Give such a prop another name, such as `onHostClose`.
+Pass only these props and the ones the component declares. Anything else, including `children`, `data-*` and `aria-*`, fails the render and reaches `onError` as `VALIDATION`. Put such attributes on an element around the wrapper.
+
+These names are reserved: `createReactComponent` throws a `VALIDATION` error for a component that declares a prop named `onRendered`, `onError`, `onClose`, `context`, `instanceRef`, `className`, `style`, `ref` or `key` (React keeps `ref` and `key` for itself). Give such a prop another name, such as `onHostClose`. The list does not grow in 3.x: if a minor release adds a wrapper prop, a component that already declares that name keeps its own.
 
 ### Prop changes
 

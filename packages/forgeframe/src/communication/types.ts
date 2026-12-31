@@ -2,18 +2,28 @@
  * Internal communication wire contracts.
  */
 
+import type { WireError } from "./wire-error";
+
+/**
+ * Generic function type for cross-domain callable functions.
+ * @internal
+ */
+export type CallableFunction = (
+	...args: unknown[]
+) => unknown | Promise<unknown>;
+
 /**
  * Serialized function reference for cross-domain calls.
  *
  * @internal
  */
 export interface FunctionRef {
-	/** Type marker */
-	__type__: "function";
+	/** Type marker; see `utils/wire-value.ts` */
+	__forgeframe_wire_type__: "function";
 	/** Unique function ID */
-	__id__: string;
+	id: string;
 	/** Function name for debugging */
-	__name__: string;
+	name: string;
 }
 
 /**
@@ -30,17 +40,11 @@ export interface Message {
 	name: string;
 	/** Message payload */
 	data?: unknown;
-	/** Error information (for error responses) */
-	error?:
-		| {
-				message: string;
-				/**
-				 * The `ForgeFrameErrorCode` of an error ForgeFrame raised. Absent for
-				 * errors thrown by application code, such as a remote callback.
-				 */
-				code?: string | undefined;
-		  }
-		| undefined;
+	/**
+	 * Error information (for error responses). A later release may give it
+	 * another shape, so read it with `errorFromWire()`.
+	 */
+	error?: WireError | undefined;
 	/**
 	 * Message source metadata.
 	 *

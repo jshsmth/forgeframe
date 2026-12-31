@@ -402,11 +402,9 @@ function createBaseIntegrationHarness(options?: {
 				? initHost(definition, hostOptions)
 				: initHost({
 						...hostOptions,
-						...(definition === undefined
-							? {}
-							: {
-									props: definition as PropsDefinition<Record<string, unknown>>,
-								}),
+						props:
+							(definition as PropsDefinition<Record<string, unknown>>) ??
+							"unchecked",
 					}),
 		) as Host<HarnessHostProps<D>> | null;
 	};
@@ -546,4 +544,11 @@ export function createPopupIntegrationHarness(options?: {
 		...options,
 		popup: true,
 	});
+}
+
+/** The window of a same-site frame. The test's own `window` is Node's global object. */
+export function frameWindow(): Window {
+	const frame = document.createElement("iframe");
+	document.body.append(frame);
+	return frame.contentWindow as Window;
 }

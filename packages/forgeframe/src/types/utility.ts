@@ -46,6 +46,57 @@ export interface Dimensions {
 }
 
 /**
+ * What `autoResize` in `initHost()` follows.
+ *
+ * @remarks
+ * At least one of `height` and `width` must be `true`.
+ *
+ * @public
+ */
+export interface AutoResizeOptions {
+	/**
+	 * Keeps the iframe as tall as the content.
+	 *
+	 * @defaultValue false
+	 */
+	height?: boolean | undefined;
+	/**
+	 * Keeps the iframe as wide as the content wants to be, which for text is one
+	 * line, and never wider than its container on the page.
+	 *
+	 * @defaultValue false
+	 */
+	width?: boolean | undefined;
+	/**
+	 * A CSS selector for the element to follow. It is looked up again after each
+	 * change of the document, and the iframe keeps its size while nothing
+	 * matches. Without it, the whole page is followed.
+	 */
+	element?: string | undefined;
+}
+
+/**
+ * Features of the popup window that ForgeFrame opens.
+ *
+ * @remarks
+ * Only the features that browsers act on are here. Current browsers ignore
+ * requests for bars, scrolling, resizing or full screen. The size comes from
+ * `dimensions`. `noopener` and `noreferrer` are refused, because the popup and
+ * the page could not reach each other.
+ *
+ * @public
+ */
+export interface PopupFeatures {
+	/**
+	 * Distance from the left of the screen in CSS pixels. On a second screen it
+	 * can be negative. Omitted, the popup is centered over the page's window.
+	 */
+	left?: number | undefined;
+	/** Distance from the top of the screen in CSS pixels. Omitted, it is centered. */
+	top?: number | undefined;
+}
+
+/**
  * HTML attributes that can be applied to an iframe element.
  *
  * @remarks

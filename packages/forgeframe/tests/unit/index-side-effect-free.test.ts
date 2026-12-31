@@ -54,6 +54,7 @@ describe("Index side effects", () => {
 
 		// The stubbed consumer is this window, whose readable origin wins.
 		const host = publicEntrypoint.initHost({
+			props: "unchecked",
 			consumerOrigins: window.location.origin,
 		});
 

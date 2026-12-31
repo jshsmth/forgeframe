@@ -15,11 +15,11 @@ type Library = typeof import("../../src/index");
 
 interface WidgetProps extends Record<string, unknown> {
 	label: string;
-	onPick: (choice: string) => string;
+	onPick: (choice: string) => string | Promise<string>;
 }
 
 interface WidgetExports {
-	readLabel: () => string;
+	readLabel: () => string | Promise<string>;
 	fail: () => void;
 }
 
@@ -48,7 +48,7 @@ const hostPage = (body = "") => `<!doctype html><button>Pick</button>
 	<div id="inner" style="width:200px;height:100px"></div>
 	<script type="module">
 	import {create,initHost,prop} from "/library.js";
-	const props = {label:prop.string(), onPick:prop.function()};
+	const props = {label:prop.string(), onPick:prop.function({args:[prop.string()],returns:prop.string()})};
 	const host = initHost({props, consumerOrigins:"*"});
 	window.host = host;
 	window.props = await host.ready;
@@ -120,11 +120,14 @@ async function renderWidget(
 				dimensions,
 				props: {
 					label: prop.string(),
-					onPick: prop.function<(choice: string) => string>(),
+					onPick: prop.function({
+						args: [prop.string()],
+						returns: prop.string(),
+					}),
 				},
 				exports: prop.object({
-					readLabel: prop.function<() => string>(),
-					fail: prop.function<() => void>(),
+					readLabel: prop.function({ args: [], returns: prop.string() }),
+					fail: prop.function({ args: [] }),
 				}),
 			})({
 				label: "first",
@@ -317,11 +320,14 @@ test("waves of concurrent widgets keep their own state and leave nothing behind"
 			url,
 			props: {
 				label: prop.string(),
-				onPick: prop.function<(choice: string) => string>(),
+				onPick: prop.function({
+					args: [prop.string()],
+					returns: prop.string(),
+				}),
 			},
 			exports: prop.object({
-				readLabel: prop.function<() => string>(),
-				fail: prop.function<() => void>(),
+				readLabel: prop.function({ args: [], returns: prop.string() }),
+				fail: prop.function({ args: [] }),
 			}),
 		});
 		const results: { labels: unknown[]; tracked: number; frames: number }[] =

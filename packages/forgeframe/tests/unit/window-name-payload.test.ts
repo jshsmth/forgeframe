@@ -185,7 +185,8 @@ describe("classifyWindowNamePayload", () => {
 		["a fractional protocol", createPayload({ protocolVersion: 2.5 })],
 		["a missing uid", { ...createPayload(), uid: undefined }],
 		["an empty uid", createPayload({ uid: "" })],
-		["an invalid context", { ...createPayload(), context: "modal" }],
+		["an empty context", { ...createPayload(), context: "" }],
+		["a context that is not a string", { ...createPayload(), context: 1 }],
 		["an empty consumer domain", createPayload({ consumerDomain: "" })],
 		[
 			"a missing consumer domain",
@@ -210,6 +211,14 @@ describe("classifyWindowNamePayload", () => {
 		],
 	])("should classify a payload with %s as invalid", (_label, value) => {
 		expect(classifyWindowNamePayload(value)).toEqual({ kind: "invalid" });
+	});
+
+	it("should accept a context that a later 3.x release adds", () => {
+		const payload = { ...createPayload(), context: "dialog" };
+		expect(classifyWindowNamePayload(payload)).toEqual({
+			kind: "current",
+			payload,
+		});
 	});
 
 	it("should report a newer payload by its tag alone, since its other fields are unknown", () => {

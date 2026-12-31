@@ -3,6 +3,7 @@
 import { create, prop } from "forgeframe";
 import { createReactComponent, type ReactInstance } from "forgeframe/react";
 import * as React from "react";
+import { flushSync } from "react-dom";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -50,6 +51,43 @@ function RefLayoutParent({
 		React.createElement(Wrapped, { title: "layout", ref }),
 		React.createElement(Wrapped, { title: "cleanup", ref: forwardedRef }),
 	);
+}
+
+/** A shop that hides the form when it closes. */
+function ShopWithForm({
+	Wrapped,
+	onClose,
+}: {
+	Wrapped: React.ComponentType<{ title: string; onClose: () => void }>;
+	onClose: () => void;
+}): React.ReactElement | null {
+	const [open, setOpen] = React.useState(true);
+	return open
+		? React.createElement(Wrapped, {
+				title: "hello",
+				onClose: () => {
+					onClose();
+					setOpen(false);
+				},
+			})
+		: null;
+}
+
+/** A page that changes the wrapper's props as soon as it has mounted. */
+function ChangesAtOnce({
+	Wrapped,
+	onClose,
+	change,
+}: {
+	Wrapped: React.ComponentType<Record<string, unknown>>;
+	onClose: () => void;
+	change: Record<string, unknown> | null;
+}): React.ReactElement | null {
+	const [first, setFirst] = React.useState(true);
+	React.useLayoutEffect(() => setFirst(false), []);
+	if (!first && !change) return null;
+	const props = { key: "a", title: "hello", onClose };
+	return React.createElement(Wrapped, { ...props, ...(first ? {} : change) });
 }
 
 describe("React commits across the host boundary", () => {
@@ -112,6 +150,22 @@ describe("React commits across the host boundary", () => {
 		expect(ref.current).toBeNull();
 		expect(Component.instances).toHaveLength(0);
 	});
+
+	it.each(["children", "data-testid", "aria-label"])(
+		"reports the undeclared prop %s to onError and never opens the frame",
+		async (name) => {
+			const { Wrapped } = createTitleComponent(`react-undeclared-${name}`);
+			const onError = vi.fn();
+			const props = { title: "hello", onError, [name]: "extra" };
+			await commit(React.createElement(Wrapped, props));
+			await vi.waitFor(() =>
+				expect(onError).toHaveBeenCalledExactlyOnceWith(
+					forgeFrameError("VALIDATION", `Prop "${name}" is not declared`),
+				),
+			);
+			expect(container.querySelector("iframe")).toBeNull();
+		},
+	);
 
 	it("attaches the forwarded ref before parent layout effects and honors React 19 ref cleanups", async () => {
 		const { Component, Wrapped } = createTitleComponent(
@@ -306,6 +360,102 @@ describe("React commits across the host boundary", () => {
 		expect(onError).not.toHaveBeenCalled();
 	});
 
+	it.each([
+		{ mode: "StrictMode", wrapper: React.StrictMode },
+		{ mode: "production", wrapper: React.Fragment },
+	])(
+		"calls onClose once in $mode, when the form goes away",
+		async ({ mode, wrapper }) => {
+			const { Component, Wrapped } = createTitleComponent(
+				`react-close-${mode.toLowerCase()}`,
+			);
+			const onClose = vi.fn();
+			await commit(
+				React.createElement(
+					wrapper,
+					null,
+					React.createElement(ShopWithForm, { Wrapped, onClose }),
+				),
+			);
+			const { host } = await harness.bootstrapIframeHost(
+				container,
+				definitions,
+			);
+			await vi.waitFor(() =>
+				expect(Component.instances[0]?.uid).toBe(host.uid),
+			);
+			expect(onClose).not.toHaveBeenCalled();
+			await React.act(async () => host.close());
+			expect(onClose).toHaveBeenCalledOnce();
+			expect(container.querySelector("iframe")).toBeNull();
+		},
+	);
+
+	const modes = [
+		{ mode: "plain", Mode: React.Fragment },
+		{ mode: "StrictMode", Mode: React.StrictMode },
+	];
+
+	it.each(
+		modes.flatMap((mode) => [
+			{ ...mode, what: "hides it", change: null },
+			{ ...mode, what: "changes its key", change: { key: "b" } },
+			{ ...mode, what: "changes its context", change: { context: "popup" } },
+		]),
+	)(
+		"calls onClose once when the page $what as soon as it mounts ($mode)",
+		async ({ Mode, what, change }) => {
+			vi.spyOn(harness.consumerWindow, "open").mockReturnValue(
+				harness.hostWindow,
+			);
+			const { Component, Wrapped } = createTitleComponent(
+				`react-driver-at-once-${Mode === React.StrictMode}-${what.replaceAll(" ", "-")}`,
+			);
+			const onClose = vi.fn();
+			await commit(
+				React.createElement(
+					Mode,
+					null,
+					React.createElement(ChangesAtOnce, {
+						Wrapped: Wrapped as never,
+						onClose,
+						change,
+					}),
+				),
+			);
+
+			expect(onClose).toHaveBeenCalledOnce();
+			expect(Component.instances).toHaveLength(change ? 1 : 0);
+			await commit(null);
+			expect(onClose).toHaveBeenCalledTimes(change ? 2 : 1);
+		},
+	);
+
+	it.each(modes)(
+		"calls onClose once when it is unmounted in the task that mounts it ($mode)",
+		async ({ Mode }) => {
+			const { Component, Wrapped } = createTitleComponent(
+				`react-driver-same-task-${Mode === React.StrictMode}`,
+			);
+			const onClose = vi.fn();
+			await React.act(async () => {
+				flushSync(() =>
+					root.render(
+						React.createElement(
+							Mode,
+							null,
+							React.createElement(Wrapped, { title: "hello", onClose }),
+						),
+					),
+				);
+				flushSync(() => root.render(null));
+			});
+
+			expect(onClose).toHaveBeenCalledOnce();
+			expect(Component.instances).toEqual([]);
+		},
+	);
+
 	it("contains rejected lifecycle observers while rendering and teardown still complete", async () => {
 		const { Component, Wrapped } = createTitleComponent(
 			"react-rejected-lifecycle-observers",
@@ -496,7 +646,9 @@ describe("React commits across the host boundary", () => {
 	it("resets a removed callback prop to its default through React", async () => {
 		const fallback = () => "fallback";
 		const definitions = {
-			label: prop.function<() => string>().default(() => fallback),
+			label: prop
+				.function({ args: [], returns: prop.string() })
+				.default(() => fallback),
 		};
 		const Component = create({
 			tag: "react-host-callback-reset",
@@ -573,7 +725,7 @@ describe("React commits across the host boundary", () => {
 			props: definitions,
 			exports: prop.object({
 				ready: prop.boolean(),
-				total: prop.function<() => number>(),
+				total: prop.function({ args: [], returns: prop.number() }),
 			}),
 		});
 		const Wrapped = createReactComponent(Component);
@@ -780,7 +932,7 @@ describe("React commits across the host boundary", () => {
 			tag: "react-reserved-props",
 			url: "https://host.example.com/widget",
 			props: {
-				onClose: prop.function<() => void>().optional(),
+				onClose: prop.function({ args: [] }).optional(),
 				instanceRef: prop.string().optional(),
 			},
 		});
@@ -799,7 +951,9 @@ describe("React commits across the host boundary", () => {
 	});
 
 	it("lets the host keep one copy of an inline callback across parent re-renders", async () => {
-		const callbackDefinitions = { onPaid: prop.function<() => number>() };
+		const callbackDefinitions = {
+			onPaid: prop.function({ args: [], returns: prop.number() }),
+		};
 		const Wrapped = createReactComponent(
 			create({
 				tag: "react-inline-callback",

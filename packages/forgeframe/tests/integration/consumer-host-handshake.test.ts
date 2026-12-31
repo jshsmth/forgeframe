@@ -7,7 +7,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { deserializeMessage } from "@/communication/protocol";
 import { getHost } from "@/core/host/bootstrap";
-import { create, prop } from "@/index";
+import { create, prop, VERSION } from "@/index";
 import type { ComponentBaseOptions, ComponentUrlOptions } from "@/types";
 import { forgeFrameError } from "../forgeframe-error";
 import {
@@ -40,6 +40,8 @@ describe("Consumer/host handshake integration", () => {
 		expect(bootstrapResponses).toHaveLength(1);
 		expect(bootstrapResponses[0]?.data).toEqual({
 			props: { amount: 1 },
+			version: VERSION,
+			features: [],
 		});
 		expect(Object.hasOwn(hostProps, "children")).toBe(false);
 		expect(hostProps).toEqual({ amount: 1 });

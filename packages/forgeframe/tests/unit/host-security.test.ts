@@ -18,6 +18,7 @@ import { forgeFrameError } from "../forgeframe-error";
 import {
 	createRecordingWindow,
 	dispatchRequest,
+	readResponseCode,
 	readResponseData,
 	waitForReply,
 } from "../posted-messages";
@@ -58,7 +59,7 @@ async function startBootstrappedHost(
 		.mockResolvedValue(undefined);
 	await requireValue(
 		initHost({
-			...(propDefinitions === undefined ? {} : { props: propDefinitions }),
+			props: propDefinitions ?? "unchecked",
 			consumerOrigins: "*",
 			autoInit: false,
 		}),
@@ -131,7 +132,7 @@ describe("Host security", () => {
 		});
 		await waitForReply(spoofedWindow);
 
-		expect(readResponseData(spoofedWindow)).toEqual({ success: false });
+		expect(readResponseCode(spoofedWindow)).toBe("ORIGIN_REJECTED");
 		expect(await host.ready).toEqual({ amount: 10 });
 		expect(onProps).not.toHaveBeenCalled();
 		expect(onError).not.toHaveBeenCalled();
@@ -295,7 +296,11 @@ describe("Host security", () => {
 
 		window.name = buildWindowName(payload);
 
-		const host = initHost({ consumerOrigins: "*", autoInit: false });
+		const host = initHost({
+			props: "unchecked",
+			consumerOrigins: "*",
+			autoInit: false,
+		});
 
 		expect(host?.consumerOrigin).toBe("https://verified.example.com");
 	});

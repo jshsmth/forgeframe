@@ -68,8 +68,8 @@ for (const removed of ['default', 'ForgeFrame', 'getHostProps', 'isEmbedded', 'C
 assert.equal(isHost(), false);
 assert.deepEqual(prop.string().trim()['~standard'].validate(' value '), { value: 'value' });
 const callback = () => 42;
-assert.deepEqual(prop.function().default(() => callback)['~standard'].validate(undefined), { value: callback });
-assert.ok(prop.function().default(() => 42)['~standard'].validate(undefined).issues);
+assert.deepEqual(prop.function.unchecked().default(() => callback)['~standard'].validate(undefined), { value: callback });
+assert.ok(prop.function.unchecked().default(() => 42)['~standard'].validate(undefined).issues);
 const Component = create({ tag: 'installed-package', url: 'https://example.com/widget' });
 assert.equal(initHost(Component, { consumerOrigins: 'https://consumer.example.com' }), null);
 assert.throws(() => initHost(), (error) => error instanceof ForgeFrameError && error.code === 'VALIDATION' && error.message.includes('initHost(Component, { consumerOrigins })'));
@@ -107,8 +107,8 @@ assert.equal(context.ForgeFrame.VERSION, entrypoint.VERSION);
 		`import { create, initHost, prop, type ExportsOf, type HostOf, type HostPropsOf, type PropsOf, type RemoteValue, type StandardSchemaV1, type StringSchema } from 'forgeframe';
 const Component = create({
  tag: 'typed-package', url: 'https://example.com/widget',
- props: { count: prop.number().default(1), callback: prop.function<(n: number) => string>(), defaultedCallback: prop.function<() => number>().default(() => () => 42) },
- exports: prop.object({ reset: prop.function<() => void>() }),
+ props: { count: prop.number().default(1), callback: prop.function({ args: [prop.number()], returns: prop.string() }), defaultedCallback: prop.function({ args: [], returns: prop.number() }).default(() => () => 42) },
+ exports: prop.object({ reset: prop.function({ args: [] }) }),
 });
 const instance = Component({ callback: n => String(n) });
 void instance.updateProps({ count: 2 });
@@ -130,7 +130,7 @@ void result; void remoteResult; void startedCount;
 // Exact checks against the published declarations, so none widens to any.
 type IsEqual<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 type Simplify<T> = { [K in keyof T]: T[K] } & {};
-const exactProps: IsEqual<Simplify<PropsOf<typeof Component>>, { count: number; callback: (n: number) => string; defaultedCallback: () => number }> = true;
+const exactProps: IsEqual<Simplify<PropsOf<typeof Component>>, { count: number; callback: (n: number) => string | Promise<string>; defaultedCallback: () => number | Promise<number> }> = true;
 const exactReady: IsEqual<Simplify<Awaited<NonNullable<typeof started>['ready']>>, { count: number; callback: (n: number) => Promise<string>; defaultedCallback: () => Promise<number> }> = true;
 void exactProps; void exactReady;
 // @ts-expect-error a required prop cannot be reset to undefined
@@ -149,9 +149,9 @@ export const Library = create({
   scores: prop.record(prop.number()), mode: prop.enum(['a', 'b']),
   pair: prop.tuple(prop.string(), prop.number()), either: prop.union(prop.string(), prop.number()),
   when: prop.date().optional(), raw: prop.any<{ a: number }>(),
-  onDone: prop.function<(id: string) => void>(), wrapped: { schema: prop.string(), queryParam: true },
+  onDone: prop.function({ args: [prop.string()] }), wrapped: { schema: prop.string(), queryParam: true },
  },
- exports: prop.object({ reset: prop.function<() => void>() }),
+ exports: prop.object({ reset: prop.function({ args: [] }) }),
 });
 export const host = initHost(Library, { consumerOrigins: '*' });
 export const agnosticHost = initHost({ props: { n: prop.number() }, consumerOrigins: '*' });
@@ -259,7 +259,7 @@ assert.throws(() => reactEntrypoint.createReactComponent(Component, { React: {} 
 		`import { createRef } from 'react';
 import { create, prop } from 'forgeframe';
 import { createReactComponent, type ReactComponentOf, type ReactInstance } from 'forgeframe/react';
-const Component = create({ tag: 'typed-react', url: 'https://example.com/widget', props: { label: prop.string() }, exports: prop.object({ total: prop.function<() => number>() }) });
+const Component = create({ tag: 'typed-react', url: 'https://example.com/widget', props: { label: prop.string() }, exports: prop.object({ total: prop.function({ args: [], returns: prop.number() }) }) });
 const Wrapped: ReactComponentOf<typeof Component> = createReactComponent(Component);
 const instanceRef = createRef<ReactInstance<{ total: () => number }>>();
 const element = <Wrapped label="ready" instanceRef={instanceRef} style={{ display: 'block' }} />;

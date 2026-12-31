@@ -1,5 +1,5 @@
 import { ForgeFrameError } from "../errors";
-import type { Dimensions } from "../types/utility";
+import type { Dimensions, PopupFeatures } from "../types/utility";
 import { normalizeDimensionToNumber } from "../utils/dimension";
 import { getOpener, isWindowClosed } from "../window/helpers";
 import { isForgeFrameWindow } from "../window/name-payload";
@@ -33,15 +33,18 @@ export interface PopupOptions {
 	 * If a dimension cannot be parsed, a default of 500 pixels is used.
 	 */
 	dimensions: Dimensions;
+
+	/** Where the popup opens; a side that is left out is centered. */
+	position?: PopupFeatures;
 }
 
 /**
- * Opens a popup window centered on the screen with the specified options.
+ * Opens a popup window with the specified options.
  *
  * @remarks
  * This function creates a popup window using `window.open()` with sensible
  * defaults for security and usability:
- * - The popup is centered relative to the parent window
+ * - The popup is centered relative to the parent window, unless `position` places it
  * - The location bar is always shown (required for security)
  * - The popup is resizable and has scrollbars
  * - Menu bar, toolbar, and status bar are hidden
@@ -62,13 +65,12 @@ export function openPopup(options: PopupOptions): Window {
 	const width = normalizeDimensionToNumber(dimensions.width, 500);
 	const height = normalizeDimensionToNumber(dimensions.height, 500);
 
-	const features = buildPopupFeatures(width, height, window);
+	const features = buildPopupFeatures(width, height, window, options.position);
 
 	const win = window.open(url, name, features);
 
-	if (!win || isPopupBlocked(win)) {
-		// A window that only looked blocked must not stay open and untracked.
-		if (win) closePopup(win);
+	// The size says nothing: WebKit reports 0x0 until a new window is on screen.
+	if (!win || isWindowClosed(win)) {
 		throw new ForgeFrameError("POPUP_BLOCKED", "Popup blocked by browser");
 	}
 
@@ -177,34 +179,6 @@ export function focusPopup(win: Window): void {
 		}
 	} catch {
 		// Focus may fail cross-origin
-	}
-}
-
-/**
- * Checks if a window returned by `window.open()` was blocked by the browser.
- *
- * @remarks
- * A `null` reference is checked by the caller. For a returned window, this
- * function uses two heuristics:
- * - Attempting to access properties on a blocked popup throws an error
- * - Some browsers return a window with zero dimensions when blocked
- *
- * @param win - The Window object returned by `window.open()`
- * @returns `true` if the popup appears to be blocked, `false` otherwise
- *
- * @internal
- */
-function isPopupBlocked(win: Window): boolean {
-	try {
-		// Try to access a property - blocked popups throw errors
-		if (win.closed) return true;
-
-		// Some browsers return a window that's not really usable
-		if (win.innerHeight === 0 || win.innerWidth === 0) return true;
-
-		return false;
-	} catch {
-		return true;
 	}
 }
 

@@ -8,9 +8,10 @@
  */
 
 import { MESSAGE_TYPE } from "../constants";
-import { wireErrorCode } from "../errors";
 import { stringifyForWire } from "../utils/json";
+import { isNonArrayObject } from "../utils/realm-values";
 import type { Message } from "./types";
+import type { WireError } from "./wire-error";
 
 /**
  * Protocol prefix to identify ForgeFrame messages.
@@ -58,29 +59,18 @@ export function deserializeMessage(
 		const message = JSON.parse(json) as Message;
 
 		if (
-			!message ||
-			typeof message !== "object" ||
-			Array.isArray(message) ||
+			!isNonArrayObject(message) ||
 			typeof message.id !== "string" ||
 			!message.id ||
 			(message.type !== MESSAGE_TYPE.REQUEST &&
 				message.type !== MESSAGE_TYPE.RESPONSE) ||
 			typeof message.name !== "string" ||
 			!message.name ||
-			!message.source ||
-			typeof message.source !== "object" ||
-			Array.isArray(message.source) ||
+			!isNonArrayObject(message.source) ||
 			typeof message.source.uid !== "string" ||
 			!message.source.uid ||
 			typeof message.source.domain !== "string" ||
-			!message.source.domain ||
-			(message.error !== undefined &&
-				(!message.error ||
-					typeof message.error !== "object" ||
-					Array.isArray(message.error) ||
-					typeof message.error.message !== "string" ||
-					(message.error.code !== undefined &&
-						typeof message.error.code !== "string")))
+			!message.source.domain
 		) {
 			return null;
 		}
@@ -118,20 +108,6 @@ export function createRequestMessage(
 }
 
 /**
- * Reads an error's message as text. User code can leave `message` undefined or
- * assign any value to it, and the receiver drops a response without text.
- */
-function errorMessageText(error: Error): string {
-	const message: unknown = error.message;
-	if (typeof message === "string") return message;
-	try {
-		return String(message ?? "Unknown error");
-	} catch {
-		return "Unknown error";
-	}
-}
-
-/**
  * Creates a response message.
  *
  * @param requestId - The ID of the request being responded to
@@ -146,7 +122,7 @@ export function createResponseMessage(
 	requestId: string,
 	data: unknown,
 	source: { uid: string; domain: string },
-	error?: Error,
+	error?: WireError,
 ): Message {
 	return {
 		id: requestId,
@@ -154,11 +130,6 @@ export function createResponseMessage(
 		name: "response",
 		data,
 		source,
-		error: error
-			? {
-					message: errorMessageText(error),
-					code: wireErrorCode(error),
-				}
-			: undefined,
+		error,
 	};
 }

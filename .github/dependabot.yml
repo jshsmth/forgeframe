@@ -29,3 +29,8 @@ updates:
         update-types:
           - minor
           - patch
+    ignore:
+      # The 2.x release that the interop tests run against must stay 2.x.
+      - dependency-name: forgeframe-v2
+        update-types:
+          - version-update:semver-major

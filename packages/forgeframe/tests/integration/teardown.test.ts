@@ -181,7 +181,11 @@ describe("Consumer teardown", () => {
 			})().render(container);
 			harness.attachHostToIframe(await harness.waitForIframe(container));
 			const host = harness.withHostGlobals(() =>
-				initHost({ consumerOrigins: "*", autoResize: true }),
+				initHost({
+					props: "unchecked",
+					consumerOrigins: "*",
+					autoResize: true,
+				}),
 			);
 			await rendering;
 			expect(observer.observe).toHaveBeenCalledOnce();
@@ -202,7 +206,11 @@ describe("Consumer teardown", () => {
 			})().render(container, "popup");
 			await harness.waitForPopupOpen();
 			harness.withHostGlobals(() =>
-				initHost({ consumerOrigins: "*", autoResize: true }),
+				initHost({
+					props: "unchecked",
+					consumerOrigins: "*",
+					autoResize: true,
+				}),
 			);
 			await rendering;
 			expect(observer.observe).not.toHaveBeenCalled();

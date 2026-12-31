@@ -3,7 +3,15 @@
  *
  * Covers request/response flows, timeout and teardown behavior, message filtering, and trusted-domain enforcement semantics.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	onTestFinished,
+	vi,
+} from "vitest";
 import { FunctionBridge } from "@/communication/bridge";
 import { Messenger } from "@/communication/messenger";
 import {
@@ -12,7 +20,9 @@ import {
 	deserializeMessage,
 	serializeMessage,
 } from "@/communication/protocol";
-import { MESSAGE_TYPE } from "@/constants";
+import type { WireError } from "@/communication/wire-error";
+import { MESSAGE_NAME, MESSAGE_TYPE } from "@/constants";
+import { ForgeFrameError } from "@/errors";
 import { forgeFrameError } from "../forgeframe-error";
 import { createFrameWindow } from "../frame-window";
 import { requireValue } from "../require-value";
@@ -93,10 +103,11 @@ describe("Messenger", () => {
 			data = {} as unknown,
 			uid = "test-uid",
 			domain = "https://host.com",
+			id = "req-1",
 		} = {},
 	): string {
 		return serializeMessage(
-			createRequestMessage("req-1", name, data, { uid, domain }),
+			createRequestMessage(id, name, data, { uid, domain }),
 		);
 	}
 
@@ -115,13 +126,13 @@ describe("Messenger", () => {
 			origin = "https://target.com",
 			source = target,
 			error,
-		}: { origin?: string; source?: Window; error?: Error } = {},
+		}: { origin?: string; source?: Window; error?: unknown } = {},
 	): void {
 		const response = createResponseMessage(
 			readPosted(target).id,
 			data,
 			{ uid: "test-uid", domain: origin },
-			error,
+			error as WireError,
 		);
 		dispatchMessage(serializeMessage(response), source, origin);
 	}
@@ -193,10 +204,12 @@ describe("Messenger", () => {
 			expect(deferredWindow.addEventListener).not.toHaveBeenCalled();
 			deferred.listen();
 			deferred.listen();
-			expect(deferredWindow.addEventListener).toHaveBeenCalledOnce();
+			const attached = () =>
+				deferredWindow.addEventListener.mock.calls.map(([type]) => type);
+			expect(attached()).toEqual(["message", "pagehide", "pageshow"]);
 			deferred.destroy();
 			deferred.listen();
-			expect(deferredWindow.addEventListener).toHaveBeenCalledOnce();
+			expect(attached()).toEqual(["message", "pagehide", "pageshow"]);
 		});
 	});
 
@@ -248,6 +261,34 @@ describe("Messenger", () => {
 			expect(vi.getTimerCount()).toBe(0);
 		});
 
+		// A later release may give an error another shape. Dropping the answer
+		// would leave the caller waiting for ever.
+		it.each([
+			[{ message: "Declined", code: 42 }, Error, "Declined"],
+			[{ message: "Declined", code: ["a"] }, Error, "Declined"],
+			[{ code: "LATER_CODE" }, ForgeFrameError, "without a message"],
+			[{ message: 1 }, Error, "without a message"],
+			["Declined", Error, "without a message"],
+			[[], Error, "without a message"],
+			[null, Error, "without a message"],
+		])(
+			"rejects when an answer carries the unusual error %j",
+			async (error, type, message) => {
+				const targetWindow = createSourceWindow();
+				const sendPromise = messenger.send(
+					targetWindow,
+					"https://target.com",
+					"errorTest",
+					{},
+				);
+				respondTo(targetWindow, null, { error });
+				const failure = await sendPromise.catch((reason: unknown) => reason);
+				expect(failure).toBeInstanceOf(Error);
+				expect((failure as Error).constructor).toBe(type);
+				expect((failure as Error).message).toContain(message);
+			},
+		);
+
 		it("should propagate errors from response", async () => {
 			vi.useFakeTimers();
 
@@ -257,7 +298,7 @@ describe("Messenger", () => {
 				"errorTest",
 			);
 
-			respondTo(targetWindow, null, { error: new Error("Handler failed") });
+			respondTo(targetWindow, null, { error: { message: "Handler failed" } });
 
 			await expect(sendPromise).rejects.toThrow("Handler failed");
 		});
@@ -421,7 +462,7 @@ describe("Messenger", () => {
 		it("rejects a remote call after one second and leaves no timers", async () => {
 			const bridge = new FunctionBridge(messenger, () => true);
 			const remote = bridge.deserialize(
-				{ __type__: "function", __id__: "remote", __name__: "remote" },
+				{ __forgeframe_wire_type__: "function", id: "remote", name: "remote" },
 				closedWindow,
 				TARGET_ORIGIN,
 			);
@@ -447,6 +488,71 @@ describe("Messenger", () => {
 				10_000,
 				forgeFrameError("CLOSED"),
 			);
+		});
+	});
+
+	describe("a window that says its page is shown again", () => {
+		it("gets its unanswered requests again, and no other window does", () => {
+			const [restored, other] = [createSourceWindow(), createSourceWindow()];
+			for (const target of [restored, other])
+				messenger
+					.send(target, "https://host.com", "pay")
+					.catch(() => undefined);
+			const [first] = restored.postMessage.mock.calls;
+
+			messenger.repeatPending(restored);
+
+			expect(restored.postMessage.mock.calls[1]).toEqual(first);
+			expect(other.postMessage).toHaveBeenCalledOnce();
+		});
+
+		it("gets the full time for each repeated answer", async () => {
+			vi.useFakeTimers();
+			const restored = createSourceWindow();
+			const rejected = vi.fn();
+			messenger.send(restored, "https://host.com", "pay").catch(rejected);
+			await vi.advanceTimersByTimeAsync(9_000);
+			messenger.repeatPending(restored);
+
+			await vi.advanceTimersByTimeAsync(9_999);
+			expect(rejected).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(1);
+			expect(rejected).toHaveBeenCalledOnce();
+		});
+
+		it("gets nothing while this page is kept too, and everything once after it", () => {
+			const restored = createSourceWindow();
+			const page = createFrameWindow();
+			const kept = new Messenger("test-uid", page, "https://consumer.com");
+			onTestFinished(() => kept.destroy());
+			kept.send(restored, "https://host.com", "pay").catch(() => undefined);
+			const transition = (type: string) =>
+				page.dispatchEvent(Object.assign(new Event(type), { persisted: true }));
+
+			transition("pagehide");
+			kept.repeatPending(restored);
+			expect(restored.postMessage).toHaveBeenCalledOnce();
+			transition("pageshow");
+			expect(restored.postMessage).toHaveBeenCalledTimes(2);
+		});
+
+		it("gets no answer, and its earlier requests still count as new", async () => {
+			const restored = createSourceWindow();
+			const [told, paid] = [vi.fn(), vi.fn()];
+			messenger.on(MESSAGE_NAME.RESTORED, told);
+			messenger.on("pay", paid);
+
+			dispatchMessage(
+				encodeRequest(MESSAGE_NAME.RESTORED, { id: "page.2" }),
+				restored,
+			);
+			dispatchMessage(encodeRequest("pay", { id: "page.1" }), restored);
+			await vi.waitFor(() =>
+				expect(restored.postMessage).toHaveBeenCalledOnce(),
+			);
+
+			expect(told).toHaveBeenCalledOnce();
+			expect(paid).toHaveBeenCalledOnce();
 		});
 	});
 
@@ -608,7 +714,30 @@ describe("Messenger", () => {
 			);
 			const response = readPosted(targetWindow);
 
-			expect(response.error).toEqual({ message: "Handler error" });
+			expect(response.error).toEqual({
+				message: "Handler error",
+				cause: { name: "Error" },
+			});
+		});
+
+		it("answers with VALIDATION when a handler's result cannot be encoded", async () => {
+			messenger.on("testMessage", () => ({ total: 1n }));
+			const sourceWindow = createSourceWindow();
+			dispatchMessage(
+				encodeRequest("testMessage"),
+				sourceWindow,
+				"https://sender.com",
+			);
+
+			await vi.waitFor(() =>
+				expect(sourceWindow.postMessage).toHaveBeenCalledOnce(),
+			);
+			expect(readPosted(sourceWindow).error).toEqual({
+				code: "VALIDATION",
+				message: expect.stringMatching(
+					/^Could not serialize response for "testMessage": .*BigInt/,
+				),
+			});
 		});
 
 		it("preserves immediate synchronous failures and one-await successful responses", async () => {
@@ -855,7 +984,11 @@ describe("Messenger", () => {
 			messenger.destroy();
 			messenger.destroy();
 
-			expect(mockWindow.removeEventListener).toHaveBeenCalledTimes(1);
+			expect(
+				vi
+					.mocked(mockWindow.removeEventListener)
+					.mock.calls.map(([type]) => type),
+			).toEqual(["message", "pagehide", "pageshow"]);
 		});
 
 		it("should stop handling requests and refuse new messages", async () => {

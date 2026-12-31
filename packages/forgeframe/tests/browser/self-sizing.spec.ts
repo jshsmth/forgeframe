@@ -63,17 +63,20 @@ test.beforeAll(async () => {
 		<body><script type="module">
 		import {initHost} from "/library.js";
 		await initHost({props:{}, consumerOrigins:"*", autoResize: true}).ready;
-		setTimeout(() => {
-			const text = document.createElement("p");
-			text.textContent = "words that wrap ".repeat(15);
-			document.body.append(text);
-		}, 300);
+		addEventListener("message", ({data}) => {
+			if (data !== "load content") return;
+			setTimeout(() => {
+				const text = document.createElement("p");
+				text.textContent = "words that wrap ".repeat(15);
+				document.body.append(text);
+			}, 300);
+		});
 		</script>`);
 	steppedOrigin = await serve(`<!doctype html>
 		<body><div id="box"></div><script type="module">
 		import {initHost, prop} from "/library.js";
 		const host = initHost({
-			props: {onPaused: prop.function()}, consumerOrigins:"*", autoResize: true,
+			props: {onPaused: prop.function.unchecked()}, consumerOrigins:"*", autoResize: true,
 		});
 		const props = await host.ready;
 		// Grows as soon as each growth is applied, until one is not: autoResize
@@ -246,7 +249,7 @@ for (const site of ["the same site", "another site"]) {
 						tag: "browser-self-sizing",
 						url,
 						dimensions: { width: "100%", height: 50 },
-						props: { onPaused: prop.function() },
+						props: { onPaused: prop.function.unchecked() },
 					})({
 						// Runs before the settled height is due, as a visitor's click can.
 						onPaused: (reported: number) => {
@@ -325,7 +328,7 @@ test("autoResize keeps following content that grows once as the iframe does", as
 			tag: "browser-self-sizing",
 			url,
 			dimensions: { width: "100%", height: 50 },
-			props: { onPaused: prop.function() },
+			props: { onPaused: prop.function.unchecked() },
 		})({ onPaused: () => undefined }).render("#mount");
 	}, steppedOrigin);
 	const host = await hostFrame(page, steppedOrigin);
@@ -378,11 +381,18 @@ test("autoResize follows content that arrives late in widgets that start empty",
 			Array.from({ length: 8 }, () => Widget().render("#mount")),
 		);
 		const iframes = [...document.querySelectorAll("iframe")];
-		const isShrunk = () => iframes.some((iframe) => iframe.offsetHeight < 20);
-		const shrunk = isShrunk();
-		const start = performance.now();
-		while (isShrunk() && performance.now() - start < 5_000)
-			await new Promise((resolve) => setTimeout(resolve, 20));
+		const isSmall = (iframe: HTMLIFrameElement) => iframe.offsetHeight < 20;
+		const waitUntil = async (isReached: () => boolean) => {
+			const start = performance.now();
+			while (!isReached() && performance.now() - start < 5_000)
+				await new Promise((resolve) => setTimeout(resolve, 20));
+			return isReached();
+		};
+		// On a busy machine, content with a delay of its own could arrive first.
+		const shrunk = await waitUntil(() => iframes.every(isSmall));
+		for (const iframe of iframes)
+			iframe.contentWindow?.postMessage("load content", "*");
+		await waitUntil(() => !iframes.some(isSmall));
 		return { shrunk, final: iframes.map((iframe) => iframe.offsetHeight) };
 	}, lateOrigin);
 	// The condition itself: the widgets were empty, and so small, at first.

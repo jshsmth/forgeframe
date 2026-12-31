@@ -1,4 +1,43 @@
+import { ForgeFrameError } from "../errors";
 import type { Dimensions } from "../types/utility";
+import { assertKnownOptions } from "./known-options";
+import { isNonArrayObject } from "./realm-values";
+
+const SIDES = ["width", "height"] as const;
+
+/**
+ * Rejects a size that could not be applied, such as `NaN` from a measurement or
+ * a misspelled side. Check it where the page passes it, never where a message
+ * arrives: a later release may send more fields.
+ *
+ * @param subject - The public call or option, for the message
+ * @throws ForgeFrameError `VALIDATION`
+ *
+ * @internal
+ */
+export function assertDimensions(
+	subject: string,
+	dimensions: unknown,
+): asserts dimensions is Dimensions {
+	if (!isNonArrayObject(dimensions))
+		throw new ForgeFrameError(
+			"VALIDATION",
+			`${subject} must be an object with width and height`,
+		);
+	assertKnownOptions(subject, dimensions, SIDES);
+	for (const side of SIDES) {
+		const value = (dimensions as Record<string, unknown>)[side];
+		if (
+			value !== undefined &&
+			typeof value !== "string" &&
+			!Number.isFinite(value)
+		)
+			throw new ForgeFrameError(
+				"VALIDATION",
+				`${subject} ${side} must be a CSS string or a finite number`,
+			);
+	}
+}
 
 /**
  * Normalizes a dimension value to a CSS-compatible string.
@@ -36,7 +75,7 @@ export function normalizeDimensionToCSS(
  */
 export function dimensionsInsideWrapper(dimensions: Dimensions): Dimensions {
 	const inside = { ...dimensions };
-	for (const side of ["width", "height"] as const) {
+	for (const side of SIDES) {
 		const value = inside[side];
 		if (typeof value === "string" && value.includes("%")) inside[side] = "100%";
 	}

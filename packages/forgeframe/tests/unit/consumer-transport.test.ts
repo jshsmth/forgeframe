@@ -8,7 +8,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MessageHandler } from "@/communication/messenger";
-import { CONTEXT, MESSAGE_NAME } from "@/constants";
+import { CONTEXT, MESSAGE_NAME, VERSION } from "@/constants";
 import type { ConsumerTransportHandlers } from "@/core/consumer/transport";
 import { ConsumerTransport } from "@/core/consumer/transport";
 import type { NormalizedOptions } from "@/core/consumer/types";
@@ -46,7 +46,7 @@ function createOptions(
 		tag: "consumer-transport-component",
 		url: "https://host.example.com/widget",
 		props: {
-			onReady: { schema: prop.function().optional() },
+			onReady: { schema: prop.function.unchecked().optional() },
 			payload: { schema: prop.any<Record<string, unknown>>().optional() },
 		},
 		context: CONTEXT.IFRAME,
@@ -99,6 +99,7 @@ function createHandlers() {
 	return {
 		onBootstrap: vi.fn(async () => ({ props: {} })),
 		onReconnect: vi.fn(),
+		onOutdatedProps: vi.fn(),
 		onClose: vi.fn(async () => {}),
 		onResize: vi.fn(async (_dimensions: Dimensions) => {}),
 		onFocus: vi.fn(async () => {}),
@@ -130,23 +131,27 @@ describe("ConsumerTransport", () => {
 		}).get(MESSAGE_NAME.BOOTSTRAP);
 		if (!handler) throw new Error("Missing bootstrap handler");
 		const request = { sessionId: "session" };
-		expect(
-			await handler(request, {
-				uid: "consumer-transport-uid",
-				domain: window.location.origin,
-				window: hostWindow,
-			}),
-		).toEqual({ success: false });
-		expect(
-			await handler(request, {
-				uid: "consumer-transport-uid",
-				domain: "https://host.example.com",
-				window,
-			}),
-		).toEqual({ success: false });
+		await expect(
+			(async () =>
+				handler(request, {
+					uid: "consumer-transport-uid",
+					domain: window.location.origin,
+					window: hostWindow,
+				}))(),
+		).rejects.toThrow(forgeFrameError("ORIGIN_REJECTED"));
+		await expect(
+			(async () =>
+				handler(request, {
+					uid: "consumer-transport-uid",
+					domain: "https://host.example.com",
+					window,
+				}))(),
+		).rejects.toThrow(forgeFrameError("ORIGIN_REJECTED"));
 		expect(onBootstrap).not.toHaveBeenCalled();
 		expect(await handler(request, hostSource(hostWindow))).toEqual({
 			props: { secret: "private" },
+			version: VERSION,
+			features: [],
 		});
 	});
 
@@ -164,36 +169,40 @@ describe("ConsumerTransport", () => {
 		expect(transport.activeHostOrigin).toBe(HOST_ORIGIN);
 
 		// Not moved: another window at the host's origin is refused.
-		expect(
-			await bootstrap({ sessionId: "stranger" }, hostSource(stranger)),
-		).toEqual({ success: false });
+		await expect(
+			(async () =>
+				bootstrap({ sessionId: "stranger" }, hostSource(stranger)))(),
+		).rejects.toThrow(forgeFrameError("ORIGIN_REJECTED"));
 		expect(transport.hostWindow).toBe(opened);
 
 		// Detached: there is no window to follow, and none to deliver to.
 		frameWindow = null;
-		expect(
-			await bootstrap({ sessionId: "stranger" }, hostSource(stranger)),
-		).toEqual({ success: false });
+		await expect(
+			(async () =>
+				bootstrap({ sessionId: "stranger" }, hostSource(stranger)))(),
+		).rejects.toThrow(forgeFrameError("ORIGIN_REJECTED"));
 		expect(transport.hostWindow).toBe(opened);
 
 		// Moved: only the iframe's current window is admitted, at the host origin.
 		frameWindow = moved;
-		expect(
-			await bootstrap({ sessionId: "stranger" }, hostSource(stranger)),
-		).toEqual({ success: false });
+		await expect(
+			(async () =>
+				bootstrap({ sessionId: "stranger" }, hostSource(stranger)))(),
+		).rejects.toThrow(forgeFrameError("ORIGIN_REJECTED"));
 		expect(transport.hostWindow).toBe(moved);
 		expect(transport.activeHostOrigin).toBeNull();
-		expect(
-			await bootstrap(
-				{ sessionId: "second" },
-				{ ...hostSource(moved), domain: "https://attacker.example.com" },
-			),
-		).toEqual({ success: false });
-		expect(await bootstrap({ sessionId: "stale" }, hostSource(opened))).toEqual(
-			{ success: false },
-		);
+		await expect(
+			(async () =>
+				bootstrap(
+					{ sessionId: "second" },
+					{ ...hostSource(moved), domain: "https://attacker.example.com" },
+				))(),
+		).rejects.toThrow(forgeFrameError("ORIGIN_REJECTED"));
+		await expect(
+			(async () => bootstrap({ sessionId: "stale" }, hostSource(opened)))(),
+		).rejects.toThrow(forgeFrameError("ORIGIN_REJECTED"));
 		expect(await bootstrap({ sessionId: "second" }, hostSource(moved))).toEqual(
-			{ props: {} },
+			{ props: {}, version: VERSION, features: [] },
 		);
 		expect(transport.activeHostOrigin).toBe(HOST_ORIGIN);
 	});
@@ -235,7 +244,10 @@ describe("ConsumerTransport", () => {
 		);
 		transport.bridge.finishBatch(true);
 		expectRecoveryPoolFull(transport);
-		await bootstrap({ sessionId: "spoofed" }, { ...source, window });
+		await expect(
+			(async () =>
+				bootstrap({ sessionId: "spoofed" }, { ...source, window }))(),
+		).rejects.toThrow(forgeFrameError("ORIGIN_REJECTED"));
 		expectRecoveryPoolFull(transport);
 		rejectBootstrap = true;
 		await expect(bootstrap({ sessionId: "second" }, source)).rejects.toThrow(
@@ -243,12 +255,12 @@ describe("ConsumerTransport", () => {
 		);
 		expectRecoveryPoolFull(transport);
 		await expect(
-			callConsumerCallback(transport, requireValue(retained[0]).__id__, source),
+			callConsumerCallback(transport, requireValue(retained[0]).id, source),
 		).resolves.toBe(0);
 		rejectBootstrap = false;
 		await bootstrap({ sessionId: "second" }, source);
 		await expect(
-			callConsumerCallback(transport, requireValue(retained[0]).__id__, source),
+			callConsumerCallback(transport, requireValue(retained[0]).id, source),
 		).rejects.toThrow(forgeFrameError("CLOSED", "not found"));
 		transport.bridge.startBatch();
 		expect(() => transport.bridge.serialize(() => "admitted")).not.toThrow();
@@ -285,6 +297,35 @@ describe("ConsumerTransport", () => {
 		},
 	);
 
+	it("keeps the host's release for its session only", async () => {
+		const transport = createTransport();
+		const hostWindow = createFrameWindow();
+		transport.attachHostWindow(hostWindow, HOST_ORIGIN);
+		const bootstrap = requireValue(
+			setupHandlers(transport, createHandlers()).get(MESSAGE_NAME.BOOTSTRAP),
+		);
+		const source = hostSource(hostWindow);
+		const response = await bootstrap(
+			{
+				sessionId: "first",
+				version: "3.4.0",
+				features: ["streams"],
+				unknownField: true,
+			},
+			source,
+		);
+		expect(response).toMatchObject({ version: VERSION, features: [] });
+		expect(transport.hostRelease.version).toBe("3.4.0");
+		expect(transport.hostRelease.supports("streams")).toBe(true);
+
+		await bootstrap({ sessionId: "second", version: "3.0.0" }, source);
+		expect(transport.hostRelease.version).toBe("3.0.0");
+		expect(transport.hostRelease.supports("streams")).toBe(false);
+
+		transport.resetHostWindow();
+		expect(transport.hostRelease.version).toBeUndefined();
+	});
+
 	it("requires INIT to match the latest verified bootstrap session", async () => {
 		const transport = createTransport();
 		const hostWindow = createFrameWindow();
@@ -297,17 +338,92 @@ describe("ConsumerTransport", () => {
 		const init = handlers.get(MESSAGE_NAME.INIT);
 		const bootstrap = handlers.get(MESSAGE_NAME.BOOTSTRAP);
 		if (!init || !bootstrap) throw new Error("Missing handshake handlers");
-		expect(await init({}, source)).toEqual({ success: false });
+		await expect((async () => init({}, source))()).rejects.toThrow(
+			forgeFrameError("CLOSED"),
+		);
 		await bootstrap({ sessionId: "first" }, source);
 		await bootstrap({ sessionId: "second" }, source);
-		expect(await init({ sessionId: "first" }, source)).toEqual({
-			success: false,
-		});
+		await expect(
+			(async () => init({ sessionId: "first" }, source))(),
+		).rejects.toThrow(forgeFrameError("CLOSED"));
 		expect(transport.hostInitialized).toBe(false);
 		expect(await init({ sessionId: "second" }, source)).toEqual({
 			success: true,
 		});
 		expect(transport.hostInitialized).toBe(true);
+	});
+
+	describe("a widget page at another allowed origin", () => {
+		const SECOND_ORIGIN = "https://second.example.com";
+
+		/** A first page is connected, and a second one waits for its props. */
+		async function startSecondPage() {
+			const options = createOptions({
+				hostOrigins: [HOST_ORIGIN, SECOND_ORIGIN],
+			});
+			const transport = createTransport({ options });
+			const hostWindow = createRecordingWindow();
+			transport.attachHostWindow(hostWindow, HOST_ORIGIN);
+			const snapshot = createDeferred<{ props: Record<string, never> }>();
+			const onBootstrap = vi
+				.fn(() => snapshot.promise)
+				.mockResolvedValueOnce({ props: {} });
+			const handlers = setupHandlers(transport, {
+				...createHandlers(),
+				onBootstrap,
+			});
+			const handler = (name: string) => requireValue(handlers.get(name));
+			const bootstrap = handler(MESSAGE_NAME.BOOTSTRAP);
+			const first = hostSource(hostWindow);
+			const second = { ...first, domain: SECOND_ORIGIN };
+			await bootstrap({ sessionId: "first" }, first);
+			const answer = Promise.resolve(
+				bootstrap({ sessionId: "second" }, second),
+			);
+			return {
+				transport,
+				hostWindow,
+				handler,
+				first,
+				answer,
+				finish: () => snapshot.resolve({ props: {} }),
+				/** The origin that an update goes to now. */
+				updateTarget: () => {
+					void transport
+						.sendPropsUpdateToHost({}, options.props)
+						.catch(() => {});
+					return vi.mocked(hostWindow.postMessage).mock.lastCall?.[1];
+				},
+			};
+		}
+
+		it("gets an update that is sent before the answer to its request", async () => {
+			const { updateTarget, finish, answer } = await startSecondPage();
+			expect(updateTarget()).toBe(SECOND_ORIGIN);
+			finish();
+			await answer;
+			expect(updateTarget()).toBe(SECOND_ORIGIN);
+		});
+
+		it("does not become current when Back shows the first page before the answer", async () => {
+			const page = await startSecondPage();
+			await page.handler(MESSAGE_NAME.RESTORED)(
+				{ sessionId: "first" },
+				page.first,
+			);
+			page.finish();
+
+			// Its answer is kept for Forward, but it is not the current page.
+			await expect(page.answer).resolves.toMatchObject({ props: {} });
+			expect(page.updateTarget()).toBe(HOST_ORIGIN);
+			// The first page is still the current one, so its INIT is accepted.
+			expect(
+				await page.handler(MESSAGE_NAME.INIT)(
+					{ sessionId: "first" },
+					page.first,
+				),
+			).toEqual({ success: true });
+		});
 	});
 
 	it("should track the trusted static URL origin only without hostOrigins, across teardown", () => {
@@ -484,7 +600,7 @@ describe("ConsumerTransport", () => {
 
 		const serialized = transport.serializePropsForHost({
 			onReady: () => "retained",
-		}) as { onReady: { __id__: string } };
+		}) as { onReady: { id: string } };
 
 		expect(() =>
 			transport.serializePropsForHost({
@@ -494,18 +610,18 @@ describe("ConsumerTransport", () => {
 		).toThrow(
 			forgeFrameError(
 				"VALIDATION",
-				"Circular reference detected in props - arrays cannot contain circular references",
+				"Circular reference detected at payload.circular.0 - arrays cannot contain circular references",
 			),
 		);
 
 		const rolledBack = requireValue(serializeSpy.mock.results[1]).value as {
-			__id__: string;
+			id: string;
 		};
 		await expect(
-			callConsumerCallback(transport, serialized.onReady.__id__, source),
+			callConsumerCallback(transport, serialized.onReady.id, source),
 		).resolves.toBe("retained");
 		await expect(
-			callConsumerCallback(transport, rolledBack.__id__, source),
+			callConsumerCallback(transport, rolledBack.id, source),
 		).rejects.toThrow(forgeFrameError("CLOSED", "not found"));
 	});
 
@@ -612,9 +728,9 @@ describe("ConsumerTransport", () => {
 			MESSAGE_NAME.EXPORT,
 		);
 		const exportedFunction = {
-			__type__: "function",
-			__id__: "shared-host-ping",
-			__name__: "ping",
+			__forgeframe_wire_type__: "function",
+			id: "shared-host-ping",
+			name: "ping",
 		};
 
 		await exportHandler?.(
@@ -650,6 +766,7 @@ describe("ConsumerTransport", () => {
 			MESSAGE_NAME.CALL,
 			{ id: "shared-host-ping", args: [] },
 			null,
+			expect.any(Function),
 		);
 	});
 
@@ -671,7 +788,9 @@ describe("ConsumerTransport", () => {
 		).rejects.toMatchObject({
 			name: "ForgeFrameError",
 			code: "VALIDATION",
-			message: expect.stringMatching(/^Cannot send the peer instances: /),
+			message: expect.stringContaining(
+				"Cannot send a value at 0.exports.total: BigInt",
+			),
 			cause: expect.any(TypeError),
 		});
 	});

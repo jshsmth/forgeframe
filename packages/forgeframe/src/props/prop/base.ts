@@ -1,5 +1,9 @@
 import { ForgeFrameError } from "../../errors";
-import { isDate, isPlainObject } from "../../utils/realm-values";
+import {
+	isDate,
+	isObjectRecord,
+	isPlainObject,
+} from "../../utils/realm-values";
 import {
 	isAsyncSchemaResult,
 	isStandardSchema,
@@ -146,7 +150,7 @@ export function copyDefaultValue(
 	value: unknown,
 	copies: WeakMap<object, unknown> = new WeakMap(),
 ): unknown {
-	if (typeof value !== "object" || value === null) return value;
+	if (!isObjectRecord(value)) return value;
 	if (copies.has(value)) return copies.get(value);
 	if (isDate(value)) {
 		const copy = new Date(value.getTime());

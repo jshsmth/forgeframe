@@ -1,13 +1,15 @@
 /**
  * Integration tests for consumer lifecycle events across a real host.
  *
- * Covers popup event order and focus, the `exports` event across re-exports
+ * Covers event order, with the loading events, in iframes and popups, also when
+ * a render fails or is cancelled; popup focus; the `exports` event across re-exports
  * and reconnection, declared props named like removed lifecycle callbacks,
  * and the `cspNonce` option staying on the consumer.
  */
 import { describe, expect, it, vi } from "vitest";
 import { PROTOCOL_VERSION, WINDOW_NAME_PREFIX } from "@/constants";
-import { create, prop } from "@/index";
+import { create, type EventType, prop } from "@/index";
+import type { ComponentInstance } from "@/types";
 import {
 	createIframeIntegrationHarness,
 	createPopupIntegrationHarness,
@@ -15,7 +17,193 @@ import {
 
 const HOST_URL = "https://host.example.com/widget";
 
+const RENDER_EVENTS = [
+	"render",
+	"prerender",
+	"prerendered",
+	"rendered",
+	"error",
+	"close",
+	"closed",
+] as const satisfies readonly EventType[];
+
+/** Records the events of a render and its teardown, in order. */
+function recordEvents(instance: Pick<ComponentInstance, "event">): string[] {
+	const events: string[] = [];
+	for (const name of RENDER_EVENTS)
+		instance.event.on(name, () => {
+			events.push(name);
+		});
+	return events;
+}
+
+function mount(): HTMLElement {
+	const container = document.createElement("div");
+	document.body.append(container);
+	return container;
+}
+
 describe("Lifecycle events integration", () => {
+	it("emits the loading events of an iframe around its loading content, before it asks for the page", async () => {
+		const harness = createIframeIntegrationHarness();
+		const container = mount();
+		const instance = create({
+			tag: "integration-iframe-loading-events",
+			url: HOST_URL,
+			prerenderTemplate: ({ doc }) => {
+				const loading = doc.createElement("p");
+				loading.id = "loading";
+				return loading;
+			},
+		})();
+		const events = recordEvents(instance);
+		const look = () => ({
+			loading: container.querySelector("#loading") !== null,
+			iframe: container.querySelector("iframe") !== null,
+			src: container.querySelector("iframe")?.getAttribute("src") ?? null,
+		});
+		const seen: Record<string, ReturnType<typeof look>> = {};
+		for (const name of ["prerender", "prerendered"] as const)
+			instance.event.on(name, () => {
+				seen[name] = look();
+			});
+
+		const rendering = instance.render(container);
+		await harness.bootstrapIframeHost(container);
+		await rendering;
+		await instance.close();
+
+		expect(events).toEqual([
+			"render",
+			"prerender",
+			"prerendered",
+			"rendered",
+			"close",
+			"closed",
+		]);
+		expect(seen).toEqual({
+			prerender: { loading: false, iframe: false, src: null },
+			prerendered: { loading: true, iframe: true, src: null },
+		});
+	});
+
+	it("emits the loading events of a popup around its loading content, before it goes to the page", async () => {
+		const harness = createPopupIntegrationHarness();
+		const instance = create({
+			tag: "integration-popup-loading-events",
+			url: HOST_URL,
+			popupPrerenderTemplate: ({ doc }) => {
+				const loading = doc.createElement("p");
+				loading.id = "loading";
+				return loading;
+			},
+		})();
+		const events = recordEvents(instance);
+		const look = () => ({
+			opened: harness.getLastPopupOpen() !== null,
+			loading: harness.hostWindow.document.querySelector("#loading") !== null,
+			page: harness.getLastPopupNavigation(),
+		});
+		const seen: Record<string, ReturnType<typeof look>> = {};
+		for (const name of ["prerender", "prerendered"] as const)
+			instance.event.on(name, () => {
+				seen[name] = look();
+			});
+
+		const rendering = instance.render(mount(), "popup");
+		await harness.bootstrapPopupHost();
+		await rendering;
+
+		expect(events).toEqual(["render", "prerender", "prerendered", "rendered"]);
+		expect(seen).toEqual({
+			prerender: { opened: false, loading: false, page: null },
+			prerendered: { opened: true, loading: true, page: null },
+		});
+	});
+
+	it("emits both loading events when the templates show nothing", async () => {
+		const harness = createIframeIntegrationHarness();
+		const instance = create({
+			tag: "integration-empty-loading-events",
+			url: HOST_URL,
+			prerenderTemplate: () => null,
+			containerTemplate: () => null,
+		})();
+		const events = recordEvents(instance);
+
+		await harness.renderHost(instance);
+
+		expect(events).toEqual(["render", "prerender", "prerendered", "rendered"]);
+	});
+
+	it.each([
+		["iframe", "prerender"],
+		["iframe", "prerendered"],
+		["popup", "prerender"],
+		["popup", "prerendered"],
+	] as const)(
+		"stops the %s render that a %s listener closes, before it asks for the page",
+		async (context, event) => {
+			const iframe = context === "iframe";
+			const popup = iframe ? null : createPopupIntegrationHarness();
+			if (iframe) createIframeIntegrationHarness();
+			const container = mount();
+			const instance = create({
+				tag: `integration-${context}-${event}-close`,
+				url: HOST_URL,
+			})();
+			const events = recordEvents(instance);
+			const closePopup = popup && vi.spyOn(popup.hostWindow, "close");
+			let src: string | null | undefined;
+			instance.event.on(event, () => {
+				void instance.close();
+			});
+			instance.event.on("closed", () => {
+				src = popup?.getLastPopupNavigation() ?? null;
+			});
+
+			await expect(instance.render(container, context)).rejects.toEqual(
+				expect.objectContaining({ code: "CANCELLED" }),
+			);
+			await instance.close();
+
+			expect(events).toEqual([
+				"render",
+				"prerender",
+				...(event === "prerendered" ? ["prerendered"] : []),
+				"close",
+				"closed",
+			]);
+			expect(src).toBeNull();
+			expect(container.childElementCount).toBe(0);
+			if (closePopup)
+				expect(closePopup).toHaveBeenCalledTimes(
+					event === "prerendered" ? 1 : 0,
+				);
+		},
+	);
+
+	it("emits prerender without prerendered for a blocked popup, and both on the next render", async () => {
+		const harness = createPopupIntegrationHarness();
+		const container = mount();
+		const instance = create({
+			tag: "integration-blocked-popup-events",
+			url: HOST_URL,
+		})();
+		const events = recordEvents(instance);
+
+		harness.blockNextPopup();
+		await expect(instance.render(container, "popup")).rejects.toEqual(
+			expect.objectContaining({ code: "POPUP_BLOCKED" }),
+		);
+		expect(events.splice(0)).toEqual(["render", "prerender"]);
+
+		const rendering = instance.render(container, "popup");
+		await harness.bootstrapPopupHost();
+		await rendering;
+		expect(events).toEqual(["render", "prerender", "prerendered", "rendered"]);
+	});
+
 	it("emits render, rendered, focus, close and closed once each for a popup", async () => {
 		const harness = createPopupIntegrationHarness();
 		const container = document.createElement("div");
@@ -58,16 +246,11 @@ describe("Lifecycle events integration", () => {
 				throw failure;
 			},
 		})();
-		const events: string[] = [];
-		for (const name of ["render", "close", "closed"] as const) {
-			instance.event.on(name, () => {
-				events.push(name);
-			});
-		}
+		const events = recordEvents(instance);
 
 		await expect(instance.render(container)).rejects.toBe(failure);
 
-		expect(events).toEqual(["render", "closed"]);
+		expect(events).toEqual(["render", "prerender", "closed"]);
 		expect(container.querySelector("iframe")).toBeNull();
 	});
 
@@ -113,9 +296,9 @@ describe("Lifecycle events integration", () => {
 	it("sends declared props named like removed callbacks and never calls them itself", async () => {
 		const harness = createIframeIntegrationHarness();
 		const definitions = {
-			onClose: prop.function<() => void>(),
-			onError: prop.function<(message: string) => void>(),
-			onRendered: prop.function<() => void>(),
+			onClose: prop.function({ args: [] }),
+			onError: prop.function({ args: [prop.string()] }),
+			onRendered: prop.function({ args: [] }),
 		};
 		const callbacks = {
 			onClose: vi.fn(),
@@ -139,13 +322,17 @@ describe("Lifecycle events integration", () => {
 
 	it("applies cspNonce to the spinner style and never sends it to the host", async () => {
 		const harness = createIframeIntegrationHarness();
-		const definitions = { label: prop.string() };
+		const definitions = {
+			label: prop.string(),
+			// A prop that happens to share the option's name.
+			cspNonce: { schema: prop.string(), sendToHost: false as const },
+		};
 		const instance = create({
 			tag: "integration-csp-nonce",
 			url: HOST_URL,
 			props: definitions,
 			cspNonce: "consumer-nonce",
-		})({ label: "pay", cspNonce: "prop-nonce" } as { label: string });
+		})({ label: "pay", cspNonce: "prop-nonce" });
 		const { hostProps, iframe } = await harness.renderHost(
 			instance,
 			definitions,

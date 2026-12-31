@@ -26,10 +26,13 @@ const crossOriginHost = {
 };
 
 describe("Props Normalization", () => {
-	it("omits a prop whose definition is undefined", () => {
+	it("treats a prop whose definition is undefined as undeclared", () => {
 		// The definitions a JavaScript caller can pass; the types reject undefined.
 		const definitions = { timeout: undefined };
-		expect(normalizeProps({ timeout: 1 }, definitions)).toEqual({});
+		expect(normalizeProps({ timeout: undefined }, definitions)).toEqual({});
+		expect(() => normalizeProps({ timeout: 1 }, definitions)).toThrow(
+			forgeFrameError("VALIDATION", 'Prop "timeout" is not declared'),
+		);
 		expect(
 			getPropsForHost({ timeout: 1 }, definitions, crossOriginHost),
 		).toEqual({});
@@ -71,7 +74,9 @@ describe("Props Normalization", () => {
 	it("calls a callback default as a factory", () => {
 		const onCancel = vi.fn();
 		const factory = vi.fn(() => onCancel);
-		const definitions = { onCancel: prop.function().default(factory) };
+		const definitions = {
+			onCancel: prop.function.unchecked().default(factory),
+		};
 
 		expect(normalizeProps({}, definitions).onCancel).toBe(onCancel);
 		expect(onCancel).not.toHaveBeenCalled();
@@ -112,19 +117,21 @@ describe("Props Normalization", () => {
 		);
 	});
 
-	it("should normalize only declared props", () => {
-		expect(
+	it("rejects undeclared props, naming the first one", () => {
+		expect(() =>
 			normalizeProps(
 				{ dimensions: { width: 1, height: 1 }, onClose: vi.fn() },
 				{},
 			),
-		).toEqual({});
+		).toThrow(
+			forgeFrameError("VALIDATION", 'Prop "dimensions" is not declared'),
+		);
 	});
 
 	it.each([
 		["string", prop.string(), "valid", 123],
 		["boolean", prop.boolean(), true, "yes"],
-		["function", prop.function(), () => {}, "not a function"],
+		["function", prop.function.unchecked(), () => {}, "not a function"],
 		["array", prop.array(prop.string()), ["a", "b"], "not an array"],
 		["object", prop.object({ key: prop.string() }), { key: "v" }, [1, 2, 3]],
 		["number", prop.number(), 1, "not a number"],
@@ -477,7 +484,7 @@ describe.each(["queryParam", "bodyParam"] as const)(
 				empty: string | null;
 				invalid: Date;
 			}> = {
-				callback: { schema: prop.function(), [option]: true },
+				callback: { schema: prop.function.unchecked(), [option]: true },
 				optional: { schema: prop.string().optional(), [option]: true },
 				empty: { schema: prop.string().nullable(), [option]: true },
 				invalid: { schema: prop.any<Date>(), [option]: true },

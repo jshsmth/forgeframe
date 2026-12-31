@@ -1,5 +1,10 @@
 import { ForgeFrameError } from "../../errors";
-import { isPlainObject } from "../../utils/realm-values";
+import {
+	isCrossOriginObject,
+	isNonArrayObject,
+	isPlainObject,
+} from "../../utils/realm-values";
+import { isDataless } from "../../utils/wire-value";
 import type {
 	StandardSchemaV1,
 	StandardSchemaV1Issue,
@@ -221,7 +226,7 @@ export class ObjectSchema<
 
 	constructor(shape: Record<string, PropSchema<unknown, unknown>>) {
 		super();
-		if (typeof shape !== "object" || shape === null || Array.isArray(shape)) {
+		if (!isNonArrayObject(shape)) {
 			throw new ForgeFrameError(
 				"VALIDATION",
 				"prop.object(shape) requires a shape. Use prop.record(value) for dictionaries, or prop.any<T>() for an object that is deliberately unchecked.",
@@ -238,7 +243,7 @@ export class ObjectSchema<
 
 	/** @internal */
 	protected _validate(value: unknown): StandardSchemaV1Result<T> {
-		if (typeof value !== "object" || value === null || Array.isArray(value)) {
+		if (!isNonArrayObject(value)) {
 			return {
 				issues: [
 					{
@@ -257,7 +262,11 @@ export class ObjectSchema<
 			return {
 				issues: [{ message: `Unknown key: ${unknownKey}`, path: [unknownKey] }],
 			};
-		return validateObjectFields<T>(obj, {}, this._fields);
+		const result = validateObjectFields<T>(obj, {}, this._fields);
+		// Its copy would be sent as an empty object instead of being rejected.
+		return !result.issues && isDatalessInput(obj, this._fields)
+			? { value: value as T }
+			: result;
 	}
 
 	/**
@@ -347,6 +356,8 @@ function checkFlattenableObject(
 	value: object,
 	shape: Record<string, PropSchema<unknown, unknown>>,
 ): StandardSchemaV1Issue | null {
+	if (isCrossOriginObject(value))
+		return { message: "Expected object, got another site's window" };
 	const tag = Object.prototype.toString.call(value).slice(8, -1);
 	if (OPAQUE_OBJECT_TAGS.has(tag))
 		return { message: `Expected object, got ${tag}` };
@@ -361,6 +372,17 @@ function checkFlattenableObject(
 				"Expected object without a toJSON() method. Pass its toJSON() result, or use prop.any() to send that result unchecked",
 		};
 	return null;
+}
+
+/** Whether an object has none of the shape's fields and cannot cross itself. */
+function isDatalessInput(
+	obj: Record<string, unknown>,
+	shape: Record<string, PropSchema<unknown, unknown>>,
+): boolean {
+	return (
+		isDataless(obj) &&
+		!Object.keys(shape).some((key) => Object.hasOwn(obj, key))
+	);
 }
 
 /** Decides strict-key policy without executing child schemas. */

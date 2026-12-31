@@ -5,12 +5,12 @@ desc: How zoid 10 and 11 options, props, events, and xprops map to ForgeFrame, a
 tags: []
 sources: []
 created: 2026-12-28T09:26:46Z
-updated: 2026-12-29T04:00:49Z
+updated: 2026-12-30T09:33:15Z
 ---
 
 # Migrating from zoid
 
-This guide maps zoid 10 and 11 to ForgeFrame 2. zoid's *parent* is the ForgeFrame **consumer**, and its *child* is the **host**.
+This guide maps zoid 10 and 11 to ForgeFrame 3. zoid's *parent* is the ForgeFrame **consumer**, and its *child* is the **host**.
 
 ## Before you start
 
@@ -21,8 +21,8 @@ Check these differences first, because they can block or silently change an inte
 - **`window` prop:** pass the popup to `render(container, 'popup', { window })` instead, from 2.5.0. It must still be blank. See [Opening the popup before asynchronous work](advanced.md#opening-the-popup-before-asynchronous-work).
 - **No equivalent:** `renderTo()`. See the [feature comparison](comparison.md#feature-comparison).
 - **Sandbox:** zoid sets no iframe sandbox. ForgeFrame applies one by default, which blocks top-level navigation, modal dialogs and downloads, among other things. Test redirects and bank verification pages, and set the [`sandbox` option](advanced.md#sandbox) if they need more.
-- **Undeclared props:** zoid sends every prop you pass. ForgeFrame drops props that the component does not declare. TypeScript reports them in an object literal; JavaScript callers get no error.
-- **Callback values:** arguments and results cross as JSON. Functions inside them are not bridged, and a `Date` arrives as a string. See [Cross-window callback values](props.md#cross-window-callback-values).
+- **Undeclared props:** zoid sends every prop you pass. ForgeFrame rejects a prop that the component does not declare: `render()` and `updateProps()` reject with `VALIDATION` and name it.
+- **Callback values:** arguments and results follow the same rules as props, so a `Date` arrives as a `Date` and a function as a remote function. A value that JSON would change, such as a `Map` or a click event, rejects the call. See [Cross-window callback values](props.md#cross-window-callback-values).
 
 ## Convert the component definition
 
@@ -53,7 +53,7 @@ export const SignInForm = create({
   dimensions: { width: 400, height: 350 },
   props: {
     email: prop.string().optional(),
-    onLogin: prop.function<(email: string) => void>(),
+    onLogin: prop.function({ args: [prop.string()] }),
   },
 });
 ```
@@ -64,15 +64,17 @@ export const SignInForm = create({
 | `domain` | `hostOrigins` |
 | `allowedParentDomains` | `consumerOrigins` in `initHost()`; required |
 | `defaultContext` | `context` |
-| `autoResize` | [`autoResize: true`](host-api.md#sizing-the-iframe-to-its-content) in `initHost()`. It follows the height only |
-| `attributes: { iframe: { ... } }` | `attributes: { ... }`. There is no option for popup window features |
+| `autoResize` | [`autoResize: true`](host-api.md#sizing-the-iframe-to-its-content) in `initHost()` for the height, or `autoResize: { height, width, element }`. Both are off in the object until you set them |
+| `attributes: { iframe: { ... } }` | `attributes: { ... }` |
+| `attributes: { popup: { left, top, ... } }` | [`popupFeatures: { left, top }`](advanced.md#popup-position). The size comes from `dimensions`. Leave out the others, such as `resizable` or `toolbar`: browsers ignore them, and ForgeFrame refuses them |
 | `containerTemplate` | `containerTemplate`. The context has no `event` or `state`, and `prerenderFrame` is an element rather than an iframe |
 | `prerenderTemplate` | `prerenderTemplate`. It renders on the consumer page. For a popup, use [`popupPrerenderTemplate`](templates.md#popup-loading-content). Return an element such as a `div`, not an `html` document |
 | `eligible` | Throw from `validate`, and check the same condition before you render |
 | `exports` | `exports`, a schema. Read the methods from `instance.exports` |
 | `children` | Import the child component in the host page and [render it there](advanced.md#nested-components) |
 | `method` | None; a component with a `bodyParam` prop loads with `POST` |
-| `bridgeUrl`, `enableBfcache`, `getExtensions` | None |
+| `enableBfcache` | None; ForgeFrame never stops a browser from keeping the page. See [the back/forward cache](advanced.md#the-backforward-cache) |
+| `bridgeUrl`, `getExtensions` | None |
 
 ## Convert the prop definitions
 
@@ -112,9 +114,9 @@ await signIn.render('#container');
 
 | zoid prop or method | ForgeFrame |
 |---|---|
-| `onRender`, `onRendered`, `onClose`, `onResize`, `onFocus`, `onError`, `onProps` | `instance.event.on()` with `'render'`, `'rendered'`, `'close'`, `'resize'`, `'focus'`, `'error'`, `'props'` |
+| `onRender`, `onPrerender`, `onPrerendered`, `onRendered`, `onClose`, `onResize`, `onFocus`, `onError`, `onProps` | `instance.event.on()` with `'render'`, `'prerender'`, `'prerendered'`, `'rendered'`, `'close'`, `'resize'`, `'focus'`, `'error'`, `'props'` |
 | `onDestroy` | `instance.event.on('closed', ...)` |
-| `onDisplay`, `onPrerender`, `onPrerendered` | None |
+| `onDisplay` | `instance.event.on('prerendered', ...)`: the container and the loading content are in place together. Unlike in zoid, both loading events also fire when no loading content is shown |
 | `timeout` | `initTimeout` in `create()` |
 | `cspNonce` | `cspNonce` in `create()` |
 | `instance.clone()` | Call the component again with the same props |
@@ -149,11 +151,14 @@ if (host) {
 | Your own props | `const props = await host.ready` |
 | `close`, `focus`, `resize`, `show`, `hide`, `export`, `onProps` | The same names on `host` |
 | `onProps(handler).cancel()` | Call the function that `host.onProps(handler)` returns |
-| `onError` | `host.reportError()` |
+| `onError` | `host.reportError()`. The consumer gets the message, and the name and code in [`cause`](../../README.md#errors) |
+| An error as an argument, a prop or a result | The same, but it arrives as a plain [`Error`](props.md#errors-and-regular-expressions) without the stack and other fields that zoid sent |
+| A promise as an argument, a prop or a result | The same. Handle its rejection: see [Promises](props.md#promises) |
 | `uid`, `tag` | `host.uid`, `host.tag` |
 | `getParentDomain()` | `host.consumerOrigin` |
-| `getSiblings()` | `host.getPeerInstances()`, after you set the component's [`peers` option](host-api.md#peer-discovery) |
-| `getParent()` | None |
+| `getSiblings()` | `host.getPeerInstances()`, after you set the component's [`peers` option](host-api.md#peer-discovery). It gives the exports, not the props. Its methods return promises, and [can take and return functions](host-api.md#calls-between-widgets) |
+| `getParent()` | [`host.getConsumerWindow()`](host-api.md#the-consumers-window). Pass `host.consumerOrigin` to its `postMessage()` |
+| `parent.props`, `parent.export()` of a nested component | The page in the middle passes them on: see [Nested components](advanced.md#nested-components) |
 | `parent.props`, `parent.export` | None; pass what the child needs as its own props |
 
 ## Test the migration

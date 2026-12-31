@@ -4,6 +4,8 @@ import {
 	defineWidget,
 	expectNothingLeft,
 	expectUsable,
+	HOST_SCRIPT,
+	hostPage,
 	renderWidget,
 	startWidgetServers,
 	type WidgetPage,
@@ -17,7 +19,14 @@ import {
  */
 
 declare const window: Window &
-	typeof globalThis & { widget: WidgetPage; settled: Promise<string> };
+	typeof globalThis & {
+		widget: WidgetPage;
+		settled: Promise<string>;
+		/** Starts the widget of a `/waiting` page. */
+		start(): void;
+		/** Whether the consumer has the exports of an `/exporting` page. */
+		exported?: boolean;
+	};
 
 let consumerOrigin: string;
 let hostOrigin: string;
@@ -27,6 +36,26 @@ test.beforeAll(async () => {
 	({ consumerOrigin, hostOrigin } = await startWidgetServers(
 		'<!doctype html><main><div id="mount"></div></main>',
 		{
+			"/waiting": (_req, res) => {
+				res.end(
+					hostPage(
+						`<script>const started = new Promise((resolve) => (window.start = resolve));</script>
+						<script type="module">await started; ${HOST_SCRIPT}</script>`,
+					),
+				);
+			},
+			// Exports as soon as it runs, without waiting for its props.
+			"/exporting": (_req, res) => {
+				res.end(`<!doctype html><script>
+					const started = new Promise((resolve) => (window.start = resolve));
+				</script><script type="module">
+					import {initHost} from "/library.js";
+					await started;
+					await initHost({props: "unchecked", consumerOrigins: "*"})
+						.export({page: () => "second"});
+					window.exported = true;
+				</script>`);
+			},
 			"/held": (_req, res) => {
 				heldAnswers.push(() =>
 					res.end("<!doctype html><p>No host starts here</p>"),
@@ -94,6 +123,74 @@ for (const context of ["iframe", "popup"] as const) {
 		expect(await lifecycle(page)).toEqual(["render", "rendered"]);
 	});
 }
+
+for (const context of ["iframe", "popup"] as const) {
+	test(`updates made while the ${context} moves to another allowed address reach its new page`, async ({
+		page,
+	}) => {
+		// The same server under another name: a different site to the browser.
+		const secondOrigin = hostOrigin.replace("localhost", "127.0.0.1");
+		await page.goto(consumerOrigin);
+		await defineWidget(page, hostOrigin, {
+			context,
+			hostOrigins: [hostOrigin, secondOrigin],
+		});
+		expect(await renderWidget(page)).toBe("rendered");
+		const first = await widgetDocument(page, hostOrigin);
+		await first.evaluate((url) => {
+			location.href = url;
+		}, `${secondOrigin}/waiting`);
+		const second = await widgetDocument(page, `${secondOrigin}/waiting`);
+		await second.waitForFunction(() => window.start !== undefined);
+		await page.evaluate(() => {
+			const { instance } = window.widget;
+			window.settled = Promise.all([
+				instance.updateProps({ label: "second" }),
+				instance.updateProps({ label: "third" }),
+			]).then(
+				() => "updated",
+				(error: Error) => error.message,
+			);
+		});
+		await second.evaluate(() => window.start());
+
+		await expectUsable(page, secondOrigin, "third");
+		expect(await page.evaluate(() => window.settled)).toBe("updated");
+	});
+}
+
+test("a new page's early exports survive the updates that wait for it", async ({
+	page,
+}) => {
+	await page.goto(consumerOrigin);
+	await defineWidget(page, hostOrigin);
+	expect(await renderWidget(page)).toBe("rendered");
+	const first = await widgetDocument(page, `${hostOrigin}/`);
+	await first.evaluate(() => {
+		location.href = "/exporting";
+	});
+	const frame = await widgetDocument(page, `${hostOrigin}/exporting`);
+	await frame.waitForFunction(() => window.start !== undefined);
+	const updates = page.evaluateHandle(() => {
+		const { instance } = window.widget;
+		return {
+			done: Promise.all(
+				["one", "two"].map((label) => instance.updateProps({ label })),
+			),
+		};
+	});
+	await frame.evaluate(() => window.start());
+	await frame.waitForFunction(() => window.exported);
+	await (await updates).evaluate(({ done }) => done);
+
+	const answer = await page.evaluate(() => {
+		const exports = window.widget.instance.exports as
+			| { page(): Promise<string> }
+			| undefined;
+		return exports?.page();
+	});
+	expect(answer).toBe("second");
+});
 
 test("a route change that replaces the page's content cancels an iframe that loads", async ({
 	page,

@@ -11,6 +11,7 @@
 import { ForgeFrameError } from "../errors";
 import { assertOriginMatcher } from "../utils/origin-pattern";
 import { hasOwnDeclaredField } from "../utils/own-field";
+import { isObjectRecord } from "../utils/realm-values";
 import { isStandardSchema } from "./schema";
 
 /**
@@ -25,7 +26,7 @@ export const SELF_ACCEPTANCE_MIGRATIONS =
  * Wrapped-definition options removed in ForgeFrame 2, each with its replacement.
  */
 const REMOVED_PROP_OPTIONS: Readonly<Record<string, string>> = {
-	serialization: "ForgeFrame 2 always sends props as JSON; remove the option.",
+	serialization: "ForgeFrame always sends props as JSON; remove the option.",
 	required:
 		"A prop is required exactly when its schema rejects undefined; use the schema's .optional() to make it optional.",
 	default:
@@ -95,7 +96,7 @@ export function assertPropDefinitions(definitions: object): void {
 		}
 		const definition = readDeclaredField(definitions, key);
 		if (definition === undefined || isStandardSchema(definition)) continue;
-		if (typeof definition !== "object" || definition === null) {
+		if (!isObjectRecord(definition)) {
 			throw new ForgeFrameError(
 				"VALIDATION",
 				`Prop "${key}" must be a schema or a { schema } definition`,

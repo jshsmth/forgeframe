@@ -9,82 +9,186 @@ import type {
 } from "./props";
 import type { ContainerTemplate, PrerenderTemplate } from "./templates";
 import type {
+	AutoResizeOptions,
 	Dimensions,
 	IframeAttributes,
 	IframeStyles,
 	OriginMatcher,
+	PopupFeatures,
 } from "./utility";
 
-/**
- * A value after a JSON round trip: `toJSON()` results replace their source,
- * so `Date` values become ISO strings, and functions are dropped.
- * @internal
- */
-type JsonRoundTrip<T> = 0 extends 1 & T
-	? T
-	: T extends { toJSON(...args: never[]): infer Result }
-		? JsonRoundTrip<Result>
-		: T extends (...args: never[]) => unknown
-			? undefined
-			: T extends object
-				? { [K in keyof T]: JsonRoundTrip<T[K]> }
-				: T;
+/** Whether two types are identical, not only assignable to each other. @internal */
+type IsIdentical<A, B> =
+	(<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2
+		? true
+		: false;
 
 /**
- * A callback argument that keeps its declared type through JSON. Values that
- * JSON would change, such as `Date` and functions, are `never`.
+ * What arrives unchanged. A branded primitive, such as
+ * `string & { __brand: "Id" }`, also extends `object`, so test for this first.
  * @internal
  */
-type JsonCallArgument<T> = 0 extends 1 & T
-	? T
-	: T extends { toJSON(...args: never[]): unknown }
+type Primitive = string | number | boolean | bigint | symbol | null | undefined;
+
+// biome-ignore lint/suspicious/noExplicitAny: Matches every signature.
+type AnyFunction = (...args: any[]) => unknown;
+
+/**
+ * `true` for a value whose type changes when it crosses, because a function,
+ * promise, error or `toJSON()` is in it, and `never` for plain data.
+ *
+ * @remarks
+ * A type that refers to itself cannot be compared with its own remote form: the
+ * compiler gives up on the circle. This walk looks at an object's own functions
+ * before it goes deeper, and answers `true` at five levels. That answer is
+ * always safe: the type is then converted, which leaves plain data as it is.
+ * @internal
+ */
+type Changes<T, Depth extends 0[] = []> = 0 extends 1 & T
+	? never
+	: T extends Primitive | Date | RegExp
 		? never
-		: T extends (...args: never[]) => unknown
-			? never
+		: T extends
+					| AnyFunction
+					| Promise<unknown>
+					| Error
+					| { toJSON(...args: never[]): unknown }
+			? true
 			: T extends object
-				? { [K in keyof T]: JsonCallArgument<T[K]> }
-				: T;
+				? Depth["length"] extends 5
+					? true
+					: T extends readonly (infer Entry)[]
+						? Changes<Entry, [...Depth, 0]>
+						: true extends {
+									[K in keyof T]-?: Extract<T[K], AnyFunction> extends never
+										? never
+										: true;
+								}[keyof T]
+							? true
+							: { [K in keyof T]-?: Changes<T[K], [...Depth, 0]> }[keyof T]
+				: never;
 
 /**
- * Keeps a promise-returning signature, including its overloads and generics.
- * A result typed `any` also matches such signatures, so it gains the promise
- * that every remote call returns.
+ * A function received from the other window. A call returns a promise, and each
+ * value changes sides once: an argument is received by the owner, so the
+ * caller passes what the owner may receive, and the result comes back to the
+ * caller.
  * @internal
  */
-type RemoteAsyncFunction<T> = T extends (...args: infer Args) => infer Result
-	? 0 extends 1 & Result
-		? (...args: Args) => Promise<Awaited<Result>>
-		: T
-	: T;
+type ReceivedFunction<T> = T extends (...args: infer Args) => infer Result
+	? (
+			...args: { [K in keyof Args]: SentValue<Args[K]> }
+		) => Promise<RemoteValue<Awaited<Result>>>
+	: never;
 
 /**
  * A value received across the component boundary.
  *
  * @remarks
- * Callback props and exported methods always return promises on the receiving
- * side, even when their local implementation returns synchronously. Nested
- * objects and arrays retain their shape, and Date props remain Date instances.
- * Callback arguments and results use the JSON message contract; they are not
- * recursively converted into remote function references. For synchronous
- * signatures, results are typed after JSON conversion (a `Date` becomes an
- * ISO string), and parameters that JSON would change, such as a `Date`, are
- * typed `never` so callers cannot pass them. Promise-returning signatures are
- * kept as declared, so declare them with JSON-compatible types.
+ * The same rules apply to props, exports, and the arguments and results of
+ * calls. A function always returns a promise on the receiving side, even when
+ * its local implementation returns synchronously, and functions inside its
+ * arguments and result follow the same rule. A `Date` stays a `Date` and a
+ * `RegExp` a `RegExp`. An error of any class becomes a plain `Error`, whose
+ * `cause` is a {@link RemoteErrorCause}. A promise stays a promise for the
+ * remote form of its value. Another value with a `toJSON()` method
+ * becomes that method's result, and objects and arrays keep their shape.
+ *
+ * A signature that already returns a promise for a value that arrives
+ * unchanged is kept as declared, with its overloads and type parameters.
  *
  * @typeParam T - The value's type in the window that supplies it.
  * @public
  */
-export type RemoteValue<T> = T extends (...args: never[]) => Promise<unknown>
-	? RemoteAsyncFunction<T>
-	: T extends (...args: infer Args) => infer Result
-		? (
-				...args: { [K in keyof Args]: JsonCallArgument<Args[K]> }
-			) => Promise<JsonRoundTrip<Awaited<Result>>>
-		: T extends Date
+export type RemoteValue<T> = T extends (...args: infer Args) => infer Result
+	? 0 extends 1 & Result
+		? (...args: Args) => Promise<Awaited<Result>>
+		: [Result] extends [Promise<infer Value>]
+			? [Changes<Value>] extends [never]
+				? T
+				: ReceivedFunction<T>
+			: ReceivedFunction<T>
+	: T extends Promise<infer Value>
+		? Promise<RemoteValue<Value>>
+		: T extends Date | RegExp
 			? T
+			: T extends Error
+				? // Data that only looks like an error has no `cause`.
+					keyof Error extends keyof T
+					? Error
+					: RemoteObject<T>
+				: RemoteObject<T>;
+
+/** A received value that is neither a function nor has a type of its own. @internal */
+type RemoteObject<T> = T extends Primitive
+	? T
+	: T extends { toJSON(...args: never[]): infer Result }
+		? RemoteValue<Result>
+		: T extends readonly unknown[]
+			? RemoteArray<T>
 			: T extends object
 				? { [K in keyof T]: RemoteValue<T[K]> }
 				: T;
+
+/**
+ * A received array or tuple. The entries of an array are converted only when
+ * they are used, so that a type such as JSON data can contain itself.
+ *
+ * @remarks
+ * `Length` is inferred so that types with an `Exports` parameter, such as
+ * `ReactInstance`, stay comparable: a check against `T` itself is invariant.
+ * @internal
+ */
+type RemoteArray<T extends readonly unknown[]> =
+	T["length"] extends infer Length
+		? number extends Length
+			? T extends unknown[]
+				? RemoteValue<T[number]>[]
+				: readonly RemoteValue<T[number]>[]
+			: { [K in keyof T]: RemoteValue<T[K]> }
+		: never;
+
+/**
+ * A value this window passes to the other: the counterpart of
+ * {@link RemoteValue}. A function in it can return synchronously, and receives
+ * its arguments as remote values.
+ *
+ * @remarks
+ * Results are compared in a tuple, because `R | Promise<R>` must not be split.
+ *
+ * @typeParam T - The value's type as the receiving window declares it.
+ * @internal
+ */
+export type SentValue<T> = T extends (...args: infer Args) => infer Result
+	? [Result, Changes<Args>] extends [Promise<unknown>, never]
+		? T
+		: (
+				...args: { [K in keyof Args]: RemoteValue<Args[K]> }
+			) => SentResult<Result>
+	: T extends Promise<infer Value>
+		? Promise<SentValue<Value>>
+		: T extends Primitive | Date | RegExp
+			? T
+			: T extends readonly unknown[]
+				? SentArray<T>
+				: T extends object
+					? { [K in keyof T]: SentValue<T[K]> }
+					: T;
+
+/** The counterpart of {@link RemoteArray}. @internal */
+type SentArray<T extends readonly unknown[]> = T["length"] extends infer Length
+	? number extends Length
+		? T extends unknown[]
+			? SentValue<T[number]>[]
+			: readonly SentValue<T[number]>[]
+		: { [K in keyof T]: SentValue<T[K]> }
+	: never;
+
+/** A result or a promise for it; `void` already accepts both. @internal */
+type SentResult<Result> =
+	IsIdentical<Result, void> extends true
+		? Result
+		: Result | Promise<Awaited<Result>>;
 
 /**
  * A definition map from which `create()` and `initHost()` infer props.
@@ -99,12 +203,19 @@ export type RemoteValue<T> = T extends (...args: never[]) => Promise<unknown>
  */
 export type InferablePropsDefinition = Record<string, object>;
 
-/** Whether a schema's output is valid input to the same schema. @internal */
+/**
+ * Whether a schema's output is valid input to the same schema. A callback that
+ * takes a function is compared as it is sent: its input receives that function
+ * as a remote one, which its output's type does not show.
+ * @internal
+ */
 type IsSelfAccepting<Schema> =
 	Schema extends StandardSchemaV1<infer Input, infer Output>
 		? [Output] extends [Input]
 			? true
-			: false
+			: [SentValue<Output>] extends [Input]
+				? true
+				: false
 		: true;
 
 /**
@@ -274,7 +385,7 @@ export interface ComponentBaseOptions<P = Record<string, unknown>> {
 	 * @example
 	 * ```typescript
 	 * exports: prop.object({
-	 *   validate: prop.function<() => boolean>(),
+	 *   validate: prop.function({ args: [], returns: prop.boolean() }),
 	 *   ready: prop.boolean(),
 	 * }),
 	 * ```
@@ -342,6 +453,23 @@ export interface ComponentBaseOptions<P = Record<string, unknown>> {
 	 * `prerenderTemplate`. Iframes ignore this option.
 	 */
 	popupPrerenderTemplate?: PrerenderTemplate<P>;
+
+	/**
+	 * Where a popup opens on the screen. Omitted, it is centered over the page's
+	 * window, and so is a side that is left out.
+	 *
+	 * @remarks
+	 * A function runs each time ForgeFrame opens a popup, so it can read where
+	 * the page's window is at that moment. Browsers move a popup that would be off
+	 * the screen. Iframes, and a popup that the page opened itself, ignore this
+	 * option.
+	 *
+	 * @example
+	 * ```typescript
+	 * popupFeatures: () => ({ left: window.screenX + 40, top: window.screenY + 80 })
+	 * ```
+	 */
+	popupFeatures?: PopupFeatures | ((props: P) => PopupFeatures);
 
 	/**
 	 * Milliseconds each fade of the iframe's reveal takes: the loading content
@@ -539,8 +667,9 @@ export interface ComponentInstance<
 	 * already opened
 	 * @returns Promise that resolves when rendering is complete
 	 * @throws ForgeFrameError `CLOSED` after the instance is closed or for a
-	 * supplied popup the user closed, `VALIDATION` once rendered, for different
-	 * arguments while rendering or for a supplied window it cannot use,
+	 * supplied popup the user closed, `VALIDATION` once rendered, for props the
+	 * component does not accept, an unknown option, different arguments while
+	 * rendering or a supplied window it cannot use,
 	 * `POPUP_BLOCKED`, `INIT_TIMEOUT`, `CANCELLED` when `close()` interrupts it,
 	 * or the host's failure
 	 */
@@ -816,13 +945,12 @@ export interface GetPeerInstancesOptions {
 }
 
 /**
- * Options for `initHost()`.
- *
- * @typeParam P - The host props type
+ * Options for `initHost(Component, options)`. The form without a component
+ * takes {@link InitHostOptionsWithProps}.
  *
  * @public
  */
-export interface InitHostOptions<P = Record<string, unknown>> {
+export interface InitHostOptions {
 	/**
 	 * Consumer origins allowed to embed this host.
 	 *
@@ -845,30 +973,40 @@ export interface InitHostOptions<P = Record<string, unknown>> {
 	autoInit?: boolean;
 
 	/**
-	 * Keeps the consumer's iframe as tall as this page's content.
+	 * Keeps the consumer's iframe at the size of this page's content.
 	 *
 	 * @remarks
-	 * Starts once `ready` resolves, and resizes the iframe through the same
-	 * request as `host.resize()` whenever the content height changes. Nothing on
-	 * the page may take its height from the viewport, for example with `100vh`:
-	 * the height would follow the iframe, and `autoResize` stops with a console
-	 * warning when it keeps growing. The iframe itself must have no border or
-	 * padding. Popups ignore it.
+	 * `true` follows the height only. An object chooses the height, the width or
+	 * both, and can follow one element instead of the whole page.
+	 *
+	 * Starts once `ready` resolves, and resizes the iframe whenever the content
+	 * changes. Nothing on the page may take a followed size from the viewport,
+	 * for example with `100vh`: the content would follow the iframe, and
+	 * `autoResize` stops with a console warning when the size does not settle.
+	 * Popups ignore it.
 	 *
 	 * @defaultValue false
 	 */
-	autoResize?: boolean;
+	autoResize?: boolean | AutoResizeOptions;
 
+	/** The component supplies the prop definitions, so this form takes none. */
+	props?: undefined;
+}
+
+/**
+ * Options for the tag-agnostic `initHost({ props, consumerOrigins })`.
+ *
+ * @typeParam P - The host props type
+ *
+ * @public
+ */
+export interface InitHostOptionsWithProps<P = Record<string, unknown>>
+	extends Omit<InitHostOptions, "props"> {
 	/**
-	 * Prop definitions that validate the consumer's props.
-	 *
-	 * @remarks
-	 * Only for the tag-agnostic `initHost({ props, consumerOrigins })` form.
-	 * `initHost(Component, options)` uses the component's definitions and
-	 * throws when this is passed. Without definitions, delivered props are not
-	 * validated.
+	 * Prop definitions that validate the consumer's props. Pass `"unchecked"`
+	 * to accept every field without validation.
 	 */
-	props?: PropsDefinition<P>;
+	props: PropsDefinition<P> | "unchecked";
 }
 
 /**
@@ -935,6 +1073,26 @@ export interface Host<P = Record<string, unknown>, Exports = unknown> {
 	readonly consumerOrigin: string;
 
 	/**
+	 * The window of the page that embeds this host: the iframe's parent, or the
+	 * popup's opener.
+	 *
+	 * @remarks
+	 * `null` until `ready` resolves, which is when the bootstrap exchange has
+	 * verified the window, and after `destroy()`. After a reload or a move, the
+	 * new page's own host returns it again.
+	 *
+	 * Messages sent through it skip every ForgeFrame check, and the page has to
+	 * check them itself. Send them to `consumerOrigin`, never to `"*"`: the
+	 * window can meanwhile show another site.
+	 *
+	 * @example
+	 * ```typescript
+	 * host.getConsumerWindow()?.postMessage(message, host.consumerOrigin);
+	 * ```
+	 */
+	getConsumerWindow(): Window | null;
+
+	/**
 	 * Closes the component.
 	 *
 	 * @returns Promise that resolves when closed
@@ -990,7 +1148,9 @@ export interface Host<P = Record<string, unknown>, Exports = unknown> {
 	onProps(handler: (props: RemoteValue<P>) => void): () => void;
 
 	/**
-	 * Reports an error to the consumer, which emits it on its `error` event.
+	 * Reports an error to the consumer, which emits it on its `error` event as
+	 * a plain `Error` with the same message. Its `cause` is a
+	 * {@link RemoteErrorCause} with the name and code; nothing else is sent.
 	 *
 	 * @returns Promise that resolves when the consumer acknowledges the error
 	 */

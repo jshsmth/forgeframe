@@ -6,6 +6,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MESSAGE_NAME } from "@/constants";
+import { getPeerInstances } from "@/core/consumer/peers";
 import { create, prop } from "@/index";
 import type { Dimensions, PropsDefinition } from "@/types";
 import { forgeFrameError } from "../forgeframe-error";
@@ -13,7 +14,8 @@ import {
 	getVerifiedHostOrigin,
 	setVerifiedHostOrigin,
 } from "../peer-host-origin";
-import { createRecordingWindow, readResponseData } from "../posted-messages";
+import { createRecordingWindow, readResponseCode } from "../posted-messages";
+import { requireValue } from "../require-value";
 import {
 	createIframeIntegrationHarness,
 	dispatchForgeFrameRequest,
@@ -265,6 +267,62 @@ describe("Host controls and routing integration", () => {
 		);
 	});
 
+	it("keeps the name and code of an error that a peer's method throws", async () => {
+		const Component = create({
+			tag: "integration-peer-error-cause",
+			peers: "same-origin",
+			url: "https://host.example.com/widget",
+			exports: prop.object({ pay: prop.function({ args: [] }) }),
+		});
+		const requester = Component();
+		const sibling = Component();
+		const { host } = await harness.renderHost(requester, Component);
+		await host.export({
+			pay: () => {
+				throw Object.assign(new RangeError("Too much"), { code: "limit" });
+			},
+		});
+		// The sibling lists a method of a host, so the consumer relays the call.
+		(sibling as { exports?: unknown }).exports = requester.exports;
+		setVerifiedHostOrigin(getVerifiedHostOrigin(requester), sibling);
+		const [peer] = await host.getPeerInstances();
+		const { pay } = requireValue(peer).exports as {
+			pay: () => Promise<void>;
+		};
+
+		await expect(pay()).rejects.toMatchObject({
+			message: "Too much",
+			cause: { name: "RangeError", code: "limit" },
+		});
+	});
+
+	it("carries errors, patterns and promises in a peer's exports", async () => {
+		const Component = create({
+			tag: "integration-peer-values",
+			peers: "same-origin",
+			url: "https://host.example.com/widget",
+		});
+		const requester = Component();
+		const sibling = Component();
+		(sibling as { exports?: unknown }).exports = {
+			failure: new TypeError("failed"),
+			pattern: /a/g,
+			later: Promise.resolve({ run: () => "ran" }),
+		};
+		const { host } = await harness.renderHost(requester);
+		setVerifiedHostOrigin(getVerifiedHostOrigin(requester), sibling);
+		const [peer] = await host.getPeerInstances();
+		const { failure, pattern, later } = requireValue(peer).exports as {
+			failure: Error;
+			pattern: RegExp;
+			later: Promise<{ run: () => Promise<string> }>;
+		};
+		expect(failure.cause).toEqual({ name: "TypeError" });
+		expect(pattern).toEqual(/a/g);
+		const { run } = await later;
+		await expect(run()).resolves.toBe("ran");
+	});
+
 	it("rolls back peer registrations when final response encoding fails", async () => {
 		const Component = create({
 			tag: "integration-peer-message-encoding",
@@ -285,7 +343,9 @@ describe("Host controls and routing integration", () => {
 			...failedMethods,
 			metadata: 1n,
 		};
-		await expect(host.getPeerInstances()).rejects.toThrow(/serializ/i);
+		await expect(host.getPeerInstances()).rejects.toThrow(
+			forgeFrameError("VALIDATION", "0.exports.metadata: BigInt"),
+		);
 		await expect(held.initial()).resolves.toBe(42);
 		(sibling as { exports?: unknown }).exports = { initial, fresh: () => 7 };
 		const recovered = await host.getPeerInstances();
@@ -336,6 +396,83 @@ describe("Host controls and routing integration", () => {
 		).resolves.toBe("shared-partner");
 	});
 
+	it("never lists a page's exports under the origin of the page that replaces it", async () => {
+		const second = "https://second.example.com";
+		const Moving = create({
+			tag: "integration-peer-moving",
+			url: "https://host.example.com/widget",
+			hostOrigins: ["https://host.example.com", second],
+			peers: "same-origin",
+			props: { label: prop.string().optional() },
+			exports: prop.any<{ token: string }>(),
+		});
+		const moving = Moving({});
+		const { host } = await harness.renderHost(moving, Moving);
+		await host.export({ token: "first origin" });
+		const exportsSeenFrom = (hostOrigin: string) =>
+			getPeerInstances({
+				uid: "requester",
+				tag: "integration-peer-moving",
+				peers: "same-origin",
+				hostOrigin,
+				allTags: false,
+			}).map((peer) => peer.exports);
+		expect(exportsSeenFrom("https://host.example.com")).toEqual([
+			{ token: "first origin" },
+		]);
+
+		// The new page asks for its props while two updates still wait.
+		harness.hostWindow.postMessage = () => undefined;
+		const updates = Promise.allSettled(
+			["1", "2"].map((label) => moving.updateProps({ label })),
+		);
+		await harness.flushMessages();
+		dispatchForgeFrameRequest({
+			targetWindow: harness.consumerWindow,
+			sourceWindow: harness.hostWindow,
+			origin: second,
+			name: MESSAGE_NAME.BOOTSTRAP,
+			data: { sessionId: "second" },
+			claimedUid: moving.uid,
+		});
+		expect(exportsSeenFrom(second)).toEqual([undefined]);
+		await moving.close();
+		await updates;
+	});
+
+	it("names the place of a value that cannot cross in a peer call, on both sides", async () => {
+		const Component = create({
+			tag: "integration-peer-call-values",
+			peers: "same-origin",
+			url: "https://host.example.com/widget",
+		});
+		const requester = Component();
+		const sibling = Component();
+		const save = vi.fn();
+		(sibling as { exports?: unknown }).exports = {
+			save,
+			nested: { read: () => ({ list: new Set() }) },
+		};
+		const { host } = await harness.renderHost(requester);
+		setVerifiedHostOrigin(getVerifiedHostOrigin(requester), sibling);
+		const [peer] = await host.getPeerInstances();
+		const exports = requireValue(peer).exports as {
+			save: (value: unknown) => Promise<unknown>;
+			nested: { read: () => Promise<unknown> };
+		};
+		const posted = vi.spyOn(window, "postMessage");
+		await expect(
+			exports.save({ run: () => {}, seen: new Map() }),
+		).rejects.toThrow(
+			forgeFrameError("VALIDATION", "Cannot send a value at args.0.seen"),
+		);
+		expect(posted).not.toHaveBeenCalled();
+		expect(save).not.toHaveBeenCalled();
+		await expect(exports.nested.read()).rejects.toThrow(
+			forgeFrameError("VALIDATION", "Cannot send a value at result.list"),
+		);
+	});
+
 	it("rejects discovery from a host whose component has not enabled peers", async () => {
 		const Private = create({
 			tag: "integration-peers-disabled",
@@ -361,7 +498,7 @@ describe("Host controls and routing integration", () => {
 		const Component = create({
 			tag: "integration-export-message-encoding",
 			url: "https://host.example.com/widget",
-			exports: prop.record(prop.function<() => number>()),
+			exports: prop.record(prop.function({ args: [], returns: prop.number() })),
 		});
 		const instance = Component();
 		const { host } = await harness.renderHost(instance);
@@ -376,16 +513,6 @@ describe("Host controls and routing integration", () => {
 		).rejects.toMatchObject({
 			code: "VALIDATION",
 			message: expect.stringMatching(/BigInt/),
-			cause: expect.any(TypeError),
-		});
-		await expect(
-			host.resize({
-				// @ts-expect-error A BigInt cannot be encoded in a message.
-				width: 1n,
-				height: 10,
-			}),
-		).rejects.toMatchObject({
-			code: "VALIDATION",
 			cause: expect.any(TypeError),
 		});
 		expect(instance.exports).toBe(previous);
@@ -564,9 +691,7 @@ describe("Host controls and routing integration", () => {
 		await harness.flushMessages();
 
 		expect(instance.exports).toBeUndefined();
-		expect(readResponseData(spoofedTrustedHostWindow)).toEqual({
-			success: false,
-		});
+		expect(readResponseCode(spoofedTrustedHostWindow)).toBe("ORIGIN_REJECTED");
 
 		const serializedProps = { label: "Spoofed" };
 
@@ -598,8 +723,8 @@ describe("Host controls and routing integration", () => {
 		await harness.flushMessages();
 
 		expect(hostProps.label).toBe("Original");
-		expect(readResponseData(spoofedTrustedConsumerWindow)).toEqual({
-			success: false,
-		});
+		expect(readResponseCode(spoofedTrustedConsumerWindow)).toBe(
+			"ORIGIN_REJECTED",
+		);
 	});
 });

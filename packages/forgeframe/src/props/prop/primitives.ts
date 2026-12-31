@@ -1,6 +1,11 @@
-import { isDate } from "../../utils/realm-values";
-import { FunctionChecks, type FunctionSchemas } from "../function-checks";
-import type { StandardSchemaV1Result } from "../schema";
+import { ForgeFrameError } from "../../errors";
+import { isDate, isError, isPromise, isRegExp } from "../../utils/realm-values";
+import { FunctionChecks } from "../function-checks";
+import {
+	isStandardSchema,
+	type StandardSchemaV1,
+	type StandardSchemaV1Result,
+} from "../schema";
 import {
 	findFailedSchemaCheck,
 	getValueKind,
@@ -101,8 +106,17 @@ export class StringSchema extends RefinableSchema<string, string, string> {
 	 * @param regex - Pattern to match.
 	 * @param message - Optional custom error message.
 	 * @returns A cloned string schema with the pattern constraint.
+	 * @throws `ForgeFrameError` with code `VALIDATION` when `regex` is not a
+	 * regular expression, such as a string from plain JavaScript.
 	 */
 	pattern(regex: RegExp, message?: string): StringSchema {
+		if (!isRegExp(regex)) {
+			// Without a `source` it would match every text.
+			throw new ForgeFrameError(
+				"VALIDATION",
+				`prop.string().pattern() requires a regular expression, such as /^[a-z]+$/, got ${getValueKind(regex)}`,
+			);
+		}
 		return this._withCheck({
 			rank: STRING_PATTERN_RANK,
 			message: message || `String must match pattern ${regex}`,
@@ -370,10 +384,9 @@ export class FunctionSchema<
 	/** @internal */
 	readonly _functionChecks: FunctionChecks | undefined;
 
-	constructor(schemas?: FunctionSchemas) {
+	constructor(checks?: FunctionChecks) {
 		super();
-		this._functionChecks =
-			schemas === undefined ? undefined : new FunctionChecks(schemas);
+		this._functionChecks = checks;
 	}
 
 	/** Checks factory outputs without invoking the returned callback or applying the default again. */
@@ -420,5 +433,86 @@ export class AnySchema<T = NonNullable<unknown> | null> extends PropSchema<T> {
 	/** @internal */
 	protected _validate(value: unknown): StandardSchemaV1Result<T> {
 		return { value: value as T };
+	}
+}
+
+/**
+ * Schema for errors.
+ *
+ * @remarks
+ * An error crosses with its message, its `name` and its `code` only, so it
+ * arrives as a plain `Error` whose `cause` is a `RemoteErrorCause`.
+ *
+ * @public
+ */
+export class ErrorSchema extends PropSchema<Error> {
+	/** @internal */
+	protected _validate(value: unknown): StandardSchemaV1Result<Error> {
+		return isError(value)
+			? { value }
+			: {
+					issues: [{ message: `Expected Error, got ${getValueKind(value)}` }],
+				};
+	}
+}
+
+/**
+ * Schema for regular expressions.
+ *
+ * @remarks
+ * A pattern from another site can be slow on purpose. Do not run one that you
+ * do not trust on long text.
+ *
+ * @public
+ */
+export class RegExpSchema extends PropSchema<RegExp> {
+	/** @internal */
+	protected _validate(value: unknown): StandardSchemaV1Result<RegExp> {
+		return isRegExp(value)
+			? { value }
+			: {
+					issues: [{ message: `Expected RegExp, got ${getValueKind(value)}` }],
+				};
+	}
+}
+
+/**
+ * Schema for promises.
+ *
+ * @remarks
+ * The window that receives the promise checks the value it resolves to, so a
+ * bad value rejects the promise and not the update or the call that carried it.
+ *
+ * @typeParam T - The value's type after its schema.
+ * @typeParam I - The value's type as input.
+ *
+ * @public
+ */
+export class PromiseSchema<T, I = T> extends PropSchema<
+	Promise<T>,
+	Promise<I>
+> {
+	/** @internal */
+	readonly _functionChecks: FunctionChecks;
+	/** @internal */
+	readonly _isAwaited = true;
+
+	constructor(value: StandardSchemaV1<I, T>) {
+		super();
+		if (!isStandardSchema(value))
+			throw new ForgeFrameError(
+				"VALIDATION",
+				"prop.promise() needs the schema of its value; use prop.any() for any value",
+			);
+		this._functionChecks = new FunctionChecks({ args: [], returns: value });
+	}
+
+	/** @internal */
+	protected _validate(value: unknown): StandardSchemaV1Result<Promise<T>> {
+		return isPromise(value)
+			? { value: value as Promise<T> }
+			: {
+					issues: [{ message: `Expected Promise, got ${getValueKind(value)}` }],
+				};
 	}
 }

@@ -24,8 +24,8 @@ const Payment = create({
 			returns: prop.boolean(),
 		}),
 		onDone: prop.function({ args: [] }).optional(),
-		getLabel: { schema: prop.function({ returns: z.string() }) },
-		legacy: prop.function<(id: string) => number>(),
+		getLabel: { schema: prop.function({ args: [], returns: z.string() }) },
+		legacy: prop.function.unchecked<(id: string) => number>(),
 	},
 	exports: prop.object({
 		submit: prop.function({ args: [prop.string()], returns: prop.number() }),
@@ -61,8 +61,12 @@ export type HostResult = Assert<
 export type LabelResult = Assert<
 	IsEqual<ReturnType<HostProps["getLabel"]>, Promise<string>>
 >;
-export type LegacyIsUnchanged = Assert<
-	IsEqual<Input["legacy"], (id: string) => number>
+// An unchecked callback can be async too, as every remote call awaits it.
+export type LegacyInput = Assert<
+	IsEqual<Input["legacy"], (id: string) => number | Promise<number>>
+>;
+export type LegacyRemote = Assert<
+	IsEqual<HostProps["legacy"], (id: string) => Promise<number>>
 >;
 
 const input: Input = {
@@ -98,10 +102,30 @@ const submitted: Promise<number> = remoteExports.submit("id");
 void remoteExports.submit(1);
 void [localExports, submitted];
 
+// The forms 2.x accepted without args no longer compile.
+// @ts-expect-error A callback must declare its arguments.
+prop.function();
+// @ts-expect-error A type argument does not replace schemas; use unchecked<T>().
+prop.function<(id: string) => void>();
+// @ts-expect-error A result schema does not leave the arguments unchecked.
+prop.function({ returns: prop.string() });
+// @ts-expect-error args cannot be undefined.
+prop.function({ args: undefined });
+// @ts-expect-error unchecked() takes a type, not schemas.
+prop.function.unchecked({ args: [] });
+// Without returns the callback gives no result, whatever it returns.
+export type SilentInput = Assert<
+	IsEqual<NonNullable<Input["onDone"]>, () => void>
+>;
+export type SilentResult = Assert<
+	IsEqual<ReturnType<NonNullable<HostProps["onDone"]>>, Promise<void>>
+>;
+Payment({ ...input, onDone: () => 42 });
+Payment({ ...input, onDone: async () => {} });
 // @ts-expect-error Args must be schemas.
 prop.function({ args: [String] });
 // @ts-expect-error Only args and returns are accepted.
-prop.function({ parameters: [] });
+prop.function({ args: [], parameters: [] });
 
 create({
 	tag: "typed-function-schema-transform",

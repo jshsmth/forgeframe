@@ -140,7 +140,28 @@ describe("Explicit host start-up", () => {
 						consumerOrigins: "*",
 						autoStart: true,
 					}),
-				message: 'initHost() does not accept the "autoStart" option',
+				message: 'initHost() has no option "autoStart". Use initHost(',
+			},
+			{
+				label: "a misspelled option",
+				call: (component: unknown) =>
+					callInitHost(component, {
+						consumerOrigins: "*",
+						autoResise: true,
+					}),
+				message:
+					'initHost() has no option "autoResise". Did you mean "autoResize"? Use initHost(',
+			},
+			{
+				label: "a name close to an option that this form does not take",
+				call: (component: unknown) =>
+					callInitHost(component, { consumerOrigins: "*", prop: {} }),
+				message: 'initHost() has no option "prop". Use initHost(',
+			},
+			{
+				label: "a misspelled props option without a component",
+				call: () => callInitHost({ consumerOrigins: "*", prop: {} }),
+				message: 'initHost() has no option "prop". Did you mean "props"?',
 			},
 			{
 				label: "a v1 definitions map",
@@ -148,7 +169,7 @@ describe("Explicit host start-up", () => {
 					callInitHost({
 						amount: prop.number(),
 					}),
-				message: 'initHost() does not accept the "amount" option',
+				message: 'initHost() has no option "amount". Use initHost(',
 			},
 			{
 				label: "the v1 positional allowlist",
@@ -186,15 +207,46 @@ describe("Explicit host start-up", () => {
 					"initHost() autoInit must be a boolean. Use initHost(Component, { consumerOrigins })",
 			},
 			{
-				label: "a non-boolean autoResize",
+				label: "an autoResize that is neither a boolean nor an object",
 				call: (component: unknown) =>
 					callInitHost(component, {
 						consumerOrigins: "*",
 						autoResize: "height",
 					}),
 				message:
-					"initHost() autoResize must be a boolean. Use initHost(Component, { consumerOrigins })",
+					"initHost() autoResize must be a boolean or an object. Use initHost(Component, { consumerOrigins })",
 			},
+			...(
+				[
+					[{ width: "yes" }, "initHost() autoResize width must be a boolean."],
+					[{ height: 1 }, "initHost() autoResize height must be a boolean."],
+					[
+						{},
+						"initHost() autoResize needs height: true, width: true or both.",
+					],
+					[
+						{ width: false, element: "#card" },
+						"initHost() autoResize needs height: true, width: true or both.",
+					],
+					[
+						{ hieght: true },
+						'initHost() autoResize has no option "hieght". Did you mean "height"?',
+					],
+					[
+						{ width: true, element: "##card" },
+						'initHost() autoResize element must be a CSS selector, but the browser rejects "##card".',
+					],
+					[
+						{ width: true, element: 5 },
+						"initHost() autoResize element must be a CSS selector.",
+					],
+				] as const
+			).map(([autoResize, message]) => ({
+				label: `the autoResize ${JSON.stringify(autoResize)}`,
+				call: (component: unknown) =>
+					callInitHost(component, { consumerOrigins: "*", autoResize }),
+				message,
+			})),
 			{
 				label: "the removed deferInit option",
 				call: (component: unknown) =>
@@ -216,6 +268,19 @@ describe("Explicit host start-up", () => {
 				message: "initHost() takes a component and one options object",
 			},
 			{
+				label: "a tag-agnostic call without props",
+				call: () => callInitHost({ consumerOrigins: "*" }),
+				message:
+					"initHost() needs props. Pass your prop definitions, or props: 'unchecked' to accept every field without validation.",
+				namesCallShape: false,
+			},
+			{
+				label: "props that are another string",
+				call: () => callInitHost({ consumerOrigins: "*", props: "any" }),
+				message:
+					"initHost() props must be a prop definitions object or 'unchecked'.",
+			},
+			{
 				label: "props that are not a definitions object",
 				call: () =>
 					callInitHost({
@@ -223,7 +288,7 @@ describe("Explicit host start-up", () => {
 						props: [prop.number()],
 					}),
 				message:
-					"initHost() props must be a prop definitions object. Use initHost(Component, { consumerOrigins })",
+					"initHost() props must be a prop definitions object or 'unchecked'. Use initHost(Component, { consumerOrigins })",
 			},
 			{
 				label: "props that define a reserved name",
@@ -231,7 +296,7 @@ describe("Explicit host start-up", () => {
 					callInitHost({
 						consumerOrigins: "*",
 						// biome-ignore lint/suspicious/noThenProperty: checks the reserved name
-						props: { then: prop.function() },
+						props: { then: prop.function.unchecked() },
 					}),
 				message:
 					'Prop "then" is reserved by ForgeFrame and cannot be defined as a custom prop',
@@ -257,6 +322,20 @@ describe("Explicit host start-up", () => {
 				expect(harness.bootstrapHost(Component)).not.toBeNull();
 			},
 		);
+	});
+
+	it("ignores option names that are set to undefined", async () => {
+		const { Component, rendering } = await renderConsumer("undefined-options");
+		const host = harness.withHostGlobals(() =>
+			callInitHost(Component, {
+				consumerOrigins: "*",
+				deferInit: undefined,
+				autoStart: undefined,
+				props: undefined,
+			}),
+		);
+		expect(host).not.toBeNull();
+		await expect(rendering).resolves.toBeUndefined();
 	});
 
 	describe("consumer allowlist", () => {
@@ -394,6 +473,37 @@ describe("Explicit host start-up", () => {
 		});
 	});
 
+	describe("host.getConsumerWindow()", () => {
+		it("returns the consumer's window from ready until destroy(), and not for a later host", async () => {
+			const { Component, rendering } = await renderConsumer("consumer-window");
+			const host = harness.bootstrapHost(Component);
+			if (!host) throw new Error("Expected a host");
+			expect(host.getConsumerWindow()).toBeNull();
+
+			await host.ready;
+			expect(host.getConsumerWindow()).toBe(harness.consumerWindow);
+			await rendering;
+
+			harness.withHostGlobals(() => host.destroy());
+			expect(host.getConsumerWindow()).toBeNull();
+
+			const next = harness.bootstrapHost(Component);
+			if (!next) throw new Error("Expected a second host");
+			await next.ready;
+			expect(next.getConsumerWindow()).toBe(harness.consumerWindow);
+			expect(host.getConsumerWindow()).toBeNull();
+		});
+
+		it("returns null when the host's schemas reject the props", async () => {
+			await renderConsumer("consumer-window-rejected");
+			const host = harness.bootstrapHost({ missing: prop.string() });
+			if (!host) throw new Error("Expected a host");
+
+			await expect(host.ready).rejects.toThrow(forgeFrameError("VALIDATION"));
+			expect(host.getConsumerWindow()).toBeNull();
+		});
+	});
+
 	describe("Host object", () => {
 		it("exposes only the documented members and defines no window global", async () => {
 			const { Component, rendering } = await renderConsumer("narrow-host");
@@ -407,6 +517,7 @@ describe("Explicit host start-up", () => {
 				"destroy",
 				"export",
 				"focus",
+				"getConsumerWindow",
 				"getPeerInstances",
 				"hide",
 				"init",
@@ -427,7 +538,7 @@ describe("Explicit host start-up", () => {
 			).toThrow(
 				new ForgeFrameError(
 					"VALIDATION",
-					'Host events support "error", not "resize"',
+					'Host events support "error", "cached" and "restored", not "resize"',
 				),
 			);
 			for (const method of ["on", "once"] as const) {

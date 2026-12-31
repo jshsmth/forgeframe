@@ -5,7 +5,7 @@ desc: Popup windows, origin security and sandboxing, pre-render checks, and nest
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T11:34:33Z
+updated: 2026-12-30T12:29:38Z
 ---
 
 # Advanced Features
@@ -59,10 +59,34 @@ button.addEventListener('click', async () => {
 - **Blocked popup:** `window.open()` returned `null`, so `render()` rejects with `POPUP_BLOCKED`, and the iframe fallback above works. An `undefined` window means that ForgeFrame opens the popup itself.
 - **Closed popup:** if the user closed it while you were waiting, `render()` rejects with `CLOSED` and leaves the instance open.
 - **Loading content:** you can draw your own in `popup.document` while you wait. ForgeFrame replaces it with its loading content when it renders. To keep yours until the host page arrives, return `null` from [`popupPrerenderTemplate`](templates.md#popup-loading-content).
-- **Size:** the popup keeps the size you opened it at; `dimensions` does not apply.
+- **Size and position:** the popup keeps those you opened it with; `dimensions` and `popupFeatures` do not apply.
 - **Closing:** the instance closes the popup as it closes one that it opened. If your own work fails first, or `render()` rejects and [leaves the instance open](api-reference.md#instance-lifecycle), close it yourself, as above.
 
 The [React component](react.md) renders when it mounts and has no option for this. Call `render()` on an instance instead.
+
+### Popup position
+
+A popup opens centered over your page's window. Set `popupFeatures` to place it elsewhere on the screen, in CSS pixels:
+
+```typescript
+import { create } from 'forgeframe';
+
+const SignInPopup = create({
+  tag: 'sign-in-popup',
+  url: 'https://accounts.example.com/sign-in',
+  context: 'popup',
+  dimensions: { width: 420, height: 560 },
+  // Beside the left edge of the page's window, wherever the user moved it
+  popupFeatures: () => ({ left: window.screenX + 20, top: window.screenY + 80 }),
+});
+```
+
+- **`left` and `top`** are the only features, as an object or as a function of the props that runs each time the popup opens. A side that you leave out stays centered.
+- **Size** still comes from `dimensions`.
+- **Off the screen:** browsers move a popup back onto the screen. On a second screen, `left` and `top` can be negative. Chromium keeps the popup on the screen of the page's window unless the user allowed window management. Safari's positions on several screens are [reported as unreliable](https://developer.mozilla.org/en-US/docs/Web/API/Window/open#browser_compatibility).
+- **`noopener` and `noreferrer`** throw `VALIDATION`, because the popup and your page could no longer reach each other. So does any other name.
+- **Not offered:** current versions of Chromium and Firefox ignore `resizable`, `scrollbars`, `location`, `toolbar`, `menubar`, `status` and `fullscreen`. The user can always resize the popup and see its address.
+- **Ignored** for an iframe, and for a popup that you opened yourself: give those features to your own `window.open()`.
 
 ### Popup size and lifetime
 
@@ -77,13 +101,60 @@ Browsers do not let one origin resize another origin's window, so resize a cross
 
 To finish a popup from its own page, report the result and then close: `await props.onDone(result)` followed by `await host.close()`. The `await` also tells the page whether the callback failed. A call made from the popup's `pagehide` listener can be lost; the consumer's `close` event covers that case.
 
-A popup closes with the consumer page. When the user reloads the page, leaves it or closes it, ForgeFrame closes the instance and its popup. It does so even if the browser keeps the page for the Back button, so a restored page shows a closed instance and has already seen its `close` event. If the page ends without running its unload handlers, for example in a crash, the popup stays open and its calls to the consumer reject with `CLOSED`.
+A popup closes when the user reloads the consumer page or leaves it: ForgeFrame closes the instance and its popup. It does so even if the browser keeps the page for the Back button, so a restored page shows a closed instance and has already seen its `close` event. When the user closes the whole tab, the browser decides: Chrome, for example, keeps the popup open. The popup also stays open when the page crashes. Its calls to the consumer then reject with `CLOSED`.
 
 `initTimeout` also runs while a popup shows a page that does not call `initHost()`, such as a sign-in page before the widget. A visitor who needs longer sees the popup close while they type. Call `initHost()` on the first page too, or raise `initTimeout`.
 
 The popup shows a spinner until the host page arrives. See [Popup loading content](templates.md#popup-loading-content) to replace it.
 
 If your page sends a `Cross-Origin-Opener-Policy` header, use `same-origin-allow-popups`; `same-origin` disconnects popups from another origin in every browser. In Safari, two kinds of popup disconnect under both values, because they start from a blank window: one with [`bodyParam`](props.md) props, and one you [opened yourself](#opening-the-popup-before-asynchronous-work). `render()` then rejects with `CLOSED`.
+
+## The Back/Forward Cache
+
+When a visitor leaves a page, the browser can keep it in memory and show the same page again after Back. An iframe widget then comes back as the visitor left it: an old price, an expired session, a half-finished payment. Both sides can react:
+
+```typescript
+import { create, initHost, prop } from 'forgeframe';
+
+const Checkout = create({
+  tag: 'checkout',
+  url: 'https://pay.example.com/checkout',
+  props: { amount: prop.number() },
+});
+
+// On the consumer page
+const instance = Checkout({ amount: 10 });
+instance.event.on('restored', async ({ cachedMs }) => {
+  if (cachedMs > 60_000) await instance.updateProps({ amount: 12 });
+});
+
+// In the host page
+const host = initHost(Checkout, { consumerOrigins: 'https://shop.example.com' });
+host?.on('cached', () => sessionStorage.setItem('leftAt', String(Date.now())));
+host?.on('restored', ({ cachedMs }) => {
+  if (cachedMs > 15 * 60_000) location.reload();
+});
+```
+
+- **`cached`** runs as the page is left. Only short synchronous work is certain to finish.
+- **`restored`** runs when the page is shown again. `cachedMs` includes time in which the device slept.
+- **A `restored` may never follow.** The browser can discard a kept page at any time, and then loads it again from the start. Do not wait for `restored` to undo something important.
+- An ordinary load, reload or navigation emits neither. They come from an instance between `render` and `close`, and from a host until `destroy()`.
+- **Popups emit neither**, because a popup closes when the page that opened it is left. See [Popup size and lifetime](#popup-size-and-lifetime).
+
+ForgeFrame itself never stops a browser from keeping the page. An `unload` listener or a `Cache-Control: no-store` header can, on either page.
+
+**Open work continues.** Calls and updates that were waiting finish after the page is restored, and one made in a `cached` handler is sent then. Timeouts start again, so the time in the cache does not count. Some browsers lose messages while they keep a page, so ForgeFrame sends unanswered ones again, and each callback still runs once. If the answer can no longer be found, for example after more than 50 calls at once or very large answers, the call rejects with `CLOSED` and the callback may have run.
+
+A call made while the page is kept also rejects with `CLOSED` if the callback was replaced meanwhile, for example by `updateProps()`. It has then run neither callback, and the page can call the new one.
+
+**A popup that goes to another page and back** works the same way. When the visitor returns from a bank page, both windows send what was not answered. A call that waits longer than about 20 seconds for a popup elsewhere rejects with `CLOSED`, and an update after 10 seconds. An update that failed this way still reaches the page when it returns. If the popup showed another page that calls `initHost()` in between, the earlier page gets the current props when it returns, and `exports` is empty on the consumer. Export them again:
+
+```typescript
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) void host?.export(exports);
+});
+```
 
 ## Origin Security
 
@@ -107,7 +178,7 @@ export const SecureComponent = create({
   url: 'https://secure.example.com/widget',
   props: {
     accountId: prop.string(),
-    onComplete: prop.function<(result: { ok: true }) => void>(),
+    onComplete: prop.function({ args: [prop.object({ ok: prop.literal(true) })] }),
   },
   hostOrigins: 'https://secure.example.com',
 });
@@ -269,6 +340,19 @@ import { CardField } from './shared/card-field';
 
 // The child's consumer is the parent host page.
 const host = initHost(CardField, { consumerOrigins: ['https://checkout.example.com'] });
+```
+
+The child sees only what its parent gives it. To pass a value of the outer page to the child, or the child's methods to the outer page, hand them on in the parent host:
+
+> **`Parent host`**
+
+```typescript
+const props = await host.ready;
+const card = CardField({ currency: props.currency, onValid: props.onCardValid });
+card.event.on('exports', ({ clear }: { clear: () => Promise<void> }) => {
+  void host.export({ clearCard: () => clear() });
+});
+await card.render('#card-container');
 ```
 
 ## Hot Reload

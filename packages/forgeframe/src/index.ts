@@ -17,7 +17,7 @@
  *   props: {
  *     email: prop.string().email(),
  *     rememberMe: prop.boolean().default(false),
- *     onLogin: prop.function<(user: { id: string }) => void>(),
+ *     onLogin: prop.function({ args: [prop.object({ id: prop.string() })] }),
  *   },
  * });
  *
@@ -29,6 +29,7 @@
  * ```
  */
 
+export type { RemoteErrorCause } from "./communication/wire-error";
 export type { ContextType } from "./constants";
 export { VERSION } from "./constants";
 export { closeAll, create } from "./core/component";
@@ -44,6 +45,7 @@ export {
 	type DateSchema,
 	type DefaultedSchemaOutput,
 	type EnumSchema,
+	type ErrorSchema,
 	type FunctionSchema,
 	type FunctionSchemaOptions,
 	type InferObjectInputShape,
@@ -51,15 +53,18 @@ export {
 	type LiteralSchema,
 	type NumberSchema,
 	type ObjectSchema,
+	type PromiseSchema,
 	type PropSchema,
 	prop,
 	type RecordSchema,
+	type RegExpSchema,
 	type StringSchema,
 	type TupleSchema,
 	type UnionSchema,
 } from "./props/prop";
 export type {
 	AnyComponent,
+	AutoResizeOptions,
 	Component,
 	ComponentBaseOptions,
 	ComponentEvents,
@@ -83,9 +88,12 @@ export type {
 	InferProps,
 	InferPropsInput,
 	InitHostOptions,
+	InitHostOptionsWithProps,
 	InputOf,
 	OriginMatcher,
+	PageRestored,
 	PeerInfo,
+	PopupFeatures,
 	PrerenderTemplate,
 	PropDefinition,
 	PropDelivery,

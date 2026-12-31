@@ -11,8 +11,8 @@ ForgeFrame is a TypeScript library for teams whose pages are embedded in other s
 ## Why ForgeFrame
 
 - **The host page chooses who embeds it.** `initHost()` does not start without a list of allowed origins, and it verifies the embedding page's origin before it reads any props.
-- **One contract for both sides.** Define the props once with schemas. TypeScript infers the types, and the consumer and the host each check the prop values against those schemas at runtime. Callback arguments and results are checked too when you [give them schemas](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/props.md#checked-callbacks). Zod, Valibot and other [Standard Schema](https://standardschema.dev/) libraries work too.
-- **Callbacks work across origins.** The host calls `props.onSuccess(...)` and awaits the answer. No `postMessage` code is needed.
+- **One contract for both sides.** Define the props once with schemas. TypeScript infers the types, and the consumer and the host each check the values against those schemas at runtime, including the [arguments and results of callbacks](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/props.md#checked-callbacks). Zod, Valibot and other [Standard Schema](https://standardschema.dev/) libraries work too.
+- **Callbacks work across origins.** The host calls `props.onSuccess(...)` and awaits the answer. A call can carry plain data, `Date`s and further functions. No `postMessage` code is needed.
 - **Failures have codes.** Handle a blocked popup, a timeout or a version mismatch by its `error.code`.
 - **It recovers from reloads.** When the host page reloads, ForgeFrame reconnects and sends it the latest props.
 
@@ -96,7 +96,9 @@ export const PaymentForm = create({
   dimensions: { width: 400, height: 300 },
   props: {
     amount: prop.number(),
-    onSuccess: prop.function<(txn: { transactionId: string }) => void>(),
+    onSuccess: prop.function({
+      args: [prop.object({ transactionId: prop.string() })],
+    }),
   },
 });
 ```
@@ -155,11 +157,13 @@ export const LoginForm = create({
   dimensions: { width: 400, height: 350 },
   props: {
     email: prop.string().optional(),
-    onLogin: prop.function<(user: { id: number; name: string }) => void>(),
-    onCancel: prop.function<() => void>().optional(),
+    onLogin: prop.function({
+      args: [prop.object({ id: prop.number(), name: prop.string() })],
+    }),
+    onCancel: prop.function({ args: [] }).optional(),
   },
   exports: prop.object({
-    reset: prop.function<() => void>(),
+    reset: prop.function({ args: [] }),
   }),
 });
 
@@ -268,21 +272,25 @@ await instance.render('#container');
 stop();
 ```
 
-A render emits `render`, then `rendered`. A close emits `close`, then `closed`.
+A render emits `render`, `prerender`, `prerendered`, then `rendered`. A close emits `close`, then `closed`.
 
 | Event | Payload | Emitted when |
 |-------|---------|--------------|
-| `render` | none | Rendering starts, after props are validated and the container is resolved, before any iframe, popup, or placeholder exists. Calling `close()` here stops the render |
+| `render` | none | Rendering starts, after props are validated and the container is resolved, before any iframe, popup, or placeholder exists. Calling `close()` here, or in either loading event, stops the render |
+| `prerender` | none | ForgeFrame is about to show the loading content; no template has run yet |
+| `prerendered` | none | The loading content is in place, in the page or in the popup, and the host page is requested next (WebKit requests a popup's page as it opens). Both loading events also fire when nothing is shown. When a template throws or the popup is blocked, `render()` rejects and `prerendered` does not fire |
 | `rendered` | none | The host initialized and the component is visible. The render has already succeeded, so a listener may call `close()`; code awaiting `render()` continues just after |
 | `close` | none | Closing starts, from `close()`, the host's `close()`, the user closing the popup, the page removing the iframe, or the page being left while its popup is open |
 | `closed` | none | Teardown finished. Always the last event; it also follows a failed render, without `close`. It does not fire after a render that failed before the `render` event or with `POPUP_BLOCKED`, because the instance stays open |
-| `error` | `Error` | The handshake failed (such as `INIT_TIMEOUT`, or `VALIDATION` for props that cannot be sent), a reloaded host rejected the props, an export failed the `exports` schema (`VALIDATION`), the page moved an iframe that was opened with a `bodyParam` POST (`CLOSED`), or the host called `host.reportError()` (a plain `Error` with the host's message). Failures ForgeFrame detects are [`ForgeFrameError`](#errors)s. Other render failures only reject `render()` |
+| `error` | `Error` | The handshake failed (such as `INIT_TIMEOUT`, or `VALIDATION` for props that cannot be sent), a reloaded host rejected the props, an export failed the `exports` schema (`VALIDATION`), the page moved an iframe that was opened with a `bodyParam` POST (`CLOSED`), or the host called `host.reportError()` (a plain `Error` with the host's message, and the original name and code in [`cause`](#errors)). Failures ForgeFrame detects are [`ForgeFrameError`](#errors)s. Other render failures only reject `render()` |
 | `props` | props | A props update was committed and, when a live host is connected, acknowledged |
 | `resize` | `Dimensions` | A resize from the consumer or the host was applied |
 | `focus` | none | A focus request was applied to a mounted iframe or an open popup |
 | `exports` | exports | The host called `host.export()`; `instance.exports` already holds the value |
+| `cached` | none | The browser keeps the page, with this iframe, for the Back button. See [the back/forward cache](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/advanced.md#the-backforward-cache) |
+| `restored` | `{ cachedMs }` | The browser showed the kept page again. `cachedMs` is how long it was kept, in milliseconds |
 
-Only ForgeFrame emits these events: `instance.event` has no `emit`, `off`, or `removeAllListeners`. Subscribing to any other name throws, and the removed v1 names (`prerender`, `prerendered`, `display`, `destroy`) name their replacement. After `closed`, ForgeFrame removes every listener; later subscriptions are accepted and never called.
+Only ForgeFrame emits these events: `instance.event` has no `emit`, `off`, or `removeAllListeners`. Subscribing to any other name throws, and the removed v1 names (`display`, `destroy`) name their replacement. After `closed`, ForgeFrame removes every listener; later subscriptions are accepted and never called.
 
 Handlers run synchronously in registration order, and a handler registered twice keeps its first registration. A handler added during an emission first runs on the next emission, so a `once()` handler can rearm itself. A handler removed before its turn is skipped; if it is re-registered during the same emission, it waits for the next one. An unsubscribe function removes only the registration it created. Thrown errors and rejected promises are caught and logged.
 
@@ -316,10 +324,12 @@ const LoginForm = create({
   dimensions: { width: 400, height: 350 },
   props: {
     email: prop.string().optional(),
-    onLogin: prop.function<(user: { id: number; name: string }) => void>(),
-    onCancel: prop.function<() => void>().optional(),
+    onLogin: prop.function({
+      args: [prop.object({ id: prop.number(), name: prop.string() })],
+    }),
+    onCancel: prop.function({ args: [] }).optional(),
   },
-  exports: prop.object({ reset: prop.function<() => void>() }),
+  exports: prop.object({ reset: prop.function({ args: [] }) }),
 });
 
 const Login = createReactComponent(LoginForm);
@@ -375,7 +385,9 @@ The reference guides live in the repository's [docs wiki](https://github.com/jsh
 | [API Reference](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/api-reference.md) | Exports, component options, instance methods, instance lifecycle, and iframe styles and loading |
 | [Comparison](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/comparison.md) | How ForgeFrame differs from zoid 11, zoid 10 and messaging libraries, and when to choose each |
 | [Migrating from zoid](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-from-zoid.md) | How zoid options, props, events and `xprops` map to ForgeFrame, and what has no equivalent |
-| [Upgrading to v2](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-v1-to-v2.md) | Going straight to v2 from any 0.x or 1.x version, with a prompt for coding agents |
+| [Upgrading from v2 to v3](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-v2-to-v3.md) | Every change from 2.x, what to send instead of each value that v3 rejects, and a prompt for coding agents |
+| [Upgrading from 0.0.15 to v3](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-v0-to-v3.md) | Going straight from 0.0.15 to v3 in one step, with a complete before and after and a prompt for coding agents |
+| [Upgrading to v2](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-v1-to-v2.md) | The first half of the way to v3 from any other 0.x or 1.x version |
 | [Developing ForgeFrame](https://github.com/jshsmth/forgeframe/blob/main/docs/developing.md) | Repository setup, the dev page, checks, the project wiki, and the release workflow |
 
 ---
@@ -404,14 +416,32 @@ try {
 |---|---|---|
 | `POPUP_BLOCKED` | The browser refused to open the popup | `render()` |
 | `INIT_TIMEOUT` | The initial handshake did not complete in time. On the consumer this is the `initTimeout` wait; when the host reported why it failed, the message includes the reason and `cause` holds it. On the host, the consumer never answered BOOTSTRAP or INIT | `render()`, the consumer and host `error` events, `host.ready` |
-| `VALIDATION` | Invalid options, props, arguments or calls, including a second `render()` with different arguments; values that cannot cross windows, such as a `BigInt` or a cycle (for a `BigInt`, the encoder's `TypeError` is the `cause`) | `create()`, `initHost()`, `render()`, `updateProps()`, `resize()` of a cross-origin popup, the host's `export()`, `resize()` and `getPeerInstances()`, `host.ready` |
+| `VALIDATION` | Invalid options, props, arguments or calls, including an unknown option, a prop that the component does not declare, and a second `render()` with different arguments; [values that cannot cross windows](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/props.md#values-that-cannot-cross), such as a `Map`, a click event, a `BigInt` or a cycle (for a `BigInt`, the encoder's `TypeError` is the `cause`) | `create()`, `initHost()`, `render()`, `updateProps()`, `resize()` of a cross-origin popup, the host's `export()`, `resize()` and `getPeerInstances()`, `host.ready`, remote calls |
 | `VERSION_MISMATCH` | The other window runs a ForgeFrame version that cannot talk to this one: a consumer from another major version, or a request this version has no handler for | `initHost()`, any request to the other window |
 | `ORIGIN_REJECTED` | A trust policy refused an origin or a window: a URL outside `hostOrigins`, a consumer outside `consumerOrigins`, a host origin change after render, a call from an unexpected window | `create()`, `render()`, `updateProps()`, `initHost()`, remote calls |
 | `CANCELLED` | Your own `close()`, or an unmount by the React wrapper, interrupted `render()` | `render()` |
 | `CLOSED` | The instance, the host or the other window is gone or no longer answering, including the host's `close()` or the user closing the popup during `render()`, an iframe that was moved and cannot reload, a retired callback reference, and an acknowledgement that timed out after initialization. An update rejected because its render failed has that failure as `cause` | `render()`, `updateProps()`, the consumer `error` event, remote calls, host controls, `host.ready` |
-| `CAPACITY` | A size limit was reached: 500 distinct callbacks per snapshot, the 1,000-reference recovery pool, the 500-reference peer relay, or 32 KB of channel metadata in `window.name`, which never holds props | `render()`, `updateProps()`, the host's `export()`, `getPeerInstances()` |
+| `CAPACITY` | A size limit was reached: 500 distinct callbacks and promises per snapshot, the 1,000-reference recovery pool, the 500-reference peer relay, 500,000 functions and promises passed in calls that the other window still holds, or 100,000 that one widget passed to another, or 32 KB of channel metadata in `window.name`, which never holds props | `render()`, `updateProps()`, the host's `export()`, `getPeerInstances()` |
 
-Codes cross windows: a prop update the host rejects arrives as `VALIDATION`, as a local rejection does. A remote callback that throws reaches the caller as a plain `Error` with its message and no code, because the failure is the application's. An error the host reports with `host.reportError()` is also a plain `Error`.
+An error can also cross [as a value](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/props.md#errors-and-regular-expressions), for example as a callback's argument.
+
+Codes cross windows: a prop update the host rejects arrives as `VALIDATION`, as a local rejection does. A remote callback or exported method that throws reaches the caller as a plain `Error` with its message and no `code`, because the failure is the application's. The original error's name, and its code when that is a string or a finite number, are in `cause`. An error the host reports with `host.reportError()` arrives the same way.
+
+```typescript
+import type { RemoteErrorCause } from 'forgeframe';
+
+async function pay(onPay: () => Promise<void>) {
+  try {
+    await onPay();
+  } catch (error) {
+    const cause = (error as Error).cause as RemoteErrorCause | undefined;
+    if (cause?.code === 'card_declined') return 'declined'; // your own code
+    throw error;
+  }
+}
+```
+
+The message, name and code of an error that you throw are therefore visible to the site on the other side. ForgeFrame never sends the stack, the original `cause` or any other field.
 
 ---
 
@@ -419,26 +449,29 @@ Codes cross windows: a prop update the host rejects arrives as `VALIDATION`, as 
 
 ForgeFrame follows semantic versioning for its public API. Breaking changes ship only in a new major version; minor and patch releases add features and fix bugs without breaking existing callers. Error message text is not part of the API: branch on `ForgeFrameError.code` (see [Errors](#errors)). Read the [GitHub release notes](https://github.com/jshsmth/forgeframe/releases) before upgrading.
 
-From 2.x on, each major version is supported for one year after the next major version is released. 2.x is the current version. When 3.0 is released, the latest 2.x release keeps getting security and critical bug fixes for another year.
+3.x is the only supported version. 2.x and older get no more fixes, so [upgrade to v3](#upgrading-to-v3). From 3.x on, each major version gets security and critical bug fixes for one year after the next major version is released.
 
-In 2.x:
+In 3.x:
 
-- Minor releases may add error codes, lifecycle events, options and host controls. Existing failures keep their codes, so give every `switch` on `error.code` a `default` branch. A peer that receives a code its version does not know sees a plain `Error` with the message.
-- A newer 2.x side may send a request an older 2.x side does not know; the older side answers `VERSION_MISMATCH` at once instead of timing out, so a feature the other side lacks fails fast. Run the same 2.x version on both sides when you can.
-- Minimum supported versions (browsers, Node.js for tooling, TypeScript) move only in a minor release, and the release notes say so. 2.0.0 needs TypeScript 5.0 or later.
-- A minor or patch release may tighten a type so that code which already failed at runtime stops compiling, as 2.1.0 did for `updateProps()` with `undefined` for a required prop. Runtime behavior that worked keeps working, except as the next two points say.
-- A minor or patch release may reject input that an earlier release accepted by mistake, when accepting it leaked data or skipped validation. The release notes list each case. 2.2.0 does this for an async `validate()`, whose result was ignored, and for a class with `toJSON()` passed to `prop.object()`, whose hidden fields were sent.
-- 2.3.0 changes what happens to popups and iframes that the page leaves behind. A popup closes when the user leaves or reloads the consumer page, and an iframe that the page removes for more than about a second closes its instance instead of reconnecting when it returns. To keep an iframe for later, hide it.
-
-Upgrading:
-
-- **From 0.x or 1.x:** go straight to the latest 2.x with [Upgrading to v2](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-v1-to-v2.md). You do not need a version in between. Install the same 2.x version in the consumer and the host and deploy them together. A v2 host's `initHost()` throws an upgrade error when a 0.x or 1.x consumer embeds it, and a v2 consumer's handshake timeout says to check that both sides run the same ForgeFrame major version when an older host cannot start.
+- **Any two 3.x versions work together.** Every 3.x release uses protocol 4, so the consumer and the host can be deployed at different times. A feature that the other side does not have yet fails at once with `VERSION_MISMATCH`.
+- **Minor releases may add** error codes, lifecycle events, render contexts, options and host controls. The types `ForgeFrameErrorCode`, `EventType` and `ContextType` can therefore gain members, so give every `switch` on one of them a `default` branch. Objects that ForgeFrame hands out, such as `Host`, `ComponentInstance`, `ReactInstance`, `TemplateContext`, `PeerInfo` and event payloads, can gain members, so do not implement those types, and type only the members you use in a test double. Existing failures keep their codes. A code from a window that runs a later release can therefore be one that your types do not list.
+- **Minimum supported versions** (browsers, Node.js for tooling, TypeScript) move only in a minor release, and the release notes say so. 3.0.0 needs TypeScript 5.0 or later.
+- **A type may become stricter** in a minor or patch release, so that code which already failed at runtime stops compiling.
+- **Input accepted by mistake may be rejected** in a minor or patch release, when accepting it leaked data or skipped validation. The release notes list each case.
 
 ---
 
-## Upgrading to v2
+## Upgrading to v3
 
-[Upgrading to v2](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-v1-to-v2.md) covers every 0.x and 1.x version. It has a [prompt for your coding agent](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-v1-to-v2.md#upgrade-with-a-coding-agent), and lists each change with the old form, the v2 form and what to do. Upgrade the consumer and the host together.
+Install the same major version in the consumer and the host, and deploy them together: a 3.x window does not connect to an older one. The host's `initHost()` then throws an error that says what to upgrade, and the consumer's `render()` times out.
+
+| You use | Follow |
+|---|---|
+| 2.x | [Upgrading from v2 to v3](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-v2-to-v3.md) |
+| 0.0.15, 0.0.16 or 0.0.17 | [Upgrading from 0.0.15 to v3](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-v0-to-v3.md), which is complete on its own |
+| 1.x, or another 0.x version | [Upgrading to v2](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-v1-to-v2.md), then [Upgrading from v2 to v3](https://github.com/jshsmth/forgeframe/blob/main/docs/guide/migrating-v2-to-v3.md). You do not need to install 2.x in between |
+
+Both v3 guides have a prompt for your coding agent.
 
 ---
 

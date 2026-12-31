@@ -1,6 +1,7 @@
 import type { ContextType } from "../constants";
 import { CONTEXT, PROTOCOL_VERSION, WINDOW_NAME_PREFIX } from "../constants";
 import { ForgeFrameError } from "../errors";
+import { isObjectRecord } from "../utils/realm-values";
 import type { WindowNamePayload } from "./types";
 
 /**
@@ -52,10 +53,6 @@ export function buildWindowName(payload: WindowNamePayload): string {
 	return `${WINDOW_NAME_PREFIX}${encoded}`;
 }
 
-function isObjectRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null;
-}
-
 function isNonEmptyString(value: unknown): value is string {
 	return typeof value === "string" && value.length > 0;
 }
@@ -73,10 +70,12 @@ function isContext(value: unknown): value is ContextType {
  *
  * @remarks
  * A payload counts as another protocol only when its `protocolVersion` is
- * missing or a positive integer. An older payload (no protocol, 1 or 2) must
+ * missing or a positive integer. An older payload (no protocol, or 1 to 3) must
  * also carry the channel fields every older consumer wrote: a non-empty `uid`
  * and `tag`, a valid `context`, and a non-empty `consumerDomain`. A newer
  * payload needs only a non-empty `tag`, because its other fields are unknown.
+ * A current payload can have any non-empty `context`, so that a host still
+ * starts when a later 3.x consumer opens it in a new kind of frame.
  * Anything else, including a current payload with missing or malformed
  * metadata, is invalid.
  *
@@ -92,13 +91,19 @@ export function classifyWindowNamePayload(
 	const { uid, tag, protocolVersion, context, consumerDomain } = value;
 	const hasChannelFields =
 		isNonEmptyString(uid) &&
-		isContext(context) &&
+		isNonEmptyString(context) &&
 		isNonEmptyString(consumerDomain);
 	if (protocolVersion === PROTOCOL_VERSION) {
 		return hasChannelFields
 			? {
 					kind: "current",
-					payload: { uid, tag, protocolVersion, context, consumerDomain },
+					payload: {
+						uid,
+						tag,
+						protocolVersion,
+						context,
+						consumerDomain,
+					},
 				}
 			: INVALID_PAYLOAD;
 	}
@@ -115,7 +120,7 @@ export function classifyWindowNamePayload(
 	}
 	const isNewer =
 		protocolVersion !== undefined && protocolVersion > PROTOCOL_VERSION;
-	if (!isNewer && !hasChannelFields) {
+	if (!isNewer && !(hasChannelFields && isContext(context))) {
 		return INVALID_PAYLOAD;
 	}
 

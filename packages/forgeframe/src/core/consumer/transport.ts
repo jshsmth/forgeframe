@@ -12,10 +12,20 @@ import {
 	FunctionBridge,
 	serializeFunctions,
 } from "../../communication/bridge";
-import { type MessageHandler, Messenger } from "../../communication/messenger";
+import {
+	type MessageHandler,
+	Messenger,
+	unexpectedWindowError,
+} from "../../communication/messenger";
+import {
+	type HostSession,
+	LOCAL_RELEASE,
+	RemoteRelease,
+} from "../../communication/release";
+import { errorFromWire, type WireError } from "../../communication/wire-error";
 import type { ContextType } from "../../constants";
 import { MESSAGE_NAME, PROTOCOL_VERSION } from "../../constants";
-import { errorFromWire, ForgeFrameError } from "../../errors";
+import { ForgeFrameError, hasErrorCode } from "../../errors";
 import { createDeliveryTarget, getPropsForHost } from "../../props/normalize";
 import { serializeProps } from "../../props/serialize";
 import type { SerializedProps } from "../../props/types";
@@ -27,7 +37,6 @@ import type {
 } from "../../types/runtime";
 import type { Dimensions } from "../../types/utility";
 import { normalizeError } from "../../utils/error";
-import { stringifyForWire } from "../../utils/json";
 import {
 	createDeferred,
 	promiseTimeout,
@@ -51,8 +60,11 @@ export interface ConsumerTransportHandlers<Exports> {
 		resetLocalReferences: boolean,
 	) => Promise<HostBootstrapData>;
 	onReconnect: () => void;
+	/** The host page is shown again and may have old props. */
+	onOutdatedProps: () => void;
 	onClose: () => Promise<void>;
-	onResize: (dimensions: Dimensions) => void;
+	/** `isContent` means the size is that of the content, without the frame's border. */
+	onResize: (dimensions: Dimensions, isContent: boolean) => void;
 	onFocus: () => void;
 	onShow: () => void;
 	onHide: () => void;
@@ -98,6 +110,9 @@ export class ConsumerTransport<
 	/** Deferred host initialization handshake promise. */
 	public initPromise: ReturnType<typeof createDeferred<void>> | null = null;
 
+	/** The connected host's version and features, from its BOOTSTRAP request. */
+	public hostRelease: RemoteRelease = new RemoteRelease();
+
 	/** Whether host initialization handshake has completed. */
 	public hostInitialized = false;
 
@@ -110,6 +125,15 @@ export class ConsumerTransport<
 	/** Latest initialization failure the host reported during this handshake. */
 	#hostInitFailure: Error | null = null;
 
+	/** Whether the last update may not have reached the host, so it may have old props. */
+	#hostPropsOutdated = false;
+
+	/** The pages that refused a props snapshot, by session. */
+	#refusals = new WeakMap<P, Set<string | null>>();
+
+	/** The page that reported itself last, with or without its props. */
+	#latestSessionId: string | null = null;
+	/** The current page once it has its props. */
 	#bootstrapSessionId: string | null = null;
 	/** Keeps reset intent across bootstrap failures without admitting stale INIT messages. */
 	#localReferenceSessionId: string | null = null;
@@ -172,6 +196,11 @@ export class ConsumerTransport<
 		return this.activeHostOrigin ?? this.openedHostOrigin;
 	}
 
+	/** Both live and end with the host's session. */
+	get #bridges(): FunctionBridge[] {
+		return [this.bridge, this.#peerBridge];
+	}
+
 	/** Whether the current host page has received its props, so it can call functions. */
 	get hostHasProps(): boolean {
 		return this.#bootstrapSessionId !== null;
@@ -212,9 +241,6 @@ export class ConsumerTransport<
 				this.bridge,
 				this.options.props,
 			);
-			// Values the bridge keeps, such as a BigInt, fail here with a cause
-			// rather than in the message that carries them.
-			stringifyForWire(serialized, "the props");
 			if (finishBatch) {
 				this.bridge.finishBatch();
 			}
@@ -227,7 +253,7 @@ export class ConsumerTransport<
 
 	/**
 	 * Reads the props snapshot a bootstrap request answers. A snapshot that
-	 * cannot be sent, such as one holding a `BigInt`, fails a pending
+	 * cannot be sent, such as one holding a cycle, fails a pending
 	 * handshake now with its reason: a host retrying on the same page would
 	 * read the same props.
 	 */
@@ -244,6 +270,17 @@ export class ConsumerTransport<
 			this.initPromise?.reject(normalizeError(error));
 			throw error;
 		}
+	}
+
+	/**
+	 * Whether the current props can still help the page that is shown. Queued
+	 * updates may have brought them, and a page refuses the same ones again.
+	 */
+	needsCurrentProps(props: P): boolean {
+		return (
+			this.#hostPropsOutdated &&
+			!this.#refusals.get(props)?.has(this.#latestSessionId)
+		);
 	}
 
 	/**
@@ -271,6 +308,7 @@ export class ConsumerTransport<
 			{ finishBatch: false },
 		);
 
+		const session = this.#latestSessionId;
 		let deliveryAttempted = false;
 		try {
 			await this.messenger.send(
@@ -283,8 +321,17 @@ export class ConsumerTransport<
 					deliveryAttempted = true;
 				},
 			);
+			// An update to a page that was replaced says nothing about the new one.
+			if (session === this.#latestSessionId) this.#hostPropsOutdated = false;
 			this.bridge.finishBatch();
 		} catch (error) {
+			const refused = deliveryAttempted && hasErrorCode(error, "VALIDATION");
+			if (refused)
+				this.#refusals.set(
+					nextProps,
+					(this.#refusals.get(nextProps) ?? new Set()).add(session),
+				);
+			this.#hostPropsOutdated = !refused;
 			if (deliveryAttempted) this.bridge.finishBatch(true);
 			else this.bridge.abortBatch();
 			throw error;
@@ -331,7 +378,7 @@ export class ConsumerTransport<
 				initPromise.promise,
 				timeout,
 				() =>
-					// A 1.x host cannot read this version's window name and never replies,
+					// A host from an older major refuses this version's window name and never replies,
 					// so the timeout is the only place to suggest a version mismatch.
 					new ForgeFrameError(
 						"INIT_TIMEOUT",
@@ -361,7 +408,7 @@ export class ConsumerTransport<
 	 * Sets up host message handlers.
 	 */
 	setupMessageHandlers(handlers: ConsumerTransportHandlers<Exports>): void {
-		this.#onHostControl<{ sessionId: string }>(
+		this.#onHostControl<HostSession>(
 			MESSAGE_NAME.BOOTSTRAP,
 			async (data, source) => {
 				if (!data || typeof data.sessionId !== "string" || !data.sessionId) {
@@ -374,37 +421,34 @@ export class ConsumerTransport<
 					this.#localReferenceSessionId !== null &&
 					this.#localReferenceSessionId !== data.sessionId;
 				this.hostInitialized = false;
-				this.#hostLoss = null;
 				this.#bootstrapSessionId = null;
-				this.bridge.resumeRemoteSession(source.window);
-				if (resetLocalReferences) {
-					// Calls into the replaced host session can never be answered.
-					this.bridge.rejectRemoteCalls(
-						source.window,
-						new ForgeFrameError(
-							"CLOSED",
-							"Host reconnected before the call completed",
-						),
-					);
-					// A props update still waiting may never be answered either, but the
-					// bootstrap snapshot this request reads already carries it, so it
-					// counts as delivered and the snapshot no longer waits behind it.
-					this.messenger.resolvePending(MESSAGE_NAME.PROPS, { success: true });
-				}
+				this.#startHostSession(data, source, handlers);
+				if (resetLocalReferences) this.#endReplacedSession(source.window);
 				const snapshot = await this.#readBootstrapSnapshot(
 					handlers,
 					source,
 					resetLocalReferences,
 				);
-				this.activeHostOrigin = source.domain;
-				this.#bootstrapSessionId = data.sessionId;
-				this.#localReferenceSessionId = data.sessionId;
-				this.bridge.clearRemote();
-				this.#peerBridge.clearLocal();
-				handlers.onReconnect();
-				return snapshot;
+				// Back can show an earlier page while this one waits for its props. This
+				// one gets its answer, and RESTORED, once Forward shows it again.
+				if (this.#latestSessionId === data.sessionId) {
+					this.#hostPropsOutdated = false;
+					this.#acceptHostSession(data.sessionId);
+				}
+				return { ...snapshot, ...LOCAL_RELEASE };
 			},
 		);
+		this.messenger.on<HostSession>(MESSAGE_NAME.RESTORED, (data, source) => {
+			if (!this.#isHostControlSource(source) || !data?.sessionId) return;
+			if (data.sessionId !== this.#bootstrapSessionId) {
+				this.#startHostSession(data, source, handlers);
+				this.#endReplacedSession(source.window);
+				this.#acceptHostSession(data.sessionId);
+				this.#hostPropsOutdated = true;
+			}
+			this.messenger.repeatPending(source.window);
+			if (this.#hostPropsOutdated) handlers.onOutdatedProps();
+		});
 		this.#onHostControl<{ sessionId?: string }>(
 			MESSAGE_NAME.INIT,
 			(data, source) => {
@@ -414,11 +458,15 @@ export class ConsumerTransport<
 					!this.#bootstrapSessionId ||
 					data?.sessionId !== this.#bootstrapSessionId
 				) {
-					return { success: false };
+					throw new ForgeFrameError(
+						"CLOSED",
+						"The consumer no longer expects this host session",
+					);
 				}
 				this.activeHostOrigin = source.domain;
 				this.hostInitialized = true;
-				this.bridge.resumeRemoteSession(source.window);
+				for (const bridge of this.#bridges)
+					bridge.resumeRemoteSession(source.window);
 				if (this.initPromise) {
 					this.initPromise.resolve();
 				}
@@ -429,7 +477,7 @@ export class ConsumerTransport<
 
 		this.#onHostControl(MESSAGE_NAME.TEARDOWN, (_data, source) => {
 			// Calls into the destroyed runtime, queued or running, are never answered.
-			this.bridge.endRemoteSession(
+			this.#endRemoteSession(
 				source.window,
 				"Host was destroyed before the call completed",
 			);
@@ -441,10 +489,13 @@ export class ConsumerTransport<
 			return { success: true };
 		});
 
-		this.#onHostControl<Dimensions>(MESSAGE_NAME.RESIZE, async (dimensions) => {
-			handlers.onResize(dimensions);
-			return { success: true };
-		});
+		this.#onHostControl<Dimensions & { content?: boolean }>(
+			MESSAGE_NAME.RESIZE,
+			async ({ content, ...dimensions }) => {
+				handlers.onResize(dimensions, content === true);
+				return { success: true };
+			},
+		);
 
 		this.#onHostControl(MESSAGE_NAME.FOCUS, async () => {
 			handlers.onFocus();
@@ -462,14 +513,14 @@ export class ConsumerTransport<
 			return { success: true };
 		});
 
-		this.#onHostControl<{
-			message: string;
-			initFailed?: boolean;
-			code?: string;
-		}>(MESSAGE_NAME.ERROR, async (errorData) => {
+		this.#onHostControl<
+			WireError & {
+				initFailed?: boolean;
+			}
+		>(MESSAGE_NAME.ERROR, async (errorData) => {
 			// Only an initialization failure carries a code; a `reportError()` notice
 			// has none, so it arrives as a plain Error.
-			const error = errorFromWire(errorData.message, errorData.code);
+			const error = errorFromWire(errorData);
 			// The host can still retry initialization on the same page, so a
 			// pending handshake keeps waiting and reports this reason once, at
 			// its timeout. Outside a handshake the failure is reported now.
@@ -514,9 +565,6 @@ export class ConsumerTransport<
 				this.#peerBridge.startBatch("append");
 				try {
 					const serialized = serializeFunctions(peers, this.#peerBridge);
-					// The response must encode as JSON before new relay IDs are retained;
-					// a value it cannot encode rejects with a VALIDATION error.
-					stringifyForWire(serialized, "the peer instances");
 					// Repeated discovery and prop updates must preserve held peer snapshots.
 					this.#peerBridge.finishBatch(true);
 					return serialized;
@@ -529,17 +577,69 @@ export class ConsumerTransport<
 	}
 
 	/**
+	 * Lets the page that reports itself be called, and records its release. An
+	 * update sent before the page has its props must already go to its origin,
+	 * and the page can export before it has them. What another page left must not
+	 * count as this one's, so it goes first.
+	 */
+	#startHostSession(
+		data: HostSession,
+		source: VerifiedMessageSource,
+		handlers: ConsumerTransportHandlers<Exports>,
+	): void {
+		if (this.#latestSessionId !== data.sessionId) {
+			this.bridge.clearRemote();
+			this.#peerBridge.clearLocal();
+			handlers.onReconnect();
+		}
+		this.#latestSessionId = data.sessionId;
+		this.activeHostOrigin = source.domain;
+		this.#hostLoss = null;
+		this.hostRelease = new RemoteRelease(data);
+		for (const bridge of this.#bridges)
+			bridge.resumeRemoteSession(source.window);
+	}
+
+	/** Rejects calls to a window whose session ended, its peers' calls too. */
+	#endRemoteSession(hostWindow: Window, message: string): void {
+		for (const bridge of this.#bridges)
+			bridge.endRemoteSession(hostWindow, message);
+	}
+
+	/** Settles what waits for a page that another page of the window replaced. */
+	#endReplacedSession(hostWindow: Window): void {
+		for (const bridge of this.#bridges) {
+			bridge.clearCallFunctions();
+			// Calls into the replaced host session can never be answered.
+			bridge.rejectRemoteCalls(
+				hostWindow,
+				new ForgeFrameError(
+					"CLOSED",
+					"Host reconnected before the call completed",
+				),
+			);
+		}
+		// A props update still waiting may never be answered either, but the
+		// snapshot that the new page gets already carries it, so it counts as
+		// delivered and the snapshot no longer waits behind it.
+		this.messenger.resolvePending(MESSAGE_NAME.PROPS, { success: true });
+	}
+
+	/** Makes a page's session the current one. */
+	#acceptHostSession(sessionId: string): void {
+		this.#bootstrapSessionId = sessionId;
+		this.#localReferenceSessionId = sessionId;
+	}
+
+	/**
 	 * Registers a host-control message handler behind the opened-window source guard.
 	 */
 	#onHostControl<T = unknown, R = unknown>(
 		name: string,
 		handler: MessageHandler<T, R>,
 	): void {
-		this.messenger.on<T, R | { success: false }>(name, (data, source) => {
-			if (!this.#isHostControlSource(source)) {
-				return { success: false };
-			}
-
+		this.messenger.on<T, R>(name, (data, source) => {
+			if (!this.#isHostControlSource(source)) throw unexpectedWindowError(name);
 			return handler(data, source);
 		});
 	}
@@ -576,13 +676,14 @@ export class ConsumerTransport<
 		const frameWindow = this.#readFrameWindow?.();
 		if (!this.hostWindow || !frameWindow || frameWindow === this.hostWindow)
 			return;
-		this.bridge.endRemoteSession(
+		this.#endRemoteSession(
 			this.hostWindow,
 			"The host's iframe was moved before the call completed",
 		);
 		this.hostWindow = frameWindow;
 		this.activeHostOrigin = null;
 		this.hostInitialized = false;
+		this.hostRelease = new RemoteRelease();
 		this.#bootstrapSessionId = null;
 	}
 
@@ -628,6 +729,7 @@ export class ConsumerTransport<
 		this.hostWindow = null;
 		this.openedHostOrigin = null;
 		this.activeHostOrigin = null;
+		this.hostRelease = new RemoteRelease();
 		// staticUrlTrustedOrigin stays: it mirrors the messenger's trust, which
 		// the next render's syncTrustedOriginForUrl() replaces.
 	}
@@ -647,7 +749,6 @@ export class ConsumerTransport<
 	 */
 	destroy(): void {
 		this.messenger.destroy();
-		this.bridge.destroy();
-		this.#peerBridge.destroy();
+		for (const bridge of this.#bridges) bridge.destroy();
 	}
 }

@@ -195,7 +195,7 @@ describe("Host lifecycle behavior", () => {
 		const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 		window.name = invalidName;
 
-		expect(initHost({ consumerOrigins: "*" })).toBeNull();
+		expect(initHost({ props: "unchecked", consumerOrigins: "*" })).toBeNull();
 		expect(isHost()).toBe(false);
 		expect(getHost()).toBeNull();
 		expect(window.name).toBe(invalidName);
@@ -383,7 +383,7 @@ describe("Host lifecycle behavior", () => {
 	it("should return null when initHost is called outside ForgeFrame context", () => {
 		window.name = "standalone-window";
 
-		const host = initHost({ consumerOrigins: "*" });
+		const host = initHost({ props: "unchecked", consumerOrigins: "*" });
 
 		expect(host).toBeNull();
 	});
@@ -397,7 +397,7 @@ describe("Host lifecycle behavior", () => {
 			"resolveConsumerWindow",
 		);
 
-		const host = initHost({ consumerOrigins: "*" });
+		const host = initHost({ props: "unchecked", consumerOrigins: "*" });
 		const messageAddCount = addEventListenerSpy.mock.calls.filter(
 			([eventName]) => eventName === "message",
 		).length;

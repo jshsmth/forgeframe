@@ -6,7 +6,11 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { create, prop } from "@/index";
-import type { PrerenderTemplate, PropsDefinition } from "@/types";
+import type {
+	ComponentOptions,
+	PrerenderTemplate,
+	PropsDefinition,
+} from "@/types";
 import { forgeFrameError } from "../forgeframe-error";
 import { createFrameWindow } from "../frame-window";
 import { createPopupIntegrationHarness } from "./helpers";
@@ -62,6 +66,119 @@ describe("Popup host handshake integration", () => {
 		await harness.withHostGlobalsAsync(() => host.export({ ready: true }));
 
 		expect(instance.exports).toEqual({ ready: true });
+	});
+
+	describe("popupFeatures", () => {
+		const createPopup = (
+			tag: string,
+			popupFeatures: NonNullable<ComponentOptions<PopupProps>["popupFeatures"]>,
+		) =>
+			create({
+				tag,
+				url: "https://host.example.com/widget",
+				props: POPUP_PROP_DEFINITIONS,
+				context: "popup",
+				dimensions: { width: 300, height: 200 },
+				popupFeatures,
+			});
+		const mount = () => {
+			const container = document.createElement("div");
+			document.body.append(container);
+			return container;
+		};
+
+		it("places the popup, and keeps its size from dimensions", async () => {
+			const harness = createPopupIntegrationHarness();
+			const instance = createPopup("integration-popup-position", {
+				left: 12,
+				top: 34,
+			})({ amount: 1, message: "placed" });
+
+			const rendering = instance.render(mount());
+			await harness.bootstrapPopupHost(POPUP_PROP_DEFINITIONS);
+			await rendering;
+
+			expect(harness.getLastPopupOpen()?.features).toContain(
+				"width=300,height=200,left=12,top=34,",
+			);
+		});
+
+		it("calls a function with the props each time the popup opens", async () => {
+			const harness = createPopupIntegrationHarness();
+			const popupFeatures = vi.fn(({ amount }: PopupProps) => ({
+				left: amount,
+			}));
+			const instance = createPopup(
+				"integration-popup-position-function",
+				popupFeatures,
+			)({ amount: 77, message: "placed" });
+			expect(popupFeatures).not.toHaveBeenCalled();
+
+			const container = mount();
+			harness.blockNextPopup();
+			await expect(instance.render(container)).rejects.toThrow(
+				forgeFrameError("POPUP_BLOCKED"),
+			);
+			await instance.updateProps({ amount: 78 });
+			const rendering = instance.render(container);
+			await harness.bootstrapPopupHost(POPUP_PROP_DEFINITIONS);
+			await rendering;
+
+			expect(popupFeatures).toHaveBeenCalledTimes(2);
+			expect(harness.getLastPopupOpen()?.features).toContain(",left=78,");
+		});
+
+		it("opens nothing when the function returns a feature that is refused", async () => {
+			const harness = createPopupIntegrationHarness();
+			const instance = createPopup(
+				"integration-popup-position-refused",
+				// JavaScript callers can return any feature.
+				() => ({ noopener: true }) as object,
+			)({ amount: 1, message: "refused" });
+
+			await expect(instance.render(mount())).rejects.toThrow(
+				forgeFrameError("VALIDATION", 'popupFeatures cannot have "noopener"'),
+			);
+			expect(harness.getLastPopupOpen()).toBeNull();
+		});
+
+		it("does not open a popup that the function closed", async () => {
+			const harness = createPopupIntegrationHarness();
+			const instance = createPopup("integration-popup-position-close", () => {
+				void instance.close();
+				return {};
+			})({ amount: 1, message: "closed" });
+
+			await expect(instance.render(mount())).rejects.toThrow(
+				forgeFrameError("CANCELLED"),
+			);
+			expect(harness.getLastPopupOpen()).toBeNull();
+		});
+
+		it("does not apply to an iframe or to a popup that the page opened", async () => {
+			const harness = createPopupIntegrationHarness();
+			const popupFeatures = vi.fn(() => ({ left: 1 }));
+			const Popup = createPopup(
+				"integration-popup-position-ignored",
+				popupFeatures,
+			);
+			const popup = harness.openBlankPopup();
+			const instance = Popup({ amount: 1, message: "supplied" });
+			const rendering = instance.render(mount(), "popup", { window: popup });
+			await harness.bootstrapSuppliedPopupHost(POPUP_PROP_DEFINITIONS);
+			await rendering;
+
+			const container = mount();
+			const iframe = Popup({ amount: 1, message: "iframe" });
+			const cancelled = iframe.render(container, "iframe").catch(() => {});
+			await vi.waitFor(() =>
+				expect(container.querySelector("iframe")).not.toBeNull(),
+			);
+			await iframe.close();
+			await cancelled;
+
+			expect(popupFeatures).not.toHaveBeenCalled();
+		});
 	});
 
 	it("delivers an update queued during a popup render after the bootstrap snapshot", async () => {

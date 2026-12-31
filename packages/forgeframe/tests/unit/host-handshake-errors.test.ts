@@ -54,7 +54,10 @@ describe("Host handshake errors", () => {
 				.mockReturnValueOnce(response.promise as Promise<never>);
 			vi.spyOn(hostSecurity, "resolveConsumerWindow").mockReturnValue(window);
 			const host = requireValue(
-				initHost({ consumerOrigins: window.location.origin }),
+				initHost({
+					props: "unchecked",
+					consumerOrigins: window.location.origin,
+				}),
 			);
 			const ready = host.ready.catch((caught: unknown) => caught);
 
@@ -83,7 +86,11 @@ describe("Host handshake errors", () => {
 			else send.mockResolvedValueOnce(undefined);
 			vi.spyOn(console, "error").mockImplementation(() => {});
 			const host = requireValue(
-				initHost({ consumerOrigins: window.location.origin, autoInit }),
+				initHost({
+					props: "unchecked",
+					consumerOrigins: window.location.origin,
+					autoInit,
+				}),
 			);
 			const errors: unknown[] = [];
 			host.on("error", (payload) => {
@@ -120,7 +127,11 @@ describe("Host handshake errors", () => {
 			.mockRejectedValue(error);
 		const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 		const host = requireValue(
-			initHost({ consumerOrigins: window.location.origin, autoInit: false }),
+			initHost({
+				props: "unchecked",
+				consumerOrigins: window.location.origin,
+				autoInit: false,
+			}),
 		);
 		const errors: unknown[] = [];
 		host.on("error", (payload) => {

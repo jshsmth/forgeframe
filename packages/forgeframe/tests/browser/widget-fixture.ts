@@ -23,7 +23,7 @@ export const HOST_SCRIPT = `
 	import {initHost, prop} from "/library.js";
 	window.updates = [];
 	const host = initHost({
-		props: {label: prop.string(), onSave: prop.function()},
+		props: {label: prop.string(), onSave: prop.function({args:[prop.string()]})},
 		consumerOrigins: "*",
 		autoResize: new URLSearchParams(location.search).has("autoResize"),
 	});
@@ -75,6 +75,7 @@ export interface Evaluates {
 
 export interface WidgetOptions {
 	path?: string;
+	hostOrigins?: string[];
 	context?: "iframe" | "popup";
 	initTimeout?: number;
 	loading?: "eager" | "lazy";
@@ -132,6 +133,7 @@ export async function defineWidget(
 			const Widget = create({
 				tag: "browser-widget",
 				url: `${hostOrigin}${options.path ?? "/"}`,
+				...(options.hostOrigins && { hostOrigins: options.hostOrigins }),
 				context: options.context ?? "iframe",
 				initTimeout: options.initTimeout ?? 10_000,
 				dimensions: options.dimensions ?? { width: 320, height: 160 },
@@ -139,7 +141,10 @@ export async function defineWidget(
 					loading: options.loading ?? "eager",
 					...(options.allow && { allow: options.allow }),
 				},
-				props: { label: prop.string(), onSave: prop.function() },
+				props: {
+					label: prop.string(),
+					onSave: prop.function({ args: [prop.string()] }),
+				},
 			});
 			const events: string[] = [];
 			const saved: string[] = [];

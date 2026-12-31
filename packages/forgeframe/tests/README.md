@@ -29,6 +29,7 @@ Which suite to run or extend, and the fixtures and conventions they share. Paths
 
 | Suite | Covers |
 |-------|--------|
+| `call-functions.test.ts` | The counts behind functions in calls: copies on their way while a release arrives, rollback, malformed releases, and releases from another window. |
 | `component.test.ts` | `create()` option checks and migration errors, and one instance's validation, rendering, and updates without a host. Prop-definition rules beyond the common cases belong in `prop-definition-checks.test.ts`. |
 | `component-events.test.ts` | The public `instance.event` subscriber: order, `once`, unsubscribing, changes during dispatch, and handler failures. `integration/lifecycle-events.test.ts` covers which events a real host causes. |
 | `component-instance-index.test.ts` | The internal index of active instances. |
@@ -60,6 +61,8 @@ Which suite to run or extend, and the fixtures and conventions they share. Paths
 | `bridge.test.ts` | The function bridge: callback identity, the 500-callback limit, batches and rollback, liveness checks, and encoding. Callback behavior through real props belongs in `integration/function-prop-bridge.test.ts`. |
 | `messenger.test.ts` | One messenger: requests and responses, timeouts for open and closed windows, origin trust, target normalization, and teardown. |
 | `messenger-routing.test.ts` | Several component channels that share a window and origin. |
+| `received-requests.test.ts` | Requests that arrive again: which run, wait, or get their answer repeated. |
+| `release.test.ts` | The other window's version and features, read from a complete or malformed handshake. |
 | `protocol.test.ts` | Message envelopes, serialization, and malformed input. |
 
 ### Props and schemas
@@ -82,7 +85,7 @@ Which suite to run or extend, and the fixtures and conventions they share. Paths
 |-------|--------|
 | `iframe.test.ts` | Creating, sizing, showing, hiding, and destroying the iframe element, and its reserved attributes. |
 | `iframe-configuration.test.ts` | CSS and attribute encoding, and the sandbox decision. |
-| `auto-resize.test.ts` | Which content heights `autoResize` reports, which it skips, and when it stops because the content follows the window. |
+| `auto-resize.test.ts` | Which content sizes `autoResize` reports, which it skips, how it finds the followed element, and when it stops because the content follows the window. |
 | `render-templates.test.ts` | The default templates and the prerender swap, including its fade timing. |
 | `popup.test.ts` | Popup open, close, focus, resize, close detection, and blocker detection. |
 | `popup-layout.test.ts` | Popup position and polling backoff from supplied numbers. |
@@ -126,10 +129,14 @@ Most of these suites run a consumer and a host in separate jsdom windows, throug
 | `body-param-bootstrap.test.ts` | `bodyParam` POST navigation, which updates the initial request includes, and the failure reported when the iframe moves. |
 | `host-startup.test.ts` | `initHost()`: arguments, the allowlist, the component form, one active host, `autoInit: false`, and the `Host` handle. |
 | `protocol-version.test.ts` | `window.name` metadata, `isHost()`, and errors between different ForgeFrame versions. |
+| `v2-release.test.ts` | The published 2.x release (`forgeframe-v2`, an npm alias in the root `package.json`) against this version: neither pairing starts, and both sides say why. |
+| `release-handshake.test.ts` | The version and features exchanged in BOOTSTRAP, and a later 3.x release that sends an extra field and an unknown feature. |
+| `error-causes.test.ts` | What an application's error carries to the other window: message, name and code, getters that throw, forwarding, a malformed `cause`, and a ForgeFrame code from a later release. |
 | `naming-and-errors.test.ts` | Option names end to end, and the error code and `cause` of each kind of failure. |
 | `secure-defaults.test.ts` | Default origin and sandbox behavior: a `'*'` host, function URLs, and each `sandbox` value. |
 | `lifecycle-events.test.ts` | Event order across a real host, the `exports` event, and `cspNonce`. |
 | `instance-tracking.test.ts` | `closeAll()`, `Component.instances`, and the removed `eligible` and `children` options. |
+| `page-cache.test.ts` | A page kept in the back/forward cache, with simulated events: `cached` and `restored`, and calls, updates, timeouts, liveness checks and releases that were open or made meanwhile, also when only a popup's page is kept. |
 | `teardown.test.ts` | Listeners, frames, and watchers that `close()` removes, a popup closed by `pagehide`, and when `autoResize` measures. |
 
 ### Props, callbacks, and exports
@@ -137,8 +144,16 @@ Most of these suites run a consumer and a host in separate jsdom windows, throug
 | Suite | Covers |
 |-------|--------|
 | `props-sync.test.ts` | Updates after connection: host snapshots, rejection and recovery, withheld or undeclared fields, `undefined`, and `onProps` subscriptions. |
+| `undeclared-props.test.ts` | A prop the component does not declare, at creation and in updates, and a host that drops one it does not know. |
+| `call-functions.test.ts` | Functions in the arguments and results of calls: their checks and identity, how long each window keeps them, the limit of 500,000, and what a session end drops. |
+| `call-values.test.ts` | Dates, `undefined`, marker-shaped data, rejected values and events in the arguments and results of callback props and exported methods. |
+| `error-values.test.ts` | Errors and regular expressions as values, in every place a value can go, with and without a schema. |
+| `promise-values.test.ts` | Promises as values, in every place a value can go: checks, updates, limits, rejections, and the end of a session. |
+| `peer-functions.test.ts` | Functions and promises in calls between two widgets that the page relays: checks, who can call them, limits, collection, and the end of either session. |
+| `class-instances.test.ts` | Class instances without enumerable fields, from this window or another, which reject wherever a value can cross, and the similar objects that still cross. |
+| `rejected-values.test.ts` | Values that JSON would change, from this window or another, in props and exports, and user data with the reserved marker field. |
 | `destroyed-host-updates.test.ts` | Updates after `host.destroy()`: nothing is sent, the next host session gets the latest props, and restarts with updates in flight. |
-| `schema-self-acceptance.test.ts` | The rule that a schema accepts its own output, through `create()`, rendering, updates, and the host. |
+| `schema-self-acceptance.test.ts` | The rule that a schema accepts its own output, through `create()`, rendering, updates, and the host, and host defaults for props that were not sent. |
 | `function-schemas.test.ts` | `prop.function({ args, returns })`: argument and result checks, nested callbacks, exported methods, and refused definitions. |
 | `function-prop-bridge.test.ts` | Remote callbacks: results, errors, long calls, capacity, reconnection, saved top-level callbacks, and a host that stops answering. |
 | `host-controls-routing.test.ts` | Host controls, export and peer capacity, peer discovery, and spoofed messages. |
@@ -178,14 +193,21 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | `page-cleanup.spec.ts` | What the page does without `close()`: leaving or reloading it while a popup is open, removing the iframe, and short removals that keep it. |
 | `slow-network.spec.ts` | An iframe or popup host whose page or script is slow, fails, or is cut off partway, and a browser that goes offline: just before and after `initTimeout`, a dialog open for longer than it, a retry, an offline update, and an update during a slow reload. |
 | `impatient-visitor.spec.ts` | Double-clicks, quick opening and closing, 200 updates while loading, and closing an iframe or popup in every phase of loading: how each promise settles, which events fire, and that no iframe, popup, timer or listener is left. |
+| `consumer-window.spec.ts` | Messages a widget sends through `host.getConsumerWindow()`, to the right and to the wrong origin, before and after a reload. |
+| `loading-events.spec.ts` | What an iframe or popup shows when `prerender` and `prerendered` fire, and closing it then. |
+| `popup-features.spec.ts` | Where `popupFeatures` places a popup. WebKit on Linux does not place windows, so there it checks only what ForgeFrame asks for. |
 | `popup-loading.spec.ts` | The spinner or `popupPrerenderTemplate` a popup shows until its host page arrives, also under a nonce CSP and `Cross-Origin-Opener-Policy`, and closing it before then. |
 | `supplied-popup.spec.ts` | A popup the page opens on the click and passes to `render()` after asynchronous work, by GET and POST: closed by the user, showing another page, shared by two renders, and under `Cross-Origin-Opener-Policy`. |
 | `self-sizing.spec.ts` | A host that sizes its iframe to its content, with `autoResize` and with the documented `ResizeObserver` pattern, content that animates, follows the iframe's height, grows once in the frame that resizes it, or arrives late in an empty page, a page hidden or emptied while `autoResize` waits for its height to settle, with default and custom loading content, for hosts on the same and on another site. |
+| `values.spec.ts` | Values that need more than JSON, in props, exports, arguments and results, between a page and a widget on another site. Also values made in another window. |
+| `auto-width.spec.ts` | A width that follows the content: containers, borders, right-to-left pages, percentages, one element that comes and goes, scroll positions, scroll bars that take space, zoom, and content that never settles. Zoom is a device scale factor. Firefox shows scroll bars only on a display, so those tests need `xvfb-run` there. |
 | `hidden-layout.spec.ts` | Widgets with `autoResize` in a closed tab panel, accordion or dialog, in a scrolling area, a carousel, a `content-visibility` section and a shadow root: eager and lazy, shown and hidden repeatedly, a dialog closed while its widget loads, a widget hidden through ForgeFrame or shown full screen, and a page that copies the widget's element. |
 | `small-screen.spec.ts` | A widget on a phone-sized page that is turned, zoomed and narrowed while it is open. The test changes the viewport and the CSS zoom; it cannot turn a device or pinch to zoom. |
 | `late-props.spec.ts` | When a host must call `onProps()`: before `ready`, directly after it, late with the live props object, and from a React effect. |
 | `background-tab.spec.ts` | A visitor in another tab: rendering, updating, a timeout, closing the popup and growing content while the page is really hidden, a page suspended longer than `initTimeout` with a ready or a loading widget, and one restored from the back/forward cache. Chromium only: Playwright cannot produce these states in the other engines. |
-| `page-history.spec.ts` | History length, Back inside an iframe or popup host, and route changes while a widget loads. |
+| `kept-popup.spec.ts` | A popup whose visitor goes back from a second widget page and from a bank page, with the real cache of WebKit: each callback runs once, calls made meanwhile arrive, and the first page gets the current props. |
+| `page-cache.spec.ts` | An iframe widget on a page kept for longer than every timeout and restored with Back: the events, and a call and an update made while leaving. It uses the real cache of each engine; WebKit only on Linux. |
+| `page-history.spec.ts` | History length, Back inside an iframe or popup host, a host that moves to another allowed address, what its new page exports before it has its props, and route changes while a widget loads. |
 | `widget-clicks.spec.ts` | Clicks inside an iframe widget: a download, `confirm()`, a `_top` link and a new tab that downloads, each blocked by the default sandbox and allowed by its token, and a page callback that opens a window while the click still counts. |
 | `bank-visit.spec.ts` | An iframe and a popup whose host page goes to a third origin and comes back on another page of the host, with an update sent meanwhile. |
 | `visited-popup.spec.ts` | An open popup the visitor reloads during an update, or leaves and returns to, a download from the page behind it, and two popups of one component side by side. |
@@ -194,7 +216,10 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | `start-focus.spec.ts` | A widget that focuses its own field as it starts, while the visitor is in a field of the page. |
 | `live-widget.spec.ts` | Running widgets: plain HTTP sites, which are not a secure context, a widget inside a widget across three origins, visibility and focus, host errors, the size a popup opens at, `closeAll()`, and waves of concurrent instances. |
 | `script-tag.spec.ts` | The classic script on both pages, under a nonce CSP and an integrity hash: iframe and popup journeys, two copies of the script on one page, a refused file, and the one global it adds. Also runs the HTML examples in the script tag guide. |
+| `call-values.spec.ts` | A `Date` and a function in arguments and results, through a callback prop and an exported method, in an iframe and a popup, browser objects and windows that reject because JSON cannot see their data, and a function that is collected once the other window lets go of it. |
 | `peer-exports.spec.ts` | Peer discovery and callable peer exports, for same-origin hosts and across host origins. |
+| `peer-calls.spec.ts` | Every kind of value in one call between widgets of two origins, collection across both hops, a widget that closes, reloads or moves with calls open, and the heap after thousands of calls. |
+| `peer-page-cache.spec.ts` | Open calls, functions and promises between two widgets when the browser keeps their page and Back restores it. |
 | `react-journey.spec.ts` | React and the production `forgeframe/react` entry, in normal and StrictMode, also hidden behind a Suspense fallback. It uses development React on purpose, because only that build replays effects. |
 
 Shared files:
@@ -203,6 +228,7 @@ Shared files:
 |------|----------|
 | `library-build.ts` | The production library and the classic script, built in memory. It maps each entry and shared chunk to the path it is served at (`/library.js` for the root entry), so a spec serves every chunk. |
 | `servers.ts` | Starts a spec's servers, and closes them after it. |
+| `keeping-browser.ts` | Starts each engine with its back/forward cache on, which Playwright turns off. |
 | `chromium-process.ts` | Starts Chromium outside Playwright, whose pages are never hidden, frozen, restored from the back/forward cache or prerendered. |
 | `hold-navigation.ts` | Holds a navigation until the test releases it. |
 | `host-frame.ts` | `hostFrame(page, origin)` waits for a frame at that origin, for `evaluate` calls. For DOM assertions, use `locator(...).contentFrame()`. |
@@ -231,6 +257,7 @@ Compare inferred types with `IsEqual`, not one-way annotations or mutual assigna
 | `errors.typecheck.ts` | `ForgeFrameError` and its exact set of codes. |
 | `prop-schema.typecheck.ts` | `prop.*` builder inference, defaults, and optionality. |
 | `schema.typecheck.ts` | Standard Schema types, and names that are not exported. |
+| `call-functions.typecheck.ts` | Functions and `Date`s inside call arguments and results, on each side. |
 | `remote-values.typecheck.ts` | Callbacks, exports, and dates as the other window sees them. |
 | `react-jsx.tsx` | `forgeframe/react` props, refs, and `instanceRef`. |
 | `assert.ts` | Helpers: `IsEqual` (exact, so `any`, `readonly`, and optional modifiers count), `Assert`, and `Simplify`, which flattens an intersection before comparing. |
@@ -261,6 +288,7 @@ Rules for documentation examples (`scripts/check-document-examples.mjs`):
 | `jsdom-environment.ts` | Vitest's jsdom environment, plus the hook that `setup.ts` uses to replace the window. |
 | `require-value.ts` | `requireValue` throws for a missing fixture value, instead of letting a test skip an assertion. |
 | `forgeframe-error.ts` | `forgeFrameError(code, message?)`, an asymmetric matcher that requires a `ForgeFrameError` with that `code`. |
+| `collect-garbage.ts` | Collects garbage and waits for finalizers, for tests about when a function is let go. |
 | `consumer-bridge.ts` | Reads the callback IDs a consumer sent and calls them as the host does, to check whether a callback is still held. |
 | `render-validation.ts` | Runs the schema and `validate` checks of render admission without opening a host. |
 | `peer-host-origin.ts` | Marks unrendered instances as connected to a verified host origin, so peer tests need no host per peer. |

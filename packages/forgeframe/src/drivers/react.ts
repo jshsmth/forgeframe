@@ -68,7 +68,8 @@ export interface ReactComponentProps<Exports = unknown> {
 	 * Called when the instance closes: the host closes it, the user closes its
 	 * popup or leaves the page while it is open, the page removes the iframe,
 	 * `instanceRef.current.close()` is called, or the wrapper unmounts or changes
-	 * `context`. `instanceRef` is cleared just before it runs.
+	 * `context`. `instanceRef` is cleared just before it runs. The mount that
+	 * StrictMode throws away while the wrapper mounts does not count as a close.
 	 */
 	onClose?: () => void;
 
@@ -142,6 +143,10 @@ export type { ReactInstance };
 /**
  * Props consumed by the wrapper or by React, never forwarded to the
  * component. React keeps `key` and `ref` out of the props it passes.
+ *
+ * This list is closed for 3.x. A component can already declare any other name,
+ * so a wrapper prop that a minor release adds must leave a component's own
+ * prop of that name alone instead of refusing it.
  */
 const RESERVED_WRAPPER_PROPS = [
 	"onRendered",
@@ -362,7 +367,7 @@ function reportReactError(
  *   tag: 'login-component',
  *   url: 'https://auth.example.com/login',
  *   props: {
- *     onLogin: prop.function<(user: { id: string }) => void>(),
+ *     onLogin: prop.function({ args: [prop.object({ id: prop.string() })] }),
  *   },
  * });
  *

@@ -21,11 +21,11 @@ export function sentCallbackId(
 		(args) => args[2] === MESSAGE_NAME.PROPS,
 	);
 	const update = updates[index]?.[3] as
-		| Record<string, { __id__: string }>
+		| Record<string, { id: string }>
 		| undefined;
 	const ref = update?.[prop];
 	if (!ref) throw new Error(`No callback "${prop}" in props update ${index}`);
-	return ref.__id__;
+	return ref.id;
 }
 
 /** Internal transport accessor that reaches the messenger's registered handlers. */

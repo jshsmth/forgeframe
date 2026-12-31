@@ -5,7 +5,7 @@ desc: How ForgeFrame differs from zoid 11, zoid 10, and postMessage libraries, a
 tags: []
 sources: []
 created: 2026-12-28T09:26:46Z
-updated: 2026-12-29T04:00:49Z
+updated: 2026-12-30T10:15:49Z
 ---
 
 # Comparing ForgeFrame with zoid and messaging libraries
@@ -29,20 +29,29 @@ zoid has two maintained packages, and they differ:
 | Types | Inferred from prop schemas for both sides | Declared by hand as type parameters | No bundled TypeScript declarations |
 | Prop validation | Full schemas, on the consumer and the host; accepts Zod, Valibot and other Standard Schema libraries | Basic type checks and a `validate` function | Basic type checks and a `validate` function |
 | Validated host exports | Yes | No | No |
+| Functions and `Date`s in callback arguments and results | Yes | Yes | Yes |
+| Errors and regular expressions as values | [Yes](props.md#errors-and-regular-expressions), with schemas, from 3.0 | Yes | Yes |
+| Promises as values | [Yes](props.md#promises), with schemas for their values, from 3.0 | Yes | Yes |
+| Calls between widgets on one page | [`getPeerInstances()`](host-api.md#calls-between-widgets), opt-in, also between origins that you admit; functions and promises cross from 3.0 | `getSiblings()`, one origin only, always on | `getSiblings()`, one origin only, always on |
+| Values that JSON would damage, such as a `Map` | [Rejected with an error](props.md#values-that-cannot-cross) that names the value | A `Map` arrives as `{}` | A `Map` arrives as `{}` |
 | Error codes | Yes, `ForgeFrameError.code` | No | No |
+| What the other site learns about an error you throw or send | [Message, name and code](../../README.md#errors) | Message, name, stack, `cause` and every field | Message, stack, `code` and `data` |
 | React | Maintained wrapper, `forgeframe/react` | Write your own | Driver |
 | Vue and Angular | Write your own | Write your own | Drivers |
-| Automatic iframe resizing | [`autoResize`](host-api.md#sizing-the-iframe-to-its-content) in `initHost()`; height only | `autoResize` option | `autoResize` option |
+| Automatic iframe resizing | [`autoResize`](host-api.md#sizing-the-iframe-to-its-content) in `initHost()`; the height, the width or both, of the page or one element (width and element from 3.0) | `autoResize` option | `autoResize` option |
+| Popup position | [`popupFeatures`](advanced.md#popup-position), typed and checked, from 3.0 | `attributes.popup`, untyped | `attributes.popup`, untyped |
 | Loading content inside the popup window | Yes | Yes | Yes |
+| Events when loading content starts and is in place | [`prerender` and `prerendered`](../../README.md#4-handle-events), from 3.0 | Both, and `display` | Both, and `display` |
 | Render into a window you already opened | [Yes](advanced.md#opening-the-popup-before-asynchronous-work), blank popups, from 2.5.0 | `window` prop | `window` prop |
 | Render into another frame | No | `renderTo()` | `renderTo()` |
+| The embedding page's window, for your own messages | [`host.getConsumerWindow()`](host-api.md#the-consumers-window), verified, from 3.0 | `xprops.getParent()` | `xprops.getParent()` |
 | Closes when the page removes the iframe | Yes | Yes | Yes |
 | Closes its popup when the consumer page navigates away | Yes | Yes | Yes |
-| Back/forward cache events | No | Yes | Yes |
+| Back/forward cache events | [Yes](advanced.md#the-backforward-cache), on both sides, from 3.0 | Yes | Yes |
 | Script-tag bundle | [Yes](script-tag.md), from 2.4.0 | Yes | Yes |
 | Runtime dependencies | None | Four, by the same author | Four, by the same organization |
 
-Bundle size does not separate them. Minified and gzipped, all of ForgeFrame is about 27 kB and zoid 11 is about 26 kB. A host page that imports only `initHost` is about 13 kB.
+Minified and gzipped, all of ForgeFrame is about 36 kB and zoid 11 is about 27 kB. A host page that imports only `initHost` is about 19 kB.
 
 ## When to choose ForgeFrame
 
@@ -54,7 +63,7 @@ ForgeFrame fits when other sites embed your page and a mistake at the boundary i
 
 ## When to choose something else
 
-- **Choose zoid** if you need `renderTo()` or back/forward cache events. Choose `@krakenjs/zoid` 10 for Vue or Angular drivers or Internet Explorer.
+- **Choose zoid** if you need `renderTo()`. Choose `@krakenjs/zoid` 10 for Vue or Angular drivers or Internet Explorer.
 - **Choose a messaging library** such as [Penpal](https://github.com/Aaronius/penpal) if you already create and manage the iframe or popup yourself and only need method calls between the two windows. ForgeFrame also renders, sizes, reveals and closes the window, and delivers and validates its props.
 - **Use neither** if both sides are your own code on one origin. A normal component is faster and simpler than an iframe.
 

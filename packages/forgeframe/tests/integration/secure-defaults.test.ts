@@ -33,7 +33,7 @@ describe("Secure defaults integration", () => {
 				const onReady = vi.fn();
 				const definitions = {
 					path: prop.string(),
-					onReady: prop.function<(value: string) => void>(),
+					onReady: prop.function({ args: [prop.string()] }),
 				};
 				const Component = create({
 					tag: `secure-function-url-${domain === "*" ? "any" : "listed"}`,

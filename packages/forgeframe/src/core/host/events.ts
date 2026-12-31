@@ -10,7 +10,11 @@
 import { EVENT } from "../../constants";
 
 /** Names `host.on()` and `host.once()` accept. @internal */
-export const HOST_EVENT_NAMES: ReadonlySet<string> = new Set([EVENT.ERROR]);
+export const HOST_EVENT_NAMES: ReadonlySet<string> = new Set([
+	EVENT.ERROR,
+	EVENT.CACHED,
+	EVENT.RESTORED,
+]);
 
 /**
  * Describes a name outside the host event map, naming the replacement of the
@@ -21,5 +25,5 @@ export function describeUnknownHostEvent(event: string): string {
 	if (event === "props") {
 		return 'The host "props" event was removed in ForgeFrame 2; use host.onProps(handler) instead';
 	}
-	return `Host events support "error", not "${event}"`;
+	return `Host events support "error", "cached" and "restored", not "${event}"`;
 }

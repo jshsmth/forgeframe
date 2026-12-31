@@ -7,7 +7,7 @@ export const WIDGET_ORIGIN = "http://localhost:5174";
 /** The props both sides use. Change them to try something out. */
 export const widgetProps = {
 	name: prop.string(),
-	onReply: prop.function<(message: string) => string>(),
+	onReply: prop.function({ args: [prop.string()], returns: prop.string() }),
 };
 
 /** Finds an element by ID, or fails so that a typo is noticed. */

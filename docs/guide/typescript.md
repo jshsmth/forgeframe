@@ -5,7 +5,7 @@ desc: Type inference from schemas, typing helpers, and typing the host.
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T05:44:56Z
+updated: 2026-12-31T00:38:56Z
 ---
 
 # TypeScript
@@ -34,8 +34,10 @@ import {
   type ComponentBaseOptions,
   type ComponentUrlOptions,
   type Host,
-  type InitHostOptions,
+  type InitHostOptions,          // For initHost(Component, options)
+  type InitHostOptionsWithProps, // For initHost({ props, consumerOrigins })
   ForgeFrameError,
+  type RemoteErrorCause,  // The `cause` of an error from the other window
   type ForgeFrameErrorCode, // 'POPUP_BLOCKED' | 'INIT_TIMEOUT' | ... | 'CAPACITY'; keep a default branch
   type OriginMatcher,
   type RemoteValue,
@@ -47,13 +49,16 @@ import {
   type InferObjectShape,  // What prop.object() infers; declaration files name it
   type InferObjectInputShape,
   type ContextType,       // 'iframe' | 'popup'
-  type EventType,         // 'render' | 'rendered' | ... | 'exports'
+  type EventType,         // 'render' | 'prerender' | ... | 'restored'
   type ComponentEvents,
   type EventHandler,
   type EventSubscriber,
   type HostEvents,
+  type PageRestored,      // Payload of the 'restored' event
   type TemplateContext,
   type Dimensions,
+  type PopupFeatures,     // { left?, top? } for a popup
+  type AutoResizeOptions, // { height?, width?, element? } for initHost()
   type GetPeerInstancesOptions,
   type PeerInfo,
 } from 'forgeframe';
@@ -67,6 +72,8 @@ import {
 } from 'forgeframe/react';
 ```
 
+`ForgeFrameErrorCode`, `EventType` and `ContextType` can gain members in a minor release. Give every `switch` on one of them a `default` branch, and do not build a `Record` that has to list every member. `Host`, `ComponentInstance`, `ReactInstance`, `TemplateContext`, `PeerInfo` and event payloads can gain members too. Do not implement these types; in a test double, use `Pick` with the members you need.
+
 ## Typing helpers
 
 Read the pieces of a component back from `typeof Component`:
@@ -79,7 +86,7 @@ Read the pieces of a component back from `typeof Component`:
 | `HostPropsOf<typeof C>` | What `await host.ready` resolves to: the props as the host receives them, without `sendToHost: false` props and with `deliverTo` props optional |
 | `HostOf<typeof C>` | The `host` handle `initHost(C, ...)` returns, with `export()` typed by the exports schema |
 
-`Component<Props, Input = Props, Exports = unknown, HostProps = Props>` and `ComponentInstance<Props, Input = Props, Exports = unknown>` annotate factories and instances. `instance.exports` is `RemoteValue<Exports>`, whose methods return promises.
+`Component<Props, Input = Props, Exports = unknown, HostProps = Props>` and `ComponentInstance<Props, Input = Props, Exports = unknown>` annotate factories and instances. `instance.exports` is `RemoteValue<Exports>`, whose methods return promises. Functions inside a call's arguments and result follow the same rule: the window that receives one gets a function that returns a promise, and the window that passes one can use an ordinary or an `async` function.
 
 Prefer `typeof C` to a `Component` annotation, and constrain a generic that accepts any component with `<C extends AnyComponent>`. `HostProps` defaults to `Props`, so a `Component<P, I, X>` annotation or a `<P>(c: Component<P>)` helper rejects a component with `sendToHost: false` or `deliverTo` props.
 
@@ -88,6 +95,8 @@ For a schema's own types, use `StandardSchemaV1.InferOutput<typeof schema>` and 
 ## Typing definitions from an interface
 
 To start from a hand-written interface, check the definitions against it with `satisfies`. `PropsDefinition<P>` needs an entry for every key of `P`, and each schema's output must match: a required key rejects a schema that may produce `undefined`. Give an optional key an optional schema too; a required schema there still type-checks, but the inferred props then make the key required.
+
+A callback that `prop.function({ args, returns })` checks may give its result directly or as a promise, so write both in the interface: `canPay: () => boolean | Promise<boolean>`. Only one of them does not match.
 
 ```typescript
 import { create, prop, type PropsDefinition } from 'forgeframe';
@@ -101,7 +110,7 @@ interface LoginProps {
 const loginProps = {
   email: prop.string().email(),
   rememberMe: prop.boolean().default(false),
-  onLogin: prop.function<(user: { id: string }) => void>(),
+  onLogin: prop.function({ args: [prop.object({ id: prop.string() })] }),
 } satisfies PropsDefinition<LoginProps>; // A missing or mistyped entry is a compile error
 
 export const LoginForm = create({

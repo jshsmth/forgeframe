@@ -24,6 +24,7 @@ import {
 	resizePopup,
 	watchPopupClose,
 } from "../../render/popup";
+import { assertPopupFeatures } from "../../render/popup-layout";
 import {
 	applyDimensions,
 	defaultContainerTemplate,
@@ -31,7 +32,7 @@ import {
 	swapPrerenderContent,
 } from "../../render/templates";
 import type { TemplateContext } from "../../types/templates";
-import type { Dimensions } from "../../types/utility";
+import type { Dimensions, PopupFeatures } from "../../types/utility";
 import { dimensionsInsideWrapper } from "../../utils/dimension";
 import type { NormalizedOptions } from "./types";
 
@@ -57,6 +58,8 @@ export type ResizeOutcome = "resized" | "unmounted" | "denied";
  */
 export interface ConsumerOpenParams {
 	assertActive: () => void;
+	/** Runs once a popup shows its loading content; may throw to stop the render. */
+	onPopupLoadingShown: () => void;
 	buildUrl: () => string;
 	buildBodyParams: () => URLSearchParams;
 	buildWindowName: () => string;
@@ -86,28 +89,28 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 	public prerenderElement: HTMLElement | null = null;
 
 	/** Wrapper element created and owned by the renderer. */
-	private ownedContainer: HTMLElement | null = null;
+	#ownedContainer: HTMLElement | null = null;
 
 	/** Caller mount retained while templates replace the active container. */
-	private mountContainer: HTMLElement | null = null;
+	#mountContainer: HTMLElement | null = null;
 
 	/** A popup the page opened itself, held while a render may still use it. */
-	private suppliedPopup: Window | null = null;
+	#suppliedPopup: Window | null = null;
 
 	/** Explicit visibility requests remain separate from the loading placeholder. */
-	private hidden = false;
+	#hidden = false;
 
 	/** Explicit controls take precedence over configured visibility after loading. */
-	private visibilityRequested = false;
+	#visibilityRequested = false;
 
 	/** Caller styles temporarily changed by loading concealment and animation. */
-	private loadingFrameStyles: Record<
+	#loadingFrameStyles: Record<
 		"display" | "visibility" | "opacity" | "transition",
 		{ value: string; priority: string }
 	> | null = null;
 
 	/** Caller `display`, kept for the iframe's lifetime so every show can restore it. */
-	private configuredDisplay: ConfiguredDisplay | null = null;
+	#configuredDisplay: ConfiguredDisplay | null = null;
 
 	constructor(
 		private options: NormalizedOptions<P>,
@@ -143,13 +146,13 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 			);
 		}
 		claimedPopups.add(popup);
-		this.suppliedPopup = popup;
+		this.#suppliedPopup = popup;
 	}
 
 	/** Gives up a supplied popup that no render needs any more. */
 	releasePopup(): void {
-		if (this.suppliedPopup) claimedPopups.delete(this.suppliedPopup);
-		this.suppliedPopup = null;
+		if (this.#suppliedPopup) claimedPopups.delete(this.#suppliedPopup);
+		this.#suppliedPopup = null;
 	}
 
 	resolveContainer(container?: string | HTMLElement): HTMLElement {
@@ -189,7 +192,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		if (!this.container) return;
 
 		const mountContainer = this.container;
-		this.mountContainer = mountContainer;
+		this.#mountContainer = mountContainer;
 
 		const props = this.getProps();
 		const prerenderTemplateFn =
@@ -205,22 +208,22 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 			assertActive();
 			this.iframe = this.createIframeElement(windowName);
 			assertActive();
-			this.concealLoadingFrame(this.iframe);
-			if (this.visibilityRequested && !this.hidden)
-				showIframe(this.iframe, this.configuredDisplay);
+			this.#concealLoadingFrame(this.iframe);
+			if (this.#visibilityRequested && !this.#hidden)
+				showIframe(this.iframe, this.#configuredDisplay);
 		}
 
-		const prerenderContext = this.createTemplateContext(
+		const prerenderContext = this.#createTemplateContext(
 			props,
 			this.options.prerenderTemplate
 				? dimensions
-				: this.contentDimensions(dimensions),
+				: this.#contentDimensions(dimensions),
 			mountContainer,
 			null,
 		);
 		this.prerenderElement = prerenderTemplateFn(prerenderContext);
 		assertActive();
-		const templateContext = this.createTemplateContext(
+		const templateContext = this.#createTemplateContext(
 			props,
 			dimensions,
 			mountContainer,
@@ -229,25 +232,25 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 
 		const containerEl = containerTemplateFn(templateContext);
 		assertActive();
-		this.mountPrerenderContent(mountContainer, containerEl, assertActive);
+		this.#mountPrerenderContent(mountContainer, containerEl, assertActive);
 
 		// Computed display exists only once attached. Shown frames must be visible,
 		// and lazy frames need a layout box before navigation, even while hidden.
-		const shown = this.visibilityRequested && !this.hidden;
+		const shown = this.#visibilityRequested && !this.#hidden;
 		if (this.iframe && (shown || this.iframe.loading === "lazy"))
 			ensureIframeBox(this.iframe);
 	}
 
 	/** Saves caller styles and conceals loading frames according to navigation needs. */
-	private concealLoadingFrame(frame: HTMLIFrameElement): void {
+	#concealLoadingFrame(frame: HTMLIFrameElement): void {
 		const frameStyle = frame.style;
 		const capture = (property: string) => ({
 			value: frameStyle.getPropertyValue(property),
 			priority: frameStyle.getPropertyPriority(property),
 		});
-		this.configuredDisplay = capture("display");
-		this.loadingFrameStyles = {
-			display: this.configuredDisplay,
+		this.#configuredDisplay = capture("display");
+		this.#loadingFrameStyles = {
+			display: this.#configuredDisplay,
 			visibility: capture("visibility"),
 			opacity: capture("opacity"),
 			transition: capture("transition"),
@@ -263,8 +266,8 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 	}
 
 	/** Restores loading styles while retaining explicit visibility control precedence. */
-	private restoreLoadingFrameStyles(frame: HTMLIFrameElement): void {
-		if (!this.loadingFrameStyles) return;
+	#restoreLoadingFrameStyles(frame: HTMLIFrameElement): void {
+		if (!this.#loadingFrameStyles) return;
 		for (const property of [
 			"display",
 			"visibility",
@@ -272,29 +275,29 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 			"transition",
 		] as const) {
 			if (
-				this.visibilityRequested &&
+				this.#visibilityRequested &&
 				(property === "display" || property === "visibility")
 			)
 				continue;
-			const { value, priority } = this.loadingFrameStyles[property];
+			const { value, priority } = this.#loadingFrameStyles[property];
 			frame.style.setProperty(
 				property,
 				property === "visibility" && !value ? "visible" : value,
 				priority,
 			);
 		}
-		this.loadingFrameStyles = null;
+		this.#loadingFrameStyles = null;
 	}
 
 	/** The dimensions for what goes into the container, which may have them too. */
-	private contentDimensions(dimensions: Dimensions): Dimensions {
+	#contentDimensions(dimensions: Dimensions): Dimensions {
 		return this.options.containerTemplate
 			? dimensions
 			: dimensionsInsideWrapper(dimensions);
 	}
 
 	/** Constructs template data without invoking user templates. */
-	private createTemplateContext(
+	#createTemplateContext(
 		props: P,
 		dimensions: Dimensions,
 		container: HTMLElement,
@@ -317,14 +320,14 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 	}
 
 	/** Mounts only renderer-owned artifacts, checking cancellation after each DOM action. */
-	private mountPrerenderContent(
+	#mountPrerenderContent(
 		mountContainer: HTMLElement,
 		containerEl: HTMLElement | null | undefined,
 		assertActive: () => void,
 	): void {
 		if (containerEl) {
 			if (containerEl !== mountContainer) {
-				if (!containerEl.parentNode) this.ownedContainer = containerEl;
+				if (!containerEl.parentNode) this.#ownedContainer = containerEl;
 				mountContainer.appendChild(containerEl);
 				assertActive();
 			}
@@ -345,7 +348,7 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 	 * Creates an iframe element without setting src (for prerender phase).
 	 */
 	createIframeElement(windowName: string): HTMLIFrameElement {
-		const dimensions = this.contentDimensions(this.resolveDimensions());
+		const dimensions = this.#contentDimensions(this.resolveDimensions());
 		const props = this.getProps();
 		const attributes =
 			typeof this.options.attributes === "function"
@@ -380,11 +383,11 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		const hasBodyParams = bodyParams.toString().length > 0;
 
 		return this.context === CONTEXT.IFRAME
-			? this.openIframe(params, url, bodyParams, hasBodyParams)
+			? this.#openIframe(params, url, bodyParams, hasBodyParams)
 			: this.openPopup(params, url, bodyParams, hasBodyParams);
 	}
 
-	private openIframe(
+	#openIframe(
 		params: ConsumerOpenParams,
 		url: string,
 		bodyParams: URLSearchParams,
@@ -427,9 +430,12 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 	): Window {
 		const windowName = params.buildWindowName();
 		params.assertActive();
+		const supplied = this.#suppliedPopup;
+		// Before the dimensions, which check the props again.
+		const position = supplied ? {} : this.#resolvePopupFeatures();
+		params.assertActive();
 		const dimensions = this.resolveDimensions();
 		params.assertActive();
-		const supplied = this.suppliedPopup;
 		const opensDirectly =
 			!supplied && !hasBodyParams && mustOpenPopupDirectly();
 		// Either way the popup is blank at first, so content can be drawn in it.
@@ -440,13 +446,15 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 					url: opensDirectly ? url : "about:blank",
 					name: windowName,
 					dimensions,
+					position,
 				});
 		if (supplied) popup.name = windowName;
 
 		try {
 			params.assertActive();
-			this.showPopupLoading(popup, dimensions);
+			this.#showPopupLoading(popup, dimensions);
 			params.assertActive();
+			params.onPopupLoadingShown();
 			if (hasBodyParams) this.submitBodyForm(windowName, url, bodyParams);
 			else if (!opensDirectly) navigatePopup(popup, url);
 		} catch (error) {
@@ -466,15 +474,23 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		return popup;
 	}
 
+	#resolvePopupFeatures(): PopupFeatures {
+		const { popupFeatures = {} } = this.options;
+		if (typeof popupFeatures !== "function") return popupFeatures;
+		const features = popupFeatures(this.getProps());
+		assertPopupFeatures(features);
+		return features;
+	}
+
 	/** Draws the loading content that a popup shows until its host page arrives. */
-	private showPopupLoading(popup: Window, dimensions: Dimensions): void {
+	#showPopupLoading(popup: Window, dimensions: Dimensions): void {
 		const doc = readBlankPopupDocument(popup);
 		if (!doc?.body) return;
 		// What the page drew in a popup it opened itself.
 		const pageContent = [...doc.body.childNodes];
 		const template = this.options.popupPrerenderTemplate;
 		const context = {
-			...this.createTemplateContext(
+			...this.#createTemplateContext(
 				this.getProps(),
 				dimensions,
 				doc.body,
@@ -509,24 +525,24 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 				// The default reveal temporarily replaces these styles. Caller-styled
 				// frames become ready by restoring their styles without that reveal.
 				() =>
-					!this.hidden &&
-					Object.values(this.loadingFrameStyles ?? {}).every(
+					!this.#hidden &&
+					Object.values(this.#loadingFrameStyles ?? {}).every(
 						({ value }) => !value,
 					),
 				this.options.fadeDuration,
 			);
 			this.prerenderElement = null;
-			if (this.iframe && this.loadingFrameStyles) {
-				this.restoreLoadingFrameStyles(this.iframe);
-				if (this.hidden) hideIframe(this.iframe);
+			if (this.iframe && this.#loadingFrameStyles) {
+				this.#restoreLoadingFrameStyles(this.iframe);
+				if (this.#hidden) hideIframe(this.iframe);
 			}
 		} else if (this.context === CONTEXT.POPUP) {
 			this.prerenderElement?.remove();
 			this.prerenderElement = null;
-			if (this.ownedContainer && !this.options.containerTemplate) {
-				this.ownedContainer.remove();
-				this.ownedContainer = null;
-				this.container = this.mountContainer;
+			if (this.#ownedContainer && !this.options.containerTemplate) {
+				this.#ownedContainer.remove();
+				this.#ownedContainer = null;
+				this.container = this.#mountContainer;
 			}
 		}
 	}
@@ -589,14 +605,50 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 		return false;
 	}
 
+	/**
+	 * Turns the size of the host's content into that of the iframe, which also
+	 * has its own border and padding. Followed widths stay within the container.
+	 */
+	fitContent(content: Dimensions): Dimensions {
+		const { iframe } = this;
+		if (!iframe) return content;
+		const styles = getComputedStyle(iframe);
+		const readEdges = (start: string, end: string): number =>
+			[
+				`border-${start}-width`,
+				`border-${end}-width`,
+				`padding-${start}`,
+				`padding-${end}`,
+			].reduce(
+				(sum, name) =>
+					sum + (Number.parseFloat(styles.getPropertyValue(name)) || 0),
+				0,
+			);
+		const fitted: Dimensions = {};
+		if (typeof content.width === "number") {
+			fitted.width = content.width + readEdges("left", "right");
+			const wrapper = this.options.containerTemplate
+				? null
+				: this.#ownedContainer;
+			for (const box of [iframe, wrapper])
+				if (box && getComputedStyle(box).maxWidth === "none")
+					box.style.maxWidth = "100%";
+		}
+		if (typeof content.height === "number")
+			fitted.height = content.height + readEdges("top", "bottom");
+		// The wrapper is as large as the whole iframe, so both sizes mean the same.
+		iframe.style.boxSizing = "border-box";
+		return fitted;
+	}
+
 	resize(dimensions: Dimensions, hostWindow: Window | null): ResizeOutcome {
 		if (this.context === CONTEXT.IFRAME && this.iframe) {
-			const contentDimensions = this.contentDimensions(dimensions);
+			const contentDimensions = this.#contentDimensions(dimensions);
 			// The page may have moved the iframe out of the wrapper.
-			const wrapped = this.iframe.parentNode === this.ownedContainer;
+			const wrapped = this.iframe.parentNode === this.#ownedContainer;
 			applyDimensions(this.iframe, wrapped ? contentDimensions : dimensions);
-			if (this.ownedContainer && !this.options.containerTemplate) {
-				applyDimensions(this.ownedContainer, dimensions);
+			if (this.#ownedContainer && !this.options.containerTemplate) {
+				applyDimensions(this.#ownedContainer, dimensions);
 			}
 			if (this.prerenderElement && !this.options.prerenderTemplate) {
 				applyDimensions(this.prerenderElement, contentDimensions);
@@ -611,16 +663,16 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 
 	show(): void {
 		// Recorded in any context: a popup default can still render as an iframe.
-		this.hidden = false;
-		this.visibilityRequested = true;
-		if (this.iframe) showIframe(this.iframe, this.configuredDisplay);
+		this.#hidden = false;
+		this.#visibilityRequested = true;
+		if (this.iframe) showIframe(this.iframe, this.#configuredDisplay);
 	}
 
 	hide(): void {
-		this.hidden = true;
-		this.visibilityRequested = true;
+		this.#hidden = true;
+		this.#visibilityRequested = true;
 		if (this.iframe) {
-			if (this.loadingFrameStyles && this.iframe.loading === "lazy")
+			if (this.#loadingFrameStyles && this.iframe.loading === "lazy")
 				this.iframe.style.visibility = "hidden";
 			else hideIframe(this.iframe);
 		}
@@ -639,18 +691,18 @@ export class ConsumerRenderer<P extends Record<string, unknown>> {
 			closePopup(hostWindow);
 		}
 		// Also covers a render that ends before it reaches the supplied popup.
-		if (this.suppliedPopup) closePopup(this.suppliedPopup);
+		if (this.#suppliedPopup) closePopup(this.#suppliedPopup);
 		this.releasePopup();
 
 		this.prerenderElement?.remove();
 		this.prerenderElement = null;
-		this.ownedContainer?.remove();
-		this.ownedContainer = null;
+		this.#ownedContainer?.remove();
+		this.#ownedContainer = null;
 
 		this.container = null;
-		this.mountContainer = null;
-		this.loadingFrameStyles = null;
-		this.configuredDisplay = null;
+		this.#mountContainer = null;
+		this.#loadingFrameStyles = null;
+		this.#configuredDisplay = null;
 	}
 }
 

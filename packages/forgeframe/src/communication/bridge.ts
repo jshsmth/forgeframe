@@ -9,41 +9,32 @@
 
 import { MESSAGE_NAME } from "../constants";
 import { ForgeFrameError } from "../errors";
-import {
-	type FunctionChecks,
-	getFunctionChecks,
-	getNestedSchema,
-} from "../props/function-checks";
+import type { FunctionChecks } from "../props/function-checks";
 import type { StandardSchemaV1 } from "../props/schema";
 import { setBounded } from "../utils/bounded-map";
-import { isDate } from "../utils/realm-values";
+import { isInstance, normalizeError } from "../utils/error";
+import { isPromise } from "../utils/realm-values";
 import { generateShortUID } from "../utils/uid";
-import {
-	assertDefinedArrayEntry,
-	decodeDateWireValue,
-	encodeDateWireValue,
-	escapeWireRecord,
-	isDateWireValue,
-	isRawJsonValue,
-	isRecordWireValue,
-	toJsonValue,
-} from "../utils/wire-value";
+import { CallFunctions } from "./call-functions";
 import type { MessageHandler, Messenger } from "./messenger";
-import type { FunctionRef } from "./types";
+import { registerRemoteWrapper, remoteWrappers } from "./remote-wrappers";
+import type { CallableFunction, FunctionRef } from "./types";
+import {
+	createFunctionRef,
+	decodeArguments,
+	decodeFromWire,
+	encodeArguments,
+	encodeForWire,
+	type FunctionDecoder,
+	type FunctionEncoder,
+} from "./value-codec";
+import { callFailure } from "./wire-error";
 
 /**
  * The messenger operations a bridge uses.
  * @internal
  */
 type BridgeMessenger = Pick<Messenger, "send" | "on" | "rejectPending">;
-
-/**
- * Generic function type for cross-domain callable functions.
- * @internal
- */
-export type CallableFunction = (
-	...args: unknown[]
-) => unknown | Promise<unknown>;
 
 /**
  * Delay before, and timeout of, each check that a window with pending calls
@@ -82,23 +73,6 @@ interface RemoteFunctionEntry {
 const MAX_FUNCTIONS = 500;
 
 /**
- * Wrappers this module created for functions in other windows. A relayed
- * wrapper's own failure (such as `CLOSED`) is ForgeFrame's, so it keeps its code.
- * @internal
- */
-const remoteWrappers = new WeakSet<CallableFunction>();
-
-/** Names a wrapper after the function it calls and records it as ForgeFrame's. */
-function registerRemoteWrapper(
-	wrapper: CallableFunction,
-	name: string,
-): CallableFunction {
-	Object.defineProperty(wrapper, "name", { value: name, configurable: true });
-	remoteWrappers.add(wrapper);
-	return wrapper;
-}
-
-/**
  * Creates one function that forwards each call to the remote wrapper that is
  * current when the call starts, so a saved copy outlives replacements.
  *
@@ -122,16 +96,44 @@ export function createForwardingWrapper(
 	}, name);
 }
 
-/** Previous and possibly delivered snapshots share this bounded recovery pool. */
-const MAX_RETAINED_FUNCTIONS = MAX_FUNCTIONS * 2;
+/** Settles the wait for one result. */
+type Waiter = Record<"resolve" | "reject", (value: unknown) => void>;
 
 /**
- * Checks if a key is safe to assign on reconstructed objects.
- * @internal
+ * Passes a promise's outcome to a waiter without keeping the waiter alive. A
+ * separate function, so that no closure here holds anything else.
  */
-export function isSafeObjectKey(key: string): boolean {
-	return key !== "__proto__";
+function follow(promise: Promise<unknown>, waiter: WeakRef<Waiter>): void {
+	promise.then(
+		(value) => waiter.deref()?.resolve(value),
+		(error: unknown) => waiter.deref()?.reject(error),
+	);
 }
+
+/**
+ * Encodes a call's result. A failure of the result's own code, such as a
+ * `toJSON()` that throws, reaches the caller as `VALIDATION`, because the
+ * callback itself succeeded.
+ */
+function encodeResult(
+	result: unknown,
+	encodeFunction: FunctionEncoder,
+	schema: StandardSchemaV1 | undefined,
+): unknown {
+	try {
+		return encodeForWire(result, encodeFunction, schema, ["result"]);
+	} catch (error) {
+		if (isInstance(error, ForgeFrameError)) throw error;
+		throw new ForgeFrameError(
+			"VALIDATION",
+			`Could not encode the result: ${normalizeError(error).message}`,
+			{ cause: error },
+		);
+	}
+}
+
+/** Previous and possibly delivered snapshots share this bounded recovery pool. */
+const MAX_RETAINED_FUNCTIONS = MAX_FUNCTIONS * 2;
 
 /**
  * Handles serialization and deserialization of functions for cross-domain calls.
@@ -170,6 +172,12 @@ export class FunctionBridge {
 	#endedSessions = new WeakMap<Window, string>();
 	/** Windows with pending calls, checked periodically for a listener. */
 	#callWatches = new Map<Window, CallWatch>();
+	/** Functions in calls. */
+	readonly #callFunctions: CallFunctions;
+	/** Keeps the waiters for results alive until {@link destroy}. */
+	readonly #waiters = new Set<Waiter>();
+	/** The window whose functions this bridge received in calls. */
+	#callPeer: { win: Window; origin: string } | undefined;
 
 	/**
 	 * Creates a new FunctionBridge instance.
@@ -186,7 +194,47 @@ export class FunctionBridge {
 		) => boolean,
 		private callMessageName: string = MESSAGE_NAME.CALL,
 	) {
+		this.#callFunctions = this.#createCallFunctions();
 		this.#setupCallHandler();
+	}
+
+	/**
+	 * Functions in calls live until the other window collects them. The consumer
+	 * relays calls between peers: it holds a peer's function only for the other
+	 * peer, so its own collection tells the first one.
+	 */
+	#createCallFunctions(): CallFunctions {
+		const callFunctions = new CallFunctions((releases) => {
+			if (!this.#callPeer) return;
+			const { win, origin } = this.#callPeer;
+			// No timeout: a popup that shows a bank page for minutes still gets it
+			// on its return. The end of the session rejects it.
+			this.messenger
+				.send(win, origin, this.#releaseMessageName, releases, null)
+				.catch(() => undefined);
+		});
+		this.messenger.on(this.#releaseMessageName, (releases, source) => {
+			if (this.isExpectedSource(source)) callFunctions.acceptReleases(releases);
+		});
+		return callFunctions;
+	}
+
+	/** Registers a call's functions, and collects their IDs in case it is not sent. */
+	#encodeCallFunction(registered: string[]): FunctionEncoder {
+		return (fn, checks) =>
+			this.#callFunctions.send(fn, checks, registered, remoteWrappers.get(fn));
+	}
+
+	/** Creates the wrappers for functions a call from `win` carries. */
+	#decodeCallFunction(win: Window, origin: string): FunctionDecoder {
+		return (ref, checks) => {
+			this.#callPeer = { win, origin };
+			return this.#callFunctions.receive(ref, checks, () => {
+				const wrapper = this.#createRemoteWrapper(ref, win, origin, checks);
+				remoteWrappers.set(wrapper, this.#callFunctions);
+				return wrapper;
+			});
+		};
 	}
 
 	/**
@@ -202,11 +250,7 @@ export class FunctionBridge {
 	 * @returns A function reference that can be sent across domains
 	 */
 	serialize(fn: CallableFunction, checks?: FunctionChecks): FunctionRef {
-		return {
-			__type__: "function",
-			__id__: this.#retainLocalFunction(fn, checks),
-			__name__: fn.name || "anonymous",
-		};
+		return createFunctionRef(this.#retainLocalFunction(fn, checks), fn);
 	}
 
 	/** Reconciles the retained identity, capacity and current batch as one registry operation. */
@@ -274,12 +318,12 @@ export class FunctionBridge {
 		checks?: FunctionChecks,
 	): CallableFunction {
 		const wrapper =
-			this.#findRemoteWrapper(ref.__id__, targetWin, targetOrigin, checks) ??
+			this.#findRemoteWrapper(ref.id, targetWin, targetOrigin, checks) ??
 			this.#createRemoteWrapper(ref, targetWin, targetOrigin, checks);
 		// Stored on every use, so the cache drops the least recently used wrapper.
 		setBounded(
 			this.#remoteFunctions,
-			ref.__id__,
+			ref.id,
 			{ wrapper, checks, targetWin, targetOrigin },
 			MAX_FUNCTIONS,
 		);
@@ -317,21 +361,41 @@ export class FunctionBridge {
 			const endedMessage = this.#endedSessions.get(targetWin);
 			if (endedMessage !== undefined)
 				throw new ForgeFrameError("CLOSED", endedMessage);
-			const unwatch = this.#watchRemoteCall(targetWin, targetOrigin);
+			const registered: string[] = [];
+			let posted = false;
+			let unwatch: (() => void) | undefined;
 			try {
-				const result = await this.messenger.send(
+				const encodedArgs = encodeArguments(
+					args,
+					this.#encodeCallFunction(registered),
+					checks?.args,
+				);
+				unwatch = this.#watchRemoteCall(targetWin, targetOrigin);
+				const encodedResult = await this.messenger.send(
 					targetWin,
 					targetOrigin,
 					this.callMessageName,
-					{ id: ref.__id__, args: checks ? checks.trimArguments(args) : args },
+					{ id: ref.id, args: encodedArgs },
 					null,
+					() => {
+						posted = true;
+					},
+				);
+				const result = decodeFromWire(
+					encodedResult,
+					this.#decodeCallFunction(targetWin, targetOrigin),
+					checks?.returns,
+					["result"],
 				);
 				return checks ? checks.checkResult(result) : result;
+			} catch (error) {
+				if (!posted) this.#callFunctions.rollBack(registered);
+				throw error;
 			} finally {
-				unwatch();
+				unwatch?.();
 			}
 		};
-		return registerRemoteWrapper(wrapper, ref.__name__);
+		return registerRemoteWrapper(wrapper, ref.name);
 	}
 
 	/**
@@ -387,29 +451,13 @@ export class FunctionBridge {
 		}, CALL_LIVENESS_MS);
 	}
 
+	get #releaseMessageName(): string {
+		return `${this.callMessageName}_release`;
+	}
+
 	/** Liveness checks use a channel of their own, answered by the same source guard. */
 	get #livenessMessageName(): string {
 		return `${this.callMessageName}_liveness`;
-	}
-
-	/**
-	 * Type guard to check if a value is a function reference.
-	 *
-	 * @param value - The value to check
-	 * @returns True if the value is a FunctionRef
-	 */
-	static isFunctionRef(value: unknown): value is FunctionRef {
-		return (
-			typeof value === "object" &&
-			value !== null &&
-			Reflect.ownKeys(value).length === 3 &&
-			Object.hasOwn(value, "__type__") &&
-			Object.hasOwn(value, "__id__") &&
-			Object.hasOwn(value, "__name__") &&
-			(value as FunctionRef).__type__ === "function" &&
-			typeof (value as FunctionRef).__id__ === "string" &&
-			typeof (value as FunctionRef).__name__ === "string"
-		);
 	}
 
 	/**
@@ -417,16 +465,27 @@ export class FunctionBridge {
 	 * @internal
 	 */
 	#setupCallHandler(): void {
-		this.messenger.on<{ id: string; args: unknown[] }>(
+		this.messenger.on<{ id?: unknown; args?: unknown } | null | undefined>(
 			this.callMessageName,
-			async ({ id, args }, source) => {
+			async (call, source) => {
 				if (!this.isExpectedSource(source)) {
 					throw new ForgeFrameError(
 						"ORIGIN_REJECTED",
 						"Function call rejected from unexpected window",
 					);
 				}
-				const entry = this.#localFunctions.get(id);
+				const { id, args } = call ?? {};
+				if (typeof id !== "string" || !Array.isArray(args))
+					throw new ForgeFrameError("VALIDATION", "Malformed function call");
+				const entry =
+					this.#localFunctions.get(id) ?? this.#callFunctions.find(id);
+				// Decoded even for a missing function, so that the ones the
+				// arguments carry are collected and released.
+				const decodedArgs = decodeArguments(
+					args,
+					this.#decodeCallFunction(source.window, source.domain),
+					entry?.checks?.args,
+				);
 				if (!entry) {
 					throw new ForgeFrameError(
 						"CLOSED",
@@ -435,17 +494,21 @@ export class FunctionBridge {
 				}
 				const { fn, checks } = entry;
 				// Outside the try: a rejected argument is ForgeFrame's failure.
-				const checkedArgs = checks ? checks.checkArguments(args) : args;
+				const checkedArgs = checks
+					? checks.checkArguments(decodedArgs)
+					: decodedArgs;
+				const session = this.#callFunctions.session;
+				let result: unknown;
 				try {
-					return await fn(...checkedArgs);
+					result = await this.#waitFor(fn(...checkedArgs));
 				} catch (error) {
-					// An application callback's failure is its own, so it never
-					// carries a ForgeFrame code to the caller. A relayed remote
-					// wrapper's failure is ForgeFrame's and keeps its code.
-					throw error instanceof ForgeFrameError && !remoteWrappers.has(fn)
-						? new Error(error.message)
-						: error;
+					throw callFailure(error, remoteWrappers.has(fn));
 				}
+				return this.#encodeCallResult(
+					checks ? checks.resultToSend(result) : result,
+					checks?.returns,
+					session,
+				);
 			},
 		);
 		this.messenger.on(this.#livenessMessageName, (_data, source) => {
@@ -457,6 +520,58 @@ export class FunctionBridge {
 			}
 			return true;
 		});
+	}
+
+	/**
+	 * Waits for a function's result. A promise that the app keeps and never
+	 * settles would otherwise hold every closed instance that waited for it.
+	 */
+	async #waitFor(result: unknown): Promise<unknown> {
+		if (!isPromise(result)) return result;
+		let waiter = {} as Waiter;
+		const outcome = new Promise((resolve, reject) => {
+			waiter = { resolve, reject };
+		});
+		this.#waiters.add(waiter);
+		follow(result, new WeakRef(waiter));
+		try {
+			return await outcome;
+		} finally {
+			this.#waiters.delete(waiter);
+		}
+	}
+
+	/**
+	 * Encodes a result, keeping its functions only when it can be sent.
+	 *
+	 * @param session - The session the call arrived in. Once it has ended,
+	 * nobody is left to release functions. Data still goes out, because the
+	 * browser can show the page that made the call again.
+	 */
+	#encodeCallResult(
+		result: unknown,
+		schema: StandardSchemaV1 | undefined,
+		session: object | undefined,
+	): unknown {
+		const registered: string[] = [];
+		const encodeFunction = this.#encodeCallFunction(registered);
+		try {
+			return encodeResult(
+				result,
+				(fn, checks, path) => {
+					if (this.#callFunctions.session !== session)
+						throw new ForgeFrameError(
+							"CLOSED",
+							"The session ended before the call returned a function",
+						);
+					return encodeFunction(fn, checks, path);
+				},
+				schema,
+			);
+		} catch (error) {
+			this.#callFunctions.rollBack(registered);
+			throw error;
+		}
 	}
 
 	/**
@@ -556,8 +671,20 @@ export class FunctionBridge {
 	 * @param message - The rejection message
 	 */
 	endRemoteSession(targetWin: Window, message: string): void {
+		this.clearCallFunctions();
 		this.#endedSessions.set(targetWin, message);
 		this.rejectRemoteCalls(targetWin, new ForgeFrameError("CLOSED", message));
+	}
+
+	/** Forgets the functions that crossed in calls, once their session has ended. */
+	clearCallFunctions(): void {
+		this.#callFunctions.clear();
+		if (this.#callPeer)
+			this.messenger.rejectPending(
+				this.#releaseMessageName,
+				this.#callPeer.win,
+				new ForgeFrameError("CLOSED", "The session ended"),
+			);
 	}
 
 	/** Whether a window's session ended and no new one has started. */
@@ -590,223 +717,63 @@ export class FunctionBridge {
 	 */
 	destroy(): void {
 		this.clearLocal();
+		this.clearCallFunctions();
 		this.#remoteFunctions.clear();
+		this.#waiters.clear();
 		for (const watch of this.#callWatches.values()) clearTimeout(watch.timer);
 		this.#callWatches.clear();
 	}
 }
 
 /**
- * Recursively serializes all functions in an object.
+ * Encodes a value whose functions belong to one of the bridge's batches.
  *
- * @remarks
- * Objects other than arrays and dates convert through `toJSON(key)` and
- * primitive-wrapper unboxing once, as native JSON does. Arrays encode their
- * indexed entries without calling caller-controlled methods. Native raw JSON
- * stays as is, so the message's JSON encoding writes its text.
- *
- * @param obj - The object to process
- * @param bridge - The function bridge to use for serialization
- * @param stack - Internal set for cycle detection (do not pass manually)
- * @param key - Property name passed to `toJSON()`; the root uses `""`
- * @param schema - The local schema of this value, which declares the checks of
- * the functions in it
- * @returns A new object with all functions replaced by references
+ * @param value - The value to encode
+ * @param bridge - The function bridge that registers its functions
+ * @param schema - The local schema of this value
+ * @param path - The value's position, for error messages
+ * @throws ForgeFrameError `VALIDATION` for a value that cannot cross
  *
  * @internal
  */
 export function serializeFunctions(
-	obj: unknown,
+	value: unknown,
 	bridge: FunctionBridge,
-	stack: WeakSet<object> = new WeakSet(),
-	key = "",
 	schema?: StandardSchemaV1,
+	path?: readonly string[],
 ): unknown {
-	// Arrays keep their captured indexed entries and dates keep their framing;
-	// other objects convert like JSON before encoding.
-	if (
-		typeof obj !== "object" ||
-		obj === null ||
-		Array.isArray(obj) ||
-		isDate(obj)
-	) {
-		return serializeConvertedValue(obj, bridge, stack, schema);
-	}
-	const converted = toJsonValue(obj, key);
-	if (converted === obj) return serializeRecord(obj, bridge, stack, schema);
-	// Keep the source on the stack, so a toJSON() result that contains it is a cycle.
-	return withinStack(obj, stack, () =>
-		serializeConvertedValue(converted, bridge, stack, schema),
+	return encodeForWire(
+		value,
+		(fn, checks) => bridge.serialize(fn, checks),
+		schema,
+		path,
 	);
 }
 
 /**
- * Encodes a container while it is on the traversal stack, rejecting one that is
- * already on it.
- */
-function withinStack<T>(
-	value: object,
-	stack: WeakSet<object>,
-	encode: () => T,
-): T {
-	if (stack.has(value))
-		throw new ForgeFrameError(
-			"VALIDATION",
-			`Circular reference detected in props - ${Array.isArray(value) ? "arrays" : "objects"} cannot contain circular references`,
-		);
-	stack.add(value);
-	try {
-		return encode();
-	} finally {
-		stack.delete(value);
-	}
-}
-
-/**
- * Serializes a value that has already passed native JSON conversion.
- * Nested values still convert through {@link serializeFunctions}.
- */
-function serializeConvertedValue(
-	value: unknown,
-	bridge: FunctionBridge,
-	stack: WeakSet<object>,
-	schema: StandardSchemaV1 | undefined,
-): unknown {
-	if (typeof value === "function") {
-		return bridge.serialize(
-			value as CallableFunction,
-			getFunctionChecks(schema),
-		);
-	}
-	if (typeof value !== "object" || value === null) return value;
-	// Arrays are checked first: they never carry the Date brand.
-	if (Array.isArray(value)) return serializeArray(value, bridge, stack, schema);
-	if (isDate(value)) return encodeDateWireValue(value);
-	return serializeRecord(value, bridge, stack, schema);
-}
-
-/** Captures indexed entries once, then encodes them, rejecting undefined entries. */
-function serializeArray(
-	value: unknown[],
-	bridge: FunctionBridge,
-	stack: WeakSet<object>,
-	schema: StandardSchemaV1 | undefined,
-): unknown[] {
-	return withinStack(value, stack, () => {
-		const entries: unknown[] = [];
-		const length = value.length;
-		for (let index = 0; index < length; index++) {
-			const entry = value[index];
-			assertDefinedArrayEntry(entry, [String(index)]);
-			entries.push(entry);
-		}
-		return entries.map((entry, index) => {
-			const key = String(index);
-			const encoded = serializeFunctions(
-				entry,
-				bridge,
-				stack,
-				key,
-				getNestedSchema(schema, key),
-			);
-			// toJSON() can return undefined, which JSON would turn into null.
-			assertDefinedArrayEntry(encoded, [key]);
-			return encoded;
-		});
-	});
-}
-
-/**
- * Encodes own enumerable fields, skipping unsafe keys and escaping marker
- * shapes. Native raw JSON keeps its brand and is returned unchanged.
- */
-function serializeRecord(
-	value: object,
-	bridge: FunctionBridge,
-	stack: WeakSet<object>,
-	schema: StandardSchemaV1 | undefined,
-): unknown {
-	if (isRawJsonValue(value)) return value;
-	return withinStack(value, stack, () => {
-		const result: Record<string, unknown> = {};
-		for (const [key, entry] of Object.entries(value)) {
-			if (!isSafeObjectKey(key)) continue;
-			result[key] = serializeFunctions(
-				entry,
-				bridge,
-				stack,
-				key,
-				getNestedSchema(schema, key),
-			);
-		}
-		return escapeWireRecord(result);
-	});
-}
-
-/**
- * Recursively deserializes all function references in an object.
+ * Decodes a value whose functions belong to one of the other bridge's batches.
  *
- * @remarks
- * Input always comes from parsed message data, so it cannot contain
- * cycles.
- *
- * @param obj - The object to process
- * @param bridge - The function bridge to use for deserialization
+ * @param value - The value to decode
+ * @param bridge - The function bridge that creates the callable wrappers
  * @param targetWin - The window containing the original functions
  * @param targetOrigin - The origin of the target window
- * @param schema - The local schema of this value, which declares the checks of
- * the functions in it
- * @returns A new object with all references replaced by callable wrappers
+ * @param schema - The local schema of this value
+ * @throws ForgeFrameError `VALIDATION` for a marker this version cannot read
  *
  * @internal
  */
 export function deserializeFunctions(
-	obj: unknown,
+	value: unknown,
 	bridge: FunctionBridge,
 	targetWin: Window,
 	targetOrigin: string,
 	schema?: StandardSchemaV1,
+	path?: readonly string[],
 ): unknown {
-	if (FunctionBridge.isFunctionRef(obj)) {
-		return bridge.deserialize(
-			obj,
-			targetWin,
-			targetOrigin,
-			getFunctionChecks(schema),
-		);
-	}
-
-	if (isDateWireValue(obj)) {
-		return decodeDateWireValue(obj);
-	}
-
-	if (Array.isArray(obj)) {
-		return obj.map((item, index) =>
-			deserializeFunctions(
-				item,
-				bridge,
-				targetWin,
-				targetOrigin,
-				getNestedSchema(schema, String(index)),
-			),
-		);
-	}
-
-	if (typeof obj === "object" && obj !== null) {
-		const result: Record<string, unknown> = {};
-		const record = isRecordWireValue(obj) ? obj.__forgeframe_wire_value__ : obj;
-		for (const [key, value] of Object.entries(record)) {
-			if (!isSafeObjectKey(key)) continue;
-			result[key] = deserializeFunctions(
-				value,
-				bridge,
-				targetWin,
-				targetOrigin,
-				getNestedSchema(schema, key),
-			);
-		}
-		return result;
-	}
-
-	return obj;
+	return decodeFromWire(
+		value,
+		(ref, checks) => bridge.deserialize(ref, targetWin, targetOrigin, checks),
+		schema,
+		path,
+	);
 }

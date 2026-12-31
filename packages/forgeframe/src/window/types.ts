@@ -2,7 +2,6 @@
  * Internal window/bootstrap wire contracts.
  */
 
-import type { ContextType } from "../constants";
 import type { SerializedProps } from "../props/types";
 
 /**
@@ -18,13 +17,21 @@ export interface WindowNamePayload {
 	tag: string;
 	/** Stable ForgeFrame wire protocol version */
 	protocolVersion: number;
-	/** Rendering context */
-	context: ContextType;
+	/** Rendering context; a later 3.x release can add one to `ContextType` */
+	context: string;
 	/** Consumer window origin; the wire field keeps its protocol 3 name */
 	consumerDomain: string;
 }
 
-/** Props delivered only over verified messaging. @internal */
+/**
+ * The consumer's BOOTSTRAP response, delivered only over verified messaging.
+ * Its release fields come from another version, so their types are unchecked.
+ * @internal
+ */
 export interface HostBootstrapData {
 	props: SerializedProps;
+	/** The consumer's package version */
+	version?: unknown;
+	/** The optional features the consumer supports */
+	features?: unknown;
 }

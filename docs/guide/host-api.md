@@ -5,7 +5,7 @@ desc: initHost(), the host handle and its controls, deferred init, and exporting
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-29T10:42:08Z
+updated: 2026-12-31T00:24:07Z
 ---
 
 # Host Window API
@@ -21,7 +21,7 @@ The consumer component's `sandbox` option decides the iframe's sandbox attribute
 `initHost()` is the only way to start the host runtime; `create()` never starts one, even in a window opened for its tag. `initHost()` reads channel metadata from `window.name`, checks the consumer origin against `consumerOrigins`, requests the initial props through origin-checked messaging, and validates them. It has two forms:
 
 - `initHost(Component, { consumerOrigins, autoInit?, autoResize? })` takes the component returned by `create()`. It validates props with the component's schemas, infers their types, and throws if the window was opened for another component's tag.
-- `initHost({ props?, consumerOrigins, autoInit?, autoResize? })` accepts a window opened for any tag, for hosts that serve many components. `props` are host prop definitions, and the host receives only the props they declare; without them, every delivered field is kept, unvalidated. With shared prop definitions, this form also keeps `create()` and the consumer runtime out of a size-sensitive host bundle.
+- `initHost({ props, consumerOrigins, autoInit?, autoResize? })` accepts a window opened for any tag, for hosts that serve many components. `props` are host prop definitions, and the host receives only the props they declare. `props` is required; pass `props: 'unchecked'` to keep every delivered field, unvalidated. With shared prop definitions, this form also keeps `create()` and the consumer runtime out of a size-sensitive host bundle.
 
 `consumerOrigins` is required in both forms. It takes a string, a `RegExp`, or an array of them; see [Origin Security](advanced.md#origin-security).
 
@@ -48,11 +48,11 @@ const host = initHost({ props: amountProps, consumerOrigins });
 | `uid`, `tag` | This instance's identifiers |
 | `consumerOrigin` | The consumer origin, checked against `consumerOrigins` before any props are requested and verified by the bootstrap once `ready` resolves |
 | `close()`, `focus()`, `resize()`, `show()`, `hide()` | Host controls; see [Available Methods](#available-methods). They work before `ready` resolves |
-| `export()`, `reportError()`, `getPeerInstances()` | Talk back to the consumer, which emits a reported error on its `error` event |
+| `export()`, `reportError()`, `getPeerInstances()` | Talk back to the consumer, which emits a reported error on its `error` event with the message, and the name and code in [`cause`](../../README.md#errors) |
 | `onProps(handler)` | Observes prop updates; returns an unsubscribe function. It does not replay missed updates: see [When to subscribe](props.md#when-to-subscribe) |
 | `init()` | Sends INIT when `autoInit` is `false`; see [Deferring INIT](#deferring-init) |
 | `destroy()` | Tears down the host and tells the consumer the session ended |
-| `on('error', handler)`, `once('error', handler)` | Observes host errors; returns an unsubscribe function |
+| `on(event, handler)`, `once(event, handler)` | Observes `error`, `cached` and `restored`; see [Host events](#host-events). Returns an unsubscribe function |
 
 ### When initHost returns null or throws
 
@@ -63,7 +63,7 @@ const host = initHost({ props: amountProps, consumerOrigins });
 - for malformed channel metadata
 - when the page has no parent or opener to talk to
 
-Arguments are checked first, in every environment. A missing `consumerOrigins`, an unknown option, a v1 call shape such as `initHost(definitions, origins)`, or a bare `initHost()` throws, even on a standalone page or the server.
+Arguments are checked first, in every environment. A missing `consumerOrigins`, a tag-agnostic call without `props`, an unknown option, a v1 call shape such as `initHost(definitions, origins)`, or a bare `initHost()` throws, even on a standalone page or the server.
 
 In a window opened by a consumer on another ForgeFrame major version, `initHost()` throws a `VERSION_MISMATCH` error that names the consumer's version and sends that consumer nothing. Upgrade consumer and host together.
 
@@ -83,6 +83,16 @@ Only channel metadata stays in `window.name`, so reloads and later host document
 
 It returns `false` outside a browser and for a name that has the ForgeFrame prefix but no valid payload. `initHost()` can still return `null` when `isHost()` is `true`, for example when no parent or opener is left, so check its result too.
 
+### Host events
+
+| Event | Payload | Emitted when |
+|---|---|---|
+| `error` | `ForgeFrameError` | The host could not start, or rejected an update; see [Host errors](#host-errors) |
+| `cached` | none | The browser keeps the page around this iframe for the Back button |
+| `restored` | `{ cachedMs }` | The browser showed that page again. `cachedMs` is how long it was kept, in milliseconds |
+
+A host in a popup never emits `cached` or `restored`. See [the back/forward cache](advanced.md#the-backforward-cache) for what to do in each. Any other event name throws.
+
 ### Host errors
 
 `host.on('error')` reports each failure once, always with a [`ForgeFrameError`](../../README.md#errors):
@@ -95,7 +105,7 @@ It returns `false` outside a browser and for a name that has the ForgeFrame pref
 | The host's schemas reject a later update | The `VALIDATION` error; the previous props stay | Already resolved |
 | The host is destroyed before bootstrap completes | None | Rejects with `CLOSED` |
 
-A start-up error's message starts with `Failed to initialize host component:`. Its `cause` is the original failure, and both have the same code. A BOOTSTRAP or INIT request the consumer never answers is `INIT_TIMEOUT`. First-render props the consumer cannot send, such as a `BigInt`, fail BOOTSTRAP with the consumer's `VALIDATION` error.
+A start-up error's message starts with `Failed to initialize host component:`. Its `cause` is the original failure, and both have the same code. A BOOTSTRAP or INIT request the consumer never answers is `INIT_TIMEOUT`. First-render props the consumer cannot send, such as a cycle, fail BOOTSTRAP with the consumer's `VALIDATION` error.
 
 If the host's schemas reject the first props, the host also tells the consumer why. The consumer keeps waiting without reporting an error, so a same-page `initHost()` retry can still connect. If none succeeds, `render()` rejects at its `initTimeout` with `INIT_TIMEOUT`. The message includes `Host initialization failed: ...`, and `cause` is the host's error with its code, such as `VALIDATION`. The consumer's single `error` event carries the same error.
 
@@ -146,6 +156,7 @@ if (host) {
   host.uid;
   host.tag;
   host.consumerOrigin;
+  host.getConsumerWindow();
 
   await host.close();
   await host.focus();
@@ -163,30 +174,100 @@ if (host) {
 
 `onProps()` does not replay. An update that arrives before you subscribe never reaches the handler. Subscribe before you await `ready`, or right after it with no other `await` between. If you must subscribe later, read the object that `ready` resolved to when you subscribe: it is updated in place, so it is always current. See [When to subscribe](props.md#when-to-subscribe).
 
+`resize()` takes `width`, `height` or both, each a CSS string or a finite number of pixels. It rejects anything else with `VALIDATION`, such as `NaN` from a failed measurement.
+
+### The consumer's window
+
+`host.getConsumerWindow()` returns the window of the page that embeds the widget. Use it when that page also runs code that talks `postMessage` without ForgeFrame, such as an analytics or chat script. Props and exports are the better choice for everything else.
+
+> **`Host`**
+
+```typescript
+const host = initHost(LoginForm, { consumerOrigins });
+if (host) {
+  await host.ready;
+  host.getConsumerWindow()?.postMessage({ type: 'login-shown' }, host.consumerOrigin);
+}
+```
+
+> **`Consumer page`**
+
+```typescript
+window.addEventListener('message', (event) => {
+  if (event.origin !== 'https://accounts.example.com') return;
+  if (event.data?.type === 'login-shown') console.log('Login form shown');
+});
+```
+
+- **When:** it returns `null` before `ready` resolves, when `ready` rejects, and after `destroy()`. In between it is the window that ForgeFrame verified. A reloaded or moved widget starts a new host, which has its own.
+- **These messages skip every ForgeFrame check.** No schema checks them, no error reports a lost one, and the receiver must check `event.origin` itself, as above.
+- **Always pass `host.consumerOrigin`, never `"*"`.** The window stays the same object when it goes to another site. With `"*"`, that site would get your message; with the origin, the browser drops it.
+
 ### Focus
 
 `focus()` resolves once this window has focus and is displayed, or after a short wait, so the host can then focus its own element. It resolves without waiting when the consumer page has no focus to pass on. WebKit ignores `focus()` on elements in a cross-origin iframe until that frame has user activation, which can arrive a few frames later, so check `document.activeElement` and retry if the focus must land.
 
 ### Sizing the iframe to its content
 
-Pass `autoResize: true` to keep the iframe as tall as the host page's content:
+Pass `autoResize: true` to keep the iframe as tall as the host page's content. Pass an object to follow the width as well, or one element instead of the page:
 
 ```typescript
-const host = initHost(LoginForm, { consumerOrigins, autoResize: true });
+initHost(LoginForm, { consumerOrigins, autoResize: true }); // the height
+
+initHost(LoginForm, {
+  consumerOrigins,
+  autoResize: { height: true, width: true, element: '#card' },
+});
 ```
 
-It starts once `ready` resolves and follows every change in content height. The consumer emits `resize` each time. The width stays as the consumer set it, and popups ignore the option. A height the consumer sets with `resize()` lasts until the content height next changes.
+| Field | Effect |
+|---|---|
+| `height` | Keeps the iframe as tall as the content |
+| `width` | Keeps the iframe as wide as the content wants to be |
+| `element` | A CSS selector for the element to follow. Without it, the whole page is followed |
 
-For the height to match the content:
+Set `height`, `width` or both to `true`; a side you leave out stays as the consumer set it. Following starts once `ready` resolves. The consumer emits `resize` each time, with the size of the iframe including its border and padding. Popups ignore the option. A size the consumer sets with `resize()` lasts until the content's size next changes.
+
+For the size to match the content:
 
 - **Start the host page with `<!doctype html>`.** Without it, some browsers never let the page get shorter than the iframe.
-- **Do not size anything from the viewport,** for example with `min-height: 100vh` or `height: 100%`. The content's height would follow the iframe's. If it keeps growing, `autoResize` stops and logs a console warning.
-- **Put borders and padding on an element around the iframe,** not in the component's `style`. They take space that the host page cannot see, so the content would be cut off.
-- **Leave room for content outside the normal flow.** Absolutely positioned elements, such as an open dropdown, and margins on `html` are not counted.
+- **Do not size anything from the viewport,** for example with `min-height: 100vh`, `height: 100%` or `width: 100vw`. The content's size would follow the iframe's. If it does not settle, `autoResize` stops and logs a console warning.
+- **Leave room for content outside the normal flow.** Absolutely positioned elements, such as an open dropdown, and margins on `html` are not counted. Neither are glyphs that are taller than their line, which `line-height: 1` can cause: the iframe then shows a scroll bar for the few pixels that stick out.
+
+#### Following the width
+
+A page is as wide as its iframe, so ForgeFrame measures how wide the content would be if nothing limited it:
+
+- **Text wants to be on one line.** A paragraph makes the iframe as wide as its container on the consumer's page, and then wraps. Set a `max-width` in pixels on the content to stop it earlier.
+- **The iframe is never wider than its container,** unless you give it a `max-width` of your own. Content that cannot get narrower scrolls inside it.
+- **Percentages do not count.** `width: 50%` is a share of the width being looked for, so that element counts as wide as its content.
+- **An empty page or a size container has no width.** With `container-type: inline-size`, the width never depends on the content. The iframe then keeps its width, and only the height is followed. Give the container a width in pixels, or put it inside an element that has one.
+- **Two layouts can want each other's width.** With `@media (min-width: 450px)`, content that is 500 pixels wide below that width and 300 above it never settles. `autoResize` stops with the warning.
+
+To measure, ForgeFrame gives the page or the element another inline width for a moment, and takes it off before the browser draws. Each change of the page costs an extra layout, or a few with `element`, so follow the width only where you need it. Changes that keep giving the same size are measured less often, down to twice a second.
+
+Your page can notice the other width in a few ways. A `MutationObserver` that watches the `style` attribute sees it. A frame inside your page can get a `resize` event, and in WebKit a frame from another site can lose its scroll position. In a container query, an animation can fire `animationstart` or `animationcancel` again, but it does not play again.
+
+#### Following one element
+
+Only the element's own box counts, without its margins or anything around it. The selector is looked up again after each change of the page:
+
+- **Nothing matches yet:** the iframe keeps its size, and a console warning says so after 10 seconds. The element is followed once it appears.
+- **Another element matches:** that one is followed from then on.
+- **The element is removed:** the iframe keeps its last size.
+
+**Leave no space around the element.** The iframe gets exactly the element's size, so space above it or to its left pushes its far edges out of view, and desktop browsers can show scroll bars. Browsers give `body` a margin of 8 pixels, so remove it, and put the space inside the element:
+
+```css
+body { margin: 0; }
+#card { padding: 8px; }
+```
+
+An element whose width does not depend on the page, such as a card with `width: 400px`, gives the iframe that width.
 
 #### Measuring the content yourself
 
-Measure it yourself to limit the height, or to follow one element. An iframe has no layout while it loads, unless it uses `loading="lazy"`. If you measure the page just after `ready`, `scrollHeight` is `0` in Chromium and Firefox. In WebKit it is the height of the page at zero width, which is too tall when text wraps. `host.resize()` applies the value it gets, so the iframe collapses or grows too tall.
+Measure it yourself for anything else, such as a limit on the height. An iframe has no layout while it loads, unless it uses `loading="lazy"`. If you measure the page just after `ready`, `scrollHeight` is `0` in Chromium and Firefox. In WebKit it is the height of the page at zero width, which is too tall when text wraps. `host.resize()` applies the value it gets, so the iframe collapses or grows too tall.
 
 Resize from a `ResizeObserver`, and skip measurements taken without a width. The same rules apply:
 
@@ -224,7 +305,55 @@ Admission is one-way: the matcher on the listed component decides who may see it
 
 The call lists instances of the host's own component tag. Pass `{ allTags: true }` to add other tags; only components that set `peers` are included. It resolves to `PeerInfo[]`, each with `uid`, `tag`, and `exports`. A peer whose host is still loading is listed without exports; call `getPeerInstances()` again once it is ready.
 
-Peer exports keep data, `Date` values, and nested methods. Methods return promises and are relayed through the consumer. They survive unrelated prop updates, but reject after the peer replaces its exports or reconnects, so call `getPeerInstances()` again then. Discovery counts toward the relay limit in [Callback Capacity](props.md#callback-capacity).
+Peer exports keep data and nested methods. Methods return promises and survive unrelated prop updates. They reject after the peer replaces its exports or reconnects, so call `getPeerInstances()` again then. Discovery counts toward the relay limit in [Callback Capacity](props.md#callback-capacity).
+
+#### Calls between widgets
+
+The consumer relays calls to a peer's exports. Their arguments and results follow the [rules of every call](props.md#cross-window-callback-values), so they can also hold functions, promises, errors and regular expressions:
+
+```typescript
+// Cart widget: exports a method that takes a listener and returns a function.
+import { initHost, prop } from 'forgeframe';
+
+const consumerOrigins = ['https://shop.example.com'];
+const cart = initHost({ props: {}, consumerOrigins });
+const listeners = new Set<(total: number) => Promise<void>>();
+if (cart) {
+  await cart.ready;
+  await cart.export({
+    watchTotal: (listener: (total: number) => Promise<void>) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+  });
+}
+```
+
+```typescript
+// Checkout widget: finds the cart and listens to it.
+import { initHost } from 'forgeframe';
+
+type CartExports = {
+  watchTotal(listener: (total: number) => void): Promise<() => Promise<void>>;
+};
+
+const consumerOrigins = ['https://shop.example.com'];
+const checkout = initHost({ props: {}, consumerOrigins });
+if (checkout) {
+  await checkout.ready;
+  const peers = await checkout.getPeerInstances({ allTags: true });
+  const cart = peers.find((peer) => peer.tag === 'cart')?.exports as CartExports;
+  const stop = await cart.watchTotal((total) => {
+    document.querySelector('#total')!.textContent = String(total);
+  });
+  document.querySelector('#pay')!.addEventListener('click', () => stop());
+}
+```
+
+- **Who can call a function.** Only the peer that got it, for as long as that peer holds it. The consumer relays the call but its own code never gets the function. A peer can wrap the function in one of its own and pass that on, as with any function you hand to other code, so give a peer only what it may use.
+- **Checks.** A declared [`args` or `returns` schema](props.md#checked-callbacks) in the exporting component's `exports` applies on the page and in a host started with that component. A host started with `props` checks nothing it receives from a peer, so treat it as untrusted input.
+- **Lifetime.** A function is freed when the other widget no longer uses it. When either widget closes, reloads or moves, open calls and promises between the two reject with `CLOSED`, and so do calls to functions that the other one still holds. After Back, they continue.
+- **Limit.** One widget can have 100,000 functions and promises in another widget at a time. The next call that passes one rejects with `CAPACITY`. Each pair of widgets has its own share, so a widget cannot use up that of another widget or of the page.
 
 ## Exporting Data to Consumer
 
@@ -237,8 +366,11 @@ export const MyComponent = create({
   tag: 'my-component',
   url: 'https://widgets.example.com/form',
   exports: prop.object({
-    validate: prop.function<() => boolean>(),
-    getFormData: prop.function<() => { email: string }>(),
+    validate: prop.function({ args: [], returns: prop.boolean() }),
+    getFormData: prop.function({
+      args: [],
+      returns: prop.object({ email: prop.string() }),
+    }),
   }),
 });
 ```
@@ -277,6 +409,6 @@ Do not read `instance.exports` just after `render()`: the host exports after `re
 
 The consumer validates each export against `exports` before it replaces `instance.exports` and emits `exports`. An invalid export keeps the previous exports, rejects the host's `export()` with a `VALIDATION` error carrying the schema's message, and emits that error on the consumer. The host releases the callbacks of the rejected export.
 
-A host started with `initHost(MyComponent, ...)` checks its exports before sending them, so an invalid export rejects there and never reaches the consumer. The tag-agnostic `initHost({ consumerOrigins })` has no exports schema and leaves the check to the consumer.
+A host started with `initHost(MyComponent, ...)` checks its exports before sending them, so an invalid export rejects there and never reaches the consumer. The tag-agnostic `initHost({ props, consumerOrigins })` has no exports schema and leaves the check to the consumer.
 
-The schema validates only: like a prop schema, it must return a valid value unchanged, so transforms are rejected. Describe methods with `prop.function()`, which can also [check their arguments and results](props.md#checked-callbacks), because Zod's `z.function()` returns a wrapper rather than the exported function. Keep unknown keys; Zod objects strip them unless declared loose. Without `exports`, exports are `unknown` and not validated.
+The schema validates only: like a prop schema, it must return a valid value unchanged, so transforms are rejected. Describe methods with `prop.function({ args, returns })`, which [checks their arguments and results](props.md#checked-callbacks), because Zod's `z.function()` returns a wrapper rather than the exported function. Keep unknown keys; Zod objects strip them unless declared loose. Without `exports`, exports are `unknown` and not validated.

@@ -48,5 +48,8 @@ export const PEER_CALL = "forgeframe_peer_call";
 /** Peer discovery request; the wire name keeps its protocol 3 spelling. @internal */
 export const GET_PEERS = "forgeframe_get_siblings";
 
+/** One-way notice that the browser shows a page again that it had kept. @internal */
+export const RESTORED = "forgeframe_restored";
+
 /** One-way notice that the host runtime was destroyed. @internal */
 export const TEARDOWN = "forgeframe_teardown";

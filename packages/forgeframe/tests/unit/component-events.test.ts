@@ -199,8 +199,6 @@ describe("instance.event", () => {
 	});
 
 	it.each([
-		["prerender", "render"],
-		["prerendered", "render"],
 		["display", "rendered"],
 		["destroy", "closed"],
 	] as const)(
@@ -234,7 +232,7 @@ describe("instance.event", () => {
 		).toThrow(
 			forgeFrameError(
 				"VALIDATION",
-				'Unknown component event "toString". Supported events: render, rendered, error, close, closed, props, resize, focus, exports',
+				'Unknown component event "toString". Supported events: render, prerender, prerendered, rendered, error, close, closed, props, resize, focus, exports',
 			),
 		);
 		expect(() =>

@@ -9,14 +9,18 @@
 // @ts-expect-error ForgeFrame 2 has no default export; use named imports.
 import ForgeFrame, {
 	type AnyComponent,
+	type AutoResizeOptions,
 	type Component,
 	create,
+	type EventSubscriber,
 	type ExportsOf,
 	type Host,
+	type HostEvents,
 	type HostOf,
 	type HostPropsOf,
 	type InferHostProps,
 	type InitHostOptions,
+	type InitHostOptionsWithProps,
 	type InputOf,
 	initHost,
 	type PropDefinition,
@@ -34,7 +38,7 @@ const PaymentForm = create({
 	url: "https://pay.example.com/form",
 	props: {
 		amount: prop.number(),
-		onSuccess: prop.function<(id: string) => void>(),
+		onSuccess: prop.function.unchecked<(id: string) => void>(),
 	},
 });
 
@@ -65,10 +69,15 @@ export const hostInitReturnsVoid: IsEqual<
 	ReturnType<PaymentHost["init"]>,
 	void
 > = true;
-export const hostErrorPayload: IsEqual<
-	Parameters<Parameters<PaymentHost["on"]>[1]>[0],
-	Error
+export const hostEventSource: IsEqual<
+	PaymentHost["on"],
+	EventSubscriber<HostEvents>["on"]
 > = true;
+export const consumerWindow: IsEqual<
+	ReturnType<Host["getConsumerWindow"]>,
+	Window | null
+> = true;
+export const hostErrorPayload: IsEqual<HostEvents["error"], Error> = true;
 
 if (host) {
 	const ready: Promise<RemoteValue<PaymentProps>> = host.ready;
@@ -120,9 +129,16 @@ export const tagAgnosticReady: IsEqual<
 	Simplify<Awaited<NonNullable<typeof tagAgnosticHost>["ready"]>>,
 	{ label: string }
 > = true;
-const untypedHost: Host | null = initHost({ consumerOrigins: "*" });
+const untypedHost: Host | null = initHost({
+	props: "unchecked",
+	consumerOrigins: "*",
+});
 void untypedHost;
-// Without definitions, props are untyped and exports accept any value.
+// @ts-expect-error a tag-agnostic host must say that its props are unchecked.
+initHost({ consumerOrigins: "*" });
+// @ts-expect-error "unchecked" is the only string props accepts.
+initHost({ props: "any", consumerOrigins: "*" });
+// An unchecked host's props are untyped and exports accept any value.
 void untypedHost?.export({ anything: true });
 
 // HostPropsOf and initHost(Component) share one contract with the consumer.
@@ -131,7 +147,7 @@ const ExportingForm = create({
 	url: "https://pay.example.com/exporting",
 	props: { amount: prop.number() },
 	exports: prop.object({
-		submit: prop.function<() => string>(),
+		submit: prop.function.unchecked<() => string>(),
 		valid: prop.boolean(),
 	}),
 });
@@ -152,11 +168,17 @@ if (exportingHost) {
 	void loose;
 }
 
-const options: InitHostOptions<{ label: string }> = {
+const options: InitHostOptionsWithProps<{ label: string }> = {
 	consumerOrigins: "https://app.example.com",
 	props: { label: prop.string() },
 };
 void initHost(options);
+const componentOptions: InitHostOptions = { consumerOrigins: "*" };
+void initHost(PaymentForm, componentOptions);
+// @ts-expect-error the component form supplies its own prop definitions.
+void initHost(PaymentForm, options);
+// @ts-expect-error the form without a component needs props.
+void initHost(componentOptions);
 
 // @ts-expect-error a bare initHost() has no consumer allowlist.
 initHost();
@@ -204,7 +226,7 @@ const WithheldForm = create({
 	props: {
 		amount: prop.number(),
 		onClose: {
-			schema: prop.function<() => void>(),
+			schema: prop.function.unchecked<() => void>(),
 			sendToHost: false,
 		},
 		secret: { schema: prop.string(), deliverTo: "same-origin" },
@@ -307,7 +329,7 @@ interface CheckoutProps {
 }
 const checkoutEntries = {
 	amount: prop.number(),
-	onClose: { schema: prop.function<() => void>(), sendToHost: false },
+	onClose: { schema: prop.function.unchecked<() => void>(), sendToHost: false },
 } satisfies PropsDefinition<CheckoutProps>;
 const annotatedCheckoutEntries: PropsDefinition<CheckoutProps> =
 	checkoutEntries;
@@ -415,3 +437,19 @@ const undefinedOptionProps: IsEqual<
 	{ maybeWithheld?: string; sent: string }
 > = true;
 void undefinedOptionProps;
+
+for (const autoResize of [
+	true,
+	false,
+	{ width: true },
+	{ height: true, width: false, element: "#card" },
+] satisfies AutoResizeOption[])
+	initHost(PaymentForm, { consumerOrigins: "*", autoResize });
+type AutoResizeOption = NonNullable<InitHostOptions["autoResize"]>;
+const autoResizeOptions: AutoResizeOptions = { width: true };
+void initHost({ ...options, autoResize: autoResizeOptions });
+// @ts-expect-error autoResize is a boolean or an object.
+initHost(PaymentForm, { consumerOrigins: "*", autoResize: "width" });
+// @ts-expect-error element is a selector.
+const elementOptions: AutoResizeOptions = { element: document.body };
+void elementOptions;

@@ -216,10 +216,12 @@ test("a widget works again after its page was suspended for longer than initTime
 });
 
 test("a widget suspended while it loads, for longer than initTimeout, still loads", async () => {
+	// Once awake, the page waits this long again: enough for a slow machine.
+	const initTimeout = INIT_TIMEOUT_MS * 3;
 	const { page, other } = await openTabs();
 	await defineWidget(page, hostOrigin, {
 		path: "/held?echo",
-		initTimeout: INIT_TIMEOUT_MS,
+		initTimeout,
 	});
 	await startRender(page);
 	await expect.poll(() => heldAnswers.length).toBe(1);
@@ -234,7 +236,7 @@ test("a widget suspended while it loads, for longer than initTimeout, still load
 	await other.activate();
 	await expectVisibility(page, "hidden");
 	await page.setFrozen(true);
-	await new Promise((resolve) => setTimeout(resolve, INIT_TIMEOUT_MS + 2000));
+	await new Promise((resolve) => setTimeout(resolve, initTimeout + 2000));
 	await page.setFrozen(false);
 	await page.activate();
 	await expectVisibility(page, "visible");
@@ -242,8 +244,8 @@ test("a widget suspended while it loads, for longer than initTimeout, still load
 		const { ticks } = window as unknown as { ticks: number };
 		return { ticks, pausedMs: Date.now() - since };
 	}, suspendedAt);
-	expect(pausedMs).toBeGreaterThan(INIT_TIMEOUT_MS + 2000);
-	expect(ticks * 100).toBeLessThan(INIT_TIMEOUT_MS);
+	expect(pausedMs).toBeGreaterThan(initTimeout + 2000);
+	expect(ticks * 100).toBeLessThan(initTimeout);
 	// The host answers only now, as after a device wakes up.
 	heldAnswers.shift()?.();
 

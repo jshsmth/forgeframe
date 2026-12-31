@@ -7,19 +7,18 @@ import { gzipSync } from "node:zlib";
 /**
  * Size budgets for each published ESM entry and the classic script, counted together with the
  * chunks it statically imports: the measured size plus about 4%, rounded up
- * to a whole KiB. The forgeframe.js gzip and react.js raw budgets were last
- * measured after 2.5.0, the other forgeframe.js and react.js budgets at 2.1.0
- * and 2.0.0, the forgeframe.global.js gzip budget after 2.6.0, and its raw
- * budget when it was added after 2.3.0. "raw" is the bytes as published; the
- * ESM build shortens identifiers but keeps whitespace, so only the classic
- * script is fully minified.
+ * to a whole KiB. The forgeframe.js and forgeframe.global.js budgets are about
+ * 1% to 3% above the size measured for 3.0.0, the react.js raw budget is from after
+ * 2.5.0, and its gzip budget from 2.0.0. "raw" is the bytes as published; the ESM build shortens
+ * identifiers but keeps whitespace, so only the classic script is fully
+ * minified.
  * Raise a budget only in the change that needs the extra bytes, and say why
  * in its description.
  */
 const budgets = {
-	"forgeframe.js": { raw: 114 * 1024, gzip: 32 * 1024 },
+	"forgeframe.js": { raw: 138 * 1024, gzip: 39 * 1024 },
 	"react.js": { raw: 9 * 1024, gzip: 4 * 1024 },
-	"forgeframe.global.js": { raw: 95 * 1024, gzip: 30 * 1024 },
+	"forgeframe.global.js": { raw: 113 * 1024, gzip: 36 * 1024 },
 };
 
 const distDir =

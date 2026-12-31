@@ -9,6 +9,7 @@ import { createRoot } from "react-dom/client";
 interface ReactJourneySnapshot {
 	instances: number;
 	rendered: number;
+	closed: number;
 	errors: string[];
 	setups: number;
 	cleanups: number;
@@ -36,9 +37,11 @@ const Component = create({
 		label: prop.string(),
 		count: prop.number().min(0),
 		theme: prop.string().default("light"),
-		onAction: prop.function<(message: string) => string>(),
+		onAction: prop.function({ args: [prop.string()], returns: prop.string() }),
 	},
-	exports: prop.object({ greet: prop.function<(name: string) => string>() }),
+	exports: prop.object({
+		greet: prop.function({ args: [prop.string()], returns: prop.string() }),
+	}),
 });
 const Wrapped = createReactComponent(Component);
 const root = createRoot(mount);
@@ -46,6 +49,7 @@ const ref = React.createRef<HTMLDivElement>();
 const instanceRef =
 	React.createRef<ReactInstance<{ greet: (name: string) => string }>>();
 let rendered = 0;
+let closed = 0;
 let setups = 0;
 let cleanups = 0;
 let committedLabel: string | null = null;
@@ -104,6 +108,9 @@ function render(label: string, count: number, theme?: string): void {
 				onRendered: () => {
 					rendered += 1;
 				},
+				onClose: () => {
+					closed += 1;
+				},
 				onError: (error: Error) => {
 					errors.push(error.message);
 				},
@@ -159,6 +166,7 @@ window.reactJourney = {
 	snapshot: () => ({
 		instances: Component.instances.length,
 		rendered,
+		closed,
 		errors: [...errors],
 		setups,
 		cleanups,

@@ -91,6 +91,20 @@ describe("Component Creation", () => {
 	// Values the types reject too, as untyped JavaScript callers can pass them.
 	it.each([
 		{
+			patch: { dimensions: { width: Number.NaN } },
+			message:
+				"create() dimensions width must be a CSS string or a finite number",
+		},
+		{
+			patch: rejectedByTypes({ dimensions: { wdth: 1 } }),
+			message:
+				'create() dimensions has no option "wdth". Did you mean "width"?',
+		},
+		{
+			patch: rejectedByTypes({ dimensions: 400 }),
+			message: "create() dimensions must be an object with width and height",
+		},
+		{
 			patch: rejectedByTypes({ url: 123 }),
 			message: "Component url must be a string or a function",
 		},
@@ -294,7 +308,7 @@ describe("Component Creation", () => {
 			url: "https://example.com/component",
 			props: {
 				email: { schema: prop.string() },
-				onLogin: prop.function(),
+				onLogin: prop.function.unchecked(),
 			},
 		});
 		const onLogin = vi.fn();
@@ -658,7 +672,7 @@ describe("Component Creation", () => {
 		[
 			"serialization",
 			"json",
-			"ForgeFrame 2 always sends props as JSON; remove the option.",
+			"ForgeFrame always sends props as JSON; remove the option.",
 		],
 	])(
 		"rejects the removed %s prop option with its replacement before registering",
@@ -732,7 +746,7 @@ describe("Component Creation", () => {
 				props: {
 					// @ts-expect-error then is a reserved prop name
 					// biome-ignore lint/suspicious/noThenProperty: checks the reserved name
-					then: prop.function(),
+					then: prop.function.unchecked(),
 				},
 			}),
 		).toThrow(
@@ -746,7 +760,7 @@ describe("Component Creation", () => {
 				tag: "control-named-props",
 				url: "https://example.com",
 				props: {
-					close: prop.function(),
+					close: prop.function.unchecked(),
 					resize: prop.string(),
 					consumerOrigin: prop.string(),
 				},
@@ -770,7 +784,7 @@ describe("Component Creation", () => {
 		);
 	});
 
-	it("should ignore undeclared inputs named like removed lifecycle callbacks", async () => {
+	it("rejects undeclared inputs named like removed lifecycle callbacks and never calls them", async () => {
 		const callbacks = {
 			onClose: vi.fn(),
 			onDestroy: vi.fn(),
@@ -786,10 +800,11 @@ describe("Component Creation", () => {
 		});
 
 		const instance = MyComponent(callbacks as Record<string, unknown>);
-		await instance.resize({ width: 1, height: 1 });
+		await expect(instance.render("body")).rejects.toThrow(
+			forgeFrameError("VALIDATION", 'Prop "onClose" is not declared'),
+		);
 		await instance.close();
 
-		expect(getConsumerInternals(instance).propsPipeline.props).toEqual({});
 		for (const callback of Object.values(callbacks)) {
 			if (typeof callback === "function")
 				expect(callback).not.toHaveBeenCalled();

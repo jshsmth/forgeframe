@@ -18,6 +18,7 @@ import {
 	type ExportsOf,
 	type InputOf,
 	initHost,
+	type PopupFeatures,
 	type PropDefinition,
 	type PropsDefinition,
 	type PropsOf,
@@ -35,7 +36,7 @@ const InferredComponent = create({
 		label: prop.string(),
 		count: prop.number().default(0),
 		description: prop.string().optional(),
-		onSubmit: prop.function<(value: string) => void>(),
+		onSubmit: prop.function.unchecked<(value: string) => void>(),
 	},
 });
 
@@ -104,7 +105,7 @@ const loginDefinitions = {
 	email: prop.string().email(),
 	rememberMe: prop.boolean().default(false),
 	ref: { schema: prop.string().optional(), queryParam: true },
-	onLogin: prop.function<(user: { id: string }) => void>(),
+	onLogin: prop.function.unchecked<(user: { id: string }) => void>(),
 } satisfies PropsDefinition<LoginProps>;
 const LoginForm = create({
 	tag: "satisfies-login-component",
@@ -128,7 +129,7 @@ const mismatchedDefinition = {
 	email: prop.number(),
 	rememberMe: prop.boolean(),
 	ref: prop.string().optional(),
-	onLogin: prop.function<(user: { id: string }) => void>(),
+	onLogin: prop.function.unchecked<(user: { id: string }) => void>(),
 } satisfies PropsDefinition<LoginProps>;
 void mismatchedDefinition;
 
@@ -137,7 +138,7 @@ const optionalForRequired = {
 	email: prop.string().optional(),
 	rememberMe: prop.boolean(),
 	ref: prop.string().optional(),
-	onLogin: prop.function<(user: { id: string }) => void>(),
+	onLogin: prop.function.unchecked<(user: { id: string }) => void>(),
 } satisfies PropsDefinition<LoginProps>;
 void optionalForRequired;
 
@@ -152,7 +153,7 @@ const thirdPartyDefinitions = {
 	email: z.string().email(),
 	rememberMe: v.optional(v.boolean(), false),
 	ref: { schema: z.string().optional(), bodyParam: "ref" },
-	onLogin: prop.function<(user: { id: string }) => void>(),
+	onLogin: prop.function.unchecked<(user: { id: string }) => void>(),
 } satisfies PropsDefinition<LoginProps>;
 void thirdPartyDefinitions;
 
@@ -162,7 +163,7 @@ const thirdPartyMismatch = {
 	// @ts-expect-error a Valibot schema whose output does not match is reported
 	rememberMe: v.string(),
 	ref: z.string().optional(),
-	onLogin: prop.function<(user: { id: string }) => void>(),
+	onLogin: prop.function.unchecked<(user: { id: string }) => void>(),
 } satisfies PropsDefinition<LoginProps>;
 void thirdPartyMismatch;
 
@@ -198,7 +199,7 @@ const ExportingComponent = create({
 	tag: "exporting-component",
 	url: "https://example.com/exporting",
 	exports: prop.object({
-		validate: prop.function<() => boolean>(),
+		validate: prop.function.unchecked<() => boolean>(),
 		ready: prop.boolean(),
 	}),
 });
@@ -546,6 +547,16 @@ void CoercingComponent({
 	legacyAmount: "2",
 });
 
+// prop.any() keeps its default type inside a container.
+const AnyItems = create({
+	tag: "typecheck-any-items",
+	url: "https://example.com/widget",
+	props: { list: prop.array(prop.any()), map: prop.record(prop.any()) },
+});
+AnyItems({ list: [1, "a", null, { nested: true }], map: { note: "x" } });
+// @ts-expect-error prop.any() does not accept undefined unless made optional
+AnyItems({ list: [undefined], map: {} });
+
 // prop.any() keeps its default type inside create().
 const AnyComponent = create({
 	tag: "any-component",
@@ -593,9 +604,9 @@ const CallbackDefaultComponent = create({
 	tag: "callback-default-component",
 	url: "https://example.com/callback-default",
 	props: {
-		onCancel: prop.function<() => void>().default(() => onCancel),
+		onCancel: prop.function.unchecked<() => void>().default(() => onCancel),
 		onClose: {
-			schema: prop.function<() => void>().default(() => onCancel),
+			schema: prop.function.unchecked<() => void>().default(() => onCancel),
 			sendToHost: false,
 		},
 	},
@@ -799,3 +810,27 @@ void loginInstance.render("#container", "popup", { window: window.open() });
 void loginInstance.render("#container", undefined, {} satisfies RenderOptions);
 // @ts-expect-error A window name is not a window.
 void loginInstance.render("#container", "popup", { window: "popup" });
+
+// Popup features are typed, and the function form reads the component's props.
+void create({
+	tag: "popup-features",
+	url: "https://example.com/popup",
+	props: { offset: prop.number() },
+	popupFeatures: ({ offset }) => ({ left: offset, top: undefined }),
+});
+export const popupFeatures: IsEqual<
+	PopupFeatures,
+	{ left?: number | undefined; top?: number | undefined }
+> = true;
+void create({
+	tag: "popup-features-noopener",
+	url: "https://example.com/popup",
+	// @ts-expect-error noopener would cut the popup off from this page
+	popupFeatures: { noopener: true },
+});
+void create({
+	tag: "popup-features-size",
+	url: "https://example.com/popup",
+	// @ts-expect-error the size comes from dimensions
+	popupFeatures: { width: 400 },
+});

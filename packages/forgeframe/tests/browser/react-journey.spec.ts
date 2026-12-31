@@ -87,7 +87,7 @@ test.beforeAll(async () => {
 		<button id="invoke">Call consumer</button><output id="result"></output>
 		<script type="module">
 		import {initHost,prop} from '/library.js';
-		const host = initHost({props:{label:prop.string(), count:prop.number().min(0), theme:prop.string(), onAction:prop.function()}, consumerOrigins:['${consumerOrigin}']});
+		const host = initHost({props:{label:prop.string(), count:prop.number().min(0), theme:prop.string(), onAction:prop.function({args:[prop.string()],returns:prop.string()})}, consumerOrigins:['${consumerOrigin}']});
 		const props = await host.ready;
 		await host.export({ greet: (name) => 'hello ' + name + ' from ' + props.label });
 		const history = [];
@@ -125,6 +125,7 @@ for (const strict of [false, true]) {
 			.toMatchObject({
 				instances: 1,
 				rendered: 1,
+				closed: 0,
 				errors: [],
 				hasRef: true,
 				hasInstance: true,
@@ -176,6 +177,7 @@ for (const strict of [false, true]) {
 			.toMatchObject({
 				instances: 0,
 				rendered: 1,
+				closed: 1,
 				hasRef: false,
 				hasInstance: false,
 				cleanups: strict ? 2 : 1,
@@ -237,6 +239,11 @@ for (const strict of [false, true]) {
 		const iframe = page.locator("#mount iframe");
 		const frame = iframe.contentFrame();
 		await expect(frame.locator("#snapshot")).toHaveText("initial:1:dark");
+		// The host shows its props before the consumer has finished the reveal.
+		// Hiding the widget earlier would close it before it counts as rendered.
+		await expect
+			.poll(() => page.evaluate(() => window.reactJourney.snapshot().rendered))
+			.toBe(1);
 		// A mark in the host's document shows whether it reloads.
 		await frame.locator("body").evaluate((body) => {
 			body.dataset.sameDocument = "true";
@@ -259,14 +266,14 @@ for (const strict of [false, true]) {
 		);
 		await frame.locator("#invoke").click();
 		await expect(page.locator("#callback")).toHaveText("resumed:host-click-1");
-		expect(
-			await page.evaluate(() => window.reactJourney.snapshot()),
-		).toMatchObject({
-			instances: 1,
-			rendered: strict ? 2 : 1,
-			errors: [],
-			hasRef: true,
-			hasInstance: true,
-		});
+		await expect
+			.poll(() => page.evaluate(() => window.reactJourney.snapshot()))
+			.toMatchObject({
+				instances: 1,
+				rendered: strict ? 2 : 1,
+				errors: [],
+				hasRef: true,
+				hasInstance: true,
+			});
 	});
 }
