@@ -444,6 +444,43 @@ test("measuring keeps the scroll positions of a text field and in a shadow root"
 	expect(after).toEqual(before);
 });
 
+test("measuring keeps the scroll positions of a page that made up its own performance.memory", async ({
+	page,
+}) => {
+	const host = await render(page, {
+		around: '<div id="mount" style="width:300px"></div>',
+		css: "input,textarea{display:block;width:100%} textarea{height:40px}",
+		body: `<input value="${"typed text ".repeat(20)}"><textarea>${"typed text ".repeat(60)}</textarea>
+			<p>${"more words ".repeat(100)}</p><p id="note">note</p>`,
+		autoResize: { width: true },
+	});
+	await expect
+		.poll(() => iframeSize(page).then((size) => size.split("x")[0]))
+		.toBe("300");
+	const [before, after] = await host.evaluate(async () => {
+		// Scripts that report the memory do this in Firefox and Safari.
+		if (!("memory" in performance))
+			Object.defineProperty(performance, "memory", { value: {} });
+		const fields = [...document.querySelectorAll("input,textarea")];
+		const positions = () =>
+			fields.map(({ scrollLeft, scrollTop }) => [scrollLeft, scrollTop]);
+		for (const field of fields) field.scrollTo(30, 20);
+		const before = positions();
+		for (let step = 0; step < 5; step++) {
+			const note = document.querySelector("#note");
+			if (note) note.textContent = `note ${step}`;
+			await new Promise(requestAnimationFrame);
+			await new Promise(requestAnimationFrame);
+		}
+		return [before, positions()];
+	});
+	expect(before).toEqual([
+		[30, 0],
+		[0, 20],
+	]);
+	expect(after).toEqual(before);
+});
+
 test("measuring does not keep a page busy that changes when it scrolls", async ({
 	page,
 }) => {
@@ -572,6 +609,33 @@ test.describe("one element", () => {
 		);
 		await change(host, 'card.append("")');
 		await expectSize(page, "215x20");
+	});
+
+	test("keeps its width when a narrow page starts an ended animation again", async ({
+		page,
+	}) => {
+		const host = await render(page, {
+			css: `body{container-type:inline-size;font:16px/20px sans-serif}
+				@keyframes open{from{width:0}} @keyframes fade{to{opacity:.5}}
+				#panel{display:inline-block;width:200px;height:20px;animation:open .2s}
+				@container(max-width:400px){#panel{display:none}}
+				#card{min-width:450px} .fade{animation:fade .2s}`,
+			body: `<div id="card"><div style="display:inline-block;width:500px">text</div><b id="panel">panel</b></div><i id="note">x</i>`,
+			autoResize: { ...BOTH, element },
+			dimensions: { width: 700, height: 300 },
+		});
+		await expectSize(page, "500x40");
+		await page.evaluate(() => {
+			window.sizes = [];
+		});
+		await host.evaluate(async () => {
+			const note = document.querySelector("#note");
+			for (let step = 0; step < 6; step++) {
+				note?.classList.toggle("fade");
+				await new Promise((resolve) => setTimeout(resolve, 300));
+			}
+		});
+		expect(await page.evaluate(() => window.sizes)).toEqual([]);
 	});
 
 	test("with a fixed width keeps the animations of its container queries", async ({
