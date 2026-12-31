@@ -5,7 +5,7 @@ desc: Type inference from schemas, typing helpers, and typing the host.
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-30T09:13:08Z
+updated: 2026-12-31T00:38:56Z
 ---
 
 # TypeScript
@@ -95,6 +95,8 @@ For a schema's own types, use `StandardSchemaV1.InferOutput<typeof schema>` and 
 ## Typing definitions from an interface
 
 To start from a hand-written interface, check the definitions against it with `satisfies`. `PropsDefinition<P>` needs an entry for every key of `P`, and each schema's output must match: a required key rejects a schema that may produce `undefined`. Give an optional key an optional schema too; a required schema there still type-checks, but the inferred props then make the key required.
+
+A callback that `prop.function({ args, returns })` checks may give its result directly or as a promise, so write both in the interface: `canPay: () => boolean | Promise<boolean>`. Only one of them does not match.
 
 ```typescript
 import { create, prop, type PropsDefinition } from 'forgeframe';
