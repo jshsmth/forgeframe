@@ -23,6 +23,8 @@ export default defineConfig({
 			fileName: () => "forgeframe.global.js",
 		},
 		rolldownOptions: {
+			// A repeated string compresses better than the name of a constant.
+			optimization: { inlineConst: true },
 			// People copy this file to their own servers, away from LICENSE.
 			output: {
 				postBanner: `/*! ForgeFrame v${version} | MIT License | https://github.com/jshsmth/forgeframe */`,

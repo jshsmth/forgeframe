@@ -25,6 +25,8 @@ export default defineConfig({
 		},
 		rolldownOptions: {
 			external: ["react"],
+			// A repeated string compresses better than the name of a constant.
+			optimization: { inlineConst: true },
 			output: { chunkFileNames: "shared-[hash].js" },
 		},
 		sourcemap: false,
