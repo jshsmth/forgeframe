@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
+import { shortenInternalNames } from "./internal-names.ts";
 import library from "./vite.config.ts";
 
 const { version } = JSON.parse(
@@ -13,6 +14,7 @@ const { version } = JSON.parse(
  */
 export default defineConfig({
 	define: library.define ?? {},
+	plugins: [shortenInternalNames()],
 	build: {
 		lib: {
 			entry: resolve(import.meta.dirname, "src/index.ts"),

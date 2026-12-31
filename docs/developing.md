@@ -110,6 +110,8 @@ node packages/forgeframe/scripts/measure-bundles.mjs 3.0.0=npm:forgeframe@3.0.0 
 
 Add `--modules` for the bytes of each source module in each bundle. It takes about 20 seconds and is not part of CI.
 
+The build shortens the property names in `packages/forgeframe/internal-names.ts`, which only ForgeFrame's own code reads. Prefer a `#private` member, which needs no entry. A unit test keeps public names, wire names and names that another copy of ForgeFrame reads off the list.
+
 ### Props benchmark
 
 Run this after a change to the validation in `src/props`, with the version to compare against first:

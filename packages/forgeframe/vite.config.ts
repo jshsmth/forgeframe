@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
+import { shortenInternalNames } from "./internal-names.ts";
 
 const packageJson = JSON.parse(
 	readFileSync(resolve(import.meta.dirname, "package.json"), "utf8"),
@@ -10,6 +11,7 @@ export default defineConfig({
 	define: {
 		__FORGEFRAME_VERSION__: JSON.stringify(packageJson.version),
 	},
+	plugins: [shortenInternalNames()],
 	build: {
 		// One build for both entries, so modules they share are emitted once and
 		// exist once per page.
