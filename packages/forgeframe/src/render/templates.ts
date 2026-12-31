@@ -39,19 +39,7 @@ function ensureSpinnerKeyframes(doc: Document, nonce?: string): void {
  * Creates the default container element for ForgeFrame components.
  *
  * @remarks
- * This template creates a wrapper `<div>` element that holds the iframe or
- * popup content. The container is styled as an inline-block with relative
- * positioning to support absolute positioning of child elements like
- * prerender overlays.
- *
- * The container includes:
- * - A unique ID based on the component's UID
- * - A `data-forgeframe-tag` attribute for identification
- * - Base styles for dimensions and overflow handling
- *
- * @typeParam P - The props type for the component
- * @param ctx - The template context containing document, dimensions, and metadata
- * @returns The created container HTMLElement
+ * The relative position lets a prerender overlay cover it.
  *
  * @internal
  */
@@ -79,24 +67,6 @@ export function defaultContainerTemplate<P>(
 
 /**
  * Creates the default prerender template showing a loading spinner.
- *
- * @remarks
- * This template creates an overlay element displayed while the actual
- * component content is loading. It includes:
- * - A centered wrapper with a light gray background
- * - An animated spinning loader
- * - CSS keyframes for the spin animation, in the document's head or, for a
- *   container in a shadow root, in the overlay
- *
- * The overlay uses absolute positioning to cover the container and
- * a high z-index to appear above other content.
- *
- * If a CSP (Content Security Policy) nonce is provided, it will be
- * applied to the inline style element to comply with security policies.
- *
- * @typeParam P - The props type for the component
- * @param ctx - The template context with optional CSP nonce
- * @returns The created prerender overlay HTMLElement
  *
  * @internal
  */
@@ -144,12 +114,7 @@ export function defaultPrerenderTemplate<P>(
  * Applies width and height dimensions to an HTML element.
  *
  * @remarks
- * Only dimensions that are defined will be applied. Numeric values are
- * automatically converted to pixel strings. This function can be used
- * to resize any HTML element, not just iframes.
- *
- * @param element - The HTML element to apply dimensions to
- * @param dimensions - The dimensions object containing width and/or height
+ * Only dimensions that are defined will be applied.
  *
  * @internal
  */
@@ -206,19 +171,11 @@ function waitForFade(duration: number): Promise<void> {
  * Swaps the prerender placeholder with the actual content using fade animations.
  *
  * @remarks
- * This function performs a smooth transition from the prerender loading state
- * to the actual content, which is already in the DOM. The process:
- * 1. If a prerender element exists, fade it out and remove it from the DOM
- * 2. Stop if `shouldShow` reports that the content should stay hidden
- * 3. Make the actual content visible and fade it in from an opacity of 0. Content
- *    that an explicit show already revealed keeps its opacity, because fading it
- *    in would make it blink; the swap still waits for the same duration
+ * Content that an explicit show already revealed keeps its opacity, because
+ * fading it in would make it blink; the swap still waits for the same duration.
  *
- * @param prerenderElement - The prerender placeholder element, or `null` if none exists
- * @param actualElement - The actual content element to display
  * @param shouldShow - Checks the latest explicit visibility request after loading fades
  * @param fadeDuration - Milliseconds each fade takes
- * @returns A Promise that resolves when the swap animation completes
  *
  * @internal
  */

@@ -1,7 +1,3 @@
-/**
- * Internal window/bootstrap wire contracts.
- */
-
 import type { SerializedProps } from "../props/types";
 
 /**

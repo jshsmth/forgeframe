@@ -1,6 +1,6 @@
 /**
  * @packageDocumentation
- * Bounded cache insertion shared by the bridge and origin patterns.
+ * Bounded map insertion.
  */
 
 /**

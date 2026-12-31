@@ -298,7 +298,7 @@ export abstract class PropSchema<T, I = T> implements StandardSchemaV1<I, T> {
 	optional(): PropSchema<T | undefined, I | undefined> {
 		const clone = this._clone();
 		clone._optional = true;
-		return clone as PropSchema<T | undefined, I | undefined>;
+		return clone;
 	}
 
 	/**
@@ -309,7 +309,7 @@ export abstract class PropSchema<T, I = T> implements StandardSchemaV1<I, T> {
 	nullable(): PropSchema<T | null, I | null> {
 		const clone = this._clone();
 		clone._nullable = true;
-		return clone as PropSchema<T | null, I | null>;
+		return clone;
 	}
 
 	/**

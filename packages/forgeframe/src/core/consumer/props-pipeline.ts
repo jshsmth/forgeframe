@@ -332,9 +332,6 @@ export class ConsumerPropsPipeline<P extends Record<string, unknown>> {
 		return queuedUpdate;
 	}
 
-	/**
-	 * Tracks a promise as the active queued update and clears it when settled.
-	 */
 	#trackPendingUpdate(updatePromise: Promise<unknown>): Promise<void> {
 		const settledUpdate = updatePromise.then(
 			() => undefined,

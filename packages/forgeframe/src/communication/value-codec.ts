@@ -88,7 +88,6 @@ interface EncodeWalk {
  * indexed entries without calling caller-controlled methods. Native raw JSON
  * stays as is, so the message's JSON encoding writes its text.
  *
- * @param value - The value to encode
  * @param encodeFunction - Registers each function of the value
  * @param schema - The local schema of this value, which declares the checks of
  * the functions in it
@@ -277,7 +276,6 @@ function encodeRecord(
  * Input always comes from parsed message data, so it cannot contain
  * cycles.
  *
- * @param value - The value to decode
  * @param decodeFunction - Creates the wrapper for each function reference
  * @param schema - The local schema of this value, which declares the checks of
  * the functions in it

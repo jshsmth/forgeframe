@@ -8,9 +8,7 @@ import type { WireError } from "./wire-error";
  * Generic function type for cross-domain callable functions.
  * @internal
  */
-export type CallableFunction = (
-	...args: unknown[]
-) => unknown | Promise<unknown>;
+export type CallableFunction = (...args: unknown[]) => unknown;
 
 /**
  * Serialized function reference for cross-domain calls.
@@ -20,7 +18,6 @@ export type CallableFunction = (
 export interface FunctionRef {
 	/** Type marker; see `utils/wire-value.ts` */
 	__forgeframe_wire_type__: "function";
-	/** Unique function ID */
 	id: string;
 	/** Function name for debugging */
 	name: string;
@@ -32,13 +29,9 @@ export interface FunctionRef {
  * @internal
  */
 export interface Message {
-	/** Unique message ID */
 	id: string;
-	/** Message type */
 	type: "request" | "response";
-	/** Message name/action */
 	name: string;
-	/** Message payload */
 	data?: unknown;
 	/**
 	 * Error information (for error responses). A later release may give it

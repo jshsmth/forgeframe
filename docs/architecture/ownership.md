@@ -5,7 +5,7 @@ desc: Each subsystem's entry points and the state and work it owns.
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-30T08:53:31Z
+updated: 2026-12-31T06:03:48Z
 ---
 
 # Subsystem state ownership
@@ -19,7 +19,7 @@ Paths are relative to `packages/forgeframe/src`. The table shows where each kind
 | Consumer props | `core/consumer/props-pipeline.ts`, `core/consumer/prop-update.ts` | Raw and normalized snapshots, deferred normalization failures, the update queue, and the render hold. `prop-update.ts` holds the pure policy: which keys to normalize and recheck, and the delivery origin. |
 | Consumer rendering | `core/consumer/renderer.ts`, `render/` | Container, owned wrapper, iframe, and prerender element. `render/` implements browser effects and templates; `popup-layout.ts` calculates geometry and polling backoff from supplied data. |
 | Consumer transport | `core/consumer/transport.ts` | Host window, opened and verified origins, the trusted static URL origin, bootstrap session, pending initialization, messenger, prop function bridge, and peer relay bridge. |
-| Host lifecycle | `core/host/bootstrap.ts`, `core/host/component.ts` | The single active host, its identity, consumer window and messaging origin, readiness, deferred INIT, and destruction. `init-host-arguments.ts` checks `initHost()` arguments and reads no browser globals. |
+| Host lifecycle | `core/host/bootstrap.ts`, `core/host/component.ts` | The single active host, its identity, consumer window and messaging origin, readiness, deferred INIT, and destruction. `init-host-arguments.ts` checks `initHost()` arguments; only the `autoResize` selector check reads the document. |
 | Host props | `core/host/props-runtime.ts` | Consumer snapshot, live props object, pending bootstrap props, and subscribers. |
 | Host security | `core/host/security.ts`, `core/host/consumer-origin-policy.ts` | `security.ts` reads the browser's origin evidence. `consumer-origin-policy.ts` decides trust from it and reads no browser globals. |
 | Host transport | `core/host/transport.ts`, `core/host/peer-instances-options.ts` | The one-time INIT send, session ID, outbound export queue, messenger, export bridge, and peer-call bridge. `peer-instances-options.ts` checks `getPeerInstances()` options before a request is sent. |

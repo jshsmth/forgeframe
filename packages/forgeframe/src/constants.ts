@@ -69,10 +69,6 @@ export const PROTOCOL_VERSION = 4;
 /**
  * Window name prefix for identifying ForgeFrame host windows.
  *
- * @remarks
- * This prefix is prepended to the base64-encoded payload in `window.name`
- * to identify windows created by ForgeFrame.
- *
  * @internal
  */
 export const WINDOW_NAME_PREFIX = "__forgeframe__";

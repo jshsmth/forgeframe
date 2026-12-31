@@ -1,7 +1,7 @@
 /**
  * @packageDocumentation
  * The one error class ForgeFrame raises, and its codes. Policy tests a code
- * only with `hasErrorCode()`. Codes cross windows only through
+ * with `hasErrorCode()`. Codes cross windows only through
  * `communication/wire-error.ts`.
  */
 

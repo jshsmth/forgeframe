@@ -5,7 +5,7 @@ desc: Local setup, the dev page, wiki maintenance, checks, and the release workf
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-31T04:55:59Z
+updated: 2026-12-31T06:03:48Z
 ---
 
 # Developing ForgeFrame
@@ -20,10 +20,6 @@ npm run dev
 Then open `http://localhost:5173`, a small page for trying changes by hand. It opens a widget from `http://localhost:5174` in an iframe or a popup, updates a prop, calls a callback, and logs the lifecycle events. The two ports are separate origins, so messages pass the real origin checks. Both sides import the library source, so no library build is needed.
 
 The files are in `dev/`; edit them to try something else. The [ForgeFrame website](https://forgeframe--encrypted.kody.run/) has the full demo, and its source is outside this repository.
-
-## Architecture and Ownership
-
-The [architecture guide](architecture/_index.md) covers state ownership and the render/bootstrap, props, callback, and React flows. The [callable reference](callables/_index.md) explains why some helpers mix responsibilities and lists the tests to run for each area. Update it only when a reason, constraint, or test map changes.
 
 ## Project Wiki
 
@@ -96,19 +92,11 @@ npx playwright install chromium firefox webkit
 npm run test:browser
 ```
 
-jsdom tests do not replace browser testing of cross-origin navigation, popup blockers, or visual behavior. WebKit covers the Safari engine, not physical Safari or devices.
-
-CI runs each engine in its own job, on Node 24 in the Playwright container image, which ships the browsers and their system libraries. When you update `@playwright/test`, change the image tag in `.github/workflows/test.yml` to the same version.
-
-In CI, a failed browser test gets one retry. A test that passes only on retry still fails the run. The `playwright-report-<engine>` artifact holds a trace and screenshots for every failed attempt. It holds a video of the retry only, which may have passed.
+The test index covers [what each browser suite checks, its fixtures and the CI jobs](../packages/forgeframe/tests/README.md#browser-tests-browser).
 
 ### Package check
 
-`npm run test:package` packs the built library, installs it in an isolated project, and checks:
-
-- ESM imports of both entries, `require()` through the `default` condition, and the classic script.
-- NodeNext consumer types. The root types are checked before React is installed, and again with TypeScript 5.0, which the check downloads.
-- Every TypeScript example in the README and the wiki pages, except [Upgrading to v2](guide/migrating-v1-to-v2.md), which describes 2.x. Put `<!-- readme-check: skip -->` on the line before a block that is not meant to compile.
+The test index lists [what `npm run test:package` checks, and how to write documentation examples that pass it](../packages/forgeframe/tests/README.md#package-check).
 
 ### Bundle size
 
