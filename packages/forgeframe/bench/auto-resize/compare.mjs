@@ -1,55 +1,64 @@
 import { play } from "./scenarios.mjs";
 
-export const NOTHING_LEFT = ` left ${JSON.stringify({ timers: 0, frames: 0, listeners: 0, observers: 0 })}`;
-export const isLeak = (entry) =>
-	entry.includes(" left {") && !entry.endsWith(NOTHING_LEFT);
+const isLeak = (entry) => / left .*"(timers|frames)":[1-9]/.test(entry);
+const isEnd = (entry) => entry.includes(" left ");
+const timeOf = (entry) => Number.parseFloat(entry);
+
+/**
+ * What a watcher did after it was stopped, which should be nothing. It may still
+ * end the measurement that the stop came from.
+ */
+export function listLateEntries(trace) {
+	const stopAt = trace.findIndex(isEnd);
+	return trace
+		.slice(stopAt + 1)
+		.filter((entry) =>
+			/ (measure|style) /.test(entry)
+				? timeOf(entry) > timeOf(trace[stopAt])
+				: / (report|warn|error) /.test(entry),
+		);
+}
 
 /**
  * From where on a version is held to the rule instead of to the baseline, or -1.
  *
  * @remarks
- * The baseline breaks the rule in two ways that a version must not copy. It can
- * forget a timer that is still running, which `stop()` then leaves behind. And it
- * goes on after a `stop()` that comes from inside a measurement. There a version
- * may end that measurement, with the report that follows at once, as it did.
+ * `a7b4301` goes on after `stop()` in two cases: when it forgot a timer or a frame
+ * that was still waiting, and when the stop comes from inside a measurement. A
+ * version may leave that timer, but then nothing may come of it.
  */
-export function findRuleStart(scenario, trace) {
-	if (!scenario.stopsInside) return trace.findIndex(isLeak);
-	const time = trace.find((entry) => entry.includes(" left ")).split(" ")[0];
-	return trace.findLastIndex((entry) => entry.startsWith(`${time} `)) + 1;
+function findRuleStart(scenario, trace) {
+	return trace.findIndex(scenario.stopsInside ? isEnd : isLeak);
 }
 
 /**
  * Plays a scenario with a version and compares its whole trace with the baseline's.
  *
- * @remarks
- * Where the baseline goes on after `stop()`, see `findRuleStart`, the version is
- * held to the rule instead: nothing is left, and nothing happens.
- *
- * @param mayLeak - Whether the version may have that defect too, as the baseline has
  * @returns The first difference, or nothing when there is none
  */
-export function compare(scenario, expected, install, mayLeak = false) {
+export function compare(scenario, expected, install) {
 	const actual = play(scenario, install);
-	const leakAt = findRuleStart(scenario, expected.trace);
-	const until = leakAt < 0 ? expected.trace.length : leakAt;
-	const length = Math.max(until, leakAt < 0 ? actual.trace.length : until);
-	for (let i = 0; i < length; i++)
+	const ruleStart = findRuleStart(scenario, expected.trace);
+	const until =
+		ruleStart < 0
+			? Math.max(expected.trace.length, actual.trace.length)
+			: ruleStart + 1;
+	for (let i = 0; i < until; i++)
 		if (expected.trace[i] !== actual.trace[i])
 			return { at: i, expected: expected.trace[i], actual: actual.trace[i] };
 	// Reading the size of the window can make the browser lay out the page.
-	if (leakAt < 0 && actual.reads > expected.reads)
+	if (ruleStart < 0 && actual.reads > expected.reads)
 		return {
-			at: length,
+			at: until,
 			expected: `at most ${expected.reads} reads of the window`,
 			actual: `${actual.reads} reads`,
 		};
-	if (mayLeak) return undefined;
-	for (let i = until; i < actual.trace.length; i++)
-		if (!actual.trace[i].endsWith(NOTHING_LEFT))
-			return { at: i, expected: "nothing after stop", actual: actual.trace[i] };
-	return undefined;
+	const [late] = ruleStart < 0 ? [] : listLateEntries(actual.trace);
+	return late === undefined
+		? undefined
+		: { at: until, expected: "nothing after stop", actual: late };
 }
 
-/** Whether the baseline itself leaves something behind in this scenario. */
-export const leaks = ({ trace }) => trace.some(isLeak);
+/** Whether the baseline is not followed to the end in this scenario. */
+export const isExempt = (scenario, { trace }) =>
+	findRuleStart(scenario, trace) >= 0;

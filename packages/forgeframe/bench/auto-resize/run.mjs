@@ -8,18 +8,15 @@
  * played after the named ones. Every version sees the same ones.
  *
  * A version that differs in one of them is disqualified: in a report, its time,
- * a measurement, a warning, or in what is left after it stopped. The simplest of
- * the others wins, by the score of `metrics.mjs`.
+ * a measurement, a warning, or in what is left after it stopped.
  */
 import process from "node:process";
 import { isMainThread } from "node:worker_threads";
 import { cases, NAMED } from "./cases.mjs";
-import { compare, leaks } from "./compare.mjs";
+import { compare, isExempt } from "./compare.mjs";
 import { createCoverage } from "./coverage.mjs";
-import { measureComplexity, printComplexity } from "./metrics.mjs";
 import { runAll, serve } from "./pool.mjs";
 import { play } from "./scenarios.mjs";
-import { readSource } from "./sources.mjs";
 import { load } from "./versions.mjs";
 
 const CHUNK = 1000;
@@ -33,11 +30,11 @@ serve(async ({ base, versions, from, to }) => {
 	const baseline = await get(base);
 	const installs = await Promise.all(versions.map(get));
 	const coverage = createCoverage();
-	const result = { played: 0, leaks: 0, failures: [], reads: [] };
+	const result = { played: 0, exempt: 0, failures: [], reads: [] };
 	for (const scenario of cases(to, from)) {
 		const expected = play(scenario, baseline);
 		result.played++;
-		if (leaks(expected)) result.leaks++;
+		if (isExempt(scenario, expected)) result.exempt++;
 		coverage.add(scenario, expected);
 		installs.forEach((install, index) => {
 			const difference = compare(scenario, expected, install);
@@ -67,7 +64,7 @@ if (isMainThread) {
 		`Played ${sum((r) => r.played)} scenarios (${NAMED.length} named, ${seeds} random) with ${baseLabel} and ${contenders.length} others.`,
 	);
 	console.log(
-		`${baseLabel} leaves a timer or a frame behind in ${sum((r) => r.leaks)} of them. The others must not.`,
+		`${baseLabel} does not stop cleanly in ${sum((r) => r.exempt)} of them. There the others are compared until the stop, and must do nothing after it.`,
 	);
 	const coverage = {};
 	for (const result of results)
@@ -92,15 +89,6 @@ if (isMainThread) {
 				`    ${scenario.name ?? `seed ${scenario.seed}`}, entry ${difference.at}\n      expected ${difference.expected}\n      actual   ${difference.actual}`,
 			);
 	});
-	console.log();
-	const rows = {};
-	for (const [label, location] of entries)
-		rows[label] = await measureComplexity(readSource(location));
-	const scores = printComplexity(rows);
-	const [winner] = exact.toSorted((a, b) => scores[a] - scores[b]);
-	console.log(
-		winner ? `\nSimplest exact version: ${winner}` : "\nNo version is exact.",
-	);
 	if (missed.length > 0) console.log(`Never happened: ${missed.join(", ")}`);
 	process.exitCode =
 		exact.length === contenders.length && missed.length === 0 ? 0 : 1;

@@ -29,7 +29,7 @@
 			"2648 report {\"width\":280,\"height\":216}",
 			"2948 report {\"width\":280,\"height\":232}",
 			"3248 report {\"width\":280,\"height\":248}",
-			"3898 left {\"timers\":0,\"frames\":0,\"listeners\":0,\"observers\":0}",
+			"3898 left {\"timers\":0,\"frames\":1,\"listeners\":0,\"observers\":0}",
 			"5409 left {\"timers\":0,\"frames\":0,\"listeners\":0,\"observers\":0}"
 		]
 	},

@@ -29,7 +29,7 @@ const busy = (times, every) => ["repeat", times, every, "page", {}, "text"];
 
 /**
  * Situations that a random list of steps seldom reaches. Most were cut down from
- * the one random scenario that caught a planted bug.
+ * the one random scenario that caught a mistake.
  */
 export const NAMED = [
 	named("a page that is hidden during two tests in a tab that draws nothing", {

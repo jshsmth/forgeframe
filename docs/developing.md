@@ -5,7 +5,7 @@ desc: Local setup, the dev page, wiki maintenance, checks, and the release workf
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-31T03:16:02Z
+updated: 2026-12-31T04:05:32Z
 ---
 
 # Developing ForgeFrame
@@ -132,10 +132,9 @@ Run this after a change to `src/core/host/auto-resize.ts` that should not change
 node packages/forgeframe/bench/auto-resize/run.mjs base=git:main new=packages/forgeframe
 ```
 
-It plays 100,000 seeded scenarios and a list of named ones in a simulated browser with its own clock, frames, observers, fonts and layout. It fails when a report, its time, a measurement, a warning, or anything left after stopping differs, and then prints the complexity of each version. It takes about a minute and is not part of CI. The layout is a simple model, so the [browser tests](#browser-tests) stay necessary.
+It plays 100,000 seeded scenarios and a list of named ones in a simulated browser with its own clock, frames, observers, fonts and layout. It fails when a report, its time, a measurement, a warning, or anything left after stopping differs. It takes about a minute and is not part of CI. The layout is a simple model, so the [browser tests](#browser-tests) stay necessary.
 
-- `plant.mjs packages/forgeframe` writes known bugs into the source one at a time, and fails when the scenarios miss one.
-- `record.mjs packages/forgeframe` writes the traces for `tests/unit/auto-resize-traces.test.ts` again, after a change that is meant.
+After a change that is meant, write the traces for `tests/unit/auto-resize-traces.test.ts` again with `record.mjs packages/forgeframe`, and read their diff.
 
 ### TypeScript and Biome
 

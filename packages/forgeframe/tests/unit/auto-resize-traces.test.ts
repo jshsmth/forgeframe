@@ -24,11 +24,11 @@ describe("autoResize in a simulated browser", () => {
 	});
 
 	it.each(SCENARIOS)(
-		"reports, warns and cleans up as before: $name",
+		"reports and warns as before, and does nothing once it stopped: $name",
 		(scenario) => {
-			expect(replay(scenario, install)).toEqual(
-				traces[scenario.name as keyof typeof traces],
-			);
+			const { late, ...digest } = replay(scenario, install);
+			expect(late).toEqual([]);
+			expect(digest).toEqual(traces[scenario.name as keyof typeof traces]);
 		},
 	);
 });
