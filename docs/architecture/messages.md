@@ -5,7 +5,7 @@ desc: Message admission, request handling, and the function bridge's identity, c
 tags: []
 sources: []
 created: 2026-10-01T01:55:30Z
-updated: 2026-12-30T09:33:15Z
+updated: 2026-12-31T04:55:59Z
 ---
 
 # Messages and remote callbacks
@@ -48,7 +48,7 @@ A browser can keep a page and its iframes in the back/forward cache. Messages se
 
 ## Versions and features
 
-- **One protocol for 3.x.** Every 3.x release keeps protocol 4, and a window refuses any other protocol before it sends anything. A 3.x release can add message fields and features, but it cannot change what the existing ones mean.
+- **One protocol for 3.x.** Every 3.x release keeps protocol 4, and a window refuses any other protocol before it sends anything. A 3.x release can add message fields and features, but it cannot change what the existing ones mean. `tests/browser/v3-release.spec.ts` runs each side against the published 3.0.0.
 - **Release handshake.** The BOOTSTRAP request and response each carry the sender's package version and the list of optional features it supports, which is empty in 3.0. They travel only in these verified messages and in the `forgeframe_restored` notice, never in `window.name`. The receiver ignores unknown fields, unknown features, and malformed values.
 - **Request IDs.** An ID stays `<sender>.<number>`, a window sends its IDs in rising order, and one messenger serves each channel in a window. A 3.0 receiver relies on all three to recognize a repeated request, so a later release must keep them.
 - **Refusing.** A receiver refuses a request with an error, never with a result such as `{ success: false }`, which 3.0 reads as success. A caller accepts an error of any shape, so an answer is never dropped.
@@ -103,10 +103,11 @@ Peer exports use a separate `PEER_CALL` bridge with the same source checks. Whic
 
 ## Wire codec
 
-Props, exports, and the arguments and results of calls share one recursive codec (`communication/value-codec.ts`). The caller decides how functions register: props and exports use the transport's serialization batch, and calls use [their own pools](#functions-in-calls). [Serialization](serialization.md) covers how values convert to JSON.
+Props, exports, and the arguments and results of calls share one codec (`communication/value-codec.ts`). The caller decides how functions register: props and exports use the transport's serialization batch, and calls use [their own pools](#functions-in-calls). [Serialization](serialization.md) covers how values convert to JSON.
 
 - **Markers.** Functions, promises, `Date`s, errors and regular expressions are framed as marker records. A record is a marker when it has the reserved field `__forgeframe_wire_type__`, and only the codec writes a marker. Decoding ignores extra marker fields, and rejects a malformed marker or an unknown type with `VALIDATION`. A later 3.x release can therefore add fields to a marker; a new marker type needs a [feature](#versions-and-features), so that it is never sent to a window that cannot read it.
 - **Escaping.** Every ordinary record that has the reserved field is escaped after its fields are converted, whatever the field's value, so user data never reads as a marker. Decoding restores it as data.
 - **Rejected values.** Encoding rejects a value that JSON would change without an error, with its path; see [Serialization](serialization.md#rejected-values).
 - **Call arguments.** Trailing `undefined` arguments are left out. One before another argument crosses as an `"undefined"` marker, which only that position accepts. The window that owns the function decodes the arguments before it checks them, and encodes the result after the callback has settled, outside the `try` that handles the callback's own error.
-- **Safety.** Encoding rejects cycles, and both directions drop `__proto__` keys.
+- **Safety.** Encoding rejects cycles, and both directions drop `__proto__` keys. Both recurse, so a value without an end stops with the browser's own stack error. A value nested more than 1,000 levels is tried with `JSON.stringify()` while it encodes, because an error after that would come too late to roll back its functions.
+- **Order is part of the contract.** A page can see each read of its getters, `toJSON()` methods and Proxies, and those reads decide which error wins. A faster walk must keep them all, in order. The result must also stay the same when a page replaces a built-in such as `Date.prototype.toISOString`; how often the walk calls its own array helpers is not part of the contract. `tests/reference-wire-codec.ts` holds the walk of 3.0.0 as the definition, and the [wire codec comparison](../developing.md#wire-codec-benchmark) checks both against each other.
