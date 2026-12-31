@@ -109,11 +109,15 @@ async function mutants() {
 		from: Number(env.FROM ?? 0),
 		tabs: Number(env.TABS ?? 4),
 	};
-	// An error may come from how the mistake was planted, so it proves nothing.
+	// An error on most pages comes from how the mistake was planted, so it proves nothing.
+	const unusable = new Set();
+	const hasThrown = (line) => line.includes("threw");
 	const differencesIn = ({ versions, crash }, name) =>
 		crash || versions.unbroken.different.length > 0
 			? []
-			: versions[name].different.filter((line) => !line.includes("threw"));
+			: versions[name].different.filter(
+					(line) => !unusable.has(name) || !hasThrown(line),
+				);
 	const differs = (result, name) => differencesIn(result, name).length > 0;
 	const run = async (engine, group) => {
 		const versions = {
@@ -132,6 +136,12 @@ async function mutants() {
 			...options,
 			stop: () => false,
 		});
+		for (const [name] of group) {
+			const { length } = first.filter(({ versions }) =>
+				versions[name].different.some(hasThrown),
+			);
+			if (length > first.length / 2) unusable.add(name);
+		}
 		const only = group.flatMap(([name]) =>
 			first
 				.filter((result) => differs(result, name))

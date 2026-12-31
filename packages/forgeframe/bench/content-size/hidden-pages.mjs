@@ -72,6 +72,21 @@ export const HIDDEN_PAGES = Object.entries({
 			},
 		},
 	),
+	"area in a shadow root of an element without a box": card(
+		"",
+		`<div class="shadow" id="host" style="display:contents"></div>${block(340)}`,
+		{
+			page: {
+				steps: [
+					{
+						change:
+							'document.querySelector("#host").shadowRoot.lastChild.scrollTop = 35',
+					},
+					{},
+				],
+			},
+		},
+	),
 	"performance is a text of the page, with a clock": card("", TEXT, {
 		setup:
 			'String.prototype.now = () => Performance.prototype.now(); var performance = "good";',

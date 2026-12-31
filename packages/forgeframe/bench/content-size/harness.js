@@ -358,7 +358,9 @@ const isSameSize = (a, b) => {
 };
 const isSame = (key, a, b) => {
 	if (a === b) return true;
-	if (key.startsWith("size")) return isSameSize(a, b);
+	// A version that failed early has no size at all.
+	if (key.startsWith("size") && a !== undefined && b !== undefined)
+		return isSameSize(a, b);
 	const tolerance = toleranceOf(key, a);
 	if (!tolerance || a === undefined || b === undefined) return false;
 	const [left, right] = [a, b].map((value) => value.split(/[ ,]|px/));
