@@ -1,18 +1,18 @@
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { build, InlineConfig, Plugin } from "vite";
 
 /**
- * The bundles the browser suite serves. `global-setup.ts` builds each one once,
- * and every worker reads them from disk. Watch and UI mode run that setup once
- * for many runs, so a spec builds its bundle itself when a source is newer.
- * Vite loads only where a build runs, so a worker rarely pays for it.
+ * The bundles the browser suite serves. In an ordinary run `global-setup.ts`
+ * builds each one once and saves it for every worker. A spec builds its own
+ * when none was saved. Vite loads only where a build runs, so a worker that
+ * reads a saved bundle never pays for it.
  */
 
 type BuildResult = Awaited<ReturnType<typeof build>>;
 
-/** Set by `global-setup.ts`: the directory that holds this run's bundles. */
+/** Set by `global-setup.ts` when it saved this run's bundles: their folder. */
 export const BUNDLES_VARIABLE = "FORGEFRAME_BROWSER_BUNDLES";
 
 const pathTo = (relative: string) =>
@@ -123,44 +123,16 @@ type Bundles = {
 };
 
 /**
- * When anything a bundle is made from last changed, installed packages aside:
- * the library's sources, and the files next to its build configs and to this
- * one. It reads the change time, not the modification time, which a restored
- * file can bring along from the past. The folders in `src` count too, because
- * they change when a file is deleted.
+ * Builds every bundle; `save` receives each one as JSON. It leaves out a
+ * bundle that does not build, so only the specs that need it fail, with the
+ * error of their own build.
  */
-async function lastChange(): Promise<number> {
-	const paths = await Promise.all(
-		[
-			{ folder: pathTo("../../src"), recursive: true },
-			{ folder: pathTo("../.."), recursive: false },
-			{ folder: pathTo("."), recursive: false },
-		].map(async ({ folder, recursive }) =>
-			(await readdir(folder, { recursive, withFileTypes: true }))
-				.filter((entry) => recursive || entry.isFile())
-				.map((entry) => join(entry.parentPath, entry.name)),
-		),
-	);
-	const times = await Promise.all(
-		[pathTo("../../src"), ...paths.flat()].map(
-			async (path) => (await stat(path)).ctimeMs,
-		),
-	);
-	return Math.max(...times);
-}
-
-/** Builds every bundle; `save` receives each one as JSON. */
 export async function compileBundles(
 	save: (file: string, json: string) => Promise<void>,
 ): Promise<void> {
-	// Before the build reads a source: a later edit makes the bundle old.
-	const builtAt = Date.now();
-	await Promise.all(
+	await Promise.allSettled(
 		Object.entries(compilers).map(async ([name, compile]) =>
-			save(
-				`${name}.json`,
-				JSON.stringify({ builtAt, bundle: await compile() }),
-			),
+			save(`${name}.json`, JSON.stringify(await compile())),
 		),
 	);
 }
@@ -169,14 +141,10 @@ async function readBundle<Name extends keyof Bundles>(
 	name: Name,
 ): Promise<Bundles[Name]> {
 	const directory = process.env[BUNDLES_VARIABLE];
-	if (!directory)
-		throw new Error("The browser suite's global setup has not run");
-	const [saved, changedAt] = await Promise.all([
-		readFile(join(directory, `${name}.json`), "utf8"),
-		lastChange(),
-	]);
-	const { builtAt, bundle } = JSON.parse(saved);
-	if (changedAt < builtAt) return bundle;
+	const saved =
+		directory &&
+		(await readFile(join(directory, `${name}.json`), "utf8").catch(() => ""));
+	if (saved) return JSON.parse(saved);
 	const compile: () => Promise<unknown> = compilers[name];
 	return (await compile()) as Bundles[Name];
 }
