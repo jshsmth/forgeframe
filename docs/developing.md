@@ -5,7 +5,7 @@ desc: Local setup, the dev page, wiki maintenance, checks, and the release workf
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-31T20:21:51Z
+updated: 2026-12-31T11:00:23Z
 ---
 
 # Developing ForgeFrame
@@ -121,23 +121,6 @@ node packages/forgeframe/bench/run.mjs base=git:main new=packages/forgeframe
 ```
 
 It compares outputs, identity, errors, and side effects on 40,000 seeded cases and a list of edge cases, then reports latency and allocated memory. It fails when any behavior differs; set `VERBOSE=1` to print the differences. It takes about half a minute and is not part of CI.
-
-### Natural size benchmark
-
-Run these after a change to `src/core/host/content-size.ts`, with the version to compare against first. They need the three browsers of the browser tests:
-
-```bash
-cd packages/forgeframe/bench/content-size
-node --no-warnings run.mjs check base=git:main new=../../../..
-node --no-warnings run.mjs bench base=git:main new=../../../..
-node --no-warnings run.mjs mutants base=git:main new=../../../..
-```
-
-- **`check`** runs the versions on the same pages, seeded and handwritten, and compares the measured size and everything the page can notice: scroll positions, animations, events, inline styles, observers and listeners. It fails when a version differs. A version may disturb the page less than the baseline; those pages count as calmer. Browsers lay out some pages in one of two ways, so a page that differs runs again up to 20 times, and counts as chance unless the version differs more often than a copy of the baseline.
-- **`bench`** times every workload in each browser. Run it with nothing beside it.
-- **`mutants`** plants bugs in the version named second and fails when the pages do not notice one.
-
-The comment in `run.mjs` lists the settings, such as `ENGINES=webkit`, `SEEDS=50` and `PAGE="seed 12"` for one page. None of them is part of CI.
 
 ### Wire codec benchmark
 
