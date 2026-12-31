@@ -223,6 +223,7 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | `v2-guarantees.spec.ts` | Sandbox enforcement, a forged message from another origin, a popup the user closes, a blocked popup, and calls to a window that has closed. |
 | `start-focus.spec.ts` | A widget that focuses its own field as it starts, while the visitor is in a field of the page. |
 | `live-widget.spec.ts` | Running widgets: plain HTTP sites, which are not a secure context, a widget inside a widget across three origins, visibility and focus, host errors, `closeAll()`, and waves of concurrent instances. |
+| `mixed-copies.spec.ts` | A page with the classic script and the ES module that takes `prop` from one and runs the component with the other, on the consumer and on the host. |
 | `script-tag.spec.ts` | The classic script on both pages, under a nonce CSP and an integrity hash: iframe and popup journeys, two copies of the script on one page, a refused file, and the one global it adds. Also runs the HTML examples in the script tag guide. |
 | `call-values.spec.ts` | A `Date` and a function in arguments and results, through a callback prop and an exported method, in an iframe and a popup, browser objects and windows that reject because JSON cannot see their data, and a function that is collected once the other window lets go of it. |
 | `peer-exports.spec.ts` | Peer discovery and callable peer exports, for same-origin hosts and across host origins. |
