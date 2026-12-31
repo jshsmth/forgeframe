@@ -39,14 +39,19 @@ function propertyName(node: Node): string | undefined {
 	return key.name as string;
 }
 
-/** Names that a type or an interface declares in the given sources. */
+/** Names that a type, an interface or a class declares in the given sources. */
 function declaredNames(files: RegExp): Set<string> {
 	const names = new Set<string>();
 	for (const { file, ast } of sources) {
 		if (!files.test(file)) continue;
 		walk(ast, (node) => {
 			const name = propertyName(node);
-			if (name && /^TS(?:Property|Method)Signature$/.test(node.type))
+			if (
+				name &&
+				/^(?:TS(?:Property|Method)Signature|(?:Property|Method)Definition)$/.test(
+					node.type,
+				)
+			)
 				names.add(name);
 			return undefined;
 		});
@@ -114,6 +119,7 @@ describe("property names that the build shortens", () => {
 	it("should not be read from a schema of another copy", () => {
 		const names = declaredNames(/^props\/function-checks\.ts$/);
 		expect(names).toContain("_functionChecks");
+		expect(names).toContain("args");
 		expect(listedIn(names)).toEqual([]);
 	});
 

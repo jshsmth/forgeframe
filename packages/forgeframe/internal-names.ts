@@ -7,7 +7,8 @@ import { minifySync, type Plugin } from "vite";
  *
  * Never list a name that a page can read or pass, that crosses to the other
  * window, or that schemas of another copy of ForgeFrame are asked for, such as
- * `_functionChecks`. `tests/unit/internal-names.test.ts` checks the list.
+ * `_functionChecks` and the methods it has. `tests/unit/internal-names.test.ts`
+ * checks the list.
  */
 export const internalNames: readonly string[] = `
 	_accepts _checkObject _checks _clone _default _delegatesAbsence
@@ -19,7 +20,7 @@ export const internalNames: readonly string[] = `
 	answers applyBootstrap applySerializedProps assertActive
 	assertStableRenderedOrigin attachHostWindow beforeInit bridge
 	buildBodyParams buildCandidate buildUrl buildWindowName callMessageName
-	canDeliverProps channelUid checkArguments checkResult claimPopup
+	canDeliverProps channelUid claimPopup
 	claimedConsumerOrigin cleaned cleanup clearCallFunctions clearLocal
 	clearRemote completePrerender consumerRelease consumerWindow
 	createIframeElement deepest deferred destroyed earlierWork emitInitFailure
@@ -38,7 +39,7 @@ export const internalNames: readonly string[] = `
 	removeTrustedOrigin renderer repeatPending reportInitFailure
 	requestBootstrap resetHostWindow resetLocalReferences resizeForHost
 	resolveContainer resolveDimensions resolvePending resolveUrl
-	resolveUrlOrigin resultToSend resumeRemoteSession revalidateSchemaValues
+	resolveUrlOrigin resumeRemoteSession revalidateSchemaValues
 	rollBack sendInitOnce sendPropsUpdateToHost serializePropsForHost
 	serialized session setupMessageHandlers shouldSendPropsToHost sourceWin
 	startBatch staticUrlTrustedOrigin submitBodyForm syncTrustedOriginForUrl
