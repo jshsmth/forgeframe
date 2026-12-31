@@ -115,6 +115,7 @@ Which suite to run or extend, and the fixtures and conventions they share. Paths
 
 | Suite | Covers |
 |-------|--------|
+| `internal-names.test.ts` | The property names that the build shortens: each is used, and none is public, on the wire, or read from another copy of ForgeFrame. |
 | `package-contract.test.ts` | `package.json` exports and peers, README package claims, the build order, bundle size budgets, and the Release workflow's version, tag, and permission rules. |
 | `index-node-smoke.test.ts` | Both entry points without browser globals: exported values, component definitions, and React server rendering. |
 | `index-side-effect-free.test.ts` | That importing either entry point starts nothing. |

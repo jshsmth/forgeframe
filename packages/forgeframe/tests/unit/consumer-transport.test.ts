@@ -8,6 +8,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MessageHandler } from "@/communication/messenger";
+import { supportsFeature } from "@/communication/release";
 import { CONTEXT, MESSAGE_NAME, VERSION } from "@/constants";
 import type { ConsumerTransportHandlers } from "@/core/consumer/transport";
 import { ConsumerTransport } from "@/core/consumer/transport";
@@ -316,11 +317,11 @@ describe("ConsumerTransport", () => {
 		);
 		expect(response).toMatchObject({ version: VERSION, features: [] });
 		expect(transport.hostRelease.version).toBe("3.4.0");
-		expect(transport.hostRelease.supports("streams")).toBe(true);
+		expect(supportsFeature(transport.hostRelease, "streams")).toBe(true);
 
 		await bootstrap({ sessionId: "second", version: "3.0.0" }, source);
 		expect(transport.hostRelease.version).toBe("3.0.0");
-		expect(transport.hostRelease.supports("streams")).toBe(false);
+		expect(supportsFeature(transport.hostRelease, "streams")).toBe(false);
 
 		transport.resetHostWindow();
 		expect(transport.hostRelease.version).toBeUndefined();

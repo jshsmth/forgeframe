@@ -4,6 +4,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { deserializeMessage, serializeMessage } from "@/communication/protocol";
+import { supportsFeature } from "@/communication/release";
 import type { Message } from "@/communication/types";
 import { getHost } from "@/core/host/bootstrap";
 import { create, prop, VERSION } from "@/index";
@@ -65,6 +66,6 @@ describe("release handshake", () => {
 
 		const release = requireValue(getHost()).transport.consumerRelease;
 		expect(release.version).toBe("3.15.0");
-		expect(release.supports("streams")).toBe(true);
+		expect(supportsFeature(release, "streams")).toBe(true);
 	});
 });

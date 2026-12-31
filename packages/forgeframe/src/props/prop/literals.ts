@@ -4,12 +4,12 @@ import type { StandardSchemaV1Issue } from "../schema";
 import type { InferSchemaInput, InferSchemaValue } from "./base";
 import {
 	assertNestedSchema,
-	doubtOutput,
 	Failure,
 	fail,
 	PropSchema,
 	toPropSchema,
 } from "./base";
+import { doubtOutput } from "./self-acceptance";
 
 /**
  * Formats a value for a message without invoking user serialization code, so a

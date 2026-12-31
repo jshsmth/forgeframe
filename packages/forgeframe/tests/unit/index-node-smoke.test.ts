@@ -77,6 +77,42 @@ describe("Index node smoke", () => {
 		).toThrow(codedError("VALIDATION", "consumerOrigins"));
 	});
 
+	it("should give the classic script the same exports, with prop as a plain object", async () => {
+		const script = await import("@/global");
+		const { prop, ...others } = await import("@/index");
+
+		expect(script).toMatchObject(others);
+		expect(Object.keys(script).sort()).toEqual(
+			[...Object.keys(others), "prop"].sort(),
+		);
+		expect(Object.getPrototypeOf(script.prop)).toBe(Object.prototype);
+		expect(script.prop).toEqual({ ...prop });
+	});
+
+	it("should offer exactly the documented builders on prop", async () => {
+		const { prop } = await import("@/index");
+
+		// Every value export of builders.ts is public, so a helper there would be too.
+		expect(Object.keys(prop).sort()).toEqual([
+			"any",
+			"array",
+			"boolean",
+			"date",
+			"enum",
+			"error",
+			"function",
+			"literal",
+			"number",
+			"object",
+			"promise",
+			"record",
+			"regexp",
+			"string",
+			"tuple",
+			"union",
+		]);
+	});
+
 	it("should import the React entry without browser globals and server-render only the container", async () => {
 		expect("window" in globalThis).toBe(false);
 
