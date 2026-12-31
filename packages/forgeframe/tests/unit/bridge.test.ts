@@ -45,27 +45,17 @@ const functionRef = {
  * Creates a messenger test double with handler lookup and a `CALL` trigger helper.
  */
 const createMockMessenger = () => {
-	const unsubscribed = new WeakSet<object>();
 	// A spy keeps on()'s generic signature, which a vi.fn() mock type drops.
-	const on: Messenger["on"] = (_name, handler) => () => {
-		unsubscribed.add(handler);
-	};
+	const on: Messenger["on"] = () => () => {};
 	const messenger = {
 		send: vi.fn().mockResolvedValue(undefined),
 		rejectPending: vi.fn(),
 		on,
 	};
 	const onSpy = vi.spyOn(messenger, "on");
-	/**
-	 * The latest handler registered for a message name, as a messenger keeps
-	 * it, until it is unsubscribed.
-	 */
-	const getHandler = (name: string) => {
-		const handler = onSpy.mock.calls
-			.filter(([registered]) => registered === name)
-			.at(-1)?.[1];
-		return handler && !unsubscribed.has(handler) ? handler : undefined;
-	};
+	/** The latest handler registered for a message name. */
+	const getHandler = (name: string) =>
+		onSpy.mock.calls.filter(([registered]) => registered === name).at(-1)?.[1];
 
 	/** Delivers a `CALL` with any data, as a broken peer could send it. */
 	const simulateMessage = async (data: unknown) => {

@@ -19,6 +19,7 @@ import type {
 	OriginMatcher,
 } from "@/types";
 import { CleanupManager } from "@/utils/cleanup";
+import { hostSource } from "../consumer-bridge";
 import { forgeFrameError } from "../forgeframe-error";
 import { PEER_HOST_ORIGIN, setVerifiedHostOrigin } from "../peer-host-origin";
 import {
@@ -144,24 +145,13 @@ async function bootstrapHost(
 	const sessionId = "host-session";
 	await requireValue(getHandlers(consumer).get(MESSAGE_NAME.BOOTSTRAP))(
 		{ sessionId },
-		createMessageSource(hostWindow, domain),
+		hostSource(hostWindow, domain),
 	);
 	return { sessionId };
 }
 
 function getHandlers(component: Component): Map<string, DirectHandler> {
 	return getInternals(component).transport.messenger.handlers;
-}
-
-function createMessageSource(
-	windowRef: Window,
-	domain = "https://host.example.com",
-): HandlerSource {
-	return {
-		uid: "host-source",
-		domain,
-		window: windowRef,
-	};
 }
 
 function dispatchHostMessage(
@@ -206,9 +196,7 @@ describe("Consumer lifecycle behavior", () => {
 		const session = await bootstrapHost(consumer, hostWindow);
 		const initHandler = getHandlers(consumer).get(MESSAGE_NAME.INIT);
 
-		expect(
-			requireValue(initHandler)(session, createMessageSource(hostWindow)),
-		).toEqual({
+		expect(requireValue(initHandler)(session, hostSource(hostWindow))).toEqual({
 			success: true,
 		});
 		await expect(waitForHost.call(consumer)).resolves.toBeUndefined();
@@ -282,31 +270,15 @@ describe("Consumer lifecycle behavior", () => {
 		const firstSendInFlight = new Promise<void>((resolve) => {
 			releaseFirstSend = resolve;
 		});
-		const sentPayloads: Array<Record<string, unknown>> = [];
-		let propsSendCount = 0;
-
 		const sendSpy = vi
 			.spyOn(internal.transport.messenger, "send")
-			.mockImplementation(async (_target, _domain, messageName, payload) => {
-				if (messageName !== MESSAGE_NAME.PROPS) {
-					return undefined;
-				}
-
-				propsSendCount += 1;
-				sentPayloads.push(payload as Record<string, unknown>);
-
-				if (propsSendCount === 1) {
-					await firstSendInFlight;
-				}
-
-				return undefined;
-			});
+			.mockReturnValue(firstSendInFlight);
 
 		expect(bootstrapHandler).toBeDefined();
 		const updatePromise = consumer.updateProps({ count: 2 });
 		const bootstrapPromise = bootstrapHandler?.(
 			{ sessionId: "new-document" },
-			createMessageSource(
+			hostSource(
 				requireValue(internal.transport.hostWindow),
 				window.location.origin,
 			),
@@ -332,7 +304,7 @@ describe("Consumer lifecycle behavior", () => {
 		await expect(
 			requireValue(callHandler)(
 				{ id: latestPayload.onReady.id, args: [] },
-				createMessageSource(
+				hostSource(
 					requireValue(internal.transport.hostWindow),
 					window.location.origin,
 				),
@@ -418,32 +390,26 @@ describe("Consumer lifecycle behavior", () => {
 		await expect(
 			requireValue(handlers.get(MESSAGE_NAME.CLOSE))(
 				{},
-				createMessageSource(hostWindow),
+				hostSource(hostWindow),
 			),
 		).resolves.toEqual({ success: true });
 		await expect(
 			requireValue(handlers.get(MESSAGE_NAME.RESIZE))(
 				{ width: 420, height: 240 },
-				createMessageSource(hostWindow),
+				hostSource(hostWindow),
 			),
 		).resolves.toEqual({ success: true });
 		await expect(
 			requireValue(handlers.get(MESSAGE_NAME.FOCUS))(
 				{},
-				createMessageSource(hostWindow),
+				hostSource(hostWindow),
 			),
 		).resolves.toEqual({ success: true, focused: document.hasFocus() });
 		await expect(
-			requireValue(handlers.get(MESSAGE_NAME.SHOW))(
-				{},
-				createMessageSource(hostWindow),
-			),
+			requireValue(handlers.get(MESSAGE_NAME.SHOW))({}, hostSource(hostWindow)),
 		).resolves.toEqual({ success: true });
 		await expect(
-			requireValue(handlers.get(MESSAGE_NAME.HIDE))(
-				{},
-				createMessageSource(hostWindow),
-			),
+			requireValue(handlers.get(MESSAGE_NAME.HIDE))({}, hostSource(hostWindow)),
 		).resolves.toEqual({ success: true });
 
 		expect(closeSpy).toHaveBeenCalledTimes(1);
@@ -696,7 +662,7 @@ describe("Consumer lifecycle behavior", () => {
 			{ options: { allTags: "yes" } },
 		]) {
 			await expect(
-				Promise.resolve(handler(data, createMessageSource(hostWindow))),
+				Promise.resolve(handler(data, hostSource(hostWindow))),
 			).resolves.toEqual([
 				{
 					uid: sibling.uid,
@@ -805,16 +771,6 @@ describe("Consumer lifecycle behavior", () => {
 
 			await expect(outcome).resolves.toMatchObject({ code: "CLOSED" });
 		});
-	});
-
-	it("ignores a listener added after closing and returns a harmless unsubscribe", async () => {
-		const consumer = createConsumer();
-		await consumer.close();
-		const onClosed = vi.fn();
-		const stop = consumer.event.on(EVENT.CLOSED, onClosed);
-		await consumer.close();
-		expect(() => stop()).not.toThrow();
-		expect(onClosed).not.toHaveBeenCalled();
 	});
 
 	it("rejects a render started by a close listener as CLOSED", async () => {

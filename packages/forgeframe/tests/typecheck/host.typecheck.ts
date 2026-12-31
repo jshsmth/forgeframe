@@ -102,7 +102,7 @@ if (host) {
 	host.once("error", (error: Error) => {
 		void error;
 	});
-	// @ts-expect-error Host events have only error; observe props with host.onProps().
+	// @ts-expect-error there is no props event; observe props with host.onProps().
 	host.on("props", () => {});
 	const reported: Promise<void> = host.reportError(new Error("x"));
 	void reported;

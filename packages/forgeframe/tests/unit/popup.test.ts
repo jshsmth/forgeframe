@@ -158,11 +158,8 @@ describe("mustOpenPopupDirectly", () => {
 		["Google Inc.", false],
 		["", false],
 	])("for the vendor %j is %s", (vendor, expected) => {
-		const reported = vi
-			.spyOn(navigator, "vendor", "get")
-			.mockReturnValue(vendor);
+		vi.spyOn(navigator, "vendor", "get").mockReturnValue(vendor);
 		expect(mustOpenPopupDirectly()).toBe(expected);
-		reported.mockRestore();
 	});
 });
 

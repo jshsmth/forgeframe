@@ -288,10 +288,12 @@ describe("instance.event", () => {
 
 		await instance.close();
 		const late = vi.fn();
+		const stop = instance.event.on("closed", late);
 		instance.event.on("resize", late);
 		emitResize(instance);
 
 		expect(closed).toHaveBeenCalledOnce();
 		expect(late).not.toHaveBeenCalled();
+		expect(stop).not.toThrow();
 	});
 });
