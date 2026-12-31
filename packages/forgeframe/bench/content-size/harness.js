@@ -319,7 +319,10 @@ var snapshot = (record, index, before, isEnd) => {
 			record[key] = isPast ? "finished, past its end" : (isMoving ? "moving " : playState + " ") + (currentTime === null ? null : Math.round(currentTime * 1000) / 1000);
 			if (before.size && tree === document) record[key + " kept"] = before.has(animation) ? 1 : 0;
 			// A short one is not put at a time of ours, so its look depends on the frame.
-			if (isMoving && effect.getComputedTiming().duration < 1000) continue;
+			// In hidden content WebKit even keeps the look of the last frame once it is over.
+			const { duration, fill } = effect.getComputedTiming();
+			const isOver = playState === "finished" && !/^(forwards|both)$/.test(fill);
+			if ((isMoving || isOver) && duration < 1000) continue;
 			const { opacity, translate } = getComputedStyle(effect.target, effect.pseudoElement);
 			record[key + (isMoving ? " moving look" : " look")] = opacity + " " + translate;
 		}
