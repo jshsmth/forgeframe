@@ -855,7 +855,7 @@ export const EDGE_PAGES = Object.entries({
 			["9s steps(2,end)", "9s steps(2,start)", ".05s steps(1,end)"].map(
 				(time) => [
 					`${style}, then ${change} in ${time}`,
-					card(`transition:all ${time}`, "some text", {
+					card(`transition:all ${time}`, TEXT.repeat(2), {
 						css: `#card{${style}} main{transition:all ${time}}`,
 						page: { steps: [{}, {}, { change }, {}, { settle: 60 }] },
 					}),

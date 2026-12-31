@@ -435,35 +435,48 @@ export const REVIEW_PAGES = Object.entries({
 	),
 	// The room beside this float is the same on every page.
 	...Object.fromEntries(
-		["display:flex", "display:grid", "overflow:hidden", "display:block"].map(
-			(style) => [
-				`beside a float that leaves the same room on every page, ${style}`,
-				card(style, "x", {
-					css: "main{min-width:100px;max-width:300px} #f{float:left;height:20px;width:calc(100% - 100px)}",
-					body: `<main id="main"><div id="f" style="display:none"></div><div id="card">x</div></main>`,
-					page: {
-						width: 100,
-						steps: [
-							{},
-							{},
-							{},
-							{ change: `document.querySelector("#f").style.display = ""` },
-							{},
-						],
-					},
-				}),
-			],
-		),
+		[
+			"display:flex",
+			"display:grid",
+			"overflow:hidden",
+			"overflow:clip",
+			"contain:layout",
+			"contain:paint",
+			"content-visibility:auto",
+			"align-content:center",
+			"column-span:all",
+			"-webkit-line-clamp:2",
+			"line-clamp:2",
+			"justify-self:start",
+			"display:flow-root",
+			"display:block",
+		].map((style) => [
+			`beside a float that leaves the same room on every page, ${style}`,
+			card(style, "x", {
+				css: "main{min-width:100px;max-width:300px} #f{float:left;height:20px;width:calc(100% - 100px)}",
+				body: `<main id="main"><div id="f" style="display:none"></div><div id="card">x</div></main>`,
+				page: {
+					width: 100,
+					steps: [
+						{},
+						{},
+						{},
+						{ change: `document.querySelector("#f").style.display = ""` },
+						{},
+					],
+				},
+			}),
+		]),
 	),
 	// The width starts or stops to follow the page, at a moment when it stays 300px.
 	...Object.fromEntries(
 		[
 			// A new style.
-			["style of main: float:left", {}],
-			["style of main: position:absolute", {}],
-			["style of main: display:inline-block", {}],
-			["style of main: display:table", {}],
-			["style of body: display:flex", {}],
+			["style of main: float:left", { card: "x" }],
+			["style of main: position:absolute", { card: "x" }],
+			["style of main: display:inline-block", { card: "x" }],
+			["style of main: display:table", { card: "x" }],
+			["style of body: display:flex", { card: "x" }],
 			["style of main: width:max-content;max-width:300px", {}],
 			["style of main: min-width:300px;max-width:300px", { side: "" }],
 			[
@@ -476,7 +489,7 @@ export const REVIEW_PAGES = Object.entries({
 			],
 			[
 				"style of card: margin:0 -300px",
-				{ side: "", css: "#card{max-width:300px}" },
+				{ side: "", card: "x", css: "#card{max-width:300px}" },
 			],
 			["style of card: rotate:90deg", { side: "", card: block(10, 300) }],
 			[
@@ -494,6 +507,15 @@ export const REVIEW_PAGES = Object.entries({
 			[
 				"style of main: writing-mode:vertical-rl",
 				{ side: "", card: "x<br>".repeat(15) },
+			],
+			[
+				"style of body: writing-mode:vertical-rl, with a limited card",
+				{
+					side: "",
+					card: block(300),
+					css: "#card{max-width:80%}",
+					change: `document.body.style.writingMode = "vertical-rl"`,
+				},
 			],
 			["style of main: columns:300px", { side: "", css: "#card{width:300px}" }],
 			["style of card: columns:1", { side: "", css: "#card{width:300px}" }],
@@ -528,6 +550,41 @@ export const REVIEW_PAGES = Object.entries({
 					css: "@container (max-width:9px){#card{width:300px}} @container (min-width:999px){#card{width:300px}}",
 				},
 			],
+			...["flex-grow:1", "flex-grow:10", "flex-basis:600px"].map((style) => [
+				`style of main: display:flex, with a card of ${style}`,
+				{
+					side: "",
+					css: `main{display:flex;flex-direction:column} #card{width:300px;${style};min-height:0}`,
+					change: `main.style.flexDirection = "row"`,
+				},
+			]),
+			...[1, 10].map((grow) => [
+				`style of card: flex:${grow} 0 auto`,
+				{
+					side: "",
+					card: LONG,
+					css: "main{display:flex} #card{width:300px}",
+					change: `main.style.flexDirection = "row"; card.style.flex = "${grow} 0 auto"`,
+				},
+			]),
+			...[1, 10].map((grow) => [
+				`row instead of a column, with a card of flex:${grow} 0 auto`,
+				{
+					side: "",
+					card: LONG,
+					css: `main{display:flex;flex-direction:column} #card{width:300px;flex:${grow} 0 auto}`,
+					change: `main.style.flexDirection = "row"`,
+				},
+			]),
+			[
+				"a grid with a column of 300px",
+				{
+					side: "",
+					card: "x",
+					css: "main{display:grid}",
+					change: `main.style.gridTemplateColumns = "300px"`,
+				},
+			],
 			// Something else, with styles that stay as they are.
 			...[
 				"main{float:left}",
@@ -541,15 +598,22 @@ export const REVIEW_PAGES = Object.entries({
 				"body{display:grid}",
 				"main{display:flex;flex-direction:column;align-items:start} #card{min-width:100%}",
 				"body{display:flex;flex-wrap:wrap}",
+				"main{justify-self:start}",
 			].map((css) => [
 				`text for a wide block, ${css}`,
-				{ side: TEXT.repeat(3), css, change: WIDE },
+				{
+					side: css.includes("min-width:max-content")
+						? "words"
+						: TEXT.repeat(3),
+					card: "x",
+					css,
+					change: WIDE,
+				},
 			]),
 			[
-				"text for a wide block, in a fieldset",
+				"text for a wide block, in a button",
 				{
-					side: "",
-					card: `<fieldset id="card" style="margin:0;padding:0;border:0"><p id="side">${TEXT}</p>${TEXT}</fieldset>`,
+					body: `<button id="main" style="display:block;padding:0;border:0"><div id="side">${TEXT.repeat(3)}</div><div id="card">x</div></button>`,
 					change: WIDE,
 				},
 			],
@@ -608,7 +672,9 @@ export const REVIEW_PAGES = Object.entries({
 				card("", "", {
 					css,
 					setup: rest.setup,
-					body: `<main id="main">${side && `<div id="side">${side}</div>`}${/id="(card|host)"/.test(inner) ? inner : `<div id="card">${inner ?? TEXT.repeat(2)}</div>`}</main>`,
+					body:
+						rest.body ??
+						`<main id="main">${side && `<div id="side">${side}</div>`}${/id="(card|host)"/.test(inner) ? inner : `<div id="card">${inner ?? TEXT.repeat(2)}</div>`}</main>`,
 					page: {
 						width: 300,
 						...(rest.target && { target: rest.target }),
@@ -618,6 +684,17 @@ export const REVIEW_PAGES = Object.entries({
 			];
 		}),
 	),
+	"gives up a part of its width": card(
+		"width:300px;min-width:0;overflow:hidden",
+		block(300),
+		{
+			css: "main{display:flex}",
+			page: { width: 500, steps: [{}, {}, {}, { resize: 200 }, {}] },
+		},
+	),
+	"limited, on a page with a larger minimum": card("max-width:300px", "x", {
+		css: "html{min-width:500px}",
+	}),
 	"scroll bars that everything has": card("", LONG, {
 		css: "div,main,p{overflow:auto} main{height:60px}",
 		page: { steps: [{}, {}, { change: `main.style.width = "200px"` }, {}] },
@@ -688,6 +765,14 @@ const CHANGES = [
 	"transition:all 5s",
 	"font-size:30px",
 	"writing-mode:vertical-rl",
+	"writing-mode:horizontal-tb",
+	"contain:paint",
+	"overflow:clip",
+	"content-visibility:auto",
+	"align-content:center",
+	"justify-self:start",
+	"scale:0.5",
+	"min-width:100%",
 ];
 
 /** Boxes whose styles change between the measurements, often without a new size. */

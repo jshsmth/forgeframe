@@ -138,10 +138,7 @@ function measureAgain(element: MeasuredElement, page: PageKeeper): Size {`,
 	],
 	"trusts any box": ["PLAIN_BOXES.test(boxes) &&", ""],
 	"trusts an element in a shadow root": ["(?=.*html)", ""],
-	"trusts any name": [
-		"(html|body|main|div|section|form) \\S+ \\w+",
-		"\\S* \\S+ \\w+",
-	],
+	"trusts any name": ["(html|body|main|div|section|form) \\S+", "\\S* \\S+"],
 	"trusts a slotted element": [
 		'box.assignedSlot ? "" : box.localName',
 		"box.localName",
@@ -149,10 +146,6 @@ function measureAgain(element: MeasuredElement, page: PageKeeper): Size {`,
 	"trusts a minimum of its content": [
 		"( (none|auto|[\\d.px%]+))+( (block",
 		"( (none|auto|max-content|min-content|[\\d.px%]+))+( (block",
-	],
-	"trusts a negative margin": [
-		"( (none|auto|[\\d.px%]+))+( (block",
-		"( (none|auto|[-\\d.px%]+))+( (block",
 	],
 	"trusts a width that it gives up to a parent": [
 		"wasFixed ? HAS_WIDTH",
@@ -171,14 +164,20 @@ function measureAgain(element: MeasuredElement, page: PageKeeper): Size {`,
 		"/^\\S+ \\S+px .* 0 \\S+ /",
 	],
 	"trusts a part of anything": ["HAS_WIDTH : TAKES_PART", "HAS_WIDTH : /^/"],
-	"trusts a part of a row": [" .* block .*\\n)+$/", " .*\\n)+$/"],
-	"trusts a box that clips": ["\\S+[o%] visible|", "\\S+[o%] \\w+|"],
-	"trusts a width in a part": ["|(html|body) \\S+[o%])", "|\\S+ \\S+)"],
+	"trusts a part of a row": [
+		"(?=[hb]|.* block visible)\\S+ \\S+[o%] .* block .*\\n",
+		"\\S+ \\S+[o%] .*\\n",
+	],
+	"trusts a box that clips": ["(?=[hb]|.* block visible)", ""],
+	"trusts a width in a part": [
+		")\\S+ \\S+[o%] .* block",
+		")\\S+ \\S+ .* block",
+	],
 	...Object.fromEntries(
-		"min-width max-width margin flex zoom display position float container-type aspect-ratio columns offset-path rotate transform writing-mode box-sizing border-width"
+		"min-width max-width margin flex zoom display overflow position float columns column-span contain container content-visibility place-content place-self -webkit-line-clamp aspect-ratio offset-path rotate transform writing-mode box-sizing"
 			.split(" ")
 			.flatMap((name, index, names) =>
-				name === "display" || index === names.length - 1
+				/^(flex|display|overflow)$/.test(name) || index === names.length - 1
 					? []
 					: [
 							[
@@ -188,8 +187,15 @@ function measureAgain(element: MeasuredElement, page: PageKeeper): Size {`,
 						],
 			),
 	),
-	"forgets border-width": [" border-width", ""],
-	"forgets padding": [' ${written?.get("padding")}', " 0px"],
+	"forgets border-width": ["border-width min-width", "min-width"],
+	"forgets box-sizing": ["writing-mode box-sizing", "writing-mode"],
+	"forgets flex": [
+		"flex zoom",
+		"zoom",
+		"/^\\S+ \\S+px .* 0 \\S+ auto /",
+		"/^\\S+ \\S+px /",
+	],
+	"forgets padding": ['${written?.get("padding")}', "0px"],
 };
 export const MUTANTS = { ...WALK, ...ANIMATIONS, ...STYLES, ...MEMORY };
 
@@ -199,6 +205,6 @@ export function plant(source, [from, to, ...more]) {
 	const pattern = new RegExp(literal.replace(/\s+/g, "\\s+"), "g");
 	const found = source.match(pattern)?.length ?? 0;
 	if (found !== 1) throw new Error(`Found ${found} times: ${from}`);
-	const mistaken = source.replace(pattern, () => to);
+	const mistaken = source.replace(pattern, () => to.trim());
 	return more.length > 0 ? plant(mistaken, more) : mistaken;
 }
