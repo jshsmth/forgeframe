@@ -239,9 +239,15 @@ describe("package contract", () => {
 			const dir = mkdtempSync(join(tmpdir(), "forgeframe-size-"));
 			try {
 				const filler = (bytes: number) => randomBytes(bytes).toString("base64");
-				writeFileSync(join(dir, "shared-abc.js"), filler((shared * 3) / 4));
+				writeFileSync(
+					join(dir, "shared-abc.js"),
+					`export const a="${filler((shared * 3) / 4)}";`,
+				);
 				// Compact, as a minifier writes it.
-				writeFileSync(join(dir, "forgeframe.js"), `${rootImport}\n`);
+				writeFileSync(
+					join(dir, "forgeframe.js"),
+					`${rootImport}\nexport const create=1,prop=2,initHost=3;`,
+				);
 				writeFileSync(
 					join(dir, "react.js"),
 					`import "./shared-abc.js";\n${filler((react * 3) / 4)}`,
@@ -262,6 +268,36 @@ describe("package contract", () => {
 						`${entry} exceeds its raw and gzip budget`,
 					);
 				}
+			} finally {
+				rmSync(dir, { recursive: true, force: true });
+			}
+		},
+	);
+
+	it.each([
+		{ create: 30, initHost: 1, failing: "create and prop (embedding page)" },
+		{ create: 1, initHost: 20, failing: "initHost only (widget page)" },
+	])(
+		"should check what the $failing downloads",
+		({ create, initHost, failing }) => {
+			const dir = mkdtempSync(join(tmpdir(), "forgeframe-size-"));
+			try {
+				const filler = (kilobytes: number) =>
+					randomBytes(kilobytes * 1000).toString("base64");
+				writeFileSync(
+					join(dir, "forgeframe.js"),
+					`export const create="${filler(create)}",prop=1,initHost="${filler(initHost)}";`,
+				);
+				writeFileSync(join(dir, "react.js"), "export const a=1;");
+				writeFileSync(join(dir, "forgeframe.global.js"), "");
+				const result = spawnSync(
+					process.execPath,
+					[resolve(packageRoot, "scripts/check-bundle-size.mjs"), dir],
+					{ encoding: "utf8" },
+				);
+				expect(result.error).toBeUndefined();
+				expect(result.status).toBe(1);
+				expect(result.stderr.trim()).toBe(`${failing} exceeds its gzip budget`);
 			} finally {
 				rmSync(dir, { recursive: true, force: true });
 			}
