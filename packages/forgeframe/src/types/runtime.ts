@@ -30,6 +30,44 @@ type IsIdentical<A, B> =
  */
 type Primitive = string | number | boolean | bigint | symbol | null | undefined;
 
+// biome-ignore lint/suspicious/noExplicitAny: Matches every signature.
+type AnyFunction = (...args: any[]) => unknown;
+
+/**
+ * `true` for a value whose type changes when it crosses, because a function,
+ * promise, error or `toJSON()` is in it, and `never` for plain data.
+ *
+ * @remarks
+ * A type that refers to itself cannot be compared with its own remote form: the
+ * compiler gives up on the circle. This walk looks at an object's own functions
+ * before it goes deeper, and answers `true` at five levels. That answer is
+ * always safe: the type is then converted, which leaves plain data as it is.
+ * @internal
+ */
+type Changes<T, Depth extends 0[] = []> = 0 extends 1 & T
+	? never
+	: T extends Primitive | Date | RegExp
+		? never
+		: T extends
+					| AnyFunction
+					| Promise<unknown>
+					| Error
+					| { toJSON(...args: never[]): unknown }
+			? true
+			: T extends object
+				? Depth["length"] extends 5
+					? true
+					: T extends readonly (infer Entry)[]
+						? Changes<Entry, [...Depth, 0]>
+						: true extends {
+									[K in keyof T]-?: Extract<T[K], AnyFunction> extends never
+										? never
+										: true;
+								}[keyof T]
+							? true
+							: { [K in keyof T]-?: Changes<T[K], [...Depth, 0]> }[keyof T]
+				: never;
+
 /**
  * A function received from the other window. A call returns a promise, and each
  * value changes sides once: an argument is received by the owner, so the
@@ -66,7 +104,7 @@ export type RemoteValue<T> = T extends (...args: infer Args) => infer Result
 	? 0 extends 1 & Result
 		? (...args: Args) => Promise<Awaited<Result>>
 		: [Result] extends [Promise<infer Value>]
-			? IsIdentical<Value, RemoteValue<Value>> extends true
+			? [Changes<Value>] extends [never]
 				? T
 				: ReceivedFunction<T>
 			: ReceivedFunction<T>
@@ -86,9 +124,29 @@ type RemoteObject<T> = T extends Primitive
 	? T
 	: T extends { toJSON(...args: never[]): infer Result }
 		? RemoteValue<Result>
-		: T extends object
-			? { [K in keyof T]: RemoteValue<T[K]> }
-			: T;
+		: T extends readonly unknown[]
+			? RemoteArray<T>
+			: T extends object
+				? { [K in keyof T]: RemoteValue<T[K]> }
+				: T;
+
+/**
+ * A received array or tuple. The entries of an array are converted only when
+ * they are used, so that a type such as JSON data can contain itself.
+ *
+ * @remarks
+ * `Length` is inferred so that types with an `Exports` parameter, such as
+ * `ReactInstance`, stay comparable: a check against `T` itself is invariant.
+ * @internal
+ */
+type RemoteArray<T extends readonly unknown[]> =
+	T["length"] extends infer Length
+		? number extends Length
+			? T extends unknown[]
+				? RemoteValue<T[number]>[]
+				: readonly RemoteValue<T[number]>[]
+			: { [K in keyof T]: RemoteValue<T[K]> }
+		: never;
 
 /**
  * A value this window passes to the other: the counterpart of
@@ -102,10 +160,8 @@ type RemoteObject<T> = T extends Primitive
  * @internal
  */
 export type SentValue<T> = T extends (...args: infer Args) => infer Result
-	? IsIdentical<Args, { [K in keyof Args]: RemoteValue<Args[K]> }> extends true
-		? [Result] extends [Promise<unknown>]
-			? T
-			: (...args: Args) => SentResult<Result>
+	? [Result, Changes<Args>] extends [Promise<unknown>, never]
+		? T
 		: (
 				...args: { [K in keyof Args]: RemoteValue<Args[K]> }
 			) => SentResult<Result>
@@ -113,9 +169,20 @@ export type SentValue<T> = T extends (...args: infer Args) => infer Result
 		? Promise<SentValue<Value>>
 		: T extends Primitive | Date | RegExp
 			? T
-			: T extends object
-				? { [K in keyof T]: SentValue<T[K]> }
-				: T;
+			: T extends readonly unknown[]
+				? SentArray<T>
+				: T extends object
+					? { [K in keyof T]: SentValue<T[K]> }
+					: T;
+
+/** The counterpart of {@link RemoteArray}. @internal */
+type SentArray<T extends readonly unknown[]> = T["length"] extends infer Length
+	? number extends Length
+		? T extends unknown[]
+			? SentValue<T[number]>[]
+			: readonly SentValue<T[number]>[]
+		: { [K in keyof T]: SentValue<T[K]> }
+	: never;
 
 /** A result or a promise for it; `void` already accepts both. @internal */
 type SentResult<Result> =
