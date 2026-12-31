@@ -4,7 +4,7 @@
  */
 import { rng } from "../rng.mjs";
 
-const TEXT =
+export const TEXT =
 	"pay with a card or a bank account and read the terms before you confirm ";
 const words = (random, max) =>
 	Array.from({ length: 1 + random.int(max) }, () =>
@@ -476,7 +476,7 @@ export function randomPage(seed, isPlain = false) {
 	};
 }
 
-const card = (style, content = "x", rest = {}) => ({
+export const card = (style, content = "x", rest = {}) => ({
 	html: wrap({
 		css: `body{margin:0} #card{${style}} ${rest.css ?? ""}`,
 		body: rest.body ?? `<main id="main"><div id="card">${content}</div></main>`,
@@ -489,11 +489,11 @@ const card = (style, content = "x", rest = {}) => ({
 	steps: [{ change: rest.change ?? "", ...rest.step }, {}],
 	...rest.page,
 });
-const block = (width, height = 20) =>
+export const block = (width, height = 20) =>
 	`<div style="width:${width}px;height:${height}px"></div>`;
-const LONG = `<p>${TEXT.repeat(5)}</p>`;
+export const LONG = `<p>${TEXT.repeat(5)}</p>`;
 const scrollAll = `for (const tree of trees(document)) for (const e of tree.querySelectorAll(".scrolls")) e.scrollTo({left:120,top:35,behavior:"instant"});`;
-const area = (id, style) =>
+export const area = (id, style) =>
 	`<div class="scrolls" id="${id}" style="overflow:auto;height:40px;${style ?? ""}">${TEXT.repeat(9)}</div>`;
 
 /** Pages written by hand, for what a random page rarely hits. */
@@ -728,8 +728,7 @@ export const EDGE_PAGES = Object.entries({
 	"slotted into a shadow root": card("", "x", {
 		setup: `document.querySelector("#main").attachShadow({mode:"open"}).innerHTML='<div style="width:230px"><slot></slot></div>';`,
 	}),
-	// Nothing tells that a plain box has a closed shadow root, so only the test sees
-	// what is in it. The proof alone gets these wrong.
+	// Nothing tells that a plain box has a closed shadow root, or what is in it.
 	...Object.fromEntries(
 		Object.entries({
 			"closed shadow root with a width": { inner: "width:230px" },
@@ -807,7 +806,6 @@ export const EDGE_PAGES = Object.entries({
 					body: `<div id="host"><div id="card">x</div></div>`,
 					setup: `const root = document.querySelector("#host").attachShadow({mode:"closed"}); root.innerHTML = '<div style="${inner}"><slot></slot></div>'; window.inner = root.firstChild;`,
 					page: {
-						needsTest: true,
 						isKnown,
 						...(steps && { steps }),
 						...(width && { width }),
@@ -982,9 +980,7 @@ export const EDGE_PAGES = Object.entries({
 		{ step: { before: scrollAll, settle: 60 } },
 	),
 	"turned a quarter by its own style": card("rotate:90deg;height:80px", LONG),
-	"on a path": card("offset-path:path('M0,0 L0,90');height:80px", LONG, {
-		page: { needsTest: true },
-	}),
+	"on a path": card("offset-path:path('M0,0 L0,90');height:80px", LONG, {}),
 	"scaled to nothing by its own style": card("scale:0 1", LONG),
 	"share of a page of as many pixels": card("width:100%", LONG, {
 		page: { width: 100 },

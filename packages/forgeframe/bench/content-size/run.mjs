@@ -18,7 +18,7 @@
 import process from "node:process";
 import { ENGINES, openHarness, startServer } from "./browsers.mjs";
 import { checkEngine, summarize } from "./check.mjs";
-import { MEMORY_MUTANTS, MUTANTS, PROOF_ALONE, plant } from "./mutants.mjs";
+import { MUTANTS, plant } from "./mutants.mjs";
 import { NONE, readSource, toExpression } from "./versions.mjs";
 import { WORKLOADS } from "./workloads.mjs";
 
@@ -45,21 +45,13 @@ function toVersions({ base, ...others }) {
 		control: code,
 		again: code,
 		...Object.fromEntries(
-			Object.entries(others).flatMap(([name, source]) => [
-				[name, toExpression(source)],
-				...(source.includes(PROOF_ALONE[0])
-					? [[PROOF, toExpression(plant(source, PROOF_ALONE))]]
-					: []),
+			Object.entries(others).map(([name, source]) => [
+				name,
+				toExpression(source),
 			]),
 		),
 	};
 }
-
-/**
- * The version that trusts the proof from the styles alone. It has to pass every
- * page that does not need the test.
- */
-const PROOF = "proof";
 
 async function check() {
 	const versions = toVersions(sources);
@@ -78,10 +70,9 @@ async function check() {
 }
 
 function report(engine, name, all) {
-	const wanted = all.filter(({ page }) => name !== PROOF || !page.needsTest);
-	const results = wanted.filter(({ page }) => !page.isKnown);
+	const results = all.filter(({ page }) => !page.isKnown);
 	// Pages that a version without the full test cannot get right, see `isKnown`.
-	for (const { page, versions } of wanted)
+	for (const { page, versions } of all)
 		if (page.isKnown && versions[name].different.length > 0)
 			console.log(
 				`${engine.padEnd(9)} ${name.padEnd(9)} KNOWN DIFFERENCE on "${page.name}": ${versions[name].different[0]}`,
@@ -115,16 +106,9 @@ function report(engine, name, all) {
  */
 async function mutants() {
 	const label = Object.keys(sources)[1];
-	const wanted = (mutants) =>
-		Object.entries(mutants).filter(
-			([name]) => !env.ONLY || name.includes(env.ONLY),
-		);
-	const proof = plant(sources[label], PROOF_ALONE);
-	const groups = [
-		[proof, wanted(MUTANTS)],
-		[sources[label], wanted(MEMORY_MUTANTS)],
-	];
-	const all = groups.flatMap(([, mutants]) => mutants);
+	const all = Object.entries(MUTANTS).filter(
+		([name]) => !env.ONLY || name.includes(env.ONLY),
+	);
 	const base = toExpression(sources.base);
 	const noticed = new Map();
 	const options = {
@@ -138,16 +122,16 @@ async function mutants() {
 			? []
 			: versions[name].different.filter((line) => !line.includes("threw"));
 	const differs = (result, name) => differencesIn(result, name).length > 0;
-	const run = async (engine, source, group) => {
+	const run = async (engine, group) => {
 		const versions = {
 			none: NONE,
 			base,
 			control: base,
-			unbroken: toExpression(source),
+			unbroken: toExpression(sources[label]),
 			...Object.fromEntries(
 				group.map(([name, change]) => [
 					name,
-					toExpression(plant(source, change)),
+					toExpression(plant(sources[label], change)),
 				]),
 			),
 		};
@@ -192,12 +176,11 @@ async function mutants() {
 		}
 	};
 	// One engine that notices a mistake is enough, so the next gets what is left.
-	for (const engine of engines)
-		for (const [source, mutants] of groups) {
-			const left = mutants.filter(([name]) => !noticed.has(name));
-			for (let from = 0; from < left.length; from += 14)
-				await run(engine, source, left.slice(from, from + 14));
-		}
+	for (const engine of engines) {
+		const left = all.filter(([name]) => !noticed.has(name));
+		for (let from = 0; from < left.length; from += 14)
+			await run(engine, left.slice(from, from + 14));
+	}
 	for (const [name] of all)
 		console.log(
 			noticed.has(name)

@@ -1,6 +1,9 @@
 import process from "node:process";
 import { ENGINES, openHarness, startServer } from "./browsers.mjs";
 import { boxPage, EDGE_PAGES, randomPage } from "./pages.mjs";
+import { changingPage, REVIEW_PAGES } from "./review-pages.mjs";
+
+const HANDWRITTEN = [...EDGE_PAGES, ...REVIEW_PAGES];
 
 /** How many pages one tab runs at the same time. */
 const AT_ONCE = Number(process.env.AT_ONCE ?? 4);
@@ -45,14 +48,19 @@ async function repeat(browser, url, versions, page, result) {
 export async function checkEngine(
 	engine,
 	versions,
-	{ seeds, from = 0, tabs = 4, edges = EDGE_PAGES, only, stop } = {},
+	{ seeds, from = 0, tabs = 4, edges = HANDWRITTEN, only, stop } = {},
 ) {
 	const server = await startServer();
-	const browser = await ENGINES[engine].launch();
+	const browser = await ENGINES[engine].launch({
+		// Playwright hides them, but they take room from the content.
+		ignoreDefaultArgs: ["--hide-scrollbars"],
+	});
 	const pages = only
 		? only.map((name) => {
-				const [, kind, seed] = /^(seed|plain|box) (\d+)$/.exec(name) ?? [];
+				const [, kind, seed] =
+					/^(seed|plain|box|changing) (\d+)$/.exec(name) ?? [];
 				if (kind === "box") return boxPage(Number(seed));
+				if (kind === "changing") return changingPage(Number(seed));
 				return kind
 					? randomPage(Number(seed), kind === "plain")
 					: edges.find((page) => page.name === name);
@@ -63,6 +71,7 @@ export async function checkEngine(
 					randomPage(from + index),
 					randomPage(from + index, true),
 					boxPage(from + index),
+					changingPage(from + index),
 				]).flat(),
 			];
 	const results = [];
