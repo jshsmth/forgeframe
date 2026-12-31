@@ -88,7 +88,6 @@ Which suite to run or extend, and the fixtures and conventions they share. Paths
 | `iframe.test.ts` | Creating, sizing, showing, hiding, and destroying the iframe element, and its reserved attributes. |
 | `iframe-configuration.test.ts` | CSS and attribute encoding, and the sandbox decision. |
 | `auto-resize.test.ts` | Which content sizes `autoResize` reports, which it skips, how it finds the followed element, and when it stops because the content follows the window. |
-| `auto-resize-traces.test.ts` | The same in a simulated browser: recorded reports, warnings, times and cleanup for combinations such as a page hidden during a loop test. `bench/auto-resize/record.mjs` writes the traces. |
 | `render-templates.test.ts` | The default templates and the prerender swap, including its fade timing. |
 | `popup.test.ts` | Popup open, close, focus, resize, close detection, and blocker detection. |
 | `popup-layout.test.ts` | Popup position and polling backoff from supplied numbers. |

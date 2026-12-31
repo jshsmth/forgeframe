@@ -5,7 +5,7 @@ desc: Deliberately mixed helpers and boundary tests for the host runtime.
 tags: []
 sources: []
 created: 2026-10-27T21:30:00Z
-updated: 2026-12-31T03:16:02Z
+updated: 2026-12-30T09:08:27Z
 ---
 
 # Host runtime callables
@@ -34,5 +34,5 @@ Run the [host](_index.md#evidence-host) group, and these suites as well:
 
 | Module | Run |
 | --- | --- |
-| `auto-resize.ts`, `content-size.ts` | [host](_index.md#evidence-host), [auto-resize.test](../../packages/forgeframe/tests/unit/auto-resize.test.ts), [auto-resize-traces.test](../../packages/forgeframe/tests/unit/auto-resize-traces.test.ts), [self-sizing.spec](../../packages/forgeframe/tests/browser/self-sizing.spec.ts), [auto-width.spec](../../packages/forgeframe/tests/browser/auto-width.spec.ts) |
+| `auto-resize.ts`, `content-size.ts` | [host](_index.md#evidence-host), [auto-resize.test](../../packages/forgeframe/tests/unit/auto-resize.test.ts), [self-sizing.spec](../../packages/forgeframe/tests/browser/self-sizing.spec.ts), [auto-width.spec](../../packages/forgeframe/tests/browser/auto-width.spec.ts) |
 | `consumer-origin-policy.ts` | [host](_index.md#evidence-host), [consumer-origin-policy.test](../../packages/forgeframe/tests/unit/consumer-origin-policy.test.ts) |

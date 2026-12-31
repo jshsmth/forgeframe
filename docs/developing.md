@@ -5,7 +5,7 @@ desc: Local setup, the dev page, wiki maintenance, checks, and the release workf
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-31T04:05:32Z
+updated: 2026-12-31T01:47:36Z
 ---
 
 # Developing ForgeFrame
@@ -123,18 +123,6 @@ node packages/forgeframe/bench/run.mjs base=git:main new=packages/forgeframe
 ```
 
 It compares outputs, identity, errors, and side effects on 40,000 seeded cases and a list of edge cases, then reports latency and allocated memory. It fails when any behavior differs; set `VERBOSE=1` to print the differences. It takes about half a minute and is not part of CI.
-
-### Auto-resize comparison
-
-Run this after a change to `src/core/host/auto-resize.ts` that should not change what it does, with the version to compare against first:
-
-```bash
-node packages/forgeframe/bench/auto-resize/run.mjs base=git:main new=packages/forgeframe
-```
-
-It plays 100,000 seeded scenarios and a list of named ones in a simulated browser with its own clock, frames, observers, fonts and layout. It fails when a report, its time, a measurement, a warning, or anything left after stopping differs. It takes about a minute and is not part of CI. The layout is a simple model, so the [browser tests](#browser-tests) stay necessary.
-
-After a change that is meant, write the traces for `tests/unit/auto-resize-traces.test.ts` again with `record.mjs packages/forgeframe`, and read their diff.
 
 ### TypeScript and Biome
 
