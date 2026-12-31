@@ -1,10 +1,13 @@
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: these are pieces of source code
+/** A faster way to find what scrolls, which misses some and can download a font. */
+const LOOKS = 'getComputedStyle(element).overflowX !== "visible"';
+
 /**
  * Realistic mistakes to plant in `content-size.ts`: what a text in its source
  * becomes. A suite that does not notice one of them proves too little.
  */
 const WALK = {
-	"forgets inner trees": ["if (inner) findScrolled(inner, scrolled);", ""],
+	"forgets inner trees": ["if (inner) yield* elementsIn(inner);", ""],
 	"forgets frames": [
 		"(element as HTMLIFrameElement).contentDocument",
 		"undefined",
@@ -14,25 +17,37 @@ const WALK = {
 		"if (scrollLeft || scrollTop)",
 		"if (scrollTop)",
 	],
-	"forgets that a page scrolls": ["element === elements[0] ||", ""],
-	"forgets that a body scrolls": ["(body|", "("],
-	"forgets that a line of text scrolls": ["|input|", "|"],
-	"trusts a memory that the page made up": ["|select|textarea", ""],
-	"looks at the style in no other way": [
-		'getComputedStyle(element).overflowX !== "visible" ||',
-		"",
+	"forgets that a page scrolls": [
+		"yield element;",
+		'if (element.localName !== "html") yield element;',
+	],
+	"forgets that a body scrolls": [
+		"yield element;",
+		'if (element.localName !== "body") yield element;',
+	],
+	"forgets that a line of text scrolls": [
+		"yield element;",
+		'if (element.localName !== "input") yield element;',
+	],
+	"trusts a memory that the page made up": [
+		"yield element;",
+		`if (!("memory" in Object(window.performance)) || ${LOOKS} || /^(html|body|input)$/.test(element.localName)) yield element;`,
+	],
+	"never looks for scrolled areas": [
+		"yield element;",
+		"if (/^(html|body|input|select|textarea)$/.test(element.localName)) yield element;",
 	],
 	"asks for the style of what is not shown": [
-		"!element.checkVisibility?.() ||",
-		"",
+		"yield element;",
+		`if (${LOOKS} || /^(html|body|input|select|textarea)$/.test(element.localName)) yield element;`,
 	],
 	"never looks at what is not shown": [
-		"for (const element of elements) {",
-		"for (const element of elements) { if (element.checkVisibility?.() === false) continue;",
+		"yield element;",
+		"if (element.checkVisibility?.() !== false) yield element;",
 	],
 	"needs the performance of the browser": [
-		'"memory" in Object(window.performance)',
-		'"memory" in performance',
+		"yield element;",
+		'if ("memory" in performance || element) yield element;',
 	],
 	"scrolls back smoothly": ['behavior: "instant"', 'behavior: "auto"'],
 	"announces scrolls that nobody made": ["restored.add(element);", ""],
@@ -60,27 +75,24 @@ const ANIMATIONS = {
 		'return animation.playState === "finished"; });',
 		"return true; });",
 	],
-	"mixes up the elements": [
-		"effect?.target, effect?.pseudoElement,",
-		"effect?.pseudoElement,",
-	],
+	"mixes up the elements": ["a.effect?.target === b.effect?.target &&", ""],
 	"mixes up the animations of an element": [
-		"effect?.pseudoElement, animationName ?? transitionProperty,",
-		"effect?.pseudoElement,",
+		"(a.animationName ?? a.transitionProperty) === (b.animationName ?? b.transitionProperty)",
+		"true",
 	],
 	"mixes up an element and its pseudo-element": [
-		"effect?.target, effect?.pseudoElement,",
-		"effect?.target,",
+		"a.effect?.pseudoElement === b.effect?.pseudoElement &&",
+		"",
 	],
 	"tells the animations apart before it measures": [
 		"const times = before.map(({ currentTime }) => currentTime);",
-		"const times = before.map(({ currentTime }) => currentTime); const early = before.map(identify);",
-		"const identities = before.map(identify);",
-		"const identities = early;",
+		"const times = before.map(({ currentTime }) => currentTime); const early = before.map(({ effect, animationName, transitionProperty }) => ({ effect: { target: effect?.target, pseudoElement: effect?.pseudoElement }, animationName, transitionProperty }) as StyleAnimation);",
+		"before.findIndex((other)",
+		"early.findIndex((other)",
 	],
 	"takes no name for a name": [
-		"effect?.pseudoElement, animationName ?? transitionProperty,",
-		"effect?.pseudoElement, `${animationName ?? transitionProperty}`,",
+		"(a.animationName ?? a.transitionProperty) === (b.animationName ?? b.transitionProperty)",
+		"`${a.animationName ?? a.transitionProperty}` === `${b.animationName ?? b.transitionProperty}`",
 	],
 	"lets an animation end twice": [
 		"animation.animationName === animationName,",

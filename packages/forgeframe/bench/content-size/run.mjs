@@ -2,10 +2,10 @@
  * Proves a rewrite of the natural size measurement against a baseline, in real
  * browsers.
  *
- *   node packages/forgeframe/bench/content-size/run.mjs check base=git:a7b4301 new=.
+ *   node packages/forgeframe/bench/content-size/run.mjs check base=git:main new=.
  *
- *   … run.mjs mutants base=git:a7b4301 new=.    plants bugs to test the suite
- *   … run.mjs bench base=git:a7b4301 new=.      times every workload
+ *   … run.mjs mutants base=git:main new=.    plants bugs to test the suite
+ *   … run.mjs bench base=git:main new=.      times every workload
  *
  * Each `label=location` is a version: a checkout, a `.ts` file, or `git:<ref>`.
  * The first is the baseline.
