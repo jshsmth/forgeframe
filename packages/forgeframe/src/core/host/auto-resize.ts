@@ -138,11 +138,13 @@ export function watchContentSize(
 			waiting.delete(task);
 			task();
 		};
-		const isFrame = ms === undefined;
-		const id = isFrame ? requestAnimationFrame(run) : setTimeout(run, ms);
-		waiting.set(task, () =>
-			isFrame ? cancelAnimationFrame(id) : clearTimeout(id),
-		);
+		if (ms === undefined) {
+			const id = requestAnimationFrame(run);
+			waiting.set(task, () => cancelAnimationFrame(id));
+		} else {
+			const id = setTimeout(run, ms);
+			waiting.set(task, () => clearTimeout(id));
+		}
 	};
 	const readWindow = (): Size => ({
 		width: followsWidth ? window.innerWidth : 0,

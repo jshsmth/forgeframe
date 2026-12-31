@@ -5,7 +5,7 @@
 export const BUGS = [
 	[
 		"forgets a frame's own cancel function",
-		"isFrame ? cancelAnimationFrame(id) : clearTimeout(id)",
+		"cancelAnimationFrame(id)",
 		"clearTimeout(id)",
 	],
 	[
