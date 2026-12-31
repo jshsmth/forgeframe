@@ -104,17 +104,21 @@ const TEST = {
 		"if (fixedWidth !== undefined)",
 		"if (fixedWidth)",
 	],
-	"does not try a page without room": [
-		"return most === measureIn(NO_ROOM) ? most : undefined;",
-		"return most;",
+	"trusts that an element still follows the page": [
+		"isShort && isFollowing(measureIn(ANY_ROOM))",
+		"isShort",
 	],
-	"takes any width that changed for a part": [
+	"never looks at a page without room": [
+		"const least = measureIn(NO_ROOM);",
+		"const least = width;",
+	],
+	"takes any width that changed for the page's": [
 		"most > FILLS_PAGE && most !== width",
 		"most !== width",
 	],
-	"takes a huge width of its own for a part": ["&& most !== width", ""],
+	"takes a huge width of its own for the page's": ["&& most !== width", ""],
 	"takes less than the page for all of it": ["900_000", "100"],
-	"shortens the test beside animations": ["&& !listAnimations().length", ""],
+	"shortens the test beside animations": ["!listAnimations().length &&", ""],
 	"shortens the test in a page with transitions": [
 		'`${transitionDuration}${transitionDelay}` === "0s0s" &&',
 		"",
@@ -123,11 +127,25 @@ const TEST = {
 		'`${transitionDuration}${transitionDelay}` === "0s0s"',
 		'transitionDuration === "0s"',
 	],
+	"shortens the test in a skipped area": [
+		"!!element.checkVisibility?.({ contentVisibilityAuto: true })",
+		"true",
+	],
+	"does not ask for areas that are skipped outside the window": [
+		"{ contentVisibilityAuto: true }",
+		"",
+	],
 	"turns the order of the widths around": [
 		"const least = measureIn(NO_ROOM);",
 		"const least = measureIn(ANY_ROOM);",
-		"least === measureIn(ANY_ROOM)",
-		"least === measureIn(NO_ROOM)",
+		"const most = measureIn(ANY_ROOM);",
+		"const most = measureIn(NO_ROOM);",
+	],
+	"does the short test in the wrong order": [
+		"if (isShort && isFollowing(measureIn(ANY_ROOM))) return undefined;",
+		"const first = measureIn(ANY_ROOM); if (isShort && isFollowing(first)) return undefined;",
+		"const most = measureIn(ANY_ROOM);",
+		"const most = first;",
 	],
 	"returns the width it has": ["{ width: fixedWidth,", "{ width,"],
 	"measures the height during the test": [
@@ -148,12 +166,6 @@ const TEST = {
 	return page.last;
 }
 function measureAgain(element: MeasuredElement, page: PageKeeper): Size {`,
-	],
-	"remembers what follows the page": [
-		"const { width } = boxOf(element);",
-		"const { width } = boxOf(element); const seen = (page as { seen?: number }).seen; (page as { seen?: number }).seen = width;",
-		"if (fixedWidth !== undefined)",
-		"if (fixedWidth !== undefined && seen !== width)",
 	],
 };
 export const MUTANTS = { ...WALK, ...ANIMATIONS, ...STYLES, ...TEST };

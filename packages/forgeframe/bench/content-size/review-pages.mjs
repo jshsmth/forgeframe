@@ -693,6 +693,21 @@ export const REVIEW_PAGES = Object.entries({
 		},
 	),
 	"huge width of its own": card("width:950000px", "x"),
+	"huge width of its own, in a row that shrinks": card("width:950000px", "x", {
+		css: "main{display:flex}",
+	}),
+	"follows the page until it gets a huge width": card("", TEXT, {
+		page: {
+			steps: [
+				{},
+				{},
+				{ change: 'card.style.width = "950000px"' },
+				{},
+				{ change: 'card.style.width = ""' },
+				{},
+			],
+		},
+	}),
 	"half of the page": card("width:50%", TEXT),
 	"limited, on a page with a larger minimum": card("max-width:300px", "x", {
 		css: "html{min-width:500px}",
