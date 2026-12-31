@@ -708,6 +708,44 @@ export const REVIEW_PAGES = Object.entries({
 			],
 		},
 	}),
+	"skipped content in the element": card("", "<p>some words</p>x", {
+		css: "#card p{content-visibility:auto}",
+		page: {
+			steps: [{}, {}, { change: 'card.append("more words")' }, {}],
+		},
+	}),
+	"skipped content with a size of its own in the element": card(
+		"",
+		"<p>some words</p>x",
+		{
+			css: "#card p{content-visibility:auto;contain-intrinsic-size:auto 170px auto 30px}",
+			page: {
+				steps: [{}, {}, { change: 'card.append("more words")' }, {}],
+			},
+		},
+	),
+	"skipped content far down in the element": card("", "<p>some words</p>x", {
+		css: "#card p{content-visibility:auto;margin-top:5000px;contain-intrinsic-width:auto 170px}",
+		page: {
+			steps: [{}, {}, { change: 'card.append("more words")' }, {}],
+		},
+	}),
+	"hidden content in the element": card("", "<p>some words</p>x", {
+		css: "#card p{content-visibility:hidden;contain-intrinsic-size:170px 30px}",
+		page: {
+			steps: [{}, {}, { change: 'card.append("more words")' }, {}],
+		},
+	}),
+	"skipped content in an element with a fixed width": card(
+		"",
+		"<p>some words</p>x",
+		{
+			css: "#card{width:250px} #card p{content-visibility:auto}",
+			page: {
+				steps: [{}, {}, { change: 'card.append("more words")' }, {}],
+			},
+		},
+	),
 	"half of the page": card("width:50%", TEXT),
 	"limited, on a page with a larger minimum": card("max-width:300px", "x", {
 		css: "html{min-width:500px}",
