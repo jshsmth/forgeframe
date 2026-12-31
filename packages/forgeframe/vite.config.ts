@@ -27,7 +27,11 @@ export default defineConfig({
 			external: ["react"],
 			// A repeated string compresses better than the name of a constant.
 			optimization: { inlineConst: true },
-			output: { chunkFileNames: "shared-[hash].js" },
+			output: {
+				chunkFileNames: "shared-[hash].js",
+				// Minifiers write a `const` where it is used, but not a `var`.
+				topLevelVar: false,
+			},
 		},
 		sourcemap: false,
 		minify: "oxc",

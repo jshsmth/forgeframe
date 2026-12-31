@@ -27,6 +27,8 @@ export default defineConfig({
 			optimization: { inlineConst: true },
 			// People copy this file to their own servers, away from LICENSE.
 			output: {
+				// Minifiers write a `const` where it is used, but not a `var`.
+				topLevelVar: false,
 				postBanner: `/*! ForgeFrame v${version} | MIT License | https://github.com/jshsmth/forgeframe */`,
 			},
 		},
