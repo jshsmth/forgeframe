@@ -22,14 +22,39 @@ const ANY_ROOM = "1000000px";
  */
 const ANNOUNCE_FRAMES = 2;
 
-/** Every element below `root`, also in the shadow roots and frames a script can reach. */
-function* elementsIn(root: ParentNode): Generator<Element> {
-	for (const element of root.querySelectorAll("*")) {
-		yield element;
+/** Elements that can scroll whatever their style says. */
+const SCROLLS_ANYWAY = /^(body|input|select|textarea)$/;
+
+type Position = [left: number, top: number];
+
+/** Every scrolled element with its position, also in the shadow roots and frames a script can reach. */
+function findScrolled(
+	root: ParentNode,
+	scrolled: [element: Element, position: Position][] = [],
+): [element: Element, position: Position][] {
+	// Only Chromium has this memory, unless a page made it up. There a style is read
+	// faster than a scroll position, so it finds the few areas that can scroll by it.
+	const isStyleFaster = "memory" in Object(window.performance);
+	const elements = root.querySelectorAll("*");
+	for (const element of elements) {
+		// The style of an element that is not shown is not there yet. Asking for it can
+		// download a font, which the page can hear of.
+		if (
+			!isStyleFaster ||
+			!element.checkVisibility?.() ||
+			getComputedStyle(element).overflowX !== "visible" ||
+			element === elements[0] ||
+			SCROLLS_ANYWAY.test(element.localName)
+		) {
+			const { scrollLeft, scrollTop } = element;
+			if (scrollLeft || scrollTop)
+				scrolled.push([element, [scrollLeft, scrollTop]]);
+		}
 		const inner =
 			element.shadowRoot ?? (element as HTMLIFrameElement).contentDocument;
-		if (inner) yield* elementsIn(inner);
+		if (inner) findScrolled(inner, scrolled);
 	}
+	return scrolled;
 }
 
 /** A CSS animation or transition; each has one of the two names. */
@@ -42,11 +67,17 @@ type StyleAnimation = Animation & {
 const listAnimations = (): StyleAnimation[] =>
 	(document.getAnimations?.() ?? []) as StyleAnimation[];
 
-const isSameAnimation = (a: StyleAnimation, b: StyleAnimation): boolean =>
-	a.effect?.target === b.effect?.target &&
-	a.effect?.pseudoElement === b.effect?.pseudoElement &&
-	(a.animationName ?? a.transitionProperty) ===
-		(b.animationName ?? b.transitionProperty);
+/** What tells an animation or transition from the others of a page. */
+const identify = ({
+	effect,
+	animationName,
+	transitionProperty,
+}: StyleAnimation) =>
+	[
+		effect?.target,
+		effect?.pseudoElement,
+		animationName ?? transitionProperty,
+	] as const;
 
 /**
  * Runs a measurement and puts back the animations it started again. A width that
@@ -63,12 +94,19 @@ function keepAnimations(measure: () => void): {
 	const before = listAnimations();
 	const times = before.map(({ currentTime }) => currentTime);
 	measure();
+	// Asking each of many animations for these again would take longer.
+	const identities = before.map(identify);
 	const ended = listAnimations().filter((animation) => {
 		if (before.includes(animation)) return false;
-		const old = before.findIndex((other) => isSameAnimation(other, animation));
+		const identity = identify(animation);
+		const old = identities.findIndex((other) =>
+			other.every((part, index) => part === identity[index]),
+		);
 		if (old < 0) animation.cancel();
 		else if (animation.animationName)
 			animation.currentTime = times[old] ?? null;
+		// Reading this brings the styles up to date, which can start or end the animations
+		// that come next, so it has to follow each change.
 		return animation.playState === "finished";
 	});
 	return { before, ended };
@@ -92,7 +130,6 @@ export interface PageKeeper {
  * @param signal - Stops listening to the page
  */
 export function createPageKeeper(signal: AbortSignal): PageKeeper {
-	type Position = [left: number, top: number];
 	const restored = new WeakSet<Element>();
 	const announced = new WeakMap<Element, Position>();
 	const isAt = (element: Element, position: Position | undefined): boolean =>
@@ -143,12 +180,7 @@ export function createPageKeeper(signal: AbortSignal): PageKeeper {
 	window.addEventListener("transitionend", onEnd, options);
 	return {
 		keep(measure) {
-			const positions: [element: Element, position: Position][] = [];
-			for (const element of elementsIn(document)) {
-				const { scrollLeft, scrollTop } = element;
-				if (scrollLeft || scrollTop)
-					positions.push([element, [scrollLeft, scrollTop]]);
-			}
+			const positions = findScrolled(document);
 			let measured!: ReturnType<typeof measure>;
 			const kept = keepAnimations(() => {
 				measured = measure();
@@ -233,6 +265,13 @@ function readFixedWidth(element: MeasuredElement): number | undefined {
  * do not, because that width is the one being looked for. An element without
  * content has no width, and neither has a size container such as
  * `container-type: inline-size`, whose width never depends on its content.
+ *
+ * @remarks
+ * This lays out all of the content up to four times: in no room, in any room, as wide
+ * as it wants to be, and as it was. That takes most of the time, and none of them can
+ * be left out, not even when the answer is already certain. Each can start animations
+ * in a container query again, and browsers keep some of what they found for a width.
+ * Both have a part in the size, and a query in a closed shadow root cannot be seen.
  */
 export function measureNaturalSize(
 	element: MeasuredElement,
