@@ -64,6 +64,7 @@ Which suite to run or extend, and the fixtures and conventions they share. Paths
 | `received-requests.test.ts` | Requests that arrive again: which run, wait, or get their answer repeated. |
 | `release.test.ts` | The other window's version and features, read from a complete or malformed handshake. |
 | `protocol.test.ts` | Message envelopes, serialization, and malformed input. |
+| `wire-codec-reference.test.ts` | The wire codec against the plain walk in `reference-wire-codec.ts`, on a sample of the [benchmark's](../../../docs/developing.md#wire-codec-benchmark) generated values and on nodes, events and other windows: message text, errors, and what user code runs. |
 
 ### Props and schemas
 
@@ -202,6 +203,7 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | `supplied-popup.spec.ts` | A popup the page opens on the click and passes to `render()` after asynchronous work, by GET and POST: closed by the user, showing another page, shared by two renders, and under `Cross-Origin-Opener-Policy`. |
 | `self-sizing.spec.ts` | A host that sizes its iframe to its content, with `autoResize` and with the documented `ResizeObserver` pattern, content that animates, follows the iframe's height, grows once in the frame that resizes it, or arrives late in an empty page, a page hidden or emptied while `autoResize` waits for its height to settle, with default and custom loading content, for hosts on the same and on another site. |
 | `values.spec.ts` | Values that need more than JSON, in props, exports, arguments and results, between a page and a widget on another site. Also values made in another window. |
+| `wire-codec.spec.ts` | The comparison of `unit/wire-codec-reference.test.ts` in each browser, with its own nodes, events and error texts, and with a window of another site. |
 | `auto-width.spec.ts` | A width that follows the content: containers, borders, right-to-left pages, percentages, one element that comes and goes, scroll positions, scroll bars that take space, zoom, and content that never settles. Zoom is a device scale factor. Firefox shows scroll bars only on a display, so those tests need `xvfb-run` there. |
 | `hidden-layout.spec.ts` | Widgets with `autoResize` in a closed tab panel, accordion or dialog, in a scrolling area, a carousel, a `content-visibility` section and a shadow root: eager and lazy, shown and hidden repeatedly, a dialog closed while its widget loads, a widget hidden through ForgeFrame or shown full screen, and a page that copies the widget's element. |
 | `small-screen.spec.ts` | A widget on a phone-sized page that is turned, zoomed and narrowed while it is open. The test changes the viewport and the CSS zoom; it cannot turn a device or pinch to zoom. |
@@ -295,6 +297,8 @@ Rules for documentation examples (`scripts/check-document-examples.mjs`):
 | `render-validation.ts` | Runs the schema and `validate` checks of render admission without opening a host. |
 | `peer-host-origin.ts` | Marks unrendered instances as connected to a verified host origin, so peer tests need no host per peer. |
 | `frame-window.ts` | `createFrameWindow`, a real second window, open or reported closed. Use it instead of casting a partial object to `Window`. |
+| `reference-wire-codec.ts` | The wire codec of 3.0.0 as a plain walk, which defines what the codec in `src` must do. Change it only together with a rule. |
+| `wire-codec-versions.ts` | The two codecs in the form that the comparison takes. |
 | `posted-messages.ts` | Dispatches a request from a recording window and reads the replies posted to it. |
 | `host-fixtures.ts` | The payload and host that the host lifecycle suites share. |
 

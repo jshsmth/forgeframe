@@ -27,6 +27,14 @@ export function indexGraph(root) {
 	}
 	return ids;
 }
+/** Where an error was made, which differs between two runs. Each engine has its own. */
+const MADE_AT = new Set(
+	"stack line column sourceURL fileName lineNumber columnNumber".split(" "),
+);
+/** A window has thousands of fields. Another site's has no document to read. */
+const isWindow = (v) =>
+	Object.hasOwn(v, "window") && Object.hasOwn(v, "frames");
+const isErrorLike = (v) => v instanceof Error || Object.hasOwn(v, "stack");
 export function describe(value, inputIds = new Map()) {
 	const seen = new Map();
 	const go = (v) => {
@@ -40,6 +48,7 @@ export function describe(value, inputIds = new Map()) {
 		if (seen.has(v)) return `<out${seen.get(v)}>`;
 		seen.set(v, seen.size);
 		if (typeof v === "function") return `fn:${v.name}`;
+		if (isWindow(v)) return "window";
 		const p = Object.getPrototypeOf(v);
 		const proto =
 			p === Object.prototype
@@ -51,7 +60,8 @@ export function describe(value, inputIds = new Map()) {
 						: p === Date.prototype
 							? `D${+v}`
 							: (p.constructor?.name ?? "?");
-		return `${proto}{${Reflect.ownKeys(v)
+		return `${proto}${v instanceof RegExp ? v : ""}{${Reflect.ownKeys(v)
+			.filter((k) => !(MADE_AT.has(k) && isErrorLike(v)))
 			.map((k) => {
 				const d = Object.getOwnPropertyDescriptor(v, k);
 				return `${String(k)}${d.enumerable ? "" : "!e"}${d.configurable ? "" : "!c"}:${"value" in d ? (d.writable ? "" : "!w") + go(d.value) : "accessor"}`;

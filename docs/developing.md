@@ -5,7 +5,7 @@ desc: Local setup, the dev page, wiki maintenance, checks, and the release workf
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-31T01:47:36Z
+updated: 2026-12-31T03:22:55Z
 ---
 
 # Developing ForgeFrame
@@ -123,6 +123,18 @@ node packages/forgeframe/bench/run.mjs base=git:main new=packages/forgeframe
 ```
 
 It compares outputs, identity, errors, and side effects on 40,000 seeded cases and a list of edge cases, then reports latency and allocated memory. It fails when any behavior differs; set `VERBOSE=1` to print the differences. It takes about half a minute and is not part of CI.
+
+### Wire codec benchmark
+
+Run this after a change to `communication/value-codec.ts`, `utils/wire-value.ts` or the realm checks they use:
+
+```bash
+node packages/forgeframe/bench/run-wire.mjs base=git:main new=packages/forgeframe
+```
+
+It sends about 125,000 generated values and 80,000 random ones through both versions: every kind of value in every position, with and without a schema, in pages that patched or froze built-ins, and every pair of kinds. It compares the message text, the error and its causes, each read that the page can see, the function registrations, and what each version decodes from the other's message. Then it reports latency and allocated memory. Nothing else should run meanwhile; it takes two to three minutes for each version. CI runs a small part of the same comparison against `tests/reference-wire-codec.ts`, in jsdom and in each browser.
+
+Two rules keep such a change honest. Add the case first when a review finds an input that the generator lacks. Plant a bug in the new code and see that the comparison fails.
 
 ### TypeScript and Biome
 
