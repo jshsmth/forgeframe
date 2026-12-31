@@ -2269,7 +2269,7 @@ test("a host with '*' admits a real cross-origin consumer and binds its exact or
 			);
 	}, attackerOrigin);
 	expect(outcome).toBe("rendered");
-	const frame = await widgetDocument(page, hostOrigin);
+	const frame = await widgetDocument(page, attackerOrigin);
 	await frame.waitForFunction(() => window.ready);
 	expect(
 		await frame.evaluate(() => ({
