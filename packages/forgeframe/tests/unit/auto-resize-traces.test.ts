@@ -1,0 +1,28 @@
+import { describe, expect, it, vi } from "vitest";
+import { watchContentSize } from "@/core/host/auto-resize";
+import { replay, SCENARIOS } from "../../bench/auto-resize/golden.mjs";
+import traces from "./auto-resize-traces.json";
+
+/** Puts the simulated browser in the place of jsdom for this test. */
+const install = (globals: Record<string, unknown>) => {
+	for (const [name, value] of Object.entries(globals))
+		vi.stubGlobal(name, value);
+	return watchContentSize;
+};
+
+// The recorded traces come from `bench/auto-resize/record.mjs`. The comparison of
+// two versions over many more scenarios is `bench/auto-resize/run.mjs`.
+describe("autoResize in a simulated browser", () => {
+	it("has a recorded trace for each scenario", () => {
+		expect(Object.keys(traces)).toEqual(SCENARIOS.map(({ name }) => name));
+	});
+
+	it.each(SCENARIOS)(
+		"reports, warns and cleans up as before: $name",
+		(scenario) => {
+			expect(replay(scenario, install)).toEqual(
+				traces[scenario.name as keyof typeof traces],
+			);
+		},
+	);
+});
