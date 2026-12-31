@@ -26,13 +26,20 @@ const scripts = ["harness.js", "timing.js"].map((name) =>
 	readFileSync(new URL(name, import.meta.url), "utf8"),
 );
 
-export async function openHarness(browser, url, options = {}) {
+export async function openHarness(browser, url, options = {}, tries = 3) {
 	const context = await browser.newContext({
 		viewport: { width: 1000, height: 700 },
 		...options,
 	});
 	const page = await context.newPage();
-	await page.goto(url, { timeout: 120_000 });
+	try {
+		await page.goto(url, { timeout: 20_000 });
+	} catch (error) {
+		// WebKit rarely never gets an answer. A new tab does.
+		await context.close();
+		if (tries === 0) throw error;
+		return openHarness(browser, url, options, tries - 1);
+	}
 	for (const content of scripts) await page.addScriptTag({ content });
 	return page;
 }

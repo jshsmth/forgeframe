@@ -92,11 +92,9 @@ export async function checkEngine(
 			const suspects = results.filter(({ versions }) =>
 				Object.values(versions).some(({ different }) => different.length > 0),
 			);
-			const again = async () => {
-				for (let one = suspects.shift(); one; one = suspects.shift())
-					await repeat(browser, server.url, versions, one.page, one);
-			};
-			await Promise.all(Array.from({ length: tabs }, again));
+			// One at a time, because a busy computer can swallow an event.
+			for (const one of suspects)
+				await repeat(browser, server.url, versions, one.page, one);
 		}
 	} finally {
 		await browser.close();

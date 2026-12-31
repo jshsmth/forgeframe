@@ -842,6 +842,29 @@ export const EDGE_PAGES = Object.entries({
 			}),
 		]),
 	),
+	...Object.fromEntries(
+		[
+			["max-width:90%", `card.style.maxWidth = "210px"`],
+			["max-width:210px", `card.style.maxWidth = "90%"`],
+			["min-width:10px", `card.style.minWidth = "300px"`],
+			["min-width:300px", `card.style.minWidth = "10px"`],
+			["min-width:90%", `card.style.minWidth = "300px"`],
+			["padding:0", `card.style.padding = "0 90px"`],
+			["font-size:16px", `card.style.fontSize = "40px"`],
+			["max-width:90%", `main.style.minWidth = "600px"`],
+			["width:200px;max-width:400px", `card.style.maxWidth = "100px"`],
+		].flatMap(([style, change]) =>
+			["9s steps(2,end)", "9s steps(2,start)", ".05s steps(1,end)"].map(
+				(time) => [
+					`${style}, then ${change} in ${time}`,
+					card(`transition:all ${time}`, "some text", {
+						css: `#card{${style}} main{transition:all ${time}}`,
+						page: { steps: [{}, {}, { change }, {}, { settle: 60 }] },
+					}),
+				],
+			),
+		),
+	),
 	"in the middle of getting another width": card(
 		"width:200px;transition:width 9s steps(2,start)",
 		LONG,
