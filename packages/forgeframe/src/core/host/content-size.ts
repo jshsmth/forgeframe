@@ -15,8 +15,12 @@ export type MeasuredElement = Element & ElementCSSInlineStyle;
 const NO_ROOM = "1px";
 const ANY_ROOM = "1000000px";
 
-/** How long the browser may take to announce an animation that was put back. */
-const ANNOUNCE_MS = 100;
+/**
+ * How many frames the browser may take to announce an animation that was put
+ * back: Firefox starts it in one and ends it in the next. Not a time, because a
+ * busy page can draw its next frame at any time.
+ */
+const ANNOUNCE_FRAMES = 2;
 
 /** Every element below `root`, also in the shadow roots and frames a script can reach. */
 function* elementsIn(root: ParentNode): Generator<Element> {
@@ -105,7 +109,14 @@ export function createPageKeeper(signal: AbortSignal): PageKeeper {
 		before: [],
 		ended: [],
 	};
-	let endedAt = 0;
+	/** The frame waited for while the browser may still announce, or zero. */
+	let frame = 0;
+	const waitFrames = (count: number): void => {
+		frame = requestAnimationFrame(() => {
+			frame = 0;
+			if (count > 1) waitFrames(count - 1);
+		});
+	};
 	const onEnd = (event: Event): void => {
 		const { target, elapsedTime, animationName, propertyName } =
 			event as AnimationEvent & TransitionEvent;
@@ -124,8 +135,7 @@ export function createPageKeeper(signal: AbortSignal): PageKeeper {
 							animation.effect?.target === target &&
 							animation.animationName === animationName,
 					);
-		if (isOld && performance.now() - endedAt < ANNOUNCE_MS)
-			event.stopImmediatePropagation();
+		if (isOld && frame) event.stopImmediatePropagation();
 	};
 	const options = { capture: true, signal };
 	window.addEventListener("scroll", onScroll, options);
@@ -140,10 +150,17 @@ export function createPageKeeper(signal: AbortSignal): PageKeeper {
 					positions.push([element, [scrollLeft, scrollTop]]);
 			}
 			let measured!: ReturnType<typeof measure>;
-			({ before, ended } = keepAnimations(() => {
+			const kept = keepAnimations(() => {
 				measured = measure();
-			}));
-			endedAt = performance.now();
+			});
+			before = kept.before;
+			// The ends of an earlier measurement can still be to come.
+			const awaited = frame
+				? ended.filter(({ playState }) => playState === "finished")
+				: [];
+			ended = [...awaited, ...kept.ended];
+			cancelAnimationFrame(frame);
+			waitFrames(ANNOUNCE_FRAMES);
 			for (const [element, position] of positions) {
 				if (isAt(element, position)) continue;
 				const [left, top] = position;

@@ -706,6 +706,51 @@ for (const [name, following] of [
 	});
 }
 
+test("measuring does not replay animations on a page too busy to draw", async ({
+	page,
+}) => {
+	const host = await render(page, {
+		autoResize: { width: true, height: true, element: "#card" },
+		css: `
+			#card{width:100%}
+			#query{container-type:inline-size;height:20px}
+			@keyframes fade{from{opacity:0}}
+			@container (min-width:300px){#stays{animation:fade .1s forwards}}
+			@container (max-width:299px){#moves{opacity:.5}}
+			#moves{transition:opacity .1s}`,
+		body: box(
+			"",
+			`<div id="query"><p id="stays"></p><p id="moves"></p></div>
+			<div style="width:350px;height:30px"></div><i id="text"></i>`,
+		),
+		dimensions: { width: 350, height: 100 },
+	});
+	await expect.poll(() => iframeSize(page)).toMatch(/^350x/);
+	await page.waitForTimeout(500);
+	const events = await host.evaluate(async () => {
+		const heard: string[] = [];
+		for (const name of ["animationend", "transitionend"])
+			document.addEventListener(name, (event) =>
+				heard.push(`${name} ${(event.target as Element).id}`),
+			);
+		let busy = true;
+		// Blocks after each frame, so the browser announces every end late.
+		const block = () => {
+			setTimeout(() => {
+				const until = performance.now() + 150;
+				while (performance.now() < until);
+			});
+			if (busy) requestAnimationFrame(block);
+		};
+		(document.querySelector("#text") as Element).textContent = "!";
+		requestAnimationFrame(block);
+		await new Promise((resolve) => setTimeout(resolve, 1000));
+		busy = false;
+		return heard;
+	});
+	expect(events).toEqual([]);
+});
+
 test("the page hears its own transition end that has a delay and no duration", async ({
 	page,
 }) => {
