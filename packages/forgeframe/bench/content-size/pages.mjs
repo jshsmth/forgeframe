@@ -728,6 +728,96 @@ export const EDGE_PAGES = Object.entries({
 	"slotted into a shadow root": card("", "x", {
 		setup: `document.querySelector("#main").attachShadow({mode:"open"}).innerHTML='<div style="width:230px"><slot></slot></div>';`,
 	}),
+	// Nothing tells that a plain box has a closed shadow root, so only the test sees
+	// what is in it. The proof alone gets these wrong.
+	...Object.fromEntries(
+		Object.entries({
+			"closed shadow root with a width": { inner: "width:230px" },
+			"closed shadow root that gets a width": {
+				steps: [
+					{},
+					{},
+					{ change: `inner.style.width = "230px"` },
+					{},
+					{ change: `card.append("!")`, resize: 230 },
+					{ change: `inner.style.width = ""`, resize: 700 },
+					{},
+				],
+			},
+			"closed shadow root with a row, grows": {
+				inner: "display:flex",
+				style: "width:400px;flex-grow:1",
+				css: "",
+				width: 400,
+			},
+			"closed shadow root with a row, around a parent with a width": {
+				inner: "display:flex",
+				css: "main{width:270px}",
+				body: `<div id="host"><main><div id="card">${LONG}</div></main></div>`,
+			},
+			"borders as wide as its parent may be": {
+				style: "box-sizing:border-box;border:solid;border-width:0 35px",
+				css: "main{max-width:70px}",
+				body: `<div id="host"></div><main><div id="card">x</div></main>`,
+			},
+		}).map(([name, { inner = "", style = "", steps, width, ...rest }]) => [
+			name,
+			card(style, "x", {
+				body: `<div id="host"><div id="card">x</div></div>`,
+				setup: `const root = document.querySelector("#host").attachShadow({mode:"closed"}); root.innerHTML = '<div style="${inner}"><slot></slot></div>'; window.inner = root.firstChild;`,
+				page: {
+					needsTest: true,
+					...(steps && { steps }),
+					...(width && { width }),
+				},
+				...rest,
+			}),
+		]),
+	),
+	"grows a lot in a row that it fills now": card(
+		"width:400px;flex-grow:10",
+		block(900),
+		{ css: "main{display:flex}", page: { width: 400 } },
+	),
+	"in a wrapper that fits, in a row": card("", LONG, {
+		css: "body{display:flex} main{width:270px}",
+	}),
+	"styles that change between two measurements": card("", LONG, {
+		page: {
+			steps: [
+				{},
+				{},
+				{ change: `card.style.width = "250px"` },
+				{},
+				{ change: `card.style.maxWidth = "200px"` },
+				{ change: `card.style.cssText = ""` },
+				{ change: `main.style.width = "300px"` },
+				{ change: `card.style.maxWidth = "50%"` },
+				{ change: `main.style.cssText = "min-width:900px"` },
+				{ change: `main.style.cssText = "display:flex"` },
+				{ change: `main.style.cssText = ""; card.style.cssText = ""` },
+				{ change: `document.documentElement.style.transition = "all 9s"` },
+				{ change: `document.documentElement.style.transition = ""` },
+				{ change: `card.style.cssText = "writing-mode:vertical-rl"` },
+			],
+		},
+	}),
+	"limits that change while the page stays as wide": card(
+		"box-sizing:border-box;padding:0 40px",
+		"x",
+		{
+			page: {
+				width: 80,
+				steps: [
+					{},
+					{},
+					{ change: `main.style.maxWidth = "80px"` },
+					{ change: `main.style.cssText = "min-width:80px"` },
+					{ change: `main.style.cssText = ""; card.append(" words")` },
+				],
+			},
+		},
+	),
 	"text fields that hide their overflow": card(
 		"",
 		`<textarea class="scrolls" id="a" style="overflow:visible;width:100%;height:40px">${TEXT.repeat(20)}</textarea><select class="scrolls" id="s" size="3" style="overflow:visible">${"<option>words</option>".repeat(20)}</select><input class="scrolls" id="i" style="overflow:visible;width:40%" value="${TEXT.repeat(3)}">`,

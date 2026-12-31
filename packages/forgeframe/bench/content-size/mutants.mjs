@@ -1,9 +1,37 @@
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: these are pieces of source code
 /**
- * Realistic mistakes to plant in a version: what a text in its source becomes. A
- * suite that does not notice one of them proves too little.
+ * Realistic mistakes to plant in `content-size.ts`: what a text in its source
+ * becomes. A suite that does not notice one of them proves too little.
  */
-const SHARED = {
+
+/**
+ * Trusts the styles without asking whether the last test agrees. That test would
+ * hide most mistakes in the proof, so the proof has to pass every page without it.
+ */
+export const PROOF_ALONE = [
+	"tested.get(element) === (proven ? now.width : excess) ? proven : undefined",
+	"proven",
+];
+
+/** Without the word that the last test has, planted in the whole measurement. */
+export const MEMORY_MUTANTS = {
+	"trusts the styles alone": PROOF_ALONE,
+	"remembers no width": [
+		"(proven ? now.width : excess)",
+		"(proven ? tested.get(element) : excess)",
+	],
+	"remembers no excess": [
+		"(proven ? now.width : excess)",
+		"(proven ? now.width : tested.get(element))",
+	],
+	"takes a fixed width for fluid": [
+		"tested.set(element, least === most ? least : excess);",
+		"tested.set(element, excess);",
+	],
+};
+
+/** Planted in a version that trusts the proof alone. */
+export const MUTANTS = {
 	"forgets inner trees": ["if (inner) findScrolled(inner, found);", ""],
 	"forgets frames": [
 		"(element as HTMLIFrameElement).contentDocument",
@@ -11,17 +39,17 @@ const SHARED = {
 	],
 	"forgets shadow roots": ["element.shadowRoot ??", ""],
 	"forgets sideways scrolling": [
-		"if (scrollLeft || scrollTop)",
-		"if (scrollTop)",
+		"if (position.left || position.top)",
+		"if (position.top)",
 	],
-	"forgets that the page scrolls": ["!element.parentElement ||", ""],
+	"forgets that the page scrolls": ["(?!html|body|input)", ""],
 	"scrolls back smoothly": ['behavior: "instant"', 'behavior: "auto"'],
 	"leaves new animations running": [
-		"if (!old) animation.cancel();",
-		"if (!old) return false;",
+		"if (index < 0) animation.cancel();",
+		"if (index < 0) return false;",
 	],
 	"leaves restarted animations at their start": [
-		"else if (animation.animationName) animation.currentTime = times.get(old) ?? null;",
+		"else if (animation.animationName) animation.currentTime = times[index] as CSSNumberish | null;",
 		"",
 	],
 	"mixes up the animations of an element": [
@@ -31,6 +59,10 @@ const SHARED = {
 	"mixes up an element and its pseudo-element": [
 		"${effect?.pseudoElement} ",
 		"",
+	],
+	"mixes up the elements": [
+		"targets[index] === target && nameOf(old)",
+		"nameOf(old)",
 	],
 	"lets an animation end twice": [
 		'return animation.playState === "finished";',
@@ -42,11 +74,10 @@ const SHARED = {
 		" && isAt(element, announced.get(element))",
 		"",
 	],
-	"hides ends for ever": ["performance.now() - endedAt < ANNOUNCE_MS", "true"],
+	"hides ends for ever": ["performance.now() - endedAt < 100", "true"],
 	"keeps listening": ["{ capture: true, signal }", "{ capture: true }"],
 	"leaves an empty attribute": [
-		`if (!hadStyles && element.hasAttribute("style"))
-		element.removeAttribute("style");`,
+		'element.toggleAttribute("style", hadStyles);',
 		"",
 	],
 	"loses to an important style": ['value, "important")', "value)"],
@@ -68,207 +99,91 @@ const SHARED = {
 function measureAgain(element: MeasuredElement, page: PageKeeper): Size {`,
 	],
 	"keeps a limit in shares": [
-		`"max-width":
-				getComputedStyle(element).maxWidth.includes("%") && "none",`,
+		'"max-width": maxWidth.includes("%") && "none",',
 		"",
 	],
 	"keeps a minimum in shares": [
-		`"min-width": minWidth.includes("%") && "0",`,
+		'"min-width": minWidth.includes("%") && "0",',
 		"",
 	],
 	"cannot widen an inline element": [
 		'display: display === "inline" && "inline-block",',
 		"",
 	],
-};
-
-const TEST = {
-	"tests while it shrinks": ['"flex-shrink": "0",', ""],
+	"tests while it shrinks": ['"flex-shrink": "0"', ""],
 	"tests without the page as container": ['transform: "translate(0)",', ""],
-	"tests one width": [
-		"return width === measureIn(ANY_ROOM) ? width : undefined;",
-		"return width > 1 ? width : undefined;",
-	],
-};
-
-const TEST_LOCK = {
-	"tests while it shrinks": TEST["tests while it shrinks"],
-	"tests without the page as container":
-		TEST["tests without the page as container"],
-	"tests one width": [
-		"return width === widthIn(ANY_ROOM, element) && width;",
-		"return width > 1 && width;",
-	],
-};
-const DEDUCE = {
-	"tests while it shrinks": ['{ "flex-shrink": "0" }', "{}"],
-	"tests without the page as container":
-		TEST["tests without the page as container"],
-	"tests one width": TEST["tests one width"],
+	"tests one width": ["if (least === most)", "if (least > 1)"],
 	"trusts a page with transitions": [
-		"/[1-9]/.test(transitionDelay + transitionDuration) ||",
-		"",
+		"/[1-9]/.test(style.transition) ? undefined : isFixed",
+		"isFixed",
 	],
-	"trusts a page with a delay": ["transitionDelay +", ""],
-	"trusts an element in a shadow root": ["|| !root.contains(element)", ""],
-	"trusts any tag": ["PLAIN_TAG.test(box.localName) &&", ""],
-	"trusts slotted elements": ["!box.assignedSlot &&", ""],
+	"trusts an element in a shadow root": [
+		"if (!box) return undefined;",
+		"if (!box) return isFixed;",
+	],
+	"trusts any tag": ["(?:html|body|main|div|section|form)", "\\S+"],
+	"trusts slotted elements": [" || box.assignedSlot", ""],
 	"trusts negative margins": [
-		'!(style.marginLeft + style.marginRight).includes("-") &&',
-		"",
+		"(((none|auto|[\\d.px%]+) )+)",
+		"(((none|auto|[-\\d.px%]+) )+)",
 	],
-	"trusts positions": ['"position float', '"float'],
-	"trusts floats": ['"position float', '"position'],
+	"trusts keywords as a limit": [
+		"(((none|auto|[\\d.px%]+) )+)",
+		"(((none|auto|max-content|min-content|[\\d.px%]+) )+)",
+	],
+	"trusts keywords as a minimum": [
+		"(auto|[\\d.px%]+)",
+		"(auto|max-content|min-content|[\\d.px%]+)",
+	],
+	"trusts positions": [" position float", " float"],
+	"trusts floats": [" position float", " position"],
 	"trusts a box in a container query": [
 		" container-type aspect-ratio",
 		" aspect-ratio",
 	],
-	"trusts a ratio": [" aspect-ratio column-count", " column-count"],
-	"trusts a number of columns": [" column-count column-width", " column-width"],
-	"trusts a width of columns": [" column-width offset-path", " offset-path"],
+	"trusts a ratio": [" aspect-ratio columns", " columns"],
+	"trusts columns": [" columns offset-path", " offset-path"],
 	"trusts boxes on a path": [" offset-path rotate", " rotate"],
-	"trusts scaled boxes": [" scale transform", " transform"],
 	"trusts turned boxes": [" rotate scale", " scale"],
+	"trusts scaled boxes": [" scale transform", " transform"],
 	"trusts transformed boxes": [" transform writing-mode", " writing-mode"],
 	"trusts vertical text": [" writing-mode zoom", " zoom"],
 	"trusts zoomed boxes": [" writing-mode zoom", " writing-mode"],
-	"trusts only the element": ["box = box.parentElement", "box = null"],
+	"trusts only the element": ["if (box === getRoot())", "if (true)"],
 	"trusts any parent": [
-		"if (!(isPart || isSettled) || !isPlain(box, style)) return undefined;",
-		"if (!isPlain(box, style)) return undefined;",
+		"isFixed || (hasOwnWidth && box === element) ? undefined",
+		"true ? undefined",
+	],
+	"trusts a row around a parent with a width": [
+		"(hasOwnWidth && box === element)",
+		"hasOwnWidth",
 	],
 	"stops at a fixed box": [
-		"if (isSettled || box === root) continue;",
-		"if (isSettled || box === root) break;",
+		"return readIsFixed( element,",
+		"return isFixed || readIsFixed( element,",
 	],
 	"forgets a share as the limit": [
-		'return isFixed && own.maxWidth.includes("%") ? undefined : isFixed;',
-		"return isFixed;",
+		"least + limits + maxWidth",
+		"least + limits",
 	],
-	"forgets that a flex item grows": ['own.flexGrow === "0" &&', ""],
-	"forgets the basis of a flex item": ['&& own.flexBasis === "auto"', ""],
-	"forgets the minimum": ["&& parseFloat(minWidth) < content", ""],
-	"forgets padding in the minimum": [
-		"- parseFloat(own.paddingLeft) - parseFloat(own.paddingRight)",
+	"forgets shares of a fixed box": ["least + limits + maxWidth", "maxWidth"],
+	"forgets that a flex item grows": ["/ 0 \\S+ auto $/.test(limits) &&", ""],
+	"mistakes a large growth for none": ["/ 0 \\S+ auto $/", "/0 \\S+ auto $/"],
+	"forgets the basis of a flex item": ["/ 0 \\S+ auto $/", "/ 0 \\S+ \\S+ $/"],
+	"forgets the minimum": [
+		"(parseFloat(least) || 50) >= content",
+		"50 >= content",
+	],
+	"forgets the padding": [
+		'- 4 * Math.max(...padding.split(" ").map(parseFloat))',
 		"",
 	],
 	"trusts the style over the box": [
-		"Math.abs(parseFloat(width) - parseFloat(style.width)) < 0.02 &&",
-		"",
+		"width === style.width",
+		"/px/.test(width)",
 	],
-	"forgets shares of a fixed box": [
-		'.some((value) => value.includes("%"))',
-		".some(() => false)",
-	],
-	"trusts an animated width": ["box.getAnimations().length === 0", "true"],
-	"takes a share for a fixed width": [
-		"isFixed = PIXELS.test(width) &&",
-		'isFixed = width !== "auto" &&',
-	],
-};
-
-const SHARED_LOCK = {
-	...SHARED,
-	"keeps a limit in shares": [
-		`"max-width": maxWidth.includes("%") && "none",`,
-		"",
-	],
-	"returns the last size": SHARED["returns the last size"].map((text) =>
-		text.replaceAll(": Size", ": { width: number; height: number }"),
-	),
-};
-const LOCK = {
-	...TEST_LOCK,
-	"freezes turned boxes": [
-		'style.transform + style.rotate + style.offsetPath !== "nonenonenone" ||',
-		"",
-	],
-	"freezes columns": [
-		'style.columnCount + style.columnWidth !== "autoauto"',
-		"false",
-	],
-	"freezes what the page skips": ['contentVisibility === "visible" &&', ""],
-	"freezes tables and inline boxes": [
-		"/^(inline-)?(block|flex|grid)$|^flow-root$|^list-item$/.test(display) &&",
-		"",
-	],
-	"freezes vertical text": ['writingMode === "horizontal-tb" &&', ""],
-	"freezes in a page with transitions": [
-		`!/[1-9]/.test(
-			getComputedStyle(document.documentElement).transitionDuration,
-		) &&`,
-		"",
-	],
-	"freezes animations": [
-		`!listAnimations().some(({ effect }) =>
-			element.contains(effect?.target ?? null),
-		)`,
-		"true",
-	],
-	"frozen: takes empty content for the content": [
-		"if (emptyInNone === fullInAny) return emptyInNone;",
-		"if (emptyInNone === emptyInAny) return emptyInNone;",
-	],
-	"frozen: takes any difference for fluid": [
-		"return fullInNone < emptyInAny ? false : undefined;",
-		"return false;",
-	],
-	"frozen: has no large content": ["measure(ANY_ROOM);", 'measure("9px");'],
-};
-
-const OVERLAY = {
-	...TEST,
-	"overlays boxes in a container query": [
-		'(box !== element && style.containerType !== "normal") ||',
-		"",
-	],
-	"overlays columns": [
-		'style.columnCount + style.columnWidth !== "autoauto" ||',
-		"",
-	],
-	"overlays turned boxes": [
-		'style.transform + style.rotate + style.offsetPath !== "nonenonenone" ||',
-		"",
-	],
-	"overlays tables": ['style.display.startsWith("table") ||', ""],
-	"overlays vertical text": ['style.writingMode !== "horizontal-tb"', "false"],
-	"overlays a page with transitions": ["hasTransitions(root) ||", ""],
-	"overlays an element with transitions": ["!isPlain(element) ||", ""],
-	"overlay: leaves the animation": ["animation.cancel();\n	}", "}"],
-	"overlay: loses to an important style": [
-		"return isLaidOver ? measure() : undefined;",
-		"return measure();",
-	],
-	"overlay: calls an equal width fluid": [
-		"return least < most ?",
-		"return least <= most ?",
-	],
-	"overlay: forgets the smallest width": [
-		"max(${smallest}, min(size, ${width}))",
-		"min(size, ${width})",
-	],
-	"overlay: forgets the largest width": [
-		"min(${largest}, max(size, ${width}))",
-		"max(size, ${width})",
-	],
-	"overlay: reads the content too early": [
-		"most > current ? measureContent() : undefined",
-		"{ width: most, height: element.getBoundingClientRect().height }",
-	],
-};
-
-export const MUTANTS = {
-	deduce: { ...SHARED, ...DEDUCE },
-	lock: { ...SHARED_LOCK, ...LOCK },
-	overlay: {
-		...SHARED,
-		...OVERLAY,
-		"keeps a limit in shares": [
-			`display: display === "inline" && "inline-block",
-				"max-width": maxWidth.includes("%") && "none",`,
-			'display: display === "inline" && "inline-block",',
-		],
-	},
+	"trusts an animated width": ["&& !box.getAnimations().length", ""],
+	"takes a width for a share": ["/px/.test(width) ||", ""],
 };
 
 /** The source with one mistake, or an error when its text is not there. */

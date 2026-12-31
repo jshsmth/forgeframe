@@ -4,8 +4,8 @@
  *
  *   node packages/forgeframe/bench/content-size/run.mjs check base=git:a7b4301 new=.
  *
- *   … run.mjs mutants base=git:a7b4301 deduce=.    plants bugs to test the suite
- *   … run.mjs bench base=git:a7b4301 deduce=.      times every workload
+ *   … run.mjs mutants base=git:a7b4301 new=.    plants bugs to test the suite
+ *   … run.mjs bench base=git:a7b4301 new=.      times every workload
  *
  * Each `label=location` is a version: a checkout, a `.ts` file, or `git:<ref>`.
  * The first is the baseline.
@@ -18,7 +18,7 @@
 import process from "node:process";
 import { ENGINES, openHarness, startServer } from "./browsers.mjs";
 import { checkEngine, summarize } from "./check.mjs";
-import { MUTANTS, plant } from "./mutants.mjs";
+import { MEMORY_MUTANTS, MUTANTS, PROOF_ALONE, plant } from "./mutants.mjs";
 import { NONE, readSource, toExpression } from "./versions.mjs";
 import { WORKLOADS } from "./workloads.mjs";
 
@@ -45,13 +45,21 @@ function toVersions({ base, ...others }) {
 		control: code,
 		again: code,
 		...Object.fromEntries(
-			Object.entries(others).map(([name, source]) => [
-				name,
-				toExpression(source),
+			Object.entries(others).flatMap(([name, source]) => [
+				[name, toExpression(source)],
+				...(source.includes(PROOF_ALONE[0])
+					? [[PROOF, toExpression(plant(source, PROOF_ALONE))]]
+					: []),
 			]),
 		),
 	};
 }
+
+/**
+ * The version that trusts the proof from the styles alone. It has to pass every
+ * page that does not need the test.
+ */
+const PROOF = "proof";
 
 async function check() {
 	const versions = toVersions(sources);
@@ -69,7 +77,8 @@ async function check() {
 	);
 }
 
-function report(engine, name, results) {
+function report(engine, name, all) {
+	const results = all.filter(({ page }) => name !== PROOF || !page.needsTest);
 	const { pages, failed, calmer, once } = summarize(results, name);
 	const crashed = results.filter(({ crash }) => crash);
 	const rate = ((100 * failed.length) / pages).toFixed(1);
@@ -99,10 +108,16 @@ function report(engine, name, results) {
  */
 async function mutants() {
 	const label = Object.keys(sources)[1];
-	const source = sources[label];
-	const all = Object.entries(MUTANTS[label] ?? {}).filter(
-		([name]) => !env.ONLY || name.includes(env.ONLY),
-	);
+	const wanted = (mutants) =>
+		Object.entries(mutants).filter(
+			([name]) => !env.ONLY || name.includes(env.ONLY),
+		);
+	const proof = plant(sources[label], PROOF_ALONE);
+	const groups = [
+		[proof, wanted(MUTANTS)],
+		[sources[label], wanted(MEMORY_MUTANTS)],
+	];
+	const all = groups.flatMap(([, mutants]) => mutants);
 	const base = toExpression(sources.base);
 	const noticed = new Map();
 	const options = {
@@ -114,7 +129,7 @@ async function mutants() {
 		!crash &&
 		versions[name].different.length > 0 &&
 		versions.unbroken.different.length === 0;
-	const run = async (engine, group) => {
+	const run = async (engine, source, group) => {
 		const versions = {
 			none: NONE,
 			base,
@@ -170,11 +185,12 @@ async function mutants() {
 		}
 	};
 	// One engine that notices a mistake is enough, so the next gets what is left.
-	for (const engine of engines) {
-		const left = all.filter(([name]) => !noticed.has(name));
-		for (let from = 0; from < left.length; from += 14)
-			await run(engine, left.slice(from, from + 14));
-	}
+	for (const engine of engines)
+		for (const [source, mutants] of groups) {
+			const left = mutants.filter(([name]) => !noticed.has(name));
+			for (let from = 0; from < left.length; from += 14)
+				await run(engine, source, left.slice(from, from + 14));
+		}
 	for (const [name] of all)
 		console.log(
 			noticed.has(name)

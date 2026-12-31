@@ -5,7 +5,7 @@ desc: Local setup, the dev page, wiki maintenance, checks, and the release workf
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-31T04:10:11Z
+updated: 2026-12-31T05:26:46Z
 ---
 
 # Developing ForgeFrame
@@ -130,14 +130,14 @@ Run these after a change to `src/core/host/content-size.ts`, with the version to
 
 ```bash
 cd packages/forgeframe/bench/content-size
-node --no-warnings run.mjs check base=git:main deduce=../../../..
-node --no-warnings run.mjs bench base=git:main deduce=../../../..
-node --no-warnings run.mjs mutants base=git:main deduce=../../../..
+node --no-warnings run.mjs check base=git:main new=../../../..
+node --no-warnings run.mjs bench base=git:main new=../../../..
+node --no-warnings run.mjs mutants base=git:main new=../../../..
 ```
 
-- **`check`** runs the versions on the same pages, seeded and handwritten, and compares the measured size and everything the page can notice: scroll positions, animations, events, inline styles, observers and listeners. It fails when a version differs. A version may disturb the page less than the baseline; those pages count as calmer.
+- **`check`** runs the versions on the same pages, seeded and handwritten, and compares the measured size and everything the page can notice: scroll positions, animations, events, inline styles, observers and listeners. It fails when a version differs. A version may disturb the page less than the baseline; those pages count as calmer. The version `proof` is the new one without its safety net: it concludes from the styles alone whether a width is fixed.
 - **`bench`** times every workload in each browser. Run it with nothing beside it.
-- **`mutants`** plants bugs in the version named `deduce` and fails when the pages do not notice one.
+- **`mutants`** plants bugs in the version named second and fails when the pages do not notice one.
 
 The comment in `run.mjs` lists the settings, such as `ENGINES=webkit`, `SEEDS=50` and `PAGE="seed 12"` for one page. None of them is part of CI.
 
