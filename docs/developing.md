@@ -102,6 +102,14 @@ The test index lists [what `npm run test:package` checks, and how to write docum
 
 Each entry (`forgeframe` and `forgeframe/react`) is measured with the shared chunks it imports, and so is the classic script `forgeframe.global.js`. The budgets are in `packages/forgeframe/scripts/check-bundle-size.mjs`; raise one only in the change that needs the extra bytes, and say why in its description.
 
+To see what customers download, compare versions with the same bundler. This builds each version, bundles pages that import different parts of it, and reports gzip and brotli:
+
+```bash
+node packages/forgeframe/scripts/measure-bundles.mjs 3.0.0=npm:forgeframe@3.0.0 main=git:main new=packages/forgeframe
+```
+
+Add `--modules` for the bytes of each source module in each bundle. It takes about 20 seconds and is not part of CI.
+
 ### Props benchmark
 
 Run this after a change to the validation in `src/props`, with the version to compare against first:
