@@ -275,10 +275,17 @@ describe("package contract", () => {
 	);
 
 	it.each([
-		{ create: 30, initHost: 1, failing: "create and prop (embedding page)" },
-		{ create: 1, initHost: 20, failing: "initHost only (widget page)" },
+		{
+			create: 30,
+			initHost: 1,
+			failing: [
+				"create and prop (embedding page)",
+				"create and three prop types",
+			],
+		},
+		{ create: 1, initHost: 20, failing: ["initHost only (widget page)"] },
 	])(
-		"should check what the $failing downloads",
+		"should check what each page downloads ($failing)",
 		({ create, initHost, failing }) => {
 			const dir = mkdtempSync(join(tmpdir(), "forgeframe-size-"));
 			try {
@@ -297,7 +304,9 @@ describe("package contract", () => {
 				);
 				expect(result.error).toBeUndefined();
 				expect(result.status).toBe(1);
-				expect(result.stderr.trim()).toBe(`${failing} exceeds its gzip budget`);
+				expect(result.stderr.trim().split("\n")).toEqual(
+					failing.map((page) => `${page} exceeds its gzip budget`),
+				);
 			} finally {
 				rmSync(dir, { recursive: true, force: true });
 			}

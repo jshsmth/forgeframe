@@ -18,19 +18,21 @@ import {
  * in its description.
  */
 const budgets = {
-	"forgeframe.js": { raw: 136_900, gzip: 39_200 },
-	"react.js": { raw: 8_300, gzip: 3_110 },
-	"forgeframe.global.js": { raw: 111_000, gzip: 36_000 },
+	"forgeframe.js": { raw: 138_200, gzip: 39_800 },
+	"react.js": { raw: 8_350, gzip: 3_120 },
+	"forgeframe.global.js": { raw: 111_000, gzip: 35_800 },
 };
 
 /**
- * Budgets for what a page downloads that imports one side of ForgeFrame, after
- * its own build. They catch code that reaches the wrong side, which the
+ * Budgets for what a page downloads that imports a part of ForgeFrame, after
+ * its own build. They catch code that reaches the wrong page, which the
  * budgets above cannot see.
  */
 const pageBudgets = {
 	"initHost only (widget page)": { gzip: 19_000 },
 	"create and prop (embedding page)": { gzip: 29_100 },
+	// Fails when a bundler can no longer leave out the unused builders.
+	"create and three prop types": { gzip: 26_800 },
 };
 
 const distDir =

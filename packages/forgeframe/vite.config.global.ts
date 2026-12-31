@@ -17,7 +17,7 @@ export default defineConfig({
 	plugins: [shortenInternalNames()],
 	build: {
 		lib: {
-			entry: resolve(import.meta.dirname, "src/index.ts"),
+			entry: resolve(import.meta.dirname, "src/global.ts"),
 			formats: ["iife"],
 			name: "ForgeFrame",
 			fileName: () => "forgeframe.global.js",

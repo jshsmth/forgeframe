@@ -3,7 +3,7 @@ name: guide/script-tag
 title: Script tag
 desc: Loading ForgeFrame from a script tag, with integrity hashes and self-hosting.
 created: 2026-12-29T01:33:12Z
-updated: 2026-12-31T00:49:00Z
+updated: 2026-12-31T11:00:23Z
 ---
 
 # Script tag
@@ -179,7 +179,7 @@ On the host page:
 </script>
 ```
 
-`forgeframe.js` imports a second file from the same folder. If you host it yourself, copy every `.js` file from `dist` and keep their names. A plain `import` has no integrity check, so host the files yourself or use the classic script when you need one.
+`forgeframe.js` imports other files from the same folder. If you host it yourself, copy every `.js` file from `dist` and keep their names. A plain `import` has no integrity check, so host the files yourself or use the classic script when you need one.
 
 ## Give partners one script
 

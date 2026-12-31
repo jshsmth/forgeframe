@@ -13,6 +13,8 @@ export const customerPages = {
 	"initHost only (widget page)": 'export { initHost } from "forgeframe";',
 	"create and prop (embedding page)":
 		'export { create, prop } from "forgeframe";',
+	"create and three prop types":
+		'import { create, prop } from "forgeframe"; export const Card = create({ tag: "card", url: "https://widget.example/", props: { id: prop.string(), count: prop.number(), onPay: prop.function({ args: [] }) } });',
 	"create only": 'export { create } from "forgeframe";',
 	"the React entry": 'export * from "forgeframe/react";',
 };
