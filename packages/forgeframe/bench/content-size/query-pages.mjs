@@ -158,6 +158,19 @@ export const QUERY_PAGES = Object.entries({
 		`<textarea id="a" style="width:100%;height:40px">${TEXT.repeat(20)}</textarea><select id="s" size="3" style="overflow:visible">${OPTIONS}</select>${area("b")}`,
 		{ setup: POLYFILL, page: { steps: scrolledSteps(["a", "s", "b"]) } },
 	),
+	"line of text in a page that made up the memory": card(
+		"",
+		'<input id="i" style="width:100%">',
+		{
+			setup: `${POLYFILL} document.querySelector("#i").value = "words ".repeat(90);`,
+			page: {
+				steps: STEPS.map((step) => ({
+					before: 'document.querySelector("#i").scrollLeft = 40;',
+					...step,
+				})),
+			},
+		},
+	),
 	"list in a page that made up the memory": card(
 		"",
 		`<select id="s" size="3" style="overflow:visible;width:100%">${OPTIONS}</select>${LONG}`,
