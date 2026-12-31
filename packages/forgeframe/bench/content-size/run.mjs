@@ -11,7 +11,8 @@
  * The first is the baseline.
  *
  * Environment: ENGINES=chromium,firefox,webkit  SEEDS=300  FROM=0  TABS=4  VERBOSE=1
- *   Each seed gives a wild and a plain page, beside those written by hand.
+ *   Each seed gives a wild page, a plain one and one of nested boxes, beside those
+ *   written by hand.
  *   PAGE="seed 12;plain 3;own width" runs only these pages
  */
 import process from "node:process";

@@ -1087,6 +1087,75 @@ export const EDGE_PAGES = Object.entries({
 	"scrolled area that moves back by itself": randomPage(1004, true),
 }).map(([name, page]) => ({ ...page, name }));
 
+/** What the boxes of a page of nested boxes take from, one group at a time. */
+const BOX_STYLES = [
+	["", "", "width:50%", "width:100%", "width:200px", "width:9em", "width:auto"],
+	["", "", "", "height:100px", "height:50%", "max-height:90px"],
+	["", "", "", "min-width:50px", "min-width:300px", "min-width:20%"],
+	["", "", "", "max-width:60%", "max-width:150px", "max-width:400px"],
+	["", "", "", "padding:5px", "padding:0 5%", "margin:0 5%", "margin:0 -20px"],
+	["", "", "", "overflow:auto", "box-sizing:border-box", "border:3px solid"],
+	[
+		"",
+		"",
+		"display:flex",
+		"display:flex;flex-direction:column",
+		"display:grid",
+		"display:table",
+		"display:inline-block",
+		"display:list-item",
+		"display:contents",
+	],
+	[
+		"",
+		"",
+		"",
+		"writing-mode:vertical-rl",
+		"writing-mode:horizontal-tb",
+		"position:absolute;left:0;right:0",
+		"position:relative",
+		"float:left",
+		"columns:2",
+		"columns:90px",
+		"aspect-ratio:2",
+		"container-type:inline-size",
+		"content-visibility:auto",
+		"content-visibility:hidden",
+		"transform:rotate(90deg)",
+		"rotate:90deg",
+		"scale:1.5",
+		"zoom:1.3",
+		"flex:1",
+		"flex-basis:120px",
+		"flex-shrink:0",
+	],
+];
+
+/**
+ * The page of this seed with nothing but nested boxes, each with a few styles. What
+ * a version concludes about a width has to survive every one of them, and here no
+ * other content hides the result.
+ */
+export function boxPage(seed) {
+	const r = rng(seed * 6271 + 5);
+	const style = () => BOX_STYLES.map((group) => r.pick(group)).join(";");
+	const content = r.pick(["x", "some words", LONG, block(300), block(900)]);
+	const query = r.chance(0.2)
+		? `@container (min-width:${r.pick([250, 1000])}px){${r.pick(["main", "#card"])}{width:${r.pick(["auto", "80%", "130px"])}}}`
+		: "";
+	let css = `body{${style()}} #mid{${style()}} main{${style()}} #card{${style()}} ${query}`;
+	// Chromium hangs on some tables in columns on a very wide page, for the baseline too.
+	if (css.includes("display:table")) css = css.replaceAll("columns:90px", "");
+	return {
+		...card("", "", {
+			css,
+			body: `<div id="mid"><main><div id="card">${content}</div></main></div>`,
+			page: { width: r.pick([60, 300, 400, 700]) },
+		}),
+		name: `box ${seed}`,
+	};
+}
+
 /** Animations in a container query: at a threshold on each side of each width. */
 for (const [where, target] of [
 	["the page", null],

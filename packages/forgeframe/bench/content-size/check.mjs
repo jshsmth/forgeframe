@@ -1,6 +1,6 @@
 import process from "node:process";
 import { ENGINES, openHarness, startServer } from "./browsers.mjs";
-import { EDGE_PAGES, randomPage } from "./pages.mjs";
+import { boxPage, EDGE_PAGES, randomPage } from "./pages.mjs";
 
 /** How many pages one tab runs at the same time. */
 const AT_ONCE = Number(process.env.AT_ONCE ?? 4);
@@ -51,7 +51,8 @@ export async function checkEngine(
 	const browser = await ENGINES[engine].launch();
 	const pages = only
 		? only.map((name) => {
-				const [, kind, seed] = /^(seed|plain) (\d+)$/.exec(name) ?? [];
+				const [, kind, seed] = /^(seed|plain|box) (\d+)$/.exec(name) ?? [];
+				if (kind === "box") return boxPage(Number(seed));
 				return kind
 					? randomPage(Number(seed), kind === "plain")
 					: edges.find((page) => page.name === name);
@@ -61,6 +62,7 @@ export async function checkEngine(
 				...Array.from({ length: seeds }, (_, index) => [
 					randomPage(from + index),
 					randomPage(from + index, true),
+					boxPage(from + index),
 				]).flat(),
 			];
 	const results = [];
