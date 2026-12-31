@@ -1,9 +1,10 @@
 import process from "node:process";
 import { ENGINES, openHarness, startServer } from "./browsers.mjs";
 import { boxPage, EDGE_PAGES, randomPage } from "./pages.mjs";
+import { QUERY_PAGES, queryPage } from "./query-pages.mjs";
 import { changingPage, oddPage, REVIEW_PAGES } from "./review-pages.mjs";
 
-const HANDWRITTEN = [...EDGE_PAGES, ...REVIEW_PAGES];
+const HANDWRITTEN = [...EDGE_PAGES, ...REVIEW_PAGES, ...QUERY_PAGES];
 
 /** How many pages one tab runs at the same time. */
 const AT_ONCE = Number(process.env.AT_ONCE ?? 4);
@@ -58,10 +59,11 @@ export async function checkEngine(
 	const pages = only
 		? only.map((name) => {
 				const [, kind, seed] =
-					/^(seed|plain|box|changing|odd) (\d+)$/.exec(name) ?? [];
+					/^(seed|plain|box|changing|odd|query) (\d+)$/.exec(name) ?? [];
 				if (kind === "box") return boxPage(Number(seed));
 				if (kind === "changing") return changingPage(Number(seed));
 				if (kind === "odd") return oddPage(Number(seed));
+				if (kind === "query") return queryPage(Number(seed));
 				return kind
 					? randomPage(Number(seed), kind === "plain")
 					: edges.find((page) => page.name === name);
@@ -74,6 +76,7 @@ export async function checkEngine(
 					boxPage(from + index),
 					changingPage(from + index),
 					oddPage(from + index),
+					queryPage(from + index),
 				]).flat(),
 			];
 	const results = [];

@@ -4,7 +4,7 @@
  * becomes. A suite that does not notice one of them proves too little.
  */
 const WALK = {
-	"forgets inner trees": ["if (inner) visitElements(inner, visit);", ""],
+	"forgets inner trees": ["if (inner) findScrolled(inner, scrolled);", ""],
 	"forgets frames": [
 		"(element as HTMLIFrameElement).contentDocument",
 		"undefined",
@@ -15,7 +15,13 @@ const WALK = {
 		"element.scrollTop",
 	],
 	"forgets that a page scrolls": ["!element.parentElement ||", ""],
-	"forgets that a body scrolls": ["(?!body|input)", ""],
+	"forgets that a body scrolls": ["(body|", "("],
+	"forgets that a text field scrolls": ["|input|", "|"],
+	"trusts a memory that the page made up": ["|select|textarea", ""],
+	"never looks at the scroll position itself": [
+		'styleOf(element).overflowX !== "visible" ||',
+		"",
+	],
 	"scrolls back smoothly": ['behavior: "instant"', 'behavior: "auto"'],
 	"announces scrolls that nobody made": [
 		"restored.add(element);\n				element.scrollTo",
@@ -50,10 +56,10 @@ const ANIMATIONS = {
 		"${effect?.pseudoElement} ",
 		"",
 	],
-	"lets an animation end twice": [": isOneOf(ended));", ": false);"],
+	"lets an animation end twice": [": isOneOf(ended);", ": false;"],
 
 	"lets a transition end that never ran": ["elapsedTime === 0", "false"],
-	"hides ends for ever": ["frame > 0 &&", ""],
+	"hides ends for ever": ["frame && isOurs", "isOurs"],
 	"waits for ever": ["waitFrames(count - 1)", "waitFrames(count)"],
 };
 const STYLES = {
@@ -62,15 +68,15 @@ const STYLES = {
 		"",
 	],
 	"loses to an important style": [
-		'styles[name], "important")',
-		"styles[name])",
+		'(name, value, "important")',
+		"(name, value)",
 	],
 	"forgets the styles of the page": [
-		"for (const name in styles)",
-		'style.cssText = ""; for (const name in styles)',
+		"for (const [name, value] of Object.entries(styles))",
+		'style.cssText = ""; for (const [name, value] of Object.entries(styles))',
 	],
 	"writes all styles at once": [
-		'for (const name in styles) if (styles[name]) style.setProperty(name, styles[name], "important");',
+		'for (const [name, value] of Object.entries(styles)) if (value) style.setProperty(name, value, "important");',
 		'style.cssText = saved + ";" + Object.entries(styles).map(([name, value]) => value ? `${name}:${value} !important;` : "").join("");',
 	],
 	"restores through the attribute": [
@@ -91,10 +97,10 @@ const STYLES = {
 		"false",
 	],
 	"tests while it shrinks": ['"flex-shrink": "0"', ""],
-	"tests without the page as container": ['transform: "scale(1)",', ""],
+	"tests without the page as container": ['transform: "translate(0)",', ""],
 	"tests with the minimum of the page": ['"min-width": "0",', ""],
 };
-/** When it may leave out a part of the test, and what comes of it. */
+/** The test for a fixed width, and what comes of it. */
 const TEST = {
 	"never tests": ["element !== getRoot()", "false"],
 	"tests the page itself": ["element !== getRoot()", "true"],
@@ -102,55 +108,37 @@ const TEST = {
 		"if (fixedWidth !== undefined)",
 		"if (fixedWidth)",
 	],
-	"trusts that an element still follows the page": [
-		"isShort && isFollowing(measureIn(ANY_ROOM))",
-		"isShort",
-	],
 	"never looks at a page without room": [
-		"const least = measureIn(NO_ROOM);",
-		"const least = width;",
+		"const width = measureIn(NO_ROOM);",
+		"const { width } = boxOf(element);",
 	],
-	"takes any width that changed for the page's": [
-		"most > FILLS_PAGE && most !== width",
-		"most !== width",
-	],
-	"takes a huge width of its own for the page's": ["&& most !== width", ""],
-	"takes less than the page for all of it": ["900_000", "100"],
-	"shortens the test beside animations": ["!isAnimated &&", ""],
-	"forgets columns in Firefox": ['"mozInnerScreenX" in window', "false"],
-	"forgets columns with a width": [".columns ===", ".columnCount ==="],
-	"shortens the test in a page with transitions": [
-		'`${transitionDuration}${transitionDelay}` === "0s0s" &&',
-		"",
-	],
-	"forgets the delay of transitions": [
-		'`${transitionDuration}${transitionDelay}` === "0s0s"',
-		'transitionDuration === "0s"',
-	],
-	"shortens the test in a skipped area": [
-		"!!element.checkVisibility?.({ contentVisibilityAuto: true })",
-		"true",
-	],
-	"does not ask for areas that are skipped outside the window": [
-		"{ contentVisibilityAuto: true }",
-		"",
+	"never looks at a page with any room": [
+		"width === measureIn(ANY_ROOM)",
+		"width === boxOf(element).width",
 	],
 	"turns the order of the widths around": [
-		"const least = measureIn(NO_ROOM);",
-		"const least = measureIn(ANY_ROOM);",
-		"const most = measureIn(ANY_ROOM);",
-		"const most = measureIn(NO_ROOM);",
+		"const width = measureIn(NO_ROOM);",
+		"const width = measureIn(ANY_ROOM);",
+		"width === measureIn(ANY_ROOM)",
+		"width === measureIn(NO_ROOM)",
 	],
-	"does the short test in the wrong order": [
-		"if (isShort && isFollowing(measureIn(ANY_ROOM))) return undefined;",
-		"const first = measureIn(ANY_ROOM); if (isShort && isFollowing(first)) return undefined;",
-		"const most = measureIn(ANY_ROOM);",
-		"const most = first;",
+	"leaves out no room when any room is enough": [
+		"const width = measureIn(NO_ROOM);",
+		"const now = boxOf(element).width; const most = measureIn(ANY_ROOM); if (most > 900_000 && most !== now) return undefined; const width = measureIn(NO_ROOM);",
 	],
-	"returns the width it has": ["{ width: fixedWidth,", "{ width,"],
-	"measures the height during the test": [
-		"const { width } = boxOf(element);",
-		"const { width, height } = boxOf(element);",
+	"leaves out any room when no room is enough": [
+		"const width = measureIn(NO_ROOM);",
+		"const now = boxOf(element).width; const width = measureIn(NO_ROOM); if (width !== now) return undefined;",
+	],
+	"takes a page of a few pixels for no room": ['"1px"', '"9px"'],
+	"takes a large page for any room": ['"1000000px"', '"2000px"'],
+	"returns the width it has": [
+		"{ width: fixedWidth,",
+		"{ width: boxOf(element).width,",
+	],
+	"takes the height from before the test": [
+		"const fixedWidth = withStyles(",
+		"const { height } = boxOf(element); const fixedWidth = withStyles(",
 		"height: boxOf(element).height };",
 		"height };",
 	],
