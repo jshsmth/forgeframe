@@ -13,31 +13,43 @@ import {
 	type StandardSchemaV1Result,
 } from "../schema";
 
-export function validateSchemaSync<T>(
-	schema: StandardSchemaV1<unknown, T>,
-	value: unknown,
-): StandardSchemaV1Result<T> {
-	const result = schema["~standard"].validate(value);
+/**
+ * What `_validate` returns for a rejected value. An accepted value is returned
+ * itself, so that a nested schema allocates nothing to report success.
+ * @internal
+ */
+export class Failure {
+	constructor(readonly issues: readonly StandardSchemaV1Issue[]) {}
 
-	if (isAsyncSchemaResult(result)) {
-		throw new ForgeFrameError(
-			"VALIDATION",
-			"Async schema validation is not supported. Use synchronous schemas.",
+	/** The same failure, seen from the container that holds the value. */
+	at(segment: PropertyKey): Failure {
+		return new Failure(
+			this.issues.map((issue) => ({
+				...issue,
+				path: [segment, ...(issue.path || [])],
+			})),
 		);
 	}
-
-	return result;
 }
 
-export function prependIssuePath(
-	issues: ReadonlyArray<StandardSchemaV1Issue>,
-	segment: PropertyKey,
-): StandardSchemaV1Issue[] {
-	return issues.map((issue: StandardSchemaV1Issue) => ({
-		...issue,
-		path: [segment, ...(issue.path || [])],
-	}));
+/** Rejects a value with one issue. @internal */
+export function fail(message: string): Failure {
+	return new Failure([{ message }]);
 }
+
+/**
+ * How often a schema returned an output it might not accept again. While the
+ * count stands still, every output is self-accepting by construction.
+ */
+let doubts = 0;
+
+/** Records an output that needs a second validation. @internal */
+export function doubtOutput(): void {
+	doubts++;
+}
+
+/** How often {@link doubtOutput} has run. @internal */
+export const countDoubts = (): number => doubts;
 
 export function getValueKind(value: unknown): string {
 	if (Array.isArray(value)) {
@@ -106,9 +118,10 @@ function addSchemaCheck<T>(
 export function findFailedSchemaCheck<T>(
 	checks: readonly SchemaCheck<T>[],
 	value: T,
-): StandardSchemaV1Issue | undefined {
-	const failed = checks.find((check) => !check.test(value));
-	return failed && { message: failed.message };
+): Failure | undefined {
+	for (const check of checks)
+		if (!check.test(value)) return fail(check.message);
+	return undefined;
 }
 
 export type InferSchemaValue<S extends PropSchema<unknown, unknown>> =
@@ -214,12 +227,39 @@ export abstract class PropSchema<T, I = T> implements StandardSchemaV1<I, T> {
 	readonly "~standard": StandardSchemaV1Props<I, T> = {
 		version: 1,
 		vendor: "forgeframe",
-		validate: (value: unknown): StandardSchemaV1Result<T> =>
-			this._validateInput(value),
+		validate: (value: unknown) => toResult(this._validateInput(value)),
 	};
 
 	/** @internal */
-	protected abstract _validate(value: unknown): StandardSchemaV1Result<T>;
+	protected abstract _validate(value: unknown): T | Failure;
+
+	/**
+	 * Whether validating a supplied value would return it unchanged: `false` when
+	 * it would be rejected, `undefined` when only validating can tell. It runs no
+	 * code of the app, so the caller can still validate afterwards.
+	 * @internal
+	 */
+	protected _matches(value: unknown): boolean | undefined {
+		const output = this._validate(value);
+		if (output instanceof Failure) return false;
+		return Object.is(output, value) || undefined;
+	}
+
+	/** {@link PropSchema._matches} for any value, including an absent one. @internal */
+	_accepts(value: unknown): boolean | undefined {
+		if (value === null && (this._nullable || !this._delegatesAbsence))
+			return this._nullable;
+		if (value === undefined) {
+			if (this._default !== undefined) return undefined;
+			if (this._optional || !this._delegatesAbsence) return this._optional;
+		}
+		return this._matches(value);
+	}
+
+	/** @internal */
+	_hasDefault(): boolean {
+		return this._default !== undefined;
+	}
 
 	/** @internal */
 	protected _getDefaultValue(): T {
@@ -233,17 +273,19 @@ export abstract class PropSchema<T, I = T> implements StandardSchemaV1<I, T> {
 	 * precedence over optionality and is returned without validation.
 	 * @internal
 	 */
-	protected _validateInput(value: unknown): StandardSchemaV1Result<T> {
+	_validateInput(value: unknown): T | Failure {
 		if (value === null) {
-			if (this._nullable) return { value: null as T };
-			if (!this._delegatesAbsence)
-				return { issues: [{ message: "Expected a value, got null" }] };
+			if (this._nullable) return null as T;
+			if (!this._delegatesAbsence) return fail("Expected a value, got null");
 		}
 		if (value === undefined) {
-			if (this._default !== undefined)
-				return { value: this._getDefaultValue() };
-			if (this._optional) return { value: undefined as T };
-			if (!this._delegatesAbsence) return { issues: [{ message: "Required" }] };
+			if (this._default !== undefined) {
+				const fallback = this._getDefaultValue();
+				if (!this._accepts(fallback)) doubtOutput();
+				return fallback;
+			}
+			if (this._optional) return undefined as T;
+			if (!this._delegatesAbsence) return fail("Required");
 		}
 		return this._validate(value);
 	}
@@ -310,10 +352,51 @@ export abstract class PropSchema<T, I = T> implements StandardSchemaV1<I, T> {
 			"~standard": {
 				...this["~standard"],
 				// The copied `validate` would run the original schema.
-				validate: (value: unknown) => clone._validateInput(value),
+				validate: (value: unknown) => toResult(clone._validateInput(value)),
 			},
 		});
 	}
+}
+
+/** The Standard Schema form of an output. */
+function toResult<T>(output: T | Failure): StandardSchemaV1Result<T> {
+	return output instanceof Failure
+		? { issues: output.issues }
+		: { value: output };
+}
+
+/** Runs another library's schema inside a `prop.*` container. */
+class ForeignSchema extends PropSchema<unknown> {
+	protected override _delegatesAbsence = true;
+
+	constructor(private readonly _schema: StandardSchemaV1) {
+		super();
+	}
+
+	protected _validate(value: unknown): unknown {
+		doubtOutput();
+		const result = this._schema["~standard"].validate(value);
+		if (isAsyncSchemaResult(result))
+			throw new ForgeFrameError(
+				"VALIDATION",
+				"Async schema validation is not supported. Use synchronous schemas.",
+			);
+		return result.issues ? new Failure(result.issues) : result.value;
+	}
+
+	/** Only a validation may run it, because it can have side effects. */
+	protected override _matches(): undefined {
+		return undefined;
+	}
+}
+
+/** A nested schema in the form containers run. @internal */
+export function toPropSchema<T>(
+	schema: StandardSchemaV1<unknown, T>,
+): PropSchema<T, unknown> {
+	return (
+		schema instanceof PropSchema ? schema : new ForeignSchema(schema)
+	) as PropSchema<T, unknown>;
 }
 
 /**

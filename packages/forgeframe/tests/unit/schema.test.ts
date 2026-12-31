@@ -6,7 +6,7 @@
 import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import { normalizeProps } from "@/props/normalize";
-import { prop } from "@/props/prop";
+import { type PropSchema, prop } from "@/props/prop";
 import {
 	isStandardSchema,
 	type StandardSchemaV1,
@@ -171,26 +171,19 @@ describe("validateWithSchema", () => {
 			expect(() => validateWithSchema(schema, "input", "name")).toThrow(
 				forgeFrameError("VALIDATION", "uses an async schema"),
 			);
-			const nested = prop.string();
-			const validate = vi
-				.spyOn(nested["~standard"], "validate")
-				.mockImplementation(rejected);
-			try {
-				expect(() =>
-					prop.object({ name: nested })["~standard"].validate({
-						name: "input",
-					}),
-				).toThrow(
-					forgeFrameError(
-						"VALIDATION",
-						"Async schema validation is not supported",
-					),
-				);
-				// Vitest reports any unobserved rejection after this event-loop turn.
-				await new Promise<void>((resolve) => setTimeout(resolve, 0));
-			} finally {
-				validate.mockRestore();
-			}
+			const nested = schema as PropSchema<string, unknown>;
+			expect(() =>
+				prop.object({ name: nested })["~standard"].validate({
+					name: "input",
+				}),
+			).toThrow(
+				forgeFrameError(
+					"VALIDATION",
+					"Async schema validation is not supported",
+				),
+			);
+			// Vitest reports any unobserved rejection after this event-loop turn.
+			await new Promise<void>((resolve) => setTimeout(resolve, 0));
 		},
 	);
 });

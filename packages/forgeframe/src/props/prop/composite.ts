@@ -6,11 +6,6 @@ import {
 } from "../../utils/realm-values";
 import { isDataless } from "../../utils/wire-value";
 import type {
-	StandardSchemaV1,
-	StandardSchemaV1Issue,
-	StandardSchemaV1Result,
-} from "../schema";
-import type {
 	InferSchemaInput,
 	InferSchemaValue,
 	InferTupleInputShape,
@@ -19,14 +14,17 @@ import type {
 import {
 	assertNestedSchema,
 	defineDataProperty,
+	doubtOutput,
+	Failure,
+	fail,
 	findFailedSchemaCheck,
 	getValueKind,
 	PropSchema,
-	prependIssuePath,
 	RefinableSchema,
-	type SchemaCheck,
-	validateSchemaSync,
+	toPropSchema,
 } from "./base";
+
+type NestedSchema = PropSchema<unknown, unknown>;
 
 /** Array length refinements run minimums, then maximums. */
 const ARRAY_MIN_LENGTH_RANK = 0;
@@ -51,6 +49,7 @@ export class ArraySchema<T = unknown, I = T> extends RefinableSchema<
 > {
 	/** @internal */
 	readonly _item: PropSchema<T, I>;
+	private readonly _runnable: PropSchema<T, unknown>;
 
 	constructor(item: PropSchema<T, I>) {
 		super();
@@ -59,14 +58,27 @@ export class ArraySchema<T = unknown, I = T> extends RefinableSchema<
 			"prop.array(item) requires an item schema. Use prop.any<T[]>() for an array whose items are deliberately unchecked.",
 		);
 		this._item = item;
+		this._runnable = toPropSchema(item);
 	}
 
 	/** @internal */
-	protected _validate(value: unknown): StandardSchemaV1Result<T[]> {
-		const issues = checkArrayConstraints(value, this._checks);
-		if (issues) return { issues };
+	protected _validate(value: unknown): T[] | Failure {
+		if (!Array.isArray(value))
+			return fail(`Expected array, got ${typeof value}`);
+		return (
+			findFailedSchemaCheck(this._checks, value.length) ??
+			validateItems(value, () => this._runnable)
+		);
+	}
 
-		return validateItems(value as unknown[], () => this._item);
+	/** @internal */
+	protected override _matches(value: unknown): boolean | undefined {
+		if (
+			!Array.isArray(value) ||
+			findFailedSchemaCheck(this._checks, value.length)
+		)
+			return false;
+		return itemsMatch(value, () => this._runnable);
 	}
 
 	/**
@@ -122,6 +134,7 @@ export class TupleSchema<
 > extends PropSchema<InferTupleShape<S>, InferTupleInputShape<S>> {
 	/** @internal */
 	readonly _fields: S;
+	private readonly _runnables: readonly NestedSchema[];
 
 	constructor(schemas: S) {
 		super();
@@ -133,19 +146,27 @@ export class TupleSchema<
 		}
 		// Not copied: prop.tuple() collects its arguments into a new array.
 		this._fields = schemas;
+		this._runnables = schemas.map(toPropSchema);
 	}
 
 	/** @internal */
-	protected _validate(
-		value: unknown,
-	): StandardSchemaV1Result<InferTupleShape<S>> {
-		const issues = checkTupleConstraints(value, this._fields.length);
-		if (issues) return { issues };
-
+	protected _validate(value: unknown): InferTupleShape<S> | Failure {
+		if (!Array.isArray(value))
+			return fail(`Expected tuple, got ${getValueKind(value)}`);
+		const { length } = this._fields;
+		if (value.length !== length)
+			return fail(`Expected tuple of length ${length}, got ${value.length}`);
 		return validateItems(
-			value as unknown[],
-			(index) => this._fields[index] as S[number],
-		) as StandardSchemaV1Result<InferTupleShape<S>>;
+			value,
+			(index) => this._runnables[index] as NestedSchema,
+		) as InferTupleShape<S> | Failure;
+	}
+
+	/** @internal */
+	protected override _matches(value: unknown): boolean | undefined {
+		if (!Array.isArray(value) || value.length !== this._fields.length)
+			return false;
+		return itemsMatch(value, (index) => this._runnables[index] as NestedSchema);
 	}
 }
 
@@ -221,7 +242,8 @@ export class ObjectSchema<
 	I extends object = T,
 > extends PropSchema<T, I> {
 	/** @internal */
-	readonly _fields: Record<string, PropSchema<unknown, unknown>>;
+	readonly _fields: Record<string, NestedSchema>;
+	private readonly _shape: CompiledShape;
 	private _strict = false;
 
 	constructor(shape: Record<string, PropSchema<unknown, unknown>>) {
@@ -239,34 +261,37 @@ export class ObjectSchema<
 			);
 		}
 		this._fields = { ...shape };
+		this._shape = compileShape(this._fields);
 	}
 
 	/** @internal */
-	protected _validate(value: unknown): StandardSchemaV1Result<T> {
-		if (!isNonArrayObject(value)) {
-			return {
-				issues: [
-					{
-						message: `Expected object, got ${Array.isArray(value) ? "array" : typeof value}`,
-					},
-				],
-			};
-		}
+	protected _validate(value: unknown): T | Failure {
+		if (!isNonArrayObject(value))
+			return fail(
+				`Expected object, got ${Array.isArray(value) ? "array" : typeof value}`,
+			);
 
-		const issue = checkFlattenableObject(value, this._fields);
-		if (issue) return { issues: [issue] };
+		const failure = this._checkObject(value);
+		if (failure) return failure;
+		return validateFields(value, this._shape) as T | Failure;
+	}
 
-		const obj = value as Record<string, unknown>;
-		const unknownKey = findUnknownObjectKey(obj, this._fields, this._strict);
-		if (unknownKey !== undefined)
-			return {
-				issues: [{ message: `Unknown key: ${unknownKey}`, path: [unknownKey] }],
-			};
-		const result = validateObjectFields<T>(obj, {}, this._fields);
-		// Its copy would be sent as an empty object instead of being rejected.
-		return !result.issues && isDatalessInput(obj, this._fields)
-			? { value: value as T }
-			: result;
+	/** Checks the object itself, without running a field's schema. */
+	private _checkObject(value: Record<string, unknown>): Failure | undefined {
+		const failure = checkFlattenableObject(value, this._fields);
+		if (failure || !this._strict) return failure;
+		const unknownKey = Object.keys(value).find(
+			(key) => !Object.hasOwn(this._fields, key),
+		);
+		return unknownKey === undefined
+			? undefined
+			: fail(`Unknown key: ${unknownKey}`).at(unknownKey);
+	}
+
+	/** @internal */
+	protected override _matches(value: unknown): boolean | undefined {
+		if (!isNonArrayObject(value) || this._checkObject(value)) return false;
+		return fieldsMatch(value, this._shape);
 	}
 
 	/**
@@ -299,6 +324,7 @@ export class RecordSchema<T = unknown, I = T> extends PropSchema<
 > {
 	/** @internal */
 	readonly _item: PropSchema<T, I>;
+	private readonly _runnable: PropSchema<T, unknown>;
 
 	constructor(schema: PropSchema<T, I>) {
 		super();
@@ -307,44 +333,112 @@ export class RecordSchema<T = unknown, I = T> extends PropSchema<
 			"prop.record(value) requires a value schema. Use prop.any<Record<string, T>>() for a record whose values are deliberately unchecked.",
 		);
 		this._item = schema;
+		this._runnable = toPropSchema(schema);
 	}
 
 	/** @internal */
-	protected _validate(
-		value: unknown,
-	): StandardSchemaV1Result<Record<string, T>> {
-		const issues = checkRecordInput(value);
-		if (issues) return { issues };
+	protected _validate(value: unknown): Record<string, T> | Failure {
+		if (!isPlainObject(value))
+			return fail(`Expected record object, got ${getValueKind(value)}`);
+		const output: Record<string, T> = {};
+		for (const [key, entry] of Object.entries(value)) {
+			const field = this._runnable._validateInput(entry);
+			if (field instanceof Failure) return field.at(key);
+			defineDataProperty(output, key, field);
+		}
+		return output;
+	}
 
-		return validateRecordEntries(value as Record<string, unknown>, this._item);
+	/** @internal */
+	protected override _matches(value: unknown): boolean | undefined {
+		return (
+			isNonArrayObject(value) && fieldsMatch(value, NO_SHAPE, this._runnable)
+		);
 	}
 }
 
-/** Composes nested schemas after outer shape constraints pass. */
+/** An object's declared fields, in the forms that its validation reads. */
+interface CompiledShape {
+	fields: Record<string, NestedSchema>;
+	names: readonly string[];
+	schemas: readonly NestedSchema[];
+	/** Every declared field in order, unset, for outputs to start from. */
+	blank: Record<string, unknown>;
+}
+
+function compileShape(fields: Record<string, NestedSchema>): CompiledShape {
+	const names = Object.keys(fields);
+	const blank: Record<string, unknown> = {};
+	for (const name of names) defineDataProperty(blank, name, undefined);
+	return {
+		fields,
+		names,
+		schemas: Object.values(fields).map(toPropSchema),
+		blank,
+	};
+}
+
+/** The shape of a record, whose fields all share one schema. */
+const NO_SHAPE = /* @__PURE__ */ compileShape({});
+
+/** Copies an array through the schema of each entry. */
 function validateItems<T>(
 	value: unknown[],
-	schemaAt: (index: number) => StandardSchemaV1<unknown, T>,
-): StandardSchemaV1Result<T[]> {
-	const validated: T[] = [];
-	for (let i = 0; i < value.length; i++) {
-		const result = validateSchemaSync(schemaAt(i), value[i]);
-		if (result.issues) {
-			return { issues: prependIssuePath(result.issues, i) };
-		}
-		validated.push(result.value);
+	schemaAt: (index: number) => PropSchema<T, unknown>,
+): T[] | Failure {
+	const output: T[] = [];
+	for (let index = 0; index < value.length; index++) {
+		const item = schemaAt(index)._validateInput(value[index]);
+		if (item instanceof Failure) return item.at(index);
+		output.push(item);
 	}
-
-	return { value: validated };
+	return output;
 }
 
-/** Built-ins whose content is not in their own fields, by `Object.prototype.toString` tag. */
+/**
+ * Whether reading a field gives the value its descriptor holds. A getter does
+ * not, and is not run; a `Proxy` can answer the two differently.
+ */
+function isPlainField(
+	owner: object,
+	key: PropertyKey,
+	field: PropertyDescriptor | undefined,
+): field is PropertyDescriptor {
+	return (
+		field !== undefined &&
+		"value" in field &&
+		Object.is((owner as Record<PropertyKey, unknown>)[key], field.value)
+	);
+}
+
+/**
+ * Whether copying an array through its schemas would give an equal one. A hole,
+ * a getter or a field beside the entries is left to a real comparison.
+ */
+function itemsMatch(
+	value: unknown[],
+	schemaAt: (index: number) => NestedSchema,
+): boolean | undefined {
+	for (let index = 0; index < value.length; index++) {
+		const entry = Object.getOwnPropertyDescriptor(value, index);
+		if (!isPlainField(value, index, entry)) return undefined;
+		const accepts = schemaAt(index)._accepts(entry.value);
+		if (!accepts) return accepts;
+	}
+	return Object.getPrototypeOf(value) === Array.prototype &&
+		Reflect.ownKeys(value).length === value.length + 1
+		? true
+		: undefined;
+}
+
+/** Built-ins whose content is not in their own fields, by `Object.prototype.toString` text. */
 const OPAQUE_OBJECT_TAGS: ReadonlySet<string> = new Set([
-	"Map",
-	"Set",
-	"WeakMap",
-	"WeakSet",
-	"Promise",
-	"RegExp",
+	"[object Map]",
+	"[object Set]",
+	"[object WeakMap]",
+	"[object WeakSet]",
+	"[object Promise]",
+	"[object RegExp]",
 ]);
 
 /**
@@ -354,24 +448,23 @@ const OPAQUE_OBJECT_TAGS: ReadonlySet<string> = new Set([
  */
 function checkFlattenableObject(
 	value: object,
-	shape: Record<string, PropSchema<unknown, unknown>>,
-): StandardSchemaV1Issue | null {
+	shape: Record<string, NestedSchema>,
+): Failure | undefined {
 	if (isCrossOriginObject(value))
-		return { message: "Expected object, got another site's window" };
-	const tag = Object.prototype.toString.call(value).slice(8, -1);
+		return fail("Expected object, got another site's window");
+	const tag = Object.prototype.toString.call(value);
 	if (OPAQUE_OBJECT_TAGS.has(tag))
-		return { message: `Expected object, got ${tag}` };
+		return fail(`Expected object, got ${tag.slice(8, -1)}`);
 	if (
+		"toJSON" in value &&
 		!Object.hasOwn(value, "toJSON") &&
 		!Object.hasOwn(shape, "toJSON") &&
-		"toJSON" in value &&
 		typeof value.toJSON === "function"
 	)
-		return {
-			message:
-				"Expected object without a toJSON() method. Pass its toJSON() result, or use prop.any() to send that result unchecked",
-		};
-	return null;
+		return fail(
+			"Expected object without a toJSON() method. Pass its toJSON() result, or use prop.any() to send that result unchecked",
+		);
+	return undefined;
 }
 
 /** Whether an object has none of the shape's fields and cannot cross itself. */
@@ -385,103 +478,88 @@ function isDatalessInput(
 	);
 }
 
-/** Decides strict-key policy without executing child schemas. */
-function findUnknownObjectKey(
-	obj: Record<string, unknown>,
-	shape: Record<string, PropSchema<unknown, unknown>>,
-	strict: boolean,
-): string | undefined {
-	if (!strict) return undefined;
-	return Object.keys(obj).find((key) => !Object.hasOwn(shape, key));
-}
-
-/** Composes field schemas and assembles their output in definition order. */
-function validateObjectFields<T>(
-	obj: Record<string, unknown>,
-	result: Record<string, unknown>,
-	shape: Record<string, PropSchema<unknown, unknown>>,
-): StandardSchemaV1Result<T> {
-	for (const [key, schema] of Object.entries(shape)) {
-		const fieldResult = validateSchemaSync(
-			schema,
-			Object.hasOwn(obj, key) ? obj[key] : undefined,
-		);
-		if (fieldResult.issues) {
-			return { issues: prependIssuePath(fieldResult.issues, key) };
-		}
-		if (fieldResult.value !== undefined || Object.hasOwn(obj, key)) {
-			defineDataProperty(result, key, fieldResult.value);
-		}
-	}
-
-	// A strict schema has already rejected keys outside the shape.
-	for (const key of Object.keys(obj)) {
-		if (!Object.hasOwn(shape, key)) {
-			defineDataProperty(result, key, obj[key]);
-		}
-	}
-
-	return { value: result as T };
-}
-
-/** Composes nested schemas after outer shape constraints pass. */
-function validateRecordEntries<T, I>(
+/**
+ * Copies an object through its field schemas, in definition order, then its
+ * undeclared fields. The output starts from `blank`, because setting fields it
+ * already has is faster and cannot reach a setter on `Object.prototype`.
+ */
+function validateFields(
 	value: Record<string, unknown>,
-	valueSchema: PropSchema<T, I>,
-): StandardSchemaV1Result<Record<string, T>> {
-	const validated: Record<string, T> = {};
-
-	for (const [key, entry] of Object.entries(value)) {
-		const result = validateSchemaSync(valueSchema, entry);
-		if (result.issues) {
-			return { issues: prependIssuePath(result.issues, key) };
+	{ fields, names, schemas, blank }: CompiledShape,
+): Record<string, unknown> | Failure {
+	let output = { ...blank };
+	let missing: string[] | undefined;
+	for (let index = 0; index < names.length; index++) {
+		const name = names[index] as string;
+		const field = (schemas[index] as NestedSchema)._validateInput(
+			Object.hasOwn(value, name) ? value[name] : undefined,
+		);
+		if (field instanceof Failure) return field.at(name);
+		if (field !== undefined) output[name] = field;
+		else if (!Object.hasOwn(value, name)) {
+			missing ??= [];
+			missing.push(name);
 		}
-
-		defineDataProperty(validated as Record<string, unknown>, key, result.value);
 	}
+	if (missing) output = omitFields(output, missing);
 
-	return { value: validated };
+	const keys = Object.keys(value);
+	for (let index = 0; index < keys.length; index++) {
+		const key = keys[index] as string;
+		// A strict schema has already rejected keys outside the shape.
+		if (key !== names[index] && !Object.hasOwn(fields, key))
+			defineDataProperty(output, key, value[key]);
+	}
+	if (keys.length === 0 && isDatalessInput(value, fields)) {
+		// Its copy would be sent as an empty object instead of being rejected.
+		doubtOutput();
+		return value;
+	}
+	return output;
 }
 
-/** Checks outer constraints without executing a nested schema. */
-function checkArrayConstraints(
-	value: unknown,
-	lengthChecks: readonly SchemaCheck<number>[],
-): ReadonlyArray<StandardSchemaV1Issue> | null {
-	if (!Array.isArray(value)) {
-		return [{ message: `Expected array, got ${typeof value}` }];
-	}
-	const issue = findFailedSchemaCheck(lengthChecks, value.length);
-	return issue ? [issue] : null;
+/** Copies the other fields, because an object is slow after a `delete`. */
+function omitFields(
+	source: Record<string, unknown>,
+	omitted: readonly string[],
+): Record<string, unknown> {
+	const output: Record<string, unknown> = {};
+	for (const name of Object.keys(source))
+		if (!omitted.includes(name)) defineDataProperty(output, name, source[name]);
+	return output;
 }
 
-/** Checks outer constraints without executing a nested schema. */
-function checkTupleConstraints(
-	value: unknown,
-	length: number,
-): ReadonlyArray<StandardSchemaV1Issue> | null {
-	if (!Array.isArray(value)) {
-		return [{ message: `Expected tuple, got ${getValueKind(value)}` }];
+/**
+ * Whether copying an object through its schemas would give an equal one. A
+ * prototype, a getter or a field that the copy would lose is left to a real
+ * comparison.
+ *
+ * @param rest - The schema of undeclared fields, if they have one
+ */
+function fieldsMatch(
+	value: Record<string, unknown>,
+	{ fields, names, schemas }: CompiledShape,
+	rest?: NestedSchema,
+): boolean | undefined {
+	if (!isPlainObject(value) || Object.getPrototypeOf(value) === null)
+		return undefined;
+	for (let index = 0; index < names.length; index++) {
+		const name = names[index] as string;
+		const field = Object.getOwnPropertyDescriptor(value, name);
+		if (field && !isPlainField(value, name, field)) return undefined;
+		const accepts = (schemas[index] as NestedSchema)._accepts(field?.value);
+		if (!accepts) return accepts;
 	}
-
-	if (value.length !== length) {
-		return [
-			{
-				message: `Expected tuple of length ${length}, got ${value.length}`,
-			},
-		];
+	if (Object.getOwnPropertySymbols(value).length > 0) return undefined;
+	const keys = Object.getOwnPropertyNames(value);
+	for (let index = 0; index < keys.length; index++) {
+		const key = keys[index] as string;
+		if (key === names[index] || Object.hasOwn(fields, key)) continue;
+		const field = Object.getOwnPropertyDescriptor(value, key);
+		if (!field?.enumerable || !isPlainField(value, key, field))
+			return undefined;
+		const accepts = !rest || rest._accepts(field.value);
+		if (!accepts) return accepts;
 	}
-
-	return null;
-}
-
-/** Checks outer constraints without executing a nested schema. */
-function checkRecordInput(
-	value: unknown,
-): ReadonlyArray<StandardSchemaV1Issue> | null {
-	if (!isPlainObject(value)) {
-		return [{ message: `Expected record object, got ${getValueKind(value)}` }];
-	}
-
-	return null;
+	return true;
 }
