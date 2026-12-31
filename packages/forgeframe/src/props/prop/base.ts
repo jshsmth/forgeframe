@@ -209,7 +209,7 @@ export abstract class PropSchema<T, I = T>
 	/** @internal */
 	protected _nullable = false;
 	/** @internal */
-	protected _default?: T | (() => T);
+	protected _default?: T | (() => T) | undefined = undefined;
 	/** Whether `_validate` decides unhandled `null` and `undefined`. @internal */
 	protected _delegatesAbsence = false;
 
