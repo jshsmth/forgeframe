@@ -554,6 +554,26 @@ test.describe("one element", () => {
 		await expectSize(page, "240x20");
 	});
 
+	test("does not take its own width when a query in a closed shadow root sets it", async ({
+		page,
+	}) => {
+		const host = await render(page, {
+			css: `#card{width:290px;height:20px}
+				@container(max-width:100px){#card{width:50px!important}}
+				i{display:block;width:215px;height:20px}`,
+			body: '<div id="host"><div id="card"><i></i></div></div>',
+			autoResize: { ...BOTH, element },
+		});
+		await expectSize(page, "290x20");
+		await change(
+			host,
+			`document.querySelector("#host").attachShadow({ mode: "closed" }).innerHTML =
+				'<div style="container-type:inline-size"><slot></slot></div>'`,
+		);
+		await change(host, 'card.append("")');
+		await expectSize(page, "215x20");
+	});
+
 	test("with a fixed width keeps the animations of its container queries", async ({
 		page,
 	}) => {
@@ -660,6 +680,18 @@ test.describe("one element", () => {
 			"main{height:90px;aspect-ratio:3}",
 			"x",
 			"270",
+		],
+		[
+			"in a floated parent that something else holds open",
+			"main{float:left} main::before{content:'';display:block;width:265px;height:9px}",
+			"x",
+			"265",
+		],
+		[
+			"beside a float that leaves the same room on every page",
+			"body{min-width:300px} main::before{content:'';float:left;height:9px;width:calc(100% - 100px)} #card{overflow:hidden}",
+			"x",
+			"100",
 		],
 	] as const) {
 		test(`${name} gets its width`, async ({ page }) => {
