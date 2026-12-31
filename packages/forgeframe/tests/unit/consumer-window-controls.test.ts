@@ -121,6 +121,26 @@ describe("Consumer window controls", () => {
 		expect(resized).not.toHaveBeenCalled();
 	});
 
+	it("neither focuses nor resizes a popup that has just closed", async () => {
+		const consumer = createConsumer();
+		const internal = getInternals(consumer);
+		const popup = createFrameWindow({ closed: true });
+		const focusPopup = vi.spyOn(popup, "focus");
+		const resizeTo = vi.spyOn(popup, "resizeTo");
+		const heard = vi.fn();
+		consumer.event.on(EVENT.FOCUS, heard);
+		consumer.event.on(EVENT.RESIZE, heard);
+
+		internal.renderer.context = CONTEXT.POPUP;
+		internal.transport.attachHostWindow(popup, HOST_ORIGIN);
+		await consumer.focus();
+		await consumer.resize({ width: 480, height: 300 });
+
+		expect(focusPopup).not.toHaveBeenCalled();
+		expect(resizeTo).not.toHaveBeenCalled();
+		expect(heard).not.toHaveBeenCalled();
+	});
+
 	it("emits resize for a host request only when something was resized", () => {
 		const consumer = createConsumer();
 		const internal = getInternals(consumer);

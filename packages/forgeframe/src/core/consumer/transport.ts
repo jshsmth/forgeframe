@@ -332,7 +332,8 @@ export class ConsumerTransport<
 					(this.#refusals.get(nextProps) ?? new Set()).add(session),
 				);
 			this.#hostPropsOutdated = !refused;
-			if (deliveryAttempted) this.bridge.finishBatch(true);
+			// The host may hold the callbacks of an update it did not refuse.
+			if (deliveryAttempted && !refused) this.bridge.finishBatch(true);
 			else this.bridge.abortBatch();
 			throw error;
 		}

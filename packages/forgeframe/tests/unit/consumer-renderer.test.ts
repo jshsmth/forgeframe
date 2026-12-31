@@ -78,6 +78,48 @@ describe("ConsumerRenderer teardown", () => {
 	});
 });
 
+/** The element of a cloned `<template>`, whose parent is the cloned fragment. */
+function fromTemplate(html: string): HTMLElement {
+	const template = document.createElement("template");
+	template.innerHTML = html;
+	const fragment = template.content.cloneNode(true) as DocumentFragment;
+	return fragment.firstElementChild as HTMLElement;
+}
+
+describe("ConsumerRenderer elements from a cloned <template>", () => {
+	it("removes a container on destroy", async () => {
+		const overlay = fromTemplate("<div class='overlay'></div>");
+		const { mount, renderer } = await prerenderInto({
+			containerTemplate: () => overlay,
+		});
+		expect(overlay.parentNode).toBe(mount);
+
+		renderer.destroy(null);
+
+		expect(mount.childElementCount).toBe(0);
+	});
+
+	it("shows the loading content of an iframe", async () => {
+		const loader = fromTemplate("<p>Loading</p>");
+		const { mount } = await prerenderInto({ prerenderTemplate: () => loader });
+		expect(mount.contains(loader)).toBe(true);
+	});
+
+	it("leaves an element where the page placed it, also in a shadow root", async () => {
+		const host = document.createElement("div");
+		const shadow = host.attachShadow({ mode: "open" });
+		const loader = document.createElement("p");
+		const { renderer } = await prerenderInto({
+			prerenderTemplate: () => {
+				shadow.append(loader);
+				return loader;
+			},
+		});
+		expect(loader.parentNode).toBe(shadow);
+		renderer.destroy(null);
+	});
+});
+
 describe("ConsumerRenderer container resolution", () => {
 	it("resolves a selector to the matching element", () => {
 		const container = document.createElement("div");

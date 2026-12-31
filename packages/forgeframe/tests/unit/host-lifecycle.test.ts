@@ -280,6 +280,22 @@ describe("Host lifecycle behavior", () => {
 		);
 	});
 
+	it.each([undefined, null, "handler", {}])(
+		"rejects the onProps() handler %s when it is added",
+		(handler) => {
+			vi.spyOn(Messenger.prototype, "send").mockResolvedValue({ props: {} });
+			vi.spyOn(hostSecurity, "resolveConsumerWindow").mockReturnValue(window);
+			window.name = buildWindowName(createPayload());
+			const host = requireValue(initHost({ props: {}, consumerOrigins: "*" }));
+			expect(() => host.onProps(handler as never)).toThrow(
+				forgeFrameError(
+					"VALIDATION",
+					"The onProps() handler must be a function",
+				),
+			);
+		},
+	);
+
 	it.each(["promise", "thenable"])(
 		"should isolate a rejected async props subscriber returning a %s",
 		async (kind) => {

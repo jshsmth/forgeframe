@@ -83,7 +83,7 @@ export function defineDataProperty(
 }
 
 export function validateDateBound(date: Date, method: "min" | "max"): number {
-	const time = date.getTime();
+	const time = isDate(date) ? date.getTime() : Number.NaN;
 
 	if (Number.isNaN(time)) {
 		throw new ForgeFrameError(

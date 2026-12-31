@@ -706,6 +706,75 @@ for (const [name, following] of [
 	});
 }
 
+test("measuring does not replay animations on a page too busy to draw", async ({
+	page,
+}) => {
+	const host = await render(page, {
+		autoResize: { width: true, height: true, element: "#card" },
+		css: `
+			#card{width:100%}
+			#query{container-type:inline-size;height:20px}
+			@keyframes fade{from{opacity:0}}
+			@container (min-width:300px){#stays{animation:fade .1s forwards}}
+			@container (max-width:299px){#moves{opacity:.5}}
+			#moves{transition:opacity .1s}`,
+		body: box(
+			"",
+			`<div id="query"><p id="stays"></p><p id="moves"></p></div>
+			<div style="width:350px;height:30px"></div><i id="text"></i>`,
+		),
+		dimensions: { width: 350, height: 100 },
+	});
+	await expect.poll(() => iframeSize(page)).toMatch(/^350x/);
+	await page.waitForTimeout(500);
+	const events = await host.evaluate(async () => {
+		const heard: string[] = [];
+		for (const name of ["animationend", "transitionend"])
+			document.addEventListener(name, (event) =>
+				heard.push(`${name} ${(event.target as Element).id}`),
+			);
+		let busy = true;
+		// Blocks after each frame, so the browser announces every end late.
+		const block = () => {
+			setTimeout(() => {
+				const until = performance.now() + 150;
+				while (performance.now() < until);
+			});
+			if (busy) requestAnimationFrame(block);
+		};
+		(document.querySelector("#text") as Element).textContent = "!";
+		requestAnimationFrame(block);
+		await new Promise((resolve) => setTimeout(resolve, 1000));
+		busy = false;
+		return heard;
+	});
+	expect(events).toEqual([]);
+});
+
+test("the page hears its own transition end that has a delay and no duration", async ({
+	page,
+}) => {
+	const host = await render(page, {
+		css: `
+			#panel{height:60px;transition:height .3s,visibility 0s .3s}
+			#panel.closed{height:0;visibility:hidden}`,
+		body: box("width:200px;line-height:20px", '<div id="panel"></div>Pay'),
+	});
+	await expectSize(page, "200x80");
+	const heard = await host.evaluate(async () => {
+		const panel = document.querySelector("#panel") as HTMLElement;
+		const ended: string[] = [];
+		panel.addEventListener("transitionend", ({ propertyName }) =>
+			ended.push(propertyName),
+		);
+		panel.classList.add("closed");
+		await new Promise((resolve) => setTimeout(resolve, 1000));
+		return ended.sort();
+	});
+	expect(heard).toEqual(["height", "visibility"]);
+	await expectSize(page, "200x20");
+});
+
 test("a frame in the page that reports its size does not start endless measuring", async ({
 	page,
 }) => {

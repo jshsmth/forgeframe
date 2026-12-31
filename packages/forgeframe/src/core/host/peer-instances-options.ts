@@ -10,6 +10,7 @@
 import { ForgeFrameError } from "../../errors";
 import type { GetPeerInstancesOptions } from "../../types/runtime";
 import { assertKnownOptions } from "../../utils/known-options";
+import { hasOwnDeclaredField } from "../../utils/own-field";
 import { isNonArrayObject } from "../../utils/realm-values";
 
 /**
@@ -26,7 +27,7 @@ export function assertPeerInstancesOptions(options: unknown): void {
 			"getPeerInstances() options must be an object",
 		);
 	}
-	if (Object.hasOwn(options, "anyConsumer")) {
+	if (hasOwnDeclaredField(options, "anyConsumer")) {
 		throw new ForgeFrameError(
 			"VALIDATION",
 			'getPeerInstances() option "anyConsumer" was renamed. Use { allTags: true } to include other component tags.',
