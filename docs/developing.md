@@ -5,7 +5,7 @@ desc: Local setup, the dev page, wiki maintenance, checks, and the release workf
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-31T01:47:36Z
+updated: 2026-12-31T16:31:28Z
 ---
 
 # Developing ForgeFrame
@@ -100,7 +100,7 @@ jsdom tests do not replace browser testing of cross-origin navigation, popup blo
 
 CI runs each engine in its own job, on Node 24 in the Playwright container image, which ships the browsers and their system libraries. When you update `@playwright/test`, change the image tag in `.github/workflows/test.yml` to the same version.
 
-In CI, a failed browser test gets one retry. A test that passes only on retry still fails the run. The `playwright-report-<engine>` artifact holds a trace and screenshots for every failed attempt. It holds a video of the retry only, which may have passed.
+In CI, a failed browser test gets one retry. A test that passes only on retry still fails the run. The `playwright-report-<engine>` artifact holds a trace and screenshots for every failed attempt. It holds a video of the retry only, which may have passed. A local failure leaves a trace without the film strip, a screenshot and no video, which saves a tenth of the run; run with `CI=1` to get what CI records.
 
 ### Package check
 

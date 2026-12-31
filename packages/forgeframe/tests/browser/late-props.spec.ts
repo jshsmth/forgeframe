@@ -1,9 +1,7 @@
 import { createServer } from "node:http";
-import { fileURLToPath } from "node:url";
 import { expect, type Frame, type Page, test } from "@playwright/test";
-import { build } from "vite";
 import { hostFrame } from "./host-frame";
-import { buildLibrary, entryCode } from "./library-build";
+import { buildLatePropsReact, buildLibrary } from "./library-build";
 import { closeServers, listen } from "./servers";
 
 /**
@@ -57,20 +55,7 @@ const HOST_SCRIPTS = {
 
 test.beforeAll(async () => {
 	const files = new Map(await buildLibrary());
-	const react = await build({
-		configFile: false,
-		logLevel: "silent",
-		define: { "process.env.NODE_ENV": JSON.stringify("production") },
-		build: {
-			write: false,
-			lib: {
-				entry: fileURLToPath(new URL("./late-props-react.ts", import.meta.url)),
-				formats: ["es"],
-				fileName: "react-host",
-			},
-		},
-	});
-	files.set("/react-host.js", entryCode(react));
+	files.set("/react-host.js", await buildLatePropsReact());
 	const serve = (page: (path: string) => string) =>
 		listen(
 			createServer((req, res) => {

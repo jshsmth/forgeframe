@@ -228,7 +228,8 @@ Shared files:
 
 | File | Provides |
 |------|----------|
-| `library-build.ts` | The production library and the classic script, built in memory. It maps each entry and shared chunk to the path it is served at (`/library.js` for the root entry), so a spec serves every chunk. |
+| `global-setup.ts` | Builds every bundle once, before the first test, and deletes them after the last. |
+| `library-build.ts` | The production library, the classic script and the bundled fixtures. `global-setup.ts` builds them; a spec reads them, or builds its own again when a source changed since, as in watch mode. It maps each entry and shared chunk to the path it is served at (`/library.js` for the root entry), so a spec serves every chunk. |
 | `servers.ts` | Starts a spec's servers, and closes them after it. |
 | `keeping-browser.ts` | Starts each engine with its back/forward cache on, which Playwright turns off. |
 | `chromium-process.ts` | Starts Chromium outside Playwright, whose pages are never hidden, frozen, restored from the back/forward cache or prerendered. |
@@ -238,13 +239,13 @@ Shared files:
 | `late-props-react.ts` | The React exports that the host page in `late-props.spec.ts` uses. |
 | `react-journey-fixture.ts` | The consumer page that `react-journey.spec.ts` bundles. |
 
-Tests run in parallel on four workers, each with its own headless browser. Tests from one file can run in different workers, or in several rounds of the same worker, so:
+Tests run in parallel on four workers, each with its own headless browser. In a run of all engines, Chromium and Firefox get at most two workers each: Firefox computes while Chromium's tests wait. With `--project`, one engine gets every worker. Tests from one file can run in different workers, or in several rounds of the same worker, so:
 
 - set up fixtures in `beforeAll`;
 - empty shared arrays, such as `servers`, in `afterAll`;
 - add `-- --workers=1` for a headed run, where windows compete for focus.
 
-CI runs each engine in its own job, on Node 24 in the Playwright container image; keep the image tag in step with `@playwright/test`. With `CI` set, `test.only` is forbidden, and a failed test is retried once but still fails the run if it then passes. CI uploads the `playwright-report-<engine>` artifact, with a trace and screenshots for every failed attempt and a video of the retry only, which may have passed. Open a trace with `npx playwright show-trace <trace.zip>`.
+CI runs each engine in its own job, on Node 24 in the Playwright container image; keep the image tag in step with `@playwright/test`. With `CI` set, `test.only` is forbidden, and a failed test is retried once but still fails the run if it then passes. CI uploads the `playwright-report-<engine>` artifact, with a trace and screenshots for every failed attempt and a video of the retry only, which may have passed. Open a trace with `npx playwright show-trace <trace.zip>`. A local failure keeps a trace and a screenshot, without the trace's film strip and without a video, because those record every passing test too. Set `CI=1` to get the film strip and a video of the retry.
 
 ## Type tests (`typecheck/`)
 
