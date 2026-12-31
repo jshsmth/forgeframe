@@ -14,7 +14,6 @@ import type {
 import {
 	assertNestedSchema,
 	defineDataProperty,
-	doubtOutput,
 	Failure,
 	fail,
 	findFailedSchemaCheck,
@@ -23,6 +22,7 @@ import {
 	RefinableSchema,
 	toPropSchema,
 } from "./base";
+import { doubtOutput } from "./self-acceptance";
 
 type NestedSchema = PropSchema<unknown, unknown>;
 

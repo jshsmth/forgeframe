@@ -12,6 +12,7 @@ import {
 	type StandardSchemaV1Props,
 	type StandardSchemaV1Result,
 } from "../schema";
+import { doubtOutput, QuickSchema } from "./self-acceptance";
 
 /**
  * What `_validate` returns for a rejected value. An accepted value is returned
@@ -36,20 +37,6 @@ export class Failure {
 export function fail(message: string): Failure {
 	return new Failure([{ message }]);
 }
-
-/**
- * How often a schema returned an output it might not accept again. While the
- * count stands still, every output is self-accepting by construction.
- */
-let doubts = 0;
-
-/** Records an output that needs a second validation. @internal */
-export function doubtOutput(): void {
-	doubts++;
-}
-
-/** How often {@link doubtOutput} has run. @internal */
-export const countDoubts = (): number => doubts;
 
 export function getValueKind(value: unknown): string {
 	if (Array.isArray(value)) {
@@ -213,7 +200,10 @@ export function assertNestedSchema(schema: unknown, message: string): void {
  *
  * @public
  */
-export abstract class PropSchema<T, I = T> implements StandardSchemaV1<I, T> {
+export abstract class PropSchema<T, I = T>
+	extends QuickSchema
+	implements StandardSchemaV1<I, T>
+{
 	/** @internal */
 	protected _optional = false;
 	/** @internal */
@@ -246,7 +236,7 @@ export abstract class PropSchema<T, I = T> implements StandardSchemaV1<I, T> {
 	}
 
 	/** {@link PropSchema._matches} for any value, including an absent one. @internal */
-	_accepts(value: unknown): boolean | undefined {
+	override _accepts(value: unknown): boolean | undefined {
 		if (value === null && (this._nullable || !this._delegatesAbsence))
 			return this._nullable;
 		if (value === undefined) {
