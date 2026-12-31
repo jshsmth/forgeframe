@@ -69,7 +69,7 @@ export class ConsumerComponent<
 	readonly #emitter: EventEmitter<ComponentEvents<P, Exports>>;
 
 	/** Data exported by the host component. */
-	public exports?: RemoteValue<Exports> | undefined;
+	public exports?: RemoteValue<Exports> | undefined = undefined;
 
 	private _uid: string;
 

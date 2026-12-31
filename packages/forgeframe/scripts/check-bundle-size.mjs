@@ -3,19 +3,36 @@ import { dirname, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
+import {
+	bundlePage,
+	compressedSizes,
+	customerPages,
+} from "./customer-bundles.mjs";
 
 /**
  * Size budgets for each published ESM entry and the classic script, counted together with the
- * chunks it statically imports, in whole KiB. "raw" is the bytes as published;
- * the ESM build shortens identifiers but keeps whitespace, so only the classic
- * script is fully minified.
+ * chunks it statically imports, in bytes and about 2% above the size. "raw" is the bytes as
+ * published; the ESM build shortens identifiers but keeps whitespace, so only
+ * the classic script is fully minified.
  * Raise a budget only in the change that needs the extra bytes, and say why
  * in its description.
  */
 const budgets = {
-	"forgeframe.js": { raw: 142 * 1024, gzip: 41 * 1024 },
-	"react.js": { raw: 9 * 1024, gzip: 4 * 1024 },
-	"forgeframe.global.js": { raw: 115 * 1024, gzip: 37 * 1024 },
+	"forgeframe.js": { raw: 138_200, gzip: 39_800 },
+	"react.js": { raw: 8_350, gzip: 3_120 },
+	"forgeframe.global.js": { raw: 111_000, gzip: 35_800 },
+};
+
+/**
+ * Budgets for what a page downloads that imports a part of ForgeFrame, after
+ * its own build. They catch code that reaches the wrong page, which the
+ * budgets above cannot see.
+ */
+const pageBudgets = {
+	"initHost only (widget page)": { gzip: 19_000 },
+	"create and prop (embedding page)": { gzip: 29_100 },
+	// Fails when a bundler can no longer leave out the unused builders.
+	"create and three prop types": { gzip: 26_800 },
 };
 
 const distDir =
@@ -37,8 +54,22 @@ function staticGraph(file, seen = new Set()) {
 	return seen;
 }
 
-const kib = (bytes) => `${(bytes / 1024).toFixed(1)} KiB`;
+const kilobytes = (bytes) => `${(bytes / 1000).toFixed(1)} kB`;
 let failed = false;
+
+function checkBudget(name, sizes, budget, label = name) {
+	const measured = Object.keys(budget).map(
+		(kind) =>
+			`${kind} ${kilobytes(sizes[kind])} (budget ${kilobytes(budget[kind])})`,
+	);
+	console.log(`${label}: ${measured.join(", ")}`);
+	const over = Object.keys(budget).filter((kind) => sizes[kind] > budget[kind]);
+	if (over.length > 0) {
+		console.error(`${name} exceeds its ${over.join(" and ")} budget`);
+		failed = true;
+	}
+}
+
 for (const [entry, budget] of Object.entries(budgets)) {
 	const files = [...staticGraph(resolve(distDir, entry))];
 	const bundle = Buffer.concat(files.map((file) => readFileSync(file)));
@@ -47,13 +78,17 @@ for (const [entry, budget] of Object.entries(budgets)) {
 		gzip: gzipSync(bundle, { level: 9 }).length,
 	};
 	const chunks = files.length - 1;
-	console.log(
-		`${entry} (+${chunks} shared chunk${chunks === 1 ? "" : "s"}): raw ${kib(sizes.raw)} (budget ${kib(budget.raw)}), gzip ${kib(sizes.gzip)} (budget ${kib(budget.gzip)})`,
+	checkBudget(
+		entry,
+		sizes,
+		budget,
+		`${entry} (+${chunks} shared chunk${chunks === 1 ? "" : "s"})`,
 	);
-	const over = Object.keys(budget).filter((kind) => sizes[kind] > budget[kind]);
-	if (over.length > 0) {
-		console.error(`${entry} exceeds its ${over.join(" and ")} budget`);
-		failed = true;
-	}
+}
+for (const [page, budget] of Object.entries(pageBudgets)) {
+	const { code } = await bundlePage(customerPages[page], {
+		forgeframe: resolve(distDir, "forgeframe.js"),
+	});
+	checkBudget(page, await compressedSizes(code), budget);
 }
 if (failed) process.exit(1);

@@ -5,7 +5,7 @@ desc: Local setup, the dev page, wiki maintenance, checks, and the release workf
 tags: []
 sources: []
 created: 2026-11-16T03:15:22Z
-updated: 2026-12-31T08:10:02Z
+updated: 2026-12-31T11:00:23Z
 ---
 
 # Developing ForgeFrame
@@ -100,7 +100,17 @@ The test index lists [what `npm run test:package` checks, and how to write docum
 
 ### Bundle size
 
-Each entry (`forgeframe` and `forgeframe/react`) is measured with the shared chunks it imports, and so is the classic script `forgeframe.global.js`. The budgets are in `packages/forgeframe/scripts/check-bundle-size.mjs`; raise one only in the change that needs the extra bytes, and say why in its description.
+Each entry (`forgeframe` and `forgeframe/react`) is measured with the shared chunks it imports, and so is the classic script `forgeframe.global.js`. More budgets cover what a customer's page downloads, minified and gzipped: a widget page that imports only `initHost`, an embedding page that imports `create` and `prop`, and one that uses three prop types. They fail when code reaches a page that does not use it. The budgets are about 2% above the sizes and are in `packages/forgeframe/scripts/check-bundle-size.mjs`; raise one only in the change that needs the extra bytes, and say why in its description.
+
+To see what customers download, compare versions with the same bundler. This builds each version, bundles pages that import different parts of it, and reports gzip and brotli:
+
+```bash
+node packages/forgeframe/scripts/measure-bundles.mjs 3.0.0=npm:forgeframe@3.0.0 main=git:main new=packages/forgeframe
+```
+
+Add `--modules` for the bytes of each source module in each bundle. It takes about 20 seconds and is not part of CI.
+
+The build shortens the property names in `packages/forgeframe/internal-names.ts`, which only ForgeFrame's own code reads. Prefer a `#private` member, which needs no entry. A unit test keeps public names, wire names and names that another copy of ForgeFrame reads off the list.
 
 ### Props benchmark
 
