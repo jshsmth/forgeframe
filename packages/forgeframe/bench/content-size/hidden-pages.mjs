@@ -183,13 +183,14 @@ export function hiddenPage(seed) {
 			{
 				css: `${FONT} @font-face{font-family:other;src:url(data:font/woff2;base64,BBBB)}
 					${r.chance(0.5) ? "body{container-type:inline-size}" : ""}
-					.styled{${style()}} .moving{animation:fade ${r.pick([".05s", "9999999s"])};transition:all 9999999s}
+					.styled{${style()}} .moving{animation:fade ${r.pick([".05s", "9999999s"])};transition:opacity 9999999s}
 					.narrow{display:none} @container(${r.pick(["min", "max"])}-width:${r.pick([90, 300, 600, 900])}px){.narrow{display:block}}`,
 				setup:
 					(r.chance(0.3) ? POLYFILL : "") +
 					(r.chance(0.5) ? LISTENS : "") +
 					'for (const element of document.querySelectorAll(".scrolls")) element.scrollTop = 35;',
-				page: { steps: [{}, { settle: 80 }, { change: show }, {}] },
+				// A font and a short animation are over before the next measurement.
+				page: { steps: [{}, { settle: 80 }, { before: show, settle: 80 }, {}] },
 			},
 		),
 		name: `hidden ${seed}`,
