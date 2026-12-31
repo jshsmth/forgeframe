@@ -747,7 +747,6 @@ export const EDGE_PAGES = Object.entries({
 			// that ever skips the test can: they stay out of the count, and the report
 			// lists them by name.
 			"closed shadow root that gets the width it has": {
-				isKnown: true,
 				steps: [
 					{ resize: 230 },
 					{},
@@ -759,7 +758,6 @@ export const EDGE_PAGES = Object.entries({
 				],
 			},
 			"closed shadow root that becomes a container": {
-				isKnown: true,
 				style: "width:400px",
 				css: "@container (max-width:100px){#card{width:200px !important}}",
 				steps: [
@@ -799,21 +797,18 @@ export const EDGE_PAGES = Object.entries({
 				css: "main{max-width:70px}",
 				body: `<div id="host"></div><main><div id="card">x</div></main>`,
 			},
-		}).map(
-			([name, { inner = "", style = "", steps, width, isKnown, ...rest }]) => [
-				name,
-				card(style, "x", {
-					body: `<div id="host"><div id="card">x</div></div>`,
-					setup: `const root = document.querySelector("#host").attachShadow({mode:"closed"}); root.innerHTML = '<div style="${inner}"><slot></slot></div>'; window.inner = root.firstChild;`,
-					page: {
-						isKnown,
-						...(steps && { steps }),
-						...(width && { width }),
-					},
-					...rest,
-				}),
-			],
-		),
+		}).map(([name, { inner = "", style = "", steps, width, ...rest }]) => [
+			name,
+			card(style, "x", {
+				body: `<div id="host"><div id="card">x</div></div>`,
+				setup: `const root = document.querySelector("#host").attachShadow({mode:"closed"}); root.innerHTML = '<div style="${inner}"><slot></slot></div>'; window.inner = root.firstChild;`,
+				page: {
+					...(steps && { steps }),
+					...(width && { width }),
+				},
+				...rest,
+			}),
+		]),
 	),
 	"wider than its parent by its margins, with a limit": card(
 		"margin:0 -300px;max-width:200px",

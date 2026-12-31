@@ -36,8 +36,9 @@ const WALK = {
 const ANIMATIONS = {
 	"leaves new animations running": [
 		"if (!state) animation.cancel();",
-		"if (!state) return false;",
+		"if (!state) continue;",
 	],
+
 	"leaves restarted animations at their start": [
 		"else if (animation.animationName) animation.currentTime = state[1];",
 		"",
@@ -51,12 +52,11 @@ const ANIMATIONS = {
 		"${effect?.pseudoElement} ",
 		"",
 	],
-	"lets an animation end twice": [
-		'return animation.playState === "finished";',
-		"return false;",
-	],
+	"lets an animation end twice": [": isOneOf(ended));", ": false);"],
+
 	"lets a transition end that never ran": ["elapsedTime === 0", "false"],
-	"hides ends for ever": ["performance.now() - endedAt < 100", "true"],
+	"hides ends for ever": ["frame &&", ""],
+	"waits for ever": ["waitFrames(count - 1)", "waitFrames(count)"],
 };
 const STYLES = {
 	"leaves an empty attribute": [
@@ -97,107 +97,68 @@ const STYLES = {
 		"min-width:0;max-width:none;tr",
 		"max-width:none;tr",
 	],
-	"tests one width": ["if (least === most)", "if (least > 1)"],
-	"skips an element without a width": ["width >= 0", "width > 0"],
 };
-/** What it may not skip the test for. */
-const MEMORY = {
+/** When it may leave out a part of the test, and what comes of it. */
+const TEST = {
+	"never tests": ["element !== getRoot()", "false"],
+	"tests the page itself": ["element !== getRoot()", "true"],
+	"takes a width that nothing changes for free": [
+		"if (fixedWidth !== undefined)",
+		"if (fixedWidth)",
+	],
+	"does not try a page without room": [
+		'most === measureIn("1px")\n					? most',
+		"true ? most",
+	],
+	"takes any width that changed for a part": [
+		"(most < 9e5 || most === width)",
+		"most === width",
+	],
+	"takes a huge width of its own for a part": ["|| most === width", ""],
+	"takes half of the page for all of it": ["most < 9e5", "most < 100"],
+	"shortens the test beside animations": ["&& !listAnimations().length", ""],
+	"shortens the test in a page with transitions": [
+		'`${transitionDuration}${transitionDelay}` === "0s0s" &&',
+		"",
+	],
+	"forgets the delay of transitions": [
+		'`${transitionDuration}${transitionDelay}` === "0s0s"',
+		'transitionDuration === "0s"',
+	],
+	"turns the order of the widths around": [
+		`const least = measureIn("1px");
+					return least === measureIn("1e6px") ? least : undefined;`,
+		`const least = measureIn("1e6px");
+					return least === measureIn("1px") ? least : undefined;`,
+	],
+	"returns the width it has": ["{ width: fixedWidth,", "{ width,"],
+	"measures the height during the test": [
+		"const { width } = boxOf(element);",
+		"const { width, height } = boxOf(element);",
+		"height: boxOf(element).height };",
+		"height };",
+	],
 	"returns the last size": [
 		`	page: PageKeeper,
-): Size {`,
+): Size => {`,
 		`	page: PageKeeper & { last?: Size; size?: string },
-): Size {
+): Size => {
 	const size = \`\${element.scrollWidth} \${element.scrollHeight}\`;
 	if (page.size === size && page.last) return page.last;
 	page.size = size;
 	page.last = measureAgain(element, page);
 	return page.last;
-}
-function measureAgain(element: MeasuredElement, page: PageKeeper): Size {`,
-	],
-	"forgets that the width changed": [
-		"const wasFixed = last === width;",
-		"const wasFixed = (last as number) > 0;",
-	],
-	"forgets that the excess changed": [
-		"(wasFixed || last === excess)",
-		"(wasFixed || (last as number) < 1)",
-	],
-	"takes a fixed width for a part": [
-		"least === most ? least : excess",
-		"excess",
-	],
-	"forgets that a box changed": ["boxes === lastBoxes &&", ""],
-	"forgets that an animation started": [
-		"&& areCurrent(lastAnimations as StyleAnimation[])",
-		"",
-	],
-	"forgets that the test starts animations": [
-		"animations.push(animation);",
-		"",
-	],
-	"trusts any box": ["PLAIN_BOXES.test(boxes) &&", ""],
-	"trusts an element in a shadow root": ["(?=.*html)", ""],
-	"trusts any name": ["(html|body|main|div|section|form) \\S+", "\\S* \\S+"],
-	"trusts a slotted element": [
-		'box.assignedSlot ? "" : box.localName',
-		"box.localName",
-	],
-	"trusts a minimum of its content": [
-		"( (none|auto|[\\d.px%]+))+( (block",
-		"( (none|auto|max-content|min-content|[\\d.px%]+))+( (block",
-	],
-	"trusts a width that it gives up to a parent": [
-		"wasFixed ? HAS_WIDTH",
-		"wasFixed ? /^/",
-	],
-	"trusts an item that grows": [
-		"/^\\S+ \\S+px .* 0 \\S+ auto /",
-		"/^\\S+ \\S+px .* auto /",
-	],
-	"takes growing by 10 for not growing": [
-		"/^\\S+ \\S+px .* 0 \\S+ auto /",
-		"/^\\S+ \\S+px .*0 \\S+ auto /",
-	],
-	"trusts an item with a basis": [
-		"/^\\S+ \\S+px .* 0 \\S+ auto /",
-		"/^\\S+ \\S+px .* 0 \\S+ /",
-	],
-	"trusts a part of anything": ["HAS_WIDTH : TAKES_PART", "HAS_WIDTH : /^/"],
-	"trusts a part of a row": [
-		"(?=[hb]|.* block visible)\\S+ \\S+[o%] .* block .*\\n",
-		"\\S+ \\S+[o%] .*\\n",
-	],
-	"trusts a box that clips": ["(?=[hb]|.* block visible)", ""],
-	"trusts a width in a part": [
-		")\\S+ \\S+[o%] .* block",
-		")\\S+ \\S+ .* block",
-	],
-	...Object.fromEntries(
-		"min-width max-width margin flex zoom display overflow position float columns column-span contain container content-visibility place-content place-self -webkit-line-clamp aspect-ratio offset-path rotate transform writing-mode box-sizing"
-			.split(" ")
-			.flatMap((name, index, names) =>
-				/^(flex|display|overflow)$/.test(name) || index === names.length - 1
-					? []
-					: [
-							[
-								`forgets ${name}`,
-								[`${name} ${names[index + 1]}`, names[index + 1]],
-							],
-						],
-			),
-	),
-	"forgets border-width": ["border-width min-width", "min-width"],
-	"forgets box-sizing": ["writing-mode box-sizing", "writing-mode"],
-	"forgets flex": [
-		"flex zoom",
-		"zoom",
-		"/^\\S+ \\S+px .* 0 \\S+ auto /",
-		"/^\\S+ \\S+px /",
-	],
-	"forgets padding": ['${written?.get("padding")}', "0px"],
 };
-export const MUTANTS = { ...WALK, ...ANIMATIONS, ...STYLES, ...MEMORY };
+const measureAgain = (element: MeasuredElement, page: PageKeeper): Size => {`,
+	],
+	"remembers what follows the page": [
+		"const { width } = boxOf(element);",
+		"const { width } = boxOf(element); const seen = (page as { seen?: number }).seen; (page as { seen?: number }).seen = width;",
+		"if (fixedWidth !== undefined)",
+		"if (fixedWidth !== undefined && seen !== width)",
+	],
+};
+export const MUTANTS = { ...WALK, ...ANIMATIONS, ...STYLES, ...TEST };
 
 /** The source with one mistake, or an error when its text is not there. */
 export function plant(source, [from, to, ...more]) {

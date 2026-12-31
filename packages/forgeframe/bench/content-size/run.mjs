@@ -69,14 +69,7 @@ async function check() {
 	);
 }
 
-function report(engine, name, all) {
-	const results = all.filter(({ page }) => !page.isKnown);
-	// Pages that a version without the full test cannot get right, see `isKnown`.
-	for (const { page, versions } of all)
-		if (page.isKnown && versions[name].different.length > 0)
-			console.log(
-				`${engine.padEnd(9)} ${name.padEnd(9)} KNOWN DIFFERENCE on "${page.name}": ${versions[name].different[0]}`,
-			);
+function report(engine, name, results) {
 	const { pages, failed, calmer, once } = summarize(results, name);
 	const crashed = results.filter(({ crash }) => crash);
 	const rate = ((100 * failed.length) / pages).toFixed(1);

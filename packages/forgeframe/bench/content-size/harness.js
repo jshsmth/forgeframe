@@ -52,6 +52,7 @@ globalThis.runCase = async (code, page) => {
 		// What the version itself leaves behind: listeners, observers, timers.
 		const left = { listeners: 0, observers: 0, timers: 0 };
 		let inside = false;
+		const waiting = new Map();
 		const life = new win.AbortController();
 		const add = win.EventTarget.prototype.addEventListener;
 		const addTracked = function (type, listener, options) {
@@ -87,9 +88,36 @@ globalThis.runCase = async (code, page) => {
 		]) {
 			const native = win[name];
 			if (!native) continue;
-			win[name] = (...args) => {
-				if (inside) left.timers++;
-				return native.apply(win, args);
+			win[name] = (callback, ...args) => {
+				if (!inside) return native.call(win, callback, ...args);
+				left.timers++;
+				// Only one that still waits at the end stays behind. What the callback asks
+				// for is the version's as well, so a loop is never done.
+				let isDone = name === "setInterval";
+				const done = () => {
+					if (!isDone) left.timers--;
+					isDone = true;
+				};
+				const id = native.call(
+					win,
+					(...values) => {
+						done();
+						return track(() => callback(...values));
+					},
+					...args,
+				);
+				waiting.set(`${name} ${id}`, done);
+				return id;
+			};
+		}
+		for (const [name, starter] of [
+			["clearTimeout", "setTimeout"],
+			["cancelAnimationFrame", "requestAnimationFrame"],
+		]) {
+			const native = win[name].bind(win);
+			win[name] = (id) => {
+				waiting.get(`${starter} ${id}`)?.();
+				native(id);
 			};
 		}
 		const version = win.eval(code);

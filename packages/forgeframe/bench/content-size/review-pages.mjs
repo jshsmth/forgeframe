@@ -692,6 +692,8 @@ export const REVIEW_PAGES = Object.entries({
 			page: { width: 500, steps: [{}, {}, {}, { resize: 200 }, {}] },
 		},
 	),
+	"huge width of its own": card("width:950000px", "x"),
+	"half of the page": card("width:50%", TEXT),
 	"limited, on a page with a larger minimum": card("max-width:300px", "x", {
 		css: "html{min-width:500px}",
 	}),
