@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
+import type { Evaluates } from "./widget-fixture";
 
 /**
  * Chromium without Playwright's page defaults. Playwright keeps every page
@@ -19,14 +20,9 @@ export interface ChromiumProcess {
 	close(): Promise<void>;
 }
 
-export interface ChromiumTab {
+/** Functions that run in the page are self-contained and return JSON. */
+export interface ChromiumTab extends Evaluates {
 	goto(url: string): Promise<void>;
-	/** Runs a self-contained function in the page and returns its JSON value. */
-	evaluate<Result>(run: () => Result | Promise<Result>): Promise<Result>;
-	evaluate<Arg, Result>(
-		run: (arg: Arg) => Result | Promise<Result>,
-		arg: Arg,
-	): Promise<Result>;
 	/** Brings the tab to the front, which hides the one that was there. */
 	activate(): Promise<void>;
 	/** Suspends the page or lets it continue, as the browser does with a tab. */

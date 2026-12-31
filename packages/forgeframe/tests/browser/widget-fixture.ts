@@ -180,7 +180,11 @@ export const renderWidget = (page: Evaluates): Promise<string> =>
 		),
 	);
 
-/** The widget's document at `url`, in its iframe or its popup, once it exists. */
+/**
+ * The widget's document at `url`, in its iframe or its popup, once it exists.
+ * `frames()` is a snapshot that can miss a frame that is still attaching. Use it
+ * for `evaluate`; for DOM assertions, use `locator(...).contentFrame()`.
+ */
 export async function widgetDocument(page: Page, url: string): Promise<Frame> {
 	const find = () =>
 		page

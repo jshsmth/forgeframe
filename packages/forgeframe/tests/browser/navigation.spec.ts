@@ -2,9 +2,9 @@ import { createServer } from "node:http";
 import { expect, test } from "@playwright/test";
 import type { ComponentInstance, Host, RemoteValue } from "../../src/types";
 import { holdNavigation } from "./hold-navigation";
-import { hostFrame } from "./host-frame";
 import { buildLibrary } from "./library-build";
 import { closeServers, listen } from "./servers";
+import { widgetDocument } from "./widget-fixture";
 
 type WidgetProps = {
 	count: number;
@@ -60,7 +60,6 @@ interface NavigationGlobals {
 	second: ComponentInstance<WidgetProps>;
 	/** A render promise, settled to a status string where a test reads it. */
 	outcome: Promise<unknown> | string;
-	updates: Promise<void>[];
 	earlyUpdate?: Promise<void>;
 	updated?: Promise<void>;
 	armed: boolean;
@@ -90,7 +89,7 @@ interface NavigationGlobals {
 
 declare const window: Window & typeof globalThis & NavigationGlobals;
 
-/** The only fields a v2 consumer writes into window.name. */
+/** The only fields a consumer writes into window.name. */
 const CHANNEL_METADATA_KEYS = [
 	"consumerDomain",
 	"context",
@@ -407,8 +406,7 @@ test.beforeAll(async () => {
 				import {initHost,prop} from "/library.js";
 				const consumerOrigins = ${JSON.stringify(req.url === "/any-consumer" ? "*" : ["https://excluded.example"])};
 				const host = initHost({props:{label:prop.string()}, consumerOrigins});
-				host.ready.then(props => { window.consumerOrigin = host.consumerOrigin; window.label = props.label; window.ready = true; },
-					error => { window.failure = error.message; });
+				host.ready.then(props => { window.consumerOrigin = host.consumerOrigin; window.label = props.label; window.ready = true; });
 				</script>`,
 				);
 			if (req.url === "/allowed-host")
@@ -491,7 +489,6 @@ async function prepareDelivery(
 				const base = document.createElement("base");
 				base.href = `${scenario === "base" ? attackerOrigin : hostOrigin}/nested/`;
 				document.head.appendChild(base);
-				window.updates = [];
 				const parameter = method === "GET" ? "queryParam" : "bodyParam";
 				let queuedFollowUp = false;
 				window.instance = create({
@@ -502,7 +499,7 @@ async function prepareDelivery(
 					validate: ({ props }: { props: { count: number } }) => {
 						if (scenario === "queued" && props.count === 2 && !queuedFollowUp) {
 							queuedFollowUp = true;
-							window.updates.push(window.instance.updateProps({ count: 3 }));
+							void window.instance.updateProps({ count: 3 });
 						}
 					},
 					props: {
@@ -540,7 +537,7 @@ async function prepareDelivery(
 				button.textContent = "Open widget";
 				button.onclick = () => {
 					if (scenario === "queued")
-						window.updates.push(window.instance.updateProps({ count: 2 }));
+						void window.instance.updateProps({ count: 2 });
 					window.outcome = window.instance.render("#mount", context).then(
 						() => "ready",
 						(error: Error) => error.message,
@@ -1144,7 +1141,7 @@ test("preserves foreign-window dates and ordinary records", async ({
 		},
 		{ hostOrigin },
 	);
-	const realmHost = await hostFrame(page, `${hostOrigin}/realm-values`);
+	const realmHost = await widgetDocument(page, `${hostOrigin}/realm-values`);
 	expect(
 		await realmHost.evaluate(() => {
 			const props = window.received;
@@ -1252,7 +1249,8 @@ for (const context of ["iframe", "popup"] as const) {
 			extra: "last-field",
 		});
 		await expect(page.locator("form")).toHaveCount(0);
-		const target = popup ?? (await hostFrame(page, `${hostOrigin}/delivery`));
+		const target =
+			popup ?? (await widgetDocument(page, `${hostOrigin}/delivery`));
 		expect(
 			await target.evaluate(() => {
 				const props = window.received;
@@ -1308,7 +1306,7 @@ for (const context of ["iframe", "popup"] as const) {
 		const popup = await opened;
 		expect(await page.evaluate(() => window.outcome)).toBe("ready");
 		const target =
-			popup ?? (await hostFrame(page, `${hostOrigin}/encoded-props`));
+			popup ?? (await widgetDocument(page, `${hostOrigin}/encoded-props`));
 		const read = () =>
 			target.evaluate(async () => {
 				const config = window.received.config;
@@ -1360,7 +1358,8 @@ for (const context of ["iframe", "popup"] as const) {
 				expect(outcome).toBe("ready");
 				const destination = scenario === "base" ? attackerOrigin : hostOrigin;
 				const target =
-					popup ?? (await hostFrame(page, `${destination}/nested/delivery`));
+					popup ??
+					(await widgetDocument(page, `${destination}/nested/delivery`));
 				expect(target.url()).toBe(
 					`${destination}/nested/delivery?existing=a%20b${method === "GET" ? `&count=${scenario === "queued" ? 3 : 1}&allowed=visible${scenario === "base" ? "" : "&restricted=restricted-sentinel"}` : ""}#checkout?step=2`,
 				);
@@ -1566,7 +1565,7 @@ test("filters initial props against the verified redirect destination", async ({
 }) => {
 	await mount(page, "/allowed-redirect", "iframe", true);
 	expect(await page.evaluate(() => window.outcome)).toBe("ready");
-	const host = await hostFrame(page, attackerOrigin);
+	const host = await widgetDocument(page, attackerOrigin);
 	await host.waitForFunction(() => window.ready === true);
 	expect(await host.evaluate(() => window.received.count)).toBe(1);
 	expect(await host.evaluate(() => window.received.secret)).toBeUndefined();
@@ -1722,7 +1721,7 @@ for (const context of ["iframe", "popup"] as const) {
 	}) => {
 		const popup = context === "popup" ? page.waitForEvent("popup") : null;
 		await mount(page, "/restart-host", context);
-		const host = popup ? await popup : await hostFrame(page, hostOrigin);
+		const host = popup ? await popup : await widgetDocument(page, hostOrigin);
 		await host.waitForFunction(() => window.ready === true);
 		await page.evaluate(async () => {
 			const { exports } = window.instance;
@@ -1743,7 +1742,7 @@ test("calls queued behind host teardown reject instead of waiting forever", asyn
 }) => {
 	await mount(page, "/destroy-host");
 	expect(await page.evaluate(() => window.outcome)).toBe("ready");
-	const frame = await hostFrame(page, hostOrigin);
+	const frame = await widgetDocument(page, hostOrigin);
 	await frame.waitForFunction(() => window.ready === true);
 	await page.waitForFunction(
 		() => typeof window.instance.exports?.value === "function",
@@ -1799,7 +1798,7 @@ for (const context of ["iframe", "popup"] as const) {
 		const hostPage = popup ? await popup : page;
 		expect(await page.evaluate(() => window.outcome)).toBe("ready");
 		const host =
-			context === "popup" ? hostPage : await hostFrame(page, hostOrigin);
+			context === "popup" ? hostPage : await widgetDocument(page, hostOrigin);
 		const loaded = hostPage.waitForEvent("framenavigated", {
 			predicate: (frame) => frame.url() === `${hostOrigin}/early-update`,
 		});
@@ -1822,7 +1821,7 @@ for (const context of ["iframe", "popup"] as const) {
 		const hostPage = popup ? await popup : page;
 		expect(await page.evaluate(() => window.outcome)).toBe("ready");
 		const host =
-			context === "popup" ? hostPage : await hostFrame(page, hostOrigin);
+			context === "popup" ? hostPage : await widgetDocument(page, hostOrigin);
 		await host.waitForFunction(() => window.ready === true);
 		expect(await host.evaluate(() => window.firstError)).toContain(
 			"Expected string, got number",
@@ -1840,7 +1839,7 @@ for (const context of ["iframe", "popup"] as const) {
 		const hostPage = popup ? await popup : page;
 		expect(await page.evaluate(() => window.outcome)).toBe("ready");
 		const host =
-			context === "popup" ? hostPage : await hostFrame(page, hostOrigin);
+			context === "popup" ? hostPage : await widgetDocument(page, hostOrigin);
 		await host.waitForFunction(() => window.ready === true);
 		expect(
 			await host.evaluate(() => {
@@ -1908,7 +1907,7 @@ for (const context of ["iframe", "popup"] as const) {
 		);
 		const hostPage = popup ? await popup : page;
 		const host =
-			context === "popup" ? hostPage : await hostFrame(page, hostOrigin);
+			context === "popup" ? hostPage : await widgetDocument(page, hostOrigin);
 		const loaded = hostPage.waitForEvent("framenavigated", {
 			predicate: (frame) => frame.url().startsWith(hostOrigin),
 		});
@@ -1929,7 +1928,7 @@ for (const context of ["iframe", "popup"] as const) {
 		const hostPage = popup ? await popup : page;
 		expect(await page.evaluate(() => window.outcome)).toBe("ready");
 		const host =
-			context === "popup" ? hostPage : await hostFrame(page, hostOrigin);
+			context === "popup" ? hostPage : await widgetDocument(page, hostOrigin);
 		await page.evaluate(() => window.instance.updateProps({ count: 2 }));
 		for (const navigation of ["reload", "next"] as const) {
 			const loaded = hostPage.waitForEvent("framenavigated", {
@@ -1995,7 +1994,7 @@ for (const context of ["iframe", "popup"] as const) {
 		const host =
 			context === "popup"
 				? hostPage
-				: await hostFrame(page, `${hostOrigin}/rejected-export`);
+				: await widgetDocument(page, `${hostOrigin}/rejected-export`);
 		await host.waitForFunction(() => "ready" in window);
 		const rejection = await host.evaluate(() => window.rejection);
 		expect(rejection).toContain("Validation failed: exports.ready");
@@ -2054,7 +2053,7 @@ for (const context of ["iframe", "popup"] as const) {
 		const host =
 			context === "popup"
 				? hostPage
-				: await hostFrame(page, `${hostOrigin}/record-props`);
+				: await widgetDocument(page, `${hostOrigin}/record-props`);
 		expect(result).toEqual({
 			exportsEvent: { payload: { record: { label: "sent" } }, matches: true },
 			spinnerNonce: "consumer-nonce",
@@ -2109,7 +2108,7 @@ for (const context of ["iframe", "popup"] as const) {
 		const host =
 			context === "popup"
 				? hostPage
-				: await hostFrame(page, `${hostOrigin}/record-props`);
+				: await widgetDocument(page, `${hostOrigin}/record-props`);
 		await host.waitForFunction(() => window.ready === true);
 		const read = () => host.evaluate(() => window.received.record);
 		expect(await read()).toEqual({ values: ["initial"] });
@@ -2209,7 +2208,7 @@ for (const context of ["iframe", "popup"] as const) {
 		const host =
 			context === "popup"
 				? hostPage
-				: await hostFrame(page, `${hostOrigin}/record-props`);
+				: await widgetDocument(page, `${hostOrigin}/record-props`);
 		await host.waitForFunction(() => window.ready === true);
 		const expected = {
 			callback: {
@@ -2270,10 +2269,7 @@ test("a host with '*' admits a real cross-origin consumer and binds its exact or
 			);
 	}, attackerOrigin);
 	expect(outcome).toBe("rendered");
-	const frame = await (
-		await page.locator("#mount iframe").elementHandle()
-	)?.contentFrame();
-	if (!frame) throw new Error("Missing host frame");
+	const frame = await widgetDocument(page, hostOrigin);
 	await frame.waitForFunction(() => window.ready);
 	expect(
 		await frame.evaluate(() => ({

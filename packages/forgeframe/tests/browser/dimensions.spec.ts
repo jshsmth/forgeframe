@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { holdNavigation } from "./hold-navigation";
 import { closeServers } from "./servers";
 import {
 	defineWidget,
@@ -45,21 +46,14 @@ for (const [name, dimensions, expected] of [
 	test(`${name} size the loader and the widget by the mount, once`, async ({
 		page,
 	}) => {
-		let release: (() => void) | undefined;
-		const held = new Promise<void>((resolve) => {
-			release = resolve;
-		});
-		await page.route(`${hostOrigin}/**`, async (route) => {
-			await held;
-			await route.continue();
-		});
+		const navigation = await holdNavigation(page, `${hostOrigin}/**`);
 		await page.goto(consumerOrigin);
 		await defineWidget(page, hostOrigin, { dimensions });
 		const outcome = renderWidget(page);
 		await expect(page.locator("#mount > div > div")).toBeVisible();
 		expect(await measure(page, "#mount > div > div")).toEqual(expected);
 
-		release?.();
+		navigation.release();
 		expect(await outcome).toBe("rendered");
 		expect(await measure(page, "iframe")).toEqual(expected);
 		expect(await measure(page, "#mount > div")).toEqual(expected);

@@ -9,10 +9,9 @@ import {
 	test,
 } from "@playwright/test";
 import type { ComponentInstance } from "@/types";
-import { hostFrame } from "./host-frame";
 import { closeServers } from "./servers";
 import { TEST_FONT } from "./test-font";
-import { startWidgetServers } from "./widget-fixture";
+import { startWidgetServers, widgetDocument } from "./widget-fixture";
 
 /**
  * A widget that sets the width of its iframe with `autoResize`, on another
@@ -32,7 +31,7 @@ declare const card: HTMLElement;
 type AutoResize =
 	boolean | { height?: boolean; width?: boolean; element?: string };
 
-const BOTH: AutoResize = { width: true, height: true };
+const BOTH = { width: true, height: true };
 
 let consumerOrigin: string;
 let hostOrigin: string;
@@ -122,7 +121,7 @@ async function render(page: Page, widget: Widget): Promise<Frame> {
 			dimensions: widget.dimensions ?? { width: 400, height: 100 },
 		},
 	);
-	return hostFrame(page, hostOrigin);
+	return widgetDocument(page, hostOrigin);
 }
 
 /** The iframe's outer size on the page. */
@@ -429,7 +428,7 @@ test("measuring leaves the page's own inline styles as they were, under a strict
 		csp: true,
 		css: "#card{height:40px} .wide{width:500px} .narrow{width:200px}",
 		body: '<div id="card" class="narrow"></div>',
-		autoResize: { ...(BOTH as object), element: "#card" },
+		autoResize: { ...BOTH, element: "#card" },
 	});
 	await expectSize(page, "200x40");
 	await change(
@@ -463,7 +462,7 @@ test.describe("one element", () => {
 	}) => {
 		const host = await render(page, {
 			body: "<p>Loading, with text that is not counted</p>",
-			autoResize: { ...(BOTH as object), element },
+			autoResize: { ...BOTH, element },
 		});
 		await page.waitForTimeout(200);
 		expect(await iframeSize(page)).toBe("400x100");
@@ -980,7 +979,7 @@ for (const percent of [90, 110, 125, 150]) {
 	const scale = percent / 100;
 	test(`text keeps its one line at ${percent}% zoom`, async ({
 		browserName,
-		page: ownPage,
+		browser,
 	}) => {
 		const check = async (page: Page) => {
 			const host = await render(page, {
@@ -1015,14 +1014,9 @@ for (const percent of [90, 110, 125, 150]) {
 			}
 		};
 		if (browserName === "webkit") {
-			await ownPage.evaluate(() => undefined);
-			const context = await ownPage
-				.context()
-				.browser()
-				?.newContext({ deviceScaleFactor: scale });
-			if (!context) throw new Error("Expected a browser");
-			await check(await context.newPage());
-			await context.close();
+			const page = await browser.newPage({ deviceScaleFactor: scale });
+			await check(page);
+			await page.close();
 			return;
 		}
 		await inOwnBrowser(

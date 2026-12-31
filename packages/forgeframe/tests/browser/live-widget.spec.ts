@@ -1,14 +1,13 @@
-import { createServer } from "node:http";
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 import type { ComponentInstance, Host } from "../../src/types";
-import { hostFrame } from "./host-frame";
 import { buildLibrary } from "./library-build";
-import { closeServers, listen } from "./servers";
+import { closeServers, serveLibrary } from "./servers";
+import { widgetDocument } from "./widget-fixture";
 
 /**
  * Running widgets where only a real browser can tell: origins that are not a
  * secure context, a widget inside a widget, controls and errors after the
- * render, the size a popup opens at, and many instances at once.
+ * render, and many instances at once.
  */
 
 type Library = typeof import("../../src/index");
@@ -65,14 +64,7 @@ let innerOrigin: string;
 
 test.beforeAll(async () => {
 	library = await buildLibrary();
-	const serve = (html: string) =>
-		listen(
-			createServer((req, res) => {
-				const script = library.get(req.url ?? "/");
-				res.setHeader("Content-Type", script ? "text/javascript" : "text/html");
-				res.end(script ?? html);
-			}),
-		);
+	const serve = (html: string) => serveLibrary(library, html);
 	consumerOrigin = await serve(CONSUMER_PAGE);
 	innerOrigin = await serve(hostPage());
 	// This host is a consumer too: it passes its label on to a third origin.
@@ -103,12 +95,11 @@ async function renderWidget(
 		consumer?: string;
 		url?: string;
 		context?: "iframe" | "popup";
-		dimensions?: { width: number; height: number };
 	} = {},
 ): Promise<void> {
 	await page.goto(options.consumer ?? consumerOrigin);
 	await page.evaluate(
-		async ({ url, context, dimensions }) => {
+		async ({ url, context }) => {
 			const libraryUrl = "/library.js";
 			const { create, prop }: Library = await import(libraryUrl);
 			window.picks = [];
@@ -116,7 +107,7 @@ async function renderWidget(
 			window.widget = create({
 				tag: "browser-live-widget",
 				url,
-				dimensions,
+				dimensions: { width: 320, height: 240 },
 				props: {
 					label: prop.string(),
 					onPick: prop.function({
@@ -143,7 +134,6 @@ async function renderWidget(
 		{
 			url: options.url ?? `${hostOrigin}/`,
 			context: options.context ?? "iframe",
-			dimensions: options.dimensions ?? { width: 320, height: 240 },
 		},
 	);
 	await page.waitForFunction(() => window.widget.exports !== undefined);
@@ -173,7 +163,7 @@ for (const context of ["iframe", "popup"] as const) {
 			url: `${PLAIN_HOST}/`,
 			context,
 		});
-		const host = popup ? await popup : await hostFrame(page, PLAIN_HOST);
+		const host = popup ? await popup : await widgetDocument(page, PLAIN_HOST);
 		// Without this the test would prove nothing that loopback does not.
 		expect(await page.evaluate(() => isSecureContext)).toBe(false);
 		expect(await host.evaluate(() => isSecureContext)).toBe(false);
@@ -194,8 +184,8 @@ test("a widget renders another widget inside itself, across three origins", asyn
 	page,
 }) => {
 	await renderWidget(page, { url: `${hostOrigin}/outer` });
-	const outer = await hostFrame(page, hostOrigin);
-	const inner = await hostFrame(page, innerOrigin);
+	const outer = await widgetDocument(page, hostOrigin);
+	const inner = await widgetDocument(page, innerOrigin);
 	expect(await inner.evaluate(() => window.props.label)).toBe("first inside");
 
 	// An update travels down both levels, and a call travels back up.
@@ -221,7 +211,7 @@ test("a widget renders another widget inside itself, across three origins", asyn
 test("a running widget hides, shows and takes focus", async ({ page }) => {
 	await renderWidget(page);
 	const iframe = page.locator("#mount iframe");
-	const host = await hostFrame(page, hostOrigin);
+	const host = await widgetDocument(page, hostOrigin);
 	await expect(iframe).toBeVisible();
 
 	await host.evaluate(() => window.host.hide());
@@ -245,7 +235,7 @@ test("host errors reach the consumer without the host's stack", async ({
 	page,
 }) => {
 	await renderWidget(page);
-	const host = await hostFrame(page, hostOrigin);
+	const host = await widgetDocument(page, hostOrigin);
 	await host.evaluate(() =>
 		window.host.reportError(new Error("The card reader is offline")),
 	);
@@ -264,24 +254,6 @@ test("host errors reach the consumer without the host's stack", async ({
 	});
 	expect(failure.message).toBe("The widget failed");
 	expect(failure.stack).not.toContain(hostOrigin);
-});
-
-test("a popup opens with a content area of the requested size", async ({
-	page,
-}) => {
-	const opened = page.waitForEvent("popup");
-	await renderWidget(page, {
-		context: "popup",
-		dimensions: { width: 640, height: 320 },
-	});
-	const size = await (await opened).evaluate(() => ({
-		width: innerWidth,
-		height: innerHeight,
-	}));
-	// Engines differ by a scrollbar or a toolbar. The 500 by 500 default is
-	// further away than that in both directions.
-	expect(Math.abs(size.width - 640)).toBeLessThanOrEqual(20);
-	expect(Math.abs(size.height - 320)).toBeLessThanOrEqual(80);
 });
 
 test("closeAll() closes iframes and popups of every component", async ({

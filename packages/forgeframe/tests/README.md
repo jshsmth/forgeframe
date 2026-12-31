@@ -179,6 +179,8 @@ Most of these suites run a consumer and a host in separate jsdom windows, throug
 - set `consumerOrigins` to the harness's consumer origin unless a test overrides it;
 - return the `Host` handle and the value of `ready`.
 
+`renderWith()` renders a component and starts its host in one call, and `mountContainer()` adds an empty container to the page.
+
 Fixtures type prop definitions by the props they produce.
 
 ## Browser tests (`browser/`)
@@ -219,7 +221,7 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | `moved-frame.spec.ts` | An iframe the page moves to another parent: reconnection, updates in flight, moves while loading, `moveBefore()`, and the reported failure of a POST iframe. |
 | `v2-guarantees.spec.ts` | Sandbox enforcement, a forged message from another origin, a popup the user closes, a blocked popup, and calls to a window that has closed. |
 | `start-focus.spec.ts` | A widget that focuses its own field as it starts, while the visitor is in a field of the page. |
-| `live-widget.spec.ts` | Running widgets: plain HTTP sites, which are not a secure context, a widget inside a widget across three origins, visibility and focus, host errors, the size a popup opens at, `closeAll()`, and waves of concurrent instances. |
+| `live-widget.spec.ts` | Running widgets: plain HTTP sites, which are not a secure context, a widget inside a widget across three origins, visibility and focus, host errors, `closeAll()`, and waves of concurrent instances. |
 | `script-tag.spec.ts` | The classic script on both pages, under a nonce CSP and an integrity hash: iframe and popup journeys, two copies of the script on one page, a refused file, and the one global it adds. Also runs the HTML examples in the script tag guide. |
 | `call-values.spec.ts` | A `Date` and a function in arguments and results, through a callback prop and an exported method, in an iframe and a popup, browser objects and windows that reject because JSON cannot see their data, and a function that is collected once the other window lets go of it. |
 | `peer-exports.spec.ts` | Peer discovery and callable peer exports, for same-origin hosts and across host origins. |
@@ -232,11 +234,10 @@ Shared files:
 | File | Provides |
 |------|----------|
 | `library-build.ts` | The production library and the classic script, built in memory. It maps each entry and shared chunk to the path it is served at (`/library.js` for the root entry), so a spec serves every chunk. |
-| `servers.ts` | Starts a spec's servers, and closes them after it. |
+| `servers.ts` | Starts a spec's servers, such as `serveLibrary()` for a page with the built library, and closes them after it. |
 | `keeping-browser.ts` | Starts each engine with its back/forward cache on, which Playwright turns off. |
 | `chromium-process.ts` | Starts Chromium outside Playwright, whose pages are never hidden, frozen, restored from the back/forward cache or prerendered. |
 | `hold-navigation.ts` | Holds a navigation until the test releases it. |
-| `host-frame.ts` | `hostFrame(page, origin)` waits for a frame at that origin, for `evaluate` calls. For DOM assertions, use `locator(...).contentFrame()`. |
 | `widget-fixture.ts` | A consumer page, a widget with a text, a field and a Save button on another site, and checks for what a visitor notices: the widget is usable, or nothing of it is left. |
 | `late-props-react.ts` | The React exports that the host page in `late-props.spec.ts` uses. |
 | `react-journey-fixture.ts` | The consumer page that `react-journey.spec.ts` bundles. |
@@ -300,7 +301,7 @@ Rules for documentation examples (`scripts/check-document-examples.mjs`):
 | `frame-window.ts` | `createFrameWindow`, a real second window, open or reported closed. Use it instead of casting a partial object to `Window`. |
 | `reference-wire-codec.ts` | The wire codec of 3.0.0 as a plain walk, which defines what the codec in `src` must do. Change it only together with a rule. |
 | `wire-codec-versions.ts` | The two codecs in the form that the comparison takes. |
-| `posted-messages.ts` | Dispatches a request from a recording window and reads the replies posted to it. |
+| `posted-messages.ts` | Dispatches a request to the page or to a harness window, and reads the replies posted to a recording window. |
 | `host-fixtures.ts` | The payload and host that the host lifecycle suites share. |
 
 `setup.ts` runs before every unit and integration file:

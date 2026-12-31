@@ -1,10 +1,9 @@
-import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { build, type Plugin } from "vite";
 import { holdNavigation } from "./hold-navigation";
 import { buildLibrary, entryCode } from "./library-build";
-import { closeServers, listen } from "./servers";
+import { closeServers, serveLibrary } from "./servers";
 
 let consumerOrigin: string;
 let hostOrigin: string;
@@ -55,34 +54,20 @@ test.beforeAll(async () => {
 		},
 	});
 	const consumerCode = entryCode(consumer);
-	consumerOrigin = await listen(
-		createServer((req, res) => {
-			if (req.url === "/journey.js") {
-				res.setHeader("Content-Type", "text/javascript");
-				res.end(consumerCode);
-				return;
-			}
-			res.setHeader("Content-Type", "text/html");
-			res.end(`<!doctype html><div id="application-sibling">Application content</div>
+	consumerOrigin = await serveLibrary(
+		new Map([["/journey.js", consumerCode]]),
+		`<!doctype html><div id="application-sibling">Application content</div>
 		<button id="start">Mount</button><button id="update">Update</button>
 		<button id="invalid">Invalid</button><button id="recover">Recover</button>
 		<button id="default-theme">Default theme</button>
 		<button id="use-instance">Use instance</button><output id="instance-result"></output>
 		<button id="suspend">Suspend</button><button id="resume">Resume</button>
 		<button id="unmount">Unmount</button><output id="callback"></output>
-		<div id="mount"></div><script type="module" src="/journey.js"></script>`);
-		}),
+		<div id="mount"></div><script type="module" src="/journey.js"></script>`,
 	);
-	hostOrigin = await listen(
-		createServer((req, res) => {
-			const libraryFile = library.get(req.url ?? "");
-			if (libraryFile !== undefined) {
-				res.setHeader("Content-Type", "text/javascript");
-				res.end(libraryFile);
-				return;
-			}
-			res.setHeader("Content-Type", "text/html");
-			res.end(`<!doctype html><output id="snapshot"></output>
+	hostOrigin = await serveLibrary(
+		library,
+		`<!doctype html><output id="snapshot"></output>
 		<output id="history"></output>
 		<button id="invoke">Call consumer</button><output id="result"></output>
 		<script type="module">
@@ -103,8 +88,7 @@ test.beforeAll(async () => {
 		document.getElementById('invoke').onclick = async () => {
 			document.getElementById('result').textContent = await props.onAction('host-click-' + ++calls);
 		};
-		</script>`);
-		}),
+		</script>`,
 	);
 });
 

@@ -1,8 +1,7 @@
-import { createServer } from "node:http";
 import { expect, type Page, test } from "@playwright/test";
 import type { ComponentInstance } from "../../src/types";
 import { buildLibrary } from "./library-build";
-import { closeServers, listen } from "./servers";
+import { closeServers, serveLibrary } from "./servers";
 
 /**
  * Real-browser checks for v2 guarantees the other specs do not reach:
@@ -40,13 +39,10 @@ function serve(
 	routes: (url: string) => string | undefined,
 	library: ReadonlyMap<string, string>,
 ): Promise<string> {
-	const server = createServer((req, res) => {
-		const url = req.url ?? "/";
-		const script = library.get(url);
-		res.setHeader("Content-Type", script ? "text/javascript" : "text/html");
-		res.end(script ?? routes(url) ?? '<!doctype html><div id="mount"></div>');
-	});
-	return listen(server);
+	return serveLibrary(
+		library,
+		(req) => routes(req.url ?? "/") ?? '<!doctype html><div id="mount"></div>',
+	);
 }
 
 test.beforeAll(async () => {

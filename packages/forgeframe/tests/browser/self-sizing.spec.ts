@@ -1,8 +1,7 @@
-import { createServer } from "node:http";
 import { expect, type Page, test } from "@playwright/test";
-import { hostFrame } from "./host-frame";
 import { buildLibrary } from "./library-build";
-import { closeServers, listen } from "./servers";
+import { closeServers, serveLibrary } from "./servers";
+import { widgetDocument } from "./widget-fixture";
 
 /**
  * A host that sizes its iframe to its content, with `autoResize` or with the
@@ -21,14 +20,7 @@ let lateOrigin: string;
 
 test.beforeAll(async () => {
 	const library = await buildLibrary();
-	const serve = (html: string) =>
-		listen(
-			createServer((req, res) => {
-				const script = library.get(req.url ?? "/");
-				res.setHeader("Content-Type", script ? "text/javascript" : "text/html");
-				res.end(script ?? html);
-			}),
-		);
+	const serve = (html: string) => serveLibrary(library, html);
 	consumerOrigin = await serve(
 		'<!doctype html><input id="name"><div id="mount" style="width: 400px"></div>',
 	);
@@ -145,7 +137,7 @@ for (const [site, sizing] of [
 				},
 				{ origin, loading },
 			);
-			const host = await hostFrame(page, origin);
+			const host = await widgetDocument(page, origin);
 			const contentHeight = () =>
 				host.evaluate(() => document.documentElement.offsetHeight);
 			const difference = async () =>
@@ -184,7 +176,7 @@ async function renderHost(page: Page, url: string) {
 			props: {},
 		})().render("#mount");
 	}, url);
-	return hostFrame(page, url);
+	return widgetDocument(page, url);
 }
 
 const iframeHeight = (page: Page) =>
@@ -259,7 +251,7 @@ for (const site of ["the same site", "another site"]) {
 				},
 				{ url: origin, hides: interruption === "hides the widget" },
 			);
-			const host = await hostFrame(page, origin);
+			const host = await widgetDocument(page, origin);
 			const { reported, content } = await host.evaluate(async (empties) => {
 				const { growUntilPaused } = window as unknown as {
 					growUntilPaused(): Promise<number>;
@@ -327,7 +319,7 @@ test("autoResize keeps following content that grows once as the iframe does", as
 			props: { onPaused: prop.function.unchecked() },
 		})({ onPaused: () => undefined }).render("#mount");
 	}, steppedOrigin);
-	const host = await hostFrame(page, steppedOrigin);
+	const host = await widgetDocument(page, steppedOrigin);
 	// autoResize has paused, and tests with its next report whether the content
 	// follows the iframe. New content arrives in the frame that applies it.
 	const grownAt = await host.evaluate(async () => {

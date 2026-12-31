@@ -1,7 +1,6 @@
-import { createServer } from "node:http";
 import { expect, type Page, test } from "@playwright/test";
 import { buildLibrary } from "./library-build";
-import { closeServers, listen } from "./servers";
+import { closeServers, serveLibrary } from "./servers";
 
 /**
  * How an iframe appears once its loading content is removed, read as the
@@ -21,14 +20,10 @@ let silentOrigin: string;
 test.beforeAll(async () => {
 	const library = await buildLibrary();
 	const serve = (html: string, csp?: string) =>
-		listen(
-			createServer((req, res) => {
-				const script = library.get(req.url ?? "/");
-				res.setHeader("Content-Type", script ? "text/javascript" : "text/html");
-				if (csp) res.setHeader("Content-Security-Policy", csp);
-				res.end(script ?? html);
-			}),
-		);
+		serveLibrary(library, (_req, res) => {
+			if (csp) res.setHeader("Content-Security-Policy", csp);
+			return html;
+		});
 	consumerOrigin = await serve('<!doctype html><div id="mount"></div>');
 	protectedOrigin = await serve(
 		'<!doctype html><div id="mount"></div>',
