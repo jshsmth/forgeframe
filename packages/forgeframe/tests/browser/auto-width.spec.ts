@@ -638,6 +638,38 @@ test.describe("one element", () => {
 		expect(await page.evaluate(() => window.sizes)).toEqual([]);
 	});
 
+	test("keeps its height when a script animates over the animations of a query", async ({
+		page,
+	}) => {
+		const host = await render(page, {
+			css: `body{container-type:inline-size}
+				@keyframes enter{from{opacity:0}} @keyframes breathe{from{height:41px}to{height:42px}}
+				#panel{height:20px}
+				@container(min-width:360px){#panel{animation:enter .1s,breathe 60s linear infinite}}`,
+			body: `<div id="card"><div style="width:500px;height:20px"></div><div id="panel"></div></div>
+				<i id="note">x</i>`,
+			autoResize: { ...BOTH, element },
+			dimensions: { width: 700, height: 300 },
+		});
+		await host.evaluate(async () => {
+			const panel = document.querySelector("#panel");
+			await panel?.getAnimations()[0]?.finished;
+			panel?.animate({ height: ["150px", "150px"] }, { duration: 1e7 });
+		});
+		await expectSize(page, "500x170");
+		await page.evaluate(() => {
+			window.sizes = [];
+		});
+		await host.evaluate(async () => {
+			const note = document.querySelector("#note");
+			for (let step = 0; step < 10; step++) {
+				if (note) note.textContent = `${step}`;
+				await new Promise((resolve) => setTimeout(resolve, 60));
+			}
+		});
+		expect(await page.evaluate(() => window.sizes)).toEqual([]);
+	});
+
 	test("with a fixed width keeps the animations of its container queries", async ({
 		page,
 	}) => {

@@ -11,24 +11,21 @@ const WALK = {
 	],
 	"forgets shadow roots": ["element.shadowRoot ??", ""],
 	"forgets sideways scrolling": [
-		"(element.scrollLeft || element.scrollTop)",
-		"element.scrollTop",
+		"if (scrollLeft || scrollTop)",
+		"if (scrollTop)",
 	],
 	"forgets that a page scrolls": ["!element.parentElement ||", ""],
 	"forgets that a body scrolls": ["(body|", "("],
-	"forgets that a text field scrolls": ["|input|", "|"],
+	"forgets that a line of text scrolls": ["|input|", "|"],
 	"trusts a memory that the page made up": ["|select|textarea", ""],
-	"never looks at the scroll position itself": [
-		'styleOf(element).overflowX !== "visible" ||',
+	"looks at the style in no other way": [
+		'getComputedStyle(element).overflowX !== "visible" ||',
 		"",
 	],
 	"scrolls back smoothly": ['behavior: "instant"', 'behavior: "auto"'],
-	"announces scrolls that nobody made": [
-		"restored.add(element);\n				element.scrollTo",
-		"element.scrollTo",
-	],
+	"announces scrolls that nobody made": ["restored.add(element);", ""],
 	"holds back every scroll of a scrolled area": [
-		"if (isAt(element, position)) continue; restored.add(element);",
+		"if (isAt(element, position)) continue;",
 		"restored.add(element); if (isAt(element, position)) continue;",
 	],
 	"hides a scroll the page has not heard of": [
@@ -38,34 +35,51 @@ const WALK = {
 	"keeps listening": ["{ capture: true, signal }", "{ capture: true }"],
 };
 const ANIMATIONS = {
-	"leaves new animations running": [
-		"if (!state) animation.cancel();",
-		"if (!state) continue;",
-	],
-
+	"leaves new animations running": ["animation.cancel()", "void 0"],
 	"leaves restarted animations at their start": [
-		"else if (animation.animationName) animation.currentTime = state[1];",
+		"else if (animation.animationName) animation.currentTime = times[old] ?? null;",
 		"",
 	],
-	"mixes up the elements": ["oldTarget === target &&", ""],
+	"changes all animations before it asks for the state": [
+		'return animation.playState === "finished"; }); return { before, ended };',
+		'return true; }).filter(({ playState }) => playState === "finished"); return { before, ended };',
+	],
+	"never asks for the state": [
+		'return animation.playState === "finished"; });',
+		"return true; });",
+	],
+	"mixes up the elements": [
+		"effect?.target, effect?.pseudoElement,",
+		"effect?.pseudoElement,",
+	],
 	"mixes up the animations of an element": [
-		"${animationName ?? transitionProperty}",
-		"",
+		"effect?.pseudoElement, animationName ?? transitionProperty,",
+		"effect?.pseudoElement,",
 	],
 	"mixes up an element and its pseudo-element": [
-		"${effect?.pseudoElement} ",
-		"",
+		"effect?.target, effect?.pseudoElement,",
+		"effect?.target,",
 	],
-	"lets an animation end twice": [": isOneOf(ended);", ": false;"],
-
+	"takes no name for a name": [
+		"effect?.pseudoElement, animationName ?? transitionProperty,",
+		"effect?.pseudoElement, `${animationName ?? transitionProperty}`,",
+	],
+	"lets an animation end twice": [
+		"animation.animationName === animationName,",
+		"false,",
+	],
 	"lets a transition end that never ran": ["elapsedTime === 0", "false"],
-	"hides ends for ever": ["frame && isOurs", "isOurs"],
+	"hides ends for ever": ["if (isOld && frame)", "if (isOld)"],
 	"waits for ever": ["waitFrames(count - 1)", "waitFrames(count)"],
 };
 const STYLES = {
 	"leaves an empty attribute": [
+		'if (!hadStyles && element.hasAttribute("style"))',
+		"if (false)",
+	],
+	"puts back an attribute that the page removed": [
+		'if (!hadStyles && element.hasAttribute("style")) element.removeAttribute("style");',
 		'element.toggleAttribute("style", hadStyles);',
-		"",
 	],
 	"loses to an important style": [
 		'(name, value, "important")',
@@ -84,37 +98,45 @@ const STYLES = {
 		'element.setAttribute("style", saved);',
 	],
 	"keeps a limit in shares": [
-		'"max-width": styleOf(element).maxWidth.includes("%") && "none"',
-		'"max-width": false',
+		"const { display, maxWidth, minWidth } = getComputedStyle(element);",
+		'const { display, minWidth } = getComputedStyle(element); const maxWidth = "";',
 	],
 	"reads the limit before the test ends a transition": [
-		"const free = () => ({",
-		"const free = ((once) => () => once)({",
+		"return page.keep(() => {",
+		"return page.keep(() => { const { maxWidth } = { ...getComputedStyle(element), maxWidth: getComputedStyle(element).maxWidth };",
+		"const { display, maxWidth, minWidth }",
+		"const { display, minWidth }",
 	],
 	"keeps a minimum in shares": ['minWidth.includes("%") && "0"', "false"],
 	"cannot widen an inline element": [
 		'display === "inline" && "inline-block"',
 		"false",
 	],
-	"tests while it shrinks": ['"flex-shrink": "0"', ""],
+	"tests while it shrinks": ['"flex-shrink": "0",', ""],
 	"tests without the page as container": ['transform: "translate(0)",', ""],
 	"tests with the minimum of the page": ['"min-width": "0",', ""],
 };
 /** The test for a fixed width, and what comes of it. */
 const TEST = {
-	"never tests": ["element !== getRoot()", "false"],
-	"tests the page itself": ["element !== getRoot()", "true"],
+	"never tests": [
+		"element === document.documentElement ? undefined : readFixedWidth(element)",
+		"undefined as number | undefined",
+	],
+	"tests the page itself": [
+		"element === document.documentElement ? undefined : readFixedWidth(element)",
+		"readFixedWidth(element)",
+	],
 	"takes a width that nothing changes for free": [
-		"if (fixedWidth !== undefined)",
-		"if (fixedWidth)",
+		"if (fixed !== undefined)",
+		"if (fixed)",
 	],
 	"never looks at a page without room": [
 		"const width = measureIn(NO_ROOM);",
-		"const { width } = boxOf(element);",
+		"const width = widthOf(element);",
 	],
 	"never looks at a page with any room": [
 		"width === measureIn(ANY_ROOM)",
-		"width === boxOf(element).width",
+		"width === widthOf(element)",
 	],
 	"turns the order of the widths around": [
 		"const width = measureIn(NO_ROOM);",
@@ -124,36 +146,33 @@ const TEST = {
 	],
 	"leaves out no room when any room is enough": [
 		"const width = measureIn(NO_ROOM);",
-		"const now = boxOf(element).width; const most = measureIn(ANY_ROOM); if (most > 900_000 && most !== now) return undefined; const width = measureIn(NO_ROOM);",
+		"const now = widthOf(element); const most = measureIn(ANY_ROOM); if (most > 900_000 && most !== now) return undefined; const width = measureIn(NO_ROOM);",
 	],
 	"leaves out any room when no room is enough": [
 		"const width = measureIn(NO_ROOM);",
-		"const now = boxOf(element).width; const width = measureIn(NO_ROOM); if (width !== now) return undefined;",
+		"const now = widthOf(element); const width = measureIn(NO_ROOM); if (width !== now) return undefined;",
 	],
 	"takes a page of a few pixels for no room": ['"1px"', '"9px"'],
 	"takes a large page for any room": ['"1000000px"', '"2000px"'],
-	"returns the width it has": [
-		"{ width: fixedWidth,",
-		"{ width: boxOf(element).width,",
-	],
+	"returns the width it has": ["{ width: fixed,", "{ width: widthOf(element),"],
 	"takes the height from before the test": [
-		"const fixedWidth = withStyles(",
-		"const { height } = boxOf(element); const fixedWidth = withStyles(",
-		"height: boxOf(element).height };",
+		"const fixed =",
+		"const { height } = element.getBoundingClientRect(); const fixed =",
+		"height: element.getBoundingClientRect().height };",
 		"height };",
 	],
 	"returns the last size": [
 		`	page: PageKeeper,
-): Size {`,
-		`	page: PageKeeper & { last?: Size; size?: string },
-): Size {
+): { width: number; height: number } {`,
+		`	page: PageKeeper & { last?: { width: number; height: number }; size?: string },
+): { width: number; height: number } {
 	const size = \`\${element.scrollWidth} \${element.scrollHeight}\`;
 	if (page.size === size && page.last) return page.last;
 	page.size = size;
 	page.last = measureAgain(element, page);
 	return page.last;
 }
-function measureAgain(element: MeasuredElement, page: PageKeeper): Size {`,
+function measureAgain(element: MeasuredElement, page: PageKeeper): { width: number; height: number } {`,
 	],
 };
 export const MUTANTS = { ...WALK, ...ANIMATIONS, ...STYLES, ...TEST };
