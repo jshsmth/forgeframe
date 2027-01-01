@@ -196,7 +196,8 @@ export async function startChromium(): Promise<ChromiumProcess> {
 		},
 		async close() {
 			const exited = new Promise((resolve) => browser.once("exit", resolve));
-			await connection.send("Browser.close").catch(() => undefined);
+			// Under load Chromium can exit before it answers, so only its exit counts.
+			void connection.send("Browser.close");
 			await exited;
 			// Helper processes can still write to the profile for a moment.
 			await rm(profile, { recursive: true, force: true, maxRetries: 10 });

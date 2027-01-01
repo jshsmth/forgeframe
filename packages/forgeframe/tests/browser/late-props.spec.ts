@@ -1,7 +1,5 @@
-import { fileURLToPath } from "node:url";
 import { expect, type Frame, type Page, test } from "@playwright/test";
-import { build } from "vite";
-import { buildLibrary, entryCode } from "./library-build";
+import { buildLatePropsReact, buildLibrary } from "./library-build";
 import { closeServers, serveLibrary } from "./servers";
 import { widgetDocument } from "./widget-fixture";
 
@@ -53,20 +51,7 @@ const HOST_SCRIPTS = {
 
 test.beforeAll(async () => {
 	const files = new Map(await buildLibrary());
-	const react = await build({
-		configFile: false,
-		logLevel: "silent",
-		define: { "process.env.NODE_ENV": JSON.stringify("production") },
-		build: {
-			write: false,
-			lib: {
-				entry: fileURLToPath(new URL("./late-props-react.ts", import.meta.url)),
-				formats: ["es"],
-				fileName: "react-host",
-			},
-		},
-	});
-	files.set("/react-host.js", entryCode(react));
+	files.set("/react-host.js", await buildLatePropsReact());
 	const serve = (page: (path: string) => string) =>
 		serveLibrary(files, (req) => page((req.url ?? "/").slice(1)));
 	consumerOrigin = await serve(() => '<!doctype html><div id="mount"></div>');

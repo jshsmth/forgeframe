@@ -1,61 +1,15 @@
-import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
-import { build, type Plugin } from "vite";
 import { holdNavigation } from "./hold-navigation";
-import { buildLibrary, entryCode } from "./library-build";
+import { buildLibrary, buildReactJourney } from "./library-build";
 import { closeServers, serveLibrary } from "./servers";
 
 let consumerOrigin: string;
 let hostOrigin: string;
 
-/**
- * Resolves `forgeframe` and `forgeframe/react` to the production build's
- * entries, and their relative imports to its shared chunks.
- */
-function productionLibrary(files: ReadonlyMap<string, string>): Plugin {
-	const prefix = "\0forgeframe-build:";
-	const entries: Record<string, string> = {
-		forgeframe: "/library.js",
-		"forgeframe/react": "/react.js",
-	};
-	return {
-		name: "forgeframe-production-library",
-		resolveId(source, importer) {
-			const entry = entries[source];
-			if (entry) return prefix + entry;
-			if (importer?.startsWith(prefix) && source.startsWith("./"))
-				return `${prefix}/${source.slice(2)}`;
-			return null;
-		},
-		load(id) {
-			return id.startsWith(prefix) ? files.get(id.slice(prefix.length)) : null;
-		},
-	};
-}
-
 test.beforeAll(async () => {
 	const library = await buildLibrary();
-	const consumer = await build({
-		configFile: false,
-		logLevel: "silent",
-		plugins: [productionLibrary(library)],
-		define: {
-			"process.env.NODE_ENV": JSON.stringify("development"),
-		},
-		build: {
-			write: false,
-			lib: {
-				entry: fileURLToPath(
-					new URL("./react-journey-fixture.ts", import.meta.url),
-				),
-				formats: ["es"],
-				fileName: "react-journey",
-			},
-		},
-	});
-	const consumerCode = entryCode(consumer);
 	consumerOrigin = await serveLibrary(
-		new Map([["/journey.js", consumerCode]]),
+		new Map([["/journey.js", await buildReactJourney()]]),
 		`<!doctype html><div id="application-sibling">Application content</div>
 		<button id="start">Mount</button><button id="update">Update</button>
 		<button id="invalid">Invalid</button><button id="recover">Recover</button>
