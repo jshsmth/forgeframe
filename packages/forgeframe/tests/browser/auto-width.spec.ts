@@ -676,10 +676,18 @@ test.describe("one element", () => {
 			autoResize: { ...BOTH, element },
 			dimensions: { width: 700, height: 300 },
 		});
-		await host.evaluate(async () => {
-			const panel = document.querySelector("#panel");
-			await panel?.getAnimations()[0]?.finished;
-			panel?.animate({ height: ["150px", "150px"] }, { duration: 1e7 });
+		// Not `finished`: a measurement replaces the animation, which rejects it.
+		await host.waitForFunction(() => {
+			const running = document.querySelector("#panel")?.getAnimations();
+			return (
+				running?.length === 1 &&
+				(running[0] as CSSAnimation).animationName === "breathe"
+			);
+		});
+		await host.evaluate(() => {
+			document
+				.querySelector("#panel")
+				?.animate({ height: ["150px", "150px"] }, { duration: 1e7 });
 		});
 		await expectSize(page, "500x170");
 		await page.evaluate(() => {
