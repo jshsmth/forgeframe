@@ -287,7 +287,11 @@ export function normalizeValue(
 ): unknown {
 	const doubts = countDoubts();
 	const normalized = validateWithSchema(schema, value, key);
-	if (!(schema instanceof QuickSchema) || countDoubts() !== doubts)
+	if (
+		!(schema instanceof QuickSchema) ||
+		schema._isReplaced() ||
+		countDoubts() !== doubts
+	)
 		assertSelfAccepting(validateUnchanged(schema, normalized, key), key);
 	return normalized;
 }

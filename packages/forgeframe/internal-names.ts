@@ -12,9 +12,9 @@ import { minifySync, type Plugin } from "vite";
  */
 export const internalNames: readonly string[] = `
 	_accepts _checkObject _checks _clone _default _delegatesAbsence
-	_getDefaultValue _hasDefault _isStable _matches _nullable _optional
-	_runnable _runnables _schema _schemas _shape _strict _trim _uid _validate
-	_validateInput _value _values _withCheck
+	_getDefaultValue _hasDefault _isReplaced _isStable _matches _nullable
+	_optional _ownValidate _runnable _runnables _schema _schemas _shape _strict
+	_trim _uid _validate _validateInput _validateNested _value _values _withCheck
 
 	abandonPending abortBatch acceptReleases activeHostOrigin addTrustedOrigin
 	answers applyBootstrap applySerializedProps assertActive

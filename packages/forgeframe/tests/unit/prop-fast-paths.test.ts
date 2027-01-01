@@ -292,3 +292,84 @@ describe("prop.* shortcuts", () => {
 		expect(runs).toBe(2);
 	});
 });
+
+describe("a prop.* schema whose validate was replaced", () => {
+	type Validate = StandardSchemaV1["~standard"]["validate"];
+
+	/** Replaces the function, as an app or a spy does. */
+	function replaceValidate(
+		schema: AnySchema,
+		wrap: (original: Validate) => Validate,
+	): void {
+		const standard = schema["~standard"] as { validate: Validate };
+		standard.validate = wrap(standard.validate);
+	}
+
+	/** Refuses "blocked", which `prop.string()` accepts. */
+	const refuseBlocked = (original: Validate): Validate => {
+		return (value) =>
+			value === "blocked"
+				? { issues: [{ message: "Blocked" }] }
+				: original(value);
+	};
+
+	const positions: [
+		string,
+		(leaf: AnySchema) => AnySchema,
+		(value: unknown) => unknown,
+		string,
+	][] = [
+		["the prop itself", (leaf) => leaf, (value) => value, "p"],
+		["an array", (leaf) => prop.array(leaf), (value) => [value], "p.0"],
+		["a tuple", (leaf) => prop.tuple(leaf), (value) => [value], "p.0"],
+		["an object", (leaf) => prop.object({ a: leaf }), (a) => ({ a }), "p.a"],
+		["a record", (leaf) => prop.record(leaf), (a) => ({ a }), "p.a"],
+		[
+			"a union",
+			(leaf) => prop.union(prop.number(), leaf),
+			(value) => value,
+			"p",
+		],
+		[
+			"an object in an array",
+			(leaf) => prop.array(prop.object({ a: leaf })),
+			(a) => [{ a }],
+			"p.0.a",
+		],
+	];
+
+	describe.each(positions)("in %s", (_name, contain, wrap, path) => {
+		it.each(["before", "after"])("refuses a value, replaced %s", (when) => {
+			const leaf: AnySchema = prop.string();
+			if (when === "before") replaceValidate(leaf, refuseBlocked);
+			const schema = contain(leaf);
+			if (when === "after") replaceValidate(leaf, refuseBlocked);
+
+			expect(() => normalizeValue(schema, wrap("blocked"), "p")).toThrow(
+				`${path}: Blocked`,
+			);
+			expect(validateUnchanged(schema, wrap("blocked"), "p")).toEqual({
+				status: "rejected",
+				issues: expect.stringContaining(`${path}: Blocked`),
+			});
+			expect(normalizeValue(schema, wrap("open"), "p")).toEqual(wrap("open"));
+			expect(validateUnchanged(schema, wrap("open"), "p")).toEqual({
+				status: "unchanged",
+			});
+		});
+
+		it("must accept its own output", () => {
+			const leaf: AnySchema = prop.string();
+			replaceValidate(leaf, () => (value) => ({ value: `${value}!` }));
+			expect(() => normalizeValue(contain(leaf), wrap("a"), "p")).toThrow(
+				"the schema changed the value",
+			);
+		});
+	});
+
+	it("does not pass the replacement on to a copy", () => {
+		const schema: AnySchema = prop.string();
+		replaceValidate(schema, refuseBlocked);
+		expect(normalizeValue(schema.optional(), "blocked", "p")).toBe("blocked");
+	});
+});
