@@ -398,6 +398,114 @@ test("measuring keeps the scroll positions inside the widget", async ({
 	expect(await positions()).toEqual(before);
 });
 
+test("measuring keeps the scroll positions of a text field and in a shadow root", async ({
+	page,
+}) => {
+	const host = await render(page, {
+		autoResize: { width: true },
+		around: '<div id="mount" style="width:300px"></div>',
+		css: "input{width:50%} textarea{width:100%;height:40px}",
+		body: `<input value="${"typed text ".repeat(20)}"><textarea>${"typed text ".repeat(60)}</textarea>
+			<div id="shadow"></div><p>${"more words ".repeat(100)}</p><p id="note">note</p>`,
+	});
+	await expect
+		.poll(() => iframeSize(page).then((size) => size.split("x")[0]))
+		.toBe("300");
+	const [before, after] = await host.evaluate(async () => {
+		const tree = document
+			.querySelector("#shadow")
+			?.attachShadow({ mode: "open" });
+		if (!tree) throw new Error("Expected a shadow root");
+		tree.innerHTML = `<div style="overflow:hidden;height:40px">${"words ".repeat(300)}</div>`;
+		const elements = [
+			document.querySelector("input"),
+			document.querySelector("textarea"),
+			tree.firstElementChild,
+		];
+		elements[0]?.scrollTo(50, 0);
+		elements[1]?.scrollTo(0, 30);
+		elements[2]?.scrollTo(0, 60);
+		const positions = () =>
+			elements.map((element) => [element?.scrollLeft, element?.scrollTop]);
+		const before = positions();
+		for (let step = 0; step < 5; step++) {
+			const note = document.querySelector("#note");
+			if (note) note.textContent = `note ${step}`;
+			await new Promise(requestAnimationFrame);
+			await new Promise(requestAnimationFrame);
+		}
+		return [before, positions()];
+	});
+	expect(before).toEqual([
+		[50, 0],
+		[0, 30],
+		[0, 60],
+	]);
+	expect(after).toEqual(before);
+});
+
+test("measuring keeps the scroll positions of a page that made up its own performance.memory", async ({
+	page,
+}) => {
+	const host = await render(page, {
+		around: '<div id="mount" style="width:300px"></div>',
+		css: "input,textarea{display:block;width:100%} textarea{height:40px}",
+		body: `<input value="${"typed text ".repeat(20)}"><textarea>${"typed text ".repeat(60)}</textarea>
+			<p>${"more words ".repeat(100)}</p><p id="note">note</p>`,
+		autoResize: { width: true },
+	});
+	await expect
+		.poll(() => iframeSize(page).then((size) => size.split("x")[0]))
+		.toBe("300");
+	const [before, after] = await host.evaluate(async () => {
+		// Scripts that report the memory do this in Firefox and Safari.
+		if (!("memory" in performance))
+			Object.defineProperty(performance, "memory", { value: {} });
+		const fields = [...document.querySelectorAll("input,textarea")];
+		const positions = () =>
+			fields.map(({ scrollLeft, scrollTop }) => [scrollLeft, scrollTop]);
+		for (const field of fields) field.scrollTo(30, 20);
+		const before = positions();
+		for (let step = 0; step < 5; step++) {
+			const note = document.querySelector("#note");
+			if (note) note.textContent = `note ${step}`;
+			await new Promise(requestAnimationFrame);
+			await new Promise(requestAnimationFrame);
+		}
+		return [before, positions()];
+	});
+	expect(before).toEqual([
+		[30, 0],
+		[0, 20],
+	]);
+	expect(after).toEqual(before);
+});
+
+test("measuring does not download a font for text that is not shown", async ({
+	page,
+}) => {
+	const host = await render(page, {
+		around: '<div id="mount" style="width:300px"></div>',
+		css: `@font-face{font-family:hidden-font;src:url(/font.ttf)}
+			dialog p{font-family:hidden-font;max-width:60ch}`,
+		body: '<p id="note">note</p><dialog><p>help text</p></dialog>',
+		autoResize: { width: true },
+	});
+	const status = await host.evaluate(async () => {
+		// Scripts that report the memory do this in Firefox and Safari.
+		if (!("memory" in performance))
+			Object.defineProperty(performance, "memory", { value: {} });
+		for (let step = 0; step < 5; step++) {
+			const note = document.querySelector("#note");
+			if (note) note.textContent = `note ${step}`;
+			await new Promise(requestAnimationFrame);
+			await new Promise(requestAnimationFrame);
+		}
+		return [...document.fonts].map((font) => font.status);
+	});
+	expect(status).toEqual(["unloaded"]);
+});
+
 test("measuring does not keep a page busy that changes when it scrolls", async ({
 	page,
 }) => {
@@ -488,6 +596,136 @@ test.describe("one element", () => {
 		await expectSize(page, "180x60");
 	});
 
+	test("is measured again when its width stops being fixed, and when a parent gets one", async ({
+		page,
+	}) => {
+		const host = await render(page, {
+			css: "i{display:block;height:20px;width:260px} .fixed{width:310px}",
+			body: '<main><div id="card" class="fixed"><i></i></div></main>',
+			autoResize: { ...BOTH, element },
+		});
+		await expectSize(page, "310x20");
+		await change(host, 'card.className = ""');
+		await expectSize(page, "260x20");
+		await change(host, 'card.parentElement.className = "fixed"');
+		await expectSize(page, "310x20");
+		await change(
+			host,
+			'card.parentElement.className = ""; card.firstChild.style.width = "240px"',
+		);
+		await expectSize(page, "240x20");
+	});
+
+	test("does not take its own width when a query in a closed shadow root sets it", async ({
+		page,
+	}) => {
+		const host = await render(page, {
+			css: `#card{width:290px;height:20px}
+				@container(max-width:100px){#card{width:50px!important}}
+				i{display:block;width:215px;height:20px}`,
+			body: '<div id="host"><div id="card"><i></i></div></div>',
+			autoResize: { ...BOTH, element },
+		});
+		await expectSize(page, "290x20");
+		await change(
+			host,
+			`document.querySelector("#host").attachShadow({ mode: "closed" }).innerHTML =
+				'<div style="container-type:inline-size"><slot></slot></div>'`,
+		);
+		await change(host, 'card.append("")');
+		await expectSize(page, "215x20");
+	});
+
+	test("keeps its width when a narrow page starts an ended animation again", async ({
+		page,
+	}) => {
+		const host = await render(page, {
+			css: `body{container-type:inline-size;font:16px/20px sans-serif}
+				@keyframes open{from{width:0}} @keyframes fade{to{opacity:.5}}
+				#panel{display:inline-block;width:200px;height:20px;animation:open .2s}
+				@container(max-width:400px){#panel{display:none}}
+				#card{min-width:450px} .fade{animation:fade .2s}`,
+			body: `<div id="card"><div style="display:inline-block;width:500px">text</div><b id="panel">panel</b></div><i id="note">x</i>`,
+			autoResize: { ...BOTH, element },
+			dimensions: { width: 700, height: 300 },
+		});
+		await expectSize(page, "500x40");
+		await page.evaluate(() => {
+			window.sizes = [];
+		});
+		await host.evaluate(async () => {
+			const note = document.querySelector("#note");
+			for (let step = 0; step < 6; step++) {
+				note?.classList.toggle("fade");
+				await new Promise((resolve) => setTimeout(resolve, 300));
+			}
+		});
+		expect(await page.evaluate(() => window.sizes)).toEqual([]);
+	});
+
+	test("keeps its height when a script animates over the animations of a query", async ({
+		page,
+	}) => {
+		const host = await render(page, {
+			css: `body{container-type:inline-size}
+				@keyframes enter{from{opacity:0}} @keyframes breathe{from{height:41px}to{height:42px}}
+				#panel{height:20px}
+				@container(min-width:360px){#panel{animation:enter .1s,breathe 60s linear infinite}}`,
+			body: `<div id="card"><div style="width:500px;height:20px"></div><div id="panel"></div></div>
+				<i id="note">x</i>`,
+			autoResize: { ...BOTH, element },
+			dimensions: { width: 700, height: 300 },
+		});
+		await host.evaluate(async () => {
+			const panel = document.querySelector("#panel");
+			await panel?.getAnimations()[0]?.finished;
+			panel?.animate({ height: ["150px", "150px"] }, { duration: 1e7 });
+		});
+		await expectSize(page, "500x170");
+		await page.evaluate(() => {
+			window.sizes = [];
+		});
+		await host.evaluate(async () => {
+			const note = document.querySelector("#note");
+			for (let step = 0; step < 10; step++) {
+				if (note) note.textContent = `${step}`;
+				await new Promise((resolve) => setTimeout(resolve, 60));
+			}
+		});
+		expect(await page.evaluate(() => window.sizes)).toEqual([]);
+	});
+
+	test("with a fixed width keeps the animations of its container queries", async ({
+		page,
+	}) => {
+		const host = await render(page, {
+			css: `#card{width:310px;container-type:inline-size}
+				@keyframes fade{from{opacity:.2}}
+				@container(min-width:300px){p{margin:0;animation:fade 60s}}`,
+			body: '<main><div id="card"><p id="note">x</p></div></main>',
+			autoResize: { width: true, element },
+		});
+		await expect
+			.poll(() => iframeSize(page).then((size) => size.split("x")[0]))
+			.toBe("310");
+		const kept = await host.evaluate(async () => {
+			const [animation] = document.getAnimations();
+			let starts = 0;
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			document.addEventListener("animationstart", () => starts++);
+			for (let step = 0; step < 5; step++) {
+				card.style.outline = `${step}px solid`;
+				await new Promise(requestAnimationFrame);
+				await new Promise(requestAnimationFrame);
+			}
+			return [
+				animation !== undefined && animation === document.getAnimations()[0],
+				starts,
+			];
+		});
+		expect(kept).toEqual([true, 0]);
+	});
+
 	for (const [name, css, content, size] of [
 		["with its own width", "#card{width:250px}", "x", "250"],
 		[
@@ -538,6 +776,43 @@ test.describe("one element", () => {
 			"main{display:contents}",
 			'<i style="display:block;width:215px"></i>',
 			"215",
+		],
+		// The styles alone seem to tell these widths, and would be wrong.
+		[
+			"with its own width and a smaller limit",
+			"#card{width:400px;max-width:285px}",
+			"x",
+			"285",
+		],
+		[
+			"with a limit, in a parent with a larger minimum",
+			"main{min-width:300px} #card{max-width:205px}",
+			"x",
+			"205",
+		],
+		[
+			"limited to a share of a parent with its own width",
+			"main{width:275px} #card{max-width:50%}",
+			"x",
+			"275",
+		],
+		[
+			"in a parent with a height and a ratio",
+			"main{height:90px;aspect-ratio:3}",
+			"x",
+			"270",
+		],
+		[
+			"in a floated parent that something else holds open",
+			"main{float:left} main::before{content:'';display:block;width:265px;height:9px}",
+			"x",
+			"265",
+		],
+		[
+			"beside a float that leaves the same room on every page",
+			"body{min-width:300px} main::before{content:'';float:left;height:9px;width:calc(100% - 100px)} #card{overflow:hidden}",
+			"x",
+			"100",
 		],
 	] as const) {
 		test(`${name} gets its width`, async ({ page }) => {

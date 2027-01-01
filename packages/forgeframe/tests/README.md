@@ -71,7 +71,7 @@ Which suite to run or extend, and the fixtures and conventions they share. Paths
 | Suite | Covers |
 |-------|--------|
 | `prop-schema.test.ts` | The `prop.*` builders: validation, refinements, defaults, presence, and copied construction arguments. |
-| `prop-fast-paths.test.ts` | The shortcuts of `prop.*` schemas against the general route that other libraries' schemas take, on seeded and hand-written values. |
+| `prop-fast-paths.test.ts` | The shortcuts of `prop.*` schemas against the general route that other libraries' schemas take, on seeded and hand-written values. Also a `prop.*` schema whose `validate` was replaced, in every container. |
 | `nested-foreign-schema.test.ts` | Call checks of function schemas that another copy of ForgeFrame made. |
 | `prop-definition-checks.test.ts` | Declaration checks shared by `create()` and `initHost()`: accessors, `deliverTo`, parameter names, and unknown options. |
 | `props.test.ts` | Normalization, the unchanged-output check, the delivery policy, and query/body parameter encoding. |
@@ -208,7 +208,7 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | `values.spec.ts` | Values that need more than JSON, in props, exports, arguments and results, between a page and a widget on another site. Also values made in another window. |
 | `wire-codec.spec.ts` | The comparison of `unit/wire-codec-reference.test.ts` in each browser, with its own nodes, events and error texts, and with a window of another site. |
 | `v3-release.spec.ts` | The published 3.0.0 (`forgeframe-v3`, an npm alias in the root `package.json`) against this version, in both directions, in an iframe and a popup, on pages that forbid `eval()`: the first props, an update, calls both ways with `Date`s and functions, errors, and rejected values. |
-| `auto-width.spec.ts` | A width that follows the content: containers, borders, right-to-left pages, percentages, one element that comes and goes, scroll positions, scroll bars that take space, zoom, and content that never settles. Zoom is a device scale factor. Firefox shows scroll bars only on a display, so those tests need `xvfb-run` there. |
+| `auto-width.spec.ts` | A width that follows the content: containers, borders, right-to-left pages, percentages, one element that comes and goes or whose styles seem to tell its width, scroll positions, also of text fields and in a shadow root, animations, scroll bars that take space, zoom, and content that never settles. Zoom is a device scale factor. Firefox shows scroll bars only on a display, so those tests need `xvfb-run` there. |
 | `hidden-layout.spec.ts` | Widgets with `autoResize` in a closed tab panel, accordion or dialog, in a scrolling area, a carousel, a `content-visibility` section and a shadow root: eager and lazy, shown and hidden repeatedly, a dialog closed while its widget loads, a widget hidden through ForgeFrame or shown full screen, and a page that copies the widget's element. |
 | `small-screen.spec.ts` | A widget on a phone-sized page that is turned, zoomed and narrowed while it is open. The test changes the viewport and the CSS zoom; it cannot turn a device or pinch to zoom. |
 | `late-props.spec.ts` | When a host must call `onProps()`: before `ready`, directly after it, late with the live props object, and from a React effect. |
@@ -223,6 +223,7 @@ Each suite runs in Chromium, Firefox, and WebKit against separate local origins.
 | `v2-guarantees.spec.ts` | Sandbox enforcement, a forged message from another origin, a popup the user closes, a blocked popup, and calls to a window that has closed. |
 | `start-focus.spec.ts` | A widget that focuses its own field as it starts, while the visitor is in a field of the page. |
 | `live-widget.spec.ts` | Running widgets: plain HTTP sites, which are not a secure context, a widget inside a widget across three origins, visibility and focus, host errors, `closeAll()`, and waves of concurrent instances. |
+| `mixed-copies.spec.ts` | A page with the classic script and the ES module that takes `prop` from one and runs the component with the other, on the consumer and on the host. |
 | `script-tag.spec.ts` | The classic script on both pages, under a nonce CSP and an integrity hash: iframe and popup journeys, two copies of the script on one page, a refused file, and the one global it adds. Also runs the HTML examples in the script tag guide. |
 | `call-values.spec.ts` | A `Date` and a function in arguments and results, through a callback prop and an exported method, in an iframe and a popup, browser objects and windows that reject because JSON cannot see their data, and a function that is collected once the other window lets go of it. |
 | `peer-exports.spec.ts` | Peer discovery and callable peer exports, for same-origin hosts and across host origins. |

@@ -213,11 +213,15 @@ export abstract class PropSchema<T, I = T>
 	/** Whether `_validate` decides unhandled `null` and `undefined`. @internal */
 	protected _delegatesAbsence = false;
 
+	/** The `validate` this schema was made with, to notice a replacement. */
+	private readonly _ownValidate = (value: unknown) =>
+		toResult(this._validateInput(value));
+
 	/** @internal */
 	readonly "~standard": StandardSchemaV1Props<I, T> = {
 		version: 1,
 		vendor: "forgeframe",
-		validate: (value: unknown) => toResult(this._validateInput(value)),
+		validate: this._ownValidate,
 	};
 
 	/** @internal */
@@ -237,6 +241,7 @@ export abstract class PropSchema<T, I = T>
 
 	/** {@link PropSchema._matches} for any value, including an absent one. @internal */
 	override _accepts(value: unknown): boolean | undefined {
+		if (this._isReplaced()) return undefined;
 		if (value === null && (this._nullable || !this._delegatesAbsence))
 			return this._nullable;
 		if (value === undefined) {
@@ -244,6 +249,18 @@ export abstract class PropSchema<T, I = T>
 			if (this._optional || !this._delegatesAbsence) return this._optional;
 		}
 		return this._matches(value);
+	}
+
+	/** @internal */
+	override _isReplaced(): boolean {
+		return this["~standard"].validate !== this._ownValidate;
+	}
+
+	/** Validates a value for the container that holds this schema. @internal */
+	_validateNested(value: unknown): T | Failure {
+		return this._isReplaced()
+			? (new ForeignSchema(this)._validateInput(value) as T | Failure)
+			: this._validateInput(value);
 	}
 
 	/** @internal */
@@ -338,12 +355,11 @@ export abstract class PropSchema<T, I = T>
 	 */
 	protected _clone(): this {
 		const clone = Object.create(Object.getPrototypeOf(this) as object) as this;
+		// The copied `validate` would run the original schema.
+		const validate = (value: unknown) => toResult(clone._validateInput(value));
 		return Object.assign(clone, this, {
-			"~standard": {
-				...this["~standard"],
-				// The copied `validate` would run the original schema.
-				validate: (value: unknown) => toResult(clone._validateInput(value)),
-			},
+			_ownValidate: validate,
+			"~standard": { ...this["~standard"], validate },
 		});
 	}
 }

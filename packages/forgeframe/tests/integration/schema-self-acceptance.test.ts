@@ -308,6 +308,34 @@ describe("One schema per prop", () => {
 		expect(validate).toHaveBeenCalledOnce();
 	});
 
+	it("runs a replaced validate of a nested prop.* schema on both sides", async () => {
+		const harness = createIframeIntegrationHarness();
+		const refuse = (refused: string) => {
+			const id = prop.string();
+			const { validate } = id["~standard"];
+			Object.assign(id["~standard"], {
+				validate: (value: unknown) =>
+					value === refused
+						? { issues: [{ message: `Refused ${refused}` }] }
+						: validate(value),
+			});
+			return { order: prop.object({ id }) };
+		};
+		const instance = create({
+			tag: "replaced-validate",
+			url: "https://host.example.com/widget",
+			props: refuse("by-consumer"),
+		})({ order: { id: "first" } });
+		const { hostProps } = await harness.renderHost(instance, refuse("by-host"));
+
+		for (const refused of ["by-consumer", "by-host"])
+			await expect(
+				instance.updateProps({ order: { id: refused } }),
+			).rejects.toThrow(`order.id: Refused ${refused}`);
+		await instance.updateProps({ order: { id: "second" } });
+		expect(hostProps.order).toEqual({ id: "second" });
+	});
+
 	it("applies the host's default for a prop that the consumer does not know yet", async () => {
 		const harness = createIframeIntegrationHarness();
 		const onClick = prop.function({ args: [] });

@@ -20,6 +20,14 @@ export abstract class QuickSchema {
 	 * @internal
 	 */
 	abstract _accepts(value: unknown): boolean | undefined;
+
+	/**
+	 * Whether an app replaced the schema's `~standard.validate`, for example with
+	 * a stricter one or a spy. Only that function then tells what is valid, as
+	 * with another library's schema.
+	 * @internal
+	 */
+	abstract _isReplaced(): boolean;
 }
 
 /**

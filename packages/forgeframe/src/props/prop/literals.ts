@@ -165,7 +165,7 @@ export class UnionSchema<
 		const issues: StandardSchemaV1Issue[] = [];
 
 		for (const schema of this._schemas) {
-			const output = schema._validateInput(value);
+			const output = schema._validateNested(value);
 			if (!(output instanceof Failure)) {
 				// An earlier branch may accept, and change, the copy this one made.
 				if (!this._isStable) doubtOutput();

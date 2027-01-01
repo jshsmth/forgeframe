@@ -342,7 +342,7 @@ export class RecordSchema<T = unknown, I = T> extends PropSchema<
 			return fail(`Expected record object, got ${getValueKind(value)}`);
 		const output: Record<string, T> = {};
 		for (const [key, entry] of Object.entries(value)) {
-			const field = this._runnable._validateInput(entry);
+			const field = this._runnable._validateNested(entry);
 			if (field instanceof Failure) return field.at(key);
 			defineDataProperty(output, key, field);
 		}
@@ -388,7 +388,7 @@ function validateItems<T>(
 ): T[] | Failure {
 	const output: T[] = [];
 	for (let index = 0; index < value.length; index++) {
-		const item = schemaAt(index)._validateInput(value[index]);
+		const item = schemaAt(index)._validateNested(value[index]);
 		if (item instanceof Failure) return item.at(index);
 		output.push(item);
 	}
@@ -491,7 +491,7 @@ function validateFields(
 	let missing: string[] | undefined;
 	for (let index = 0; index < names.length; index++) {
 		const name = names[index] as string;
-		const field = (schemas[index] as NestedSchema)._validateInput(
+		const field = (schemas[index] as NestedSchema)._validateNested(
 			Object.hasOwn(value, name) ? value[name] : undefined,
 		);
 		if (field instanceof Failure) return field.at(name);
